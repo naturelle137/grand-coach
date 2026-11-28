@@ -19,6 +19,7 @@ func run() -> void:
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
 		await kontra_dialogue_flow(lang)
+		await kontra_actions_flow(lang)
 		await lead_null_memory_figures_flow(lang)
 	for lang in ["de", "en"]:
 		await play_series(lang)
@@ -1250,6 +1251,69 @@ func kontra_dialogue_flow(lang: String) -> void:
 			table._act({"Act": pick})
 	assert(seen.size() == 2, "Kontra and Re dialogues reached: " + str(seen.keys()))
 	table.queue_free()
+
+# Exercise each offered call through its actual button, including its absence
+# at other human decisions. The session supplies all legality and wording.
+func kontra_actions_flow(lang: String) -> void:
+	var keys := {"Kontra": "button-kontra", "KeinKontra": "button-kein-kontra",
+		"Re": "button-re", "KeinRe": "button-kein-re"}
+	for wanted in keys:
+		var table = load("res://main.tscn").instantiate()
+		table.settings_path = "user://interaction-kontra-actions.cfg"
+		root.add_child(table)
+		assert(table.texts.load_language(lang))
+		var found := false
+		var deadline := Time.get_ticks_msec() + 600000
+		for seed in ([42] if wanted == "KeinKontra" else range(1, 80)):
+			assert(table.app.start(JSON.stringify({"seed": seed, "series": {"Fixed": 36 if wanted == "KeinKontra" else 6},
+				"kontra_re": true, "opponents": {"Levels": ["Easy", "Easy"]}})) == "")
+			while Time.get_ticks_msec() < deadline:
+				await process_frame
+				assert(not table.failed, table.get_node("Layout/Status").text)
+				var view: Dictionary = JSON.parse_string(table.app.view())
+				if view["opponent_to_move"]:
+					continue
+				var actions: Array = view["legal_actions"]
+				table._show()
+				var buttons = table.get_node("Layout/Scroll/Actions").get_children()
+				for call in keys:
+					var matching = buttons.filter(func(b): return b is Button and b.text == table.texts.tr_key(keys[call]))
+					assert(matching.size() == (1 if call in actions else 0), str([lang, call, actions]))
+				if wanted in actions:
+					var button = buttons.filter(func(b): return b is Button and b.text == table.texts.tr_key(keys[wanted]))[0]
+					if OS.has_environment("GODOT_KONTRA_SCREENSHOTS"):
+						table.ensure_control_visible(table.get_node("Layout/Scroll"))
+						await process_frame
+						await RenderingServer.frame_post_draw
+						assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_KONTRA_SCREENSHOTS").path_join(wanted.to_lower() + "-" + lang + ".png")) == OK)
+					var before: String = table.app.view()
+					button.pressed.emit()
+					assert(table.app.view() != before)
+					found = true
+					break
+				if actions.is_empty():
+					if not view["can_next_game"]:
+						break
+					table._act("NextGame")
+				else:
+					var pick = actions[0]
+					var defend: bool = int(view["game_number"]) % 2 == 1
+					if wanted == "KeinKontra":
+						var bid_18 := actions.any(func(a): return a is Dictionary and a.has("Bid") and int(a["Bid"]) == 18)
+						if "Hold" in actions or bid_18 or "Pass" in actions:
+							pick = "Hold" if "Hold" in actions and int(view["bid"]) <= 18 else ({"Bid": 18} if bid_18 else "Pass")
+					else:
+						for action in actions:
+							var passes: bool = str(action) in ["Pass", "KeinKontra", "KeinRe"]
+							if (defend and str(action) == "Pass") or (not defend and not passes and str(action) != "Hand"):
+								pick = action
+								break
+					table._act({"Act": pick})
+			if found:
+				break
+		assert(found, "Call not reached: " + wanted)
+		table.queue_free()
+		await process_frame
 
 # Null lead dialogue (seed 73 of skat-app: the learner leads a Null game; odd
 # seeds defend, even seeds declare), card memory after the worked answer and the
