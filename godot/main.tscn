@@ -35,6 +35,9 @@ layout_mode = 2
 [node name="Return" type="Button" parent="Layout/PracticeControls"]
 layout_mode = 2
 
+[node name="Compare" type="Button" parent="Layout/PracticeControls"]
+layout_mode = 2
+
 [node name="HistoryButton" type="Button" parent="Layout/PracticeControls"]
 layout_mode = 2
 
@@ -273,6 +276,22 @@ layout_mode = 2
 
 [node name="Next" type="Button" parent="Replay/Content/Navigation"]
 layout_mode = 2
+
+[node name="Practice" type="Button" parent="Replay/Content/Navigation"]
+layout_mode = 2
+
+[node name="Comparison" type="Window" parent="."]
+size = Vector2i(900, 600)
+visible = false
+
+[node name="Scroll" type="ScrollContainer" parent="Comparison"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Rows" type="VBoxContainer" parent="Comparison/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="LearningButtons" type="HBoxContainer" parent="Layout"]
 layout_mode = 2

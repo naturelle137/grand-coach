@@ -754,6 +754,55 @@ fn recording_round_trip_exposes_only_the_human_historical_view() {
         assert!(wire.get("deal").is_none() && wire.get("state").is_none());
     }
     assert!(adapter.replay_json(recording.actions.len() + 1).is_err());
+    adapter.restart(&json(&config(31))).unwrap();
+    let parked = view(&adapter);
+    let direct_live = Session::new(config(31));
+    let mut direct = direct_live.start_practice(&recording).unwrap();
+    adapter.practice_replay().unwrap();
+    assert!(adapter.comparison_json().is_none());
+    assert!(adapter.save_recording(&path).is_err());
+    loop {
+        let v = view(&adapter);
+        if direct.finished_practice_privileged().is_some() {
+            break;
+        }
+        if v.opponent_to_move {
+            assert!(adapter.start_opponent());
+            finish_opponent(&mut adapter).unwrap();
+            direct.run_opponents();
+        } else {
+            let action = *v.legal_actions.last().expect("practice action");
+            adapter
+                .execute_json(&command(Command::Act(action)))
+                .unwrap();
+            direct.execute(Command::Act(action)).unwrap();
+        }
+    }
+    let comparison = skat_app::PracticeComparison::new(
+        &recording,
+        &direct.finished_practice_privileged().unwrap(),
+    )
+    .unwrap();
+    let expected: Vec<_> = comparison
+        .rows
+        .iter()
+        .map(|row| match row {
+            skat_app::ComparisonRow::Identical { count } => serde_json::json!({"count": count}),
+            skat_app::ComparisonRow::Diverged {
+                ordinal,
+                original,
+                attempt,
+            } => serde_json::json!({"ordinal": ordinal, "original": original, "attempt": attempt}),
+        })
+        .collect();
+    let actual: serde_json::Value =
+        serde_json::from_str(&adapter.comparison_json().unwrap()).unwrap();
+    assert_eq!(actual, serde_json::to_value(expected).unwrap());
+    assert!(comparison.diverged() > 0);
+    assert!(adapter.save_recording(&path).is_err());
+    adapter.return_to_series();
+    assert_eq!(view(&adapter), parked);
+    assert!(adapter.comparison_json().is_none());
     std::fs::remove_file(path).unwrap();
 }
 
