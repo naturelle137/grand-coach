@@ -138,6 +138,29 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Start practice from the opened recording.
+    #[func]
+    fn practice_replay(&mut self) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .practice_replay()
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// The finished practice comparison, or an empty string.
+    #[func]
+    fn comparison(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .and_then(Adapter::comparison_json)
+            .map(|v| GString::from(v.as_str()))
+            .unwrap_or_default()
+    }
+
     /// Starts a focused counting training (`TrainingTopic`, `AssistanceLevel`
     /// JSON). Returns `""` on success, else an error JSON.
     #[func]

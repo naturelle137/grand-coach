@@ -961,8 +961,28 @@ func check_recording(table: Node, lang: String) -> void:
 	for index in range(total - 1, -1, -1):
 		table.get_node("Replay/Content/Navigation/Previous").pressed.emit()
 		assert(table.replay_index == index)
-	table.get_node("Replay").close_requested.emit()
-	assert(not table.replay_active)
+	var parked: Dictionary = JSON.parse_string(table.app.view())
+	table.get_node("Replay/Content/Navigation/Practice").pressed.emit()
+	assert(not table.replay_active and JSON.parse_string(table.app.view())["practice"])
+	var deadline := Time.get_ticks_msec() + 60000
+	while table.app.comparison() == "" and Time.get_ticks_msec() < deadline:
+		await process_frame
+		var practice: Dictionary = JSON.parse_string(table.app.view())
+		if not practice["opponent_to_move"] and not practice["legal_actions"].is_empty():
+			table._act({"Act": practice["legal_actions"].back()})
+	assert(table.app.comparison() != "")
+	table._show()
+	assert(table.get_node("Layout/PracticeControls/Compare").visible)
+	table.get_node("Layout/PracticeControls/Compare").pressed.emit()
+	assert(table.get_node("Comparison").visible)
+	assert(table.get_node("Comparison").title == table.texts.tr_key("compare-title"))
+	if OS.has_environment("GODOT_COMPARISON_SCREENSHOTS"):
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("Comparison").get_texture().get_image().save_png(OS.get_environment("GODOT_COMPARISON_SCREENSHOTS").path_join(lang + ".png")) == OK)
+	table.get_node("Comparison").hide()
+	table.get_node("Layout/PracticeControls/Return").pressed.emit()
+	assert(JSON.parse_string(table.app.view()) == parked)
 	DirAccess.remove_absolute(absolute)
 	await process_frame
 
