@@ -1089,9 +1089,6 @@ func _popcount(mask: int) -> int:
 func _range_text(range: Dictionary) -> String:
 	return str(int(range["low"])) if range["low"] == range["high"] else "%d–%d" % [int(range["low"]), int(range["high"])]
 
-func _game_name(game: Variant) -> String:
-	return _contract_parts(game, false, {"schneider": false, "schwarz": false, "ouvert": false})[0]
-
 func _fact_line(view: Dictionary, fact: Dictionary) -> String:
 	var kind: String = fact.keys()[0]
 	var data = fact[kind]
