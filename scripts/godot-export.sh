@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: EUPL-1.2
-# Reproducible headless Linux export of the Godot frontend plus launch smoke.
+# Reproducible headless native Linux or Windows export of the Godot frontend plus launch smoke.
 # Usage: scripts/godot-export.sh [OUT_DIR]   (default: target/godot-export)
 # Builds the release gdext library, exports godot/ with the pinned Godot 4.5.1
 # and its export templates (SHA-512 verified; the only network access is the
@@ -15,8 +15,28 @@ set -euo pipefail
 VERSION=4.5.1-stable
 BASE=https://github.com/godotengine/godot-builds/releases/download/${VERSION}
 # From ${BASE}/SHA512-SUMS.txt
-EDITOR_ARCHIVE=Godot_v${VERSION}_linux.x86_64.zip
-EDITOR_SHA512=5bccbed65a94b82c7c319fdb15719ee8113a6e503976cc54e16f1c61fe95f3d74e5e40b8449b5bb89ff7f424574c20af01a4f5ef08b389e4dc338b245185b0b9
+case "$(uname -s)" in
+    Linux*)
+        platform=Linux
+        editor=Godot_v${VERSION}_linux.x86_64
+        editor_sha=5bccbed65a94b82c7c319fdb15719ee8113a6e503976cc54e16f1c61fe95f3d74e5e40b8449b5bb89ff7f424574c20af01a4f5ef08b389e4dc338b245185b0b9
+        template=linux_release.x86_64
+        library=libgui_godot.so
+        executable=grand-coach.x86_64
+        ;;
+    MINGW*|MSYS*)
+        platform=Windows
+        editor=Godot_v${VERSION}_win64.exe
+        editor_console=Godot_v${VERSION}_win64_console.exe
+        editor_sha=ab84df90ead5a888530faaabe744a27678ef7635068883900174fae37f7fc6178d033b551d88963c7dc2466580915a582bbc79aca97c19085900655761f56a27
+        template=windows_release_x86_64.exe
+        library=gui_godot.dll
+        executable=grand-coach.exe
+        ;;
+    *) echo "Unsupported platform: $(uname -s)" >&2; exit 1 ;;
+esac
+EDITOR_ARCHIVE=${editor}.zip
+EDITOR_SHA512=$editor_sha
 TEMPLATES_ARCHIVE=Godot_v${VERSION}_export_templates.tpz
 TEMPLATES_SHA512=8a65c73541184fbcf1a7afedb37c9c15ed0f3babdaafe36ff47ccc515548ac84bc7563ba5b94c253e6085b121ac608b7e03d35dfc0b2c8c690a646a8755b57e5
 
@@ -47,7 +67,7 @@ godot=${GODOT:-}
 if [ -z "$godot" ]; then
     fetch "$EDITOR_ARCHIVE" "$EDITOR_SHA512"
     unzip -q "$cache/$EDITOR_ARCHIVE" -d "$work/bin"
-    godot=$work/bin/Godot_v${VERSION}_linux.x86_64
+    godot=$work/bin/${editor_console:-$editor}
     chmod +x "$godot"
 fi
 if [[ $("$godot" --version) != "${VERSION/-/.}"* ]]; then
@@ -57,9 +77,16 @@ fi
 fetch "$TEMPLATES_ARCHIVE" "$TEMPLATES_SHA512"
 # Isolated user data: templates go here and the smoke never touches real settings.
 export XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/xdgcache
+if [ "$platform" = Windows ]; then
+    APPDATA=$(cygpath -w "$work/data")
+    export APPDATA LOCALAPPDATA=$APPDATA
+fi
 templates=$XDG_DATA_HOME/godot/export_templates/${VERSION/-/.}
 mkdir -p "$templates"
-unzip -q -j "$cache/$TEMPLATES_ARCHIVE" templates/version.txt templates/linux_release.x86_64 -d "$templates"
+unzip -q -j "$cache/$TEMPLATES_ARCHIVE" "templates/version.txt" "templates/$template" -d "$templates"
+if [ "$platform" = Windows ]; then
+    unzip -q -j "$cache/$TEMPLATES_ARCHIVE" templates/windows_release_x86_64_console.exe -d "$templates"
+fi
 
 cargo build --locked --release -p gui-godot
 
@@ -72,26 +99,30 @@ cp -r assets "$stage/assets"
 rm -rf "$stage/assets/models" "$stage/assets/cards/french2" "$stage/assets/cards/french4" \
     "$stage/assets/cards/god" "$stage/assets/cards/mephisto" "$stage/assets/cards/back.svg"
 find "$stage/assets" -name '*.svg' -exec sh -c 'for f; do mv "$f" "${f%.svg}.svgraw"; done' sh {} +
-cp target/release/libgui_godot.so "$stage/lib/"
+cp "target/release/$library" "$stage/lib/"
 sed 's#res://\.\./target/\(debug\|release\)/#res://lib/#' godot/grand_coach.gdextension >"$stage/grand_coach.gdextension"
 
 "$godot" --headless --editor --path "$stage" --import --quit >"$work/import.log" 2>&1 || {
     cat "$work/import.log"
     exit 1
 }
-rm -f "$out/grand-coach.x86_64"
-"$godot" --headless --path "$stage" --export-release Linux "$out/grand-coach.x86_64" >"$work/export.log" 2>&1 || {
+rm -f "$out/$executable" "$out/grand-coach.console.exe"
+"$godot" --headless --path "$stage" --export-release "$platform" "$out/$executable" >"$work/export.log" 2>&1 || {
     cat "$work/export.log"
     exit 1
 }
-[ -x "$out/grand-coach.x86_64" ] || {
+[ -f "$out/$executable" ] || {
     cat "$work/export.log"
     echo "export produced no executable" >&2
     exit 1
 }
 
+cp THIRD-PARTY-NOTICES "$out/"
+
 status=0
-(cd "$out" && timeout 120 ./grand-coach.x86_64 --headless -- --smoke) >"$work/smoke.log" 2>&1 || status=$?
+smoke_executable=$executable
+if [ "$platform" = Windows ]; then smoke_executable=grand-coach.console.exe; fi
+(cd "$out" && timeout 120 "./$smoke_executable" --headless -- --smoke) >"$work/smoke.log" 2>&1 || status=$?
 cat "$work/smoke.log"
 if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR\|SMOKE failed' "$work/smoke.log" ||
     ! grep -q '^SMOKE ok ' "$work/smoke.log"; then
@@ -100,7 +131,7 @@ if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR\|SMOKE failed' "$work/smoke.log"
 fi
 {
     echo "# proxy host: $(uname -srm), $(nproc) CPUs, headless (no GPU), Godot ${VERSION}"
-    echo "# binary: $(du -h "$out/grand-coach.x86_64" | cut -f1)  commit: $(git -C "$root" rev-parse --short HEAD)"
+    echo "# binary: $(du -h "$out/$executable" | cut -f1)  commit: $(git -C "$root" rev-parse --short HEAD)"
     grep '^SMOKE ok ' "$work/smoke.log"
 } >"$out/smoke.txt"
 cat "$out/smoke.txt"
