@@ -294,6 +294,7 @@ impl ReplayCoach {
         r.outstanding = None;
         r.requested = true;
         r.end = None;
+        r.taken = false;
         if self.next_review_decision().is_none() {
             self.review.end = Some(ReviewEnd::Finished);
         }

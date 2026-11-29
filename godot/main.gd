@@ -470,8 +470,8 @@ func _replay_comment_lines(comment: Dictionary, context: Dictionary) -> Array[St
 	var chosen: Dictionary = review["chosen"]
 	if review["forced"]:
 		lines.append(texts.tr_key("replay-coach-forced", {"action": _label(chosen["action"], bid, review["hand_game"])}))
-		return lines
-	lines.append(_chosen_line(review))
+	else:
+		lines.append(_chosen_line(review))
 	var alt = comment["alternative"]
 	if alt is Dictionary:
 		lines.append(texts.tr_key("replay-coach-alternative", {"action": _label(alt["action"], bid, review["hand_game"]),
@@ -479,11 +479,139 @@ func _replay_comment_lines(comment: Dictionary, context: Dictionary) -> Array[St
 	if review["status"] != "Complete":
 		lines.append(texts.tr_key("replay-coach-provisional"))
 	var lesson = review["lesson"]
-	if lesson is Dictionary and LESSON_QUESTIONS.has(lesson.keys()[0]):
-		lines.append(texts.tr_key(LESSON_QUESTIONS[lesson.keys()[0]]))
+	if lesson is Dictionary and (LESSON_QUESTIONS.has(lesson.keys()[0]) or lesson.keys()[0] in ["TrumpfVulnerability", "PartnerOvertake"]):
+		if LESSON_QUESTIONS.has(lesson.keys()[0]):
+			lines.append(texts.tr_key(LESSON_QUESTIONS[lesson.keys()[0]]))
 		lines.append(texts.tr_key("coach-moment-no-reason"))
+		lines.append_array(_replay_lesson_lines(lesson, context))
 	else:
 		lines.append(texts.tr_key("replay-coach-fallback"))
+	lines.append_array(_replay_details(review, comment["alternative"], context))
+	return lines
+
+func _mask_cards(mask: int) -> String:
+	var cards: Array[String] = []
+	for i in range(32):
+		if mask & (1 << i):
+			cards.append(_card(i))
+	return ", ".join(cards) if not cards.is_empty() else "–"
+
+func _replay_details(review: Dictionary, alternative: Variant, context: Dictionary) -> Array[String]:
+	var lines: Array[String] = [texts.tr_key("coach-details")]
+	var chosen: Dictionary = review["chosen"]
+	var bid := int(review["bid"])
+	var action := _label(chosen["action"], bid, review["hand_game"])
+	if chosen["compared_with"] != null:
+		var other := _label(chosen["compared_with"], bid, review["hand_game"])
+		lines.append(texts.tr_key("coach-details-comparison", {"action": action, "other": other}))
+		for reason in chosen["reasons"]:
+			var kind: String = reason if reason is String else reason.keys()[0]
+			var suffix: String = {"SameValue": "same", "WithinUncertainty": "uncertain", "WinChance": "win", "Points": "points", "DeclarerPoints": "declarer", "ThrownIn": "thrown-in"}.get(kind, "uncertain")
+			var label := ""
+			if reason is Dictionary:
+				var metric := suffix
+				if kind == "Points" and review["role"] == "Defender":
+					metric = "points-defender"
+				var party: String = {"Bidder": "own", "Declarer": "declarer", "Defender": "defenders"}.get(review["role"], "own")
+				label = texts.tr_key("coach-metric-label-" + metric, {"party": texts.tr_key("coach-party-" + party)}) + ": "
+				suffix += "-more" if reason[kind]["this"] > reason[kind]["other"] else "-less"
+			lines.append("• " + label + texts.tr_key("coach-reason-" + suffix, {"other": other}))
+	for option in [chosen, alternative]:
+		if option is Dictionary:
+			lines.append(texts.tr_key("coach-details-rating", {"action": _label(option["action"], bid, review["hand_game"]), "judgement": texts.tr_key("coach-judgement-" + _kebab(str(option["judgement"])))}))
+	var view := {"players": []}
+	for i in range(context["seats"].size()):
+		view["players"].append({"seat": context["seats"][i], "player": i})
+	for type in ["Known", "Inferred"]:
+		var section: Array[String] = []
+		for consideration in review["considerations"]:
+			if consideration.has(type):
+				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _inferred_line(view, consideration[type])))
+		if not section.is_empty():
+			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
+			lines.append_array(section)
+	lines.append(texts.tr_key("coach-section-basis"))
+	var basis: Dictionary = review["basis"]
+	lines.append(texts.tr_key("replay-coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")))
+	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+	for assumption in review["assumptions"]:
+		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
+	return lines
+
+func _replay_player(context: Dictionary, seat: String) -> String:
+	return _player(context["seats"].find(seat))
+
+func _replay_lesson_lines(lesson: Dictionary, context: Dictionary) -> Array[String]:
+	var kind: String = lesson.keys()[0]
+	var data: Dictionary = lesson[kind]
+	var lines: Array[String] = [texts.tr_key("coach-section-lesson-mechanism" if kind in ["TrumpfVulnerability", "PartnerOvertake"] else "coach-section-lesson-review")]
+	match kind:
+		"RemainingTrumpf":
+			var sets: Dictionary = data["sets"]
+			var skat := "unknown" if sets["skat_unknown"] else "known"
+			lines.append(texts.tr_key("coach-lesson-remaining-trumpf-total", {"kind": "grand" if str(data["game"]) == "Grand" else "suit", "game": _game_name(data["game"]), "count": _popcount(int(sets["total"]))}))
+			for key in ["own", "played", "own_skat", "revealed", "unseen"]:
+				var mask := int(sets[key])
+				if key in ["own_skat", "revealed"] and mask == 0:
+					continue
+				var suffix: String = "skat" if key == "own_skat" else key
+				lines.append(texts.tr_key("coach-lesson-remaining-trumpf-" + suffix, {"count": _popcount(mask), "cards": _mask_cards(mask), "skat": skat}))
+			lines.append(texts.tr_key("coach-lesson-remaining-trumpf-exception-none" if int(sets["unseen"]) == 0 else "coach-lesson-remaining-trumpf-exception", {"skat": skat}))
+			lines.append(texts.tr_key("coach-lesson-remaining-trumpf-transfer"))
+		"ProvenVoid":
+			for v in data["voids"]:
+				var follow: Variant = v["follow"]
+				var what := _class_name(follow)
+				lines.append(texts.tr_key("coach-lesson-proven-void-evidence", {"trick": int(v["trick"]), "player": _replay_player(context, v["seat"]), "card": _card(int(v["card"])), "led": _card(int(v["led"])), "class": what, "follow": "trumpf" if follow is String else "suit"}))
+				var case := "null" if str(data["game"]) == "Null" else ("trumpf" if follow is String else "suit")
+				lines.append(texts.tr_key("coach-lesson-proven-void-exception", {"case": case, "class": what}))
+				lines.append(texts.tr_key("coach-lesson-proven-void-transfer", {"class": what}))
+		"TrumpfVulnerability":
+			for threat in data["threats"]:
+				var suit := _suit_name(int(threat["card"]) / 8)
+				lines.append(texts.tr_key("coach-lesson-trumpf-vulnerability-evidence", {"player": _replay_player(context, threat["seat"]), "card": _card(int(threat["card"])), "suit": suit, "certainty": str(threat["certainty"]).to_lower(), "count": _popcount(int(threat["suit_unseen"])), "trumps": _popcount(int(threat["trumpf_unseen"]))}))
+				lines.append(texts.tr_key("coach-lesson-trumpf-vulnerability-rule", {"suit": suit}))
+			for key in ["coach-lesson-trumpf-vulnerability-exception", "coach-lesson-trumpf-vulnerability-transfer"]:
+				lines.append(texts.tr_key(key))
+		"PartnerOvertake":
+			var overtake: Dictionary = data["overtake"]
+			var player := _replay_player(context, overtake["partner"])
+			var follow: Variant = overtake["led"]
+			var what := _class_name(follow)
+			var way := "both" if int(overtake["higher"]) != 0 and overtake["trumping"] else ("trump" if overtake["trumping"] else "follow")
+			lines.append(texts.tr_key("coach-lesson-partner-overtake-evidence", {"declarer": _replay_player(context, overtake["declarer"]), "best": _card(int(overtake["best"])), "card": _card(int(overtake["card"])), "player": player}))
+			lines.append(texts.tr_key("coach-lesson-partner-overtake-ways", {"player": player, "way": way, "cards": _mask_cards(int(overtake["higher"])), "class": what, "certainty": str(overtake["certainty"]).to_lower()}))
+			lines.append(texts.tr_key("coach-lesson-partner-overtake-rule", {"player": player, "class": what, "case": "trumpf" if follow is String else "suit"}))
+			for key in ["coach-lesson-partner-overtake-exception", "coach-lesson-partner-overtake-transfer"]:
+				lines.append(texts.tr_key(key))
+		"HandStructure":
+			for s in data["games"]:
+				var game_kind := "grand" if str(s["game"]) == "Grand" else "suit"
+				var spitzen := texts.tr_key("coach-lesson-spitzen", {"case": "mit" if s["spitzen"]["mit"] else "ohne", "count": int(s["spitzen"]["count"])})
+				lines.append(texts.tr_key("coach-lesson-hand-structure-game", {"game": _game_name(s["game"]), "kind": game_kind, "count": _popcount(int(s["trumpf"])), "cards": _mask_cards(int(s["trumpf"])), "value": spitzen}))
+				if int(s["skat_trumpf"]) != 0:
+					lines.append(texts.tr_key("coach-lesson-hand-structure-discarded", {"count": _popcount(int(s["skat_trumpf"])), "cards": _mask_cards(int(s["skat_trumpf"]))}))
+				if s["skat"] == "Unknown":
+					lines.append(texts.tr_key("coach-lesson-hand-structure-range", {"kind": game_kind, "case": "fixed" if s["counts"]["low"] == s["counts"]["high"] else "range", "min": int(s["counts"]["low"]), "max": int(s["counts"]["high"]), "count": int(s["trumpf_most"])}))
+			if not data["games"].is_empty():
+				lines.append(texts.tr_key("coach-lesson-hand-structure-skat", {"skat": str(data["games"][0]["skat"]).to_lower()}))
+			for key in ["coach-lesson-hand-structure-exception", "coach-lesson-preplay-model", "coach-lesson-hand-structure-transfer"]:
+				lines.append(texts.tr_key(key))
+		"GameValue":
+			lines.append(texts.tr_key("coach-lesson-game-value-bid", {"case": "call" if data["bidding"] else "declarer", "value": int(data["value"])}))
+			for game in data["games"]:
+				var entries: Array[String] = []
+				for c in game[1]:
+					var contract: Dictionary = c["contract"]
+					var contract_kind := "handouvert" if contract["hand"] and contract["ouvert"] else ("hand" if contract["hand"] else ("ouvert" if contract["ouvert"] else "plain"))
+					entries.append(texts.tr_key("coach-lesson-game-value-entry", {"kind": contract_kind, "value": _range_text(c["range"]), "case": str(c["reach"]).to_lower()}))
+				lines.append(texts.tr_key("coach-lesson-game-value-game", {"game": _game_name(game[0]), "value": " · ".join(entries)}))
+			lines.append(texts.tr_key("coach-lesson-game-value-skat", {"skat": "unknown" if data["skat"] == "Unknown" else "known"}))
+			lines.append(texts.tr_key("coach-lesson-game-value-levels"))
+			if data["kontra_re"]:
+				lines.append(texts.tr_key("coach-lesson-game-value-kontra"))
+			for key in ["coach-lesson-game-value-exception", "coach-lesson-preplay-model", "coach-lesson-game-value-transfer"]:
+				lines.append(texts.tr_key(key))
 	return lines
 
 func _kebab(name: String) -> String:

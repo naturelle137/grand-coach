@@ -1800,6 +1800,8 @@ fn wait_replay(adapter: &mut Adapter) {
 #[test]
 fn replay_comment_hindsight_and_review_equal_the_direct_skat_app_result() {
     let (mut adapter, mut direct, _) = opened_recording(11, "replay-coach");
+    let history_path = temp_file("replay-history");
+    adapter.use_learning_file(history_path.clone());
     assert_eq!(
         coach_json(&adapter)["coach"],
         serde_json::to_value(direct.view()).unwrap()
@@ -1867,6 +1869,18 @@ fn replay_comment_hindsight_and_review_equal_the_direct_skat_app_result() {
         wire["coach"]["review"],
         serde_json::to_value(direct.review_status()).unwrap()
     );
+    let stored = skat_app::LearningHistory::open_local(&history_path).unwrap();
+    assert_eq!(
+        stored.strategic_reviews(),
+        &[direct.take_review_record().unwrap()]
+    );
+    let mut reopened = Adapter::new(&json(&config(11))).unwrap();
+    reopened.use_learning_file(history_path.clone());
+    assert_eq!(
+        reopened.learning_summary_json(),
+        adapter.learning_summary_json()
+    );
+    std::fs::remove_file(history_path).unwrap();
     let done = &wire["coach"]["review"]["Done"];
     assert!(done["moments"].as_array().unwrap().len() <= 3);
     for moment in done["moments"].as_array().unwrap() {
@@ -1879,7 +1893,9 @@ fn replay_comment_hindsight_and_review_equal_the_direct_skat_app_result() {
 
 #[test]
 fn replay_work_can_be_cancelled_and_never_reaches_another_recording() {
-    let (mut adapter, direct, path) = opened_recording(12, "replay-cancel");
+    let (mut adapter, mut direct, path) = opened_recording(12, "replay-cancel");
+    let history_path = temp_file("replay-cancel-history");
+    adapter.use_learning_file(history_path.clone());
     let choice = direct
         .decisions()
         .iter()
@@ -1898,6 +1914,25 @@ fn replay_work_can_be_cancelled_and_never_reaches_another_recording() {
     wait_replay(&mut adapter);
     let wire = coach_json(&adapter);
     assert_eq!(wire["coach"]["review"]["Done"]["end"], "Cancelled");
+    assert!(direct.request_review());
+    direct.cancel_review();
+    let stored = skat_app::LearningHistory::open_local(&history_path).unwrap();
+    assert_eq!(
+        stored.strategic_reviews(),
+        &[direct.take_review_record().unwrap()]
+    );
+    assert!(adapter.replay_review().unwrap());
+    wait_replay(&mut adapter);
+    assert!(direct.request_review());
+    while let Some(job) = direct.review_job() {
+        direct.finish_review(job.run(None)).unwrap();
+    }
+    let stored = skat_app::LearningHistory::open_local(&history_path).unwrap();
+    assert_eq!(
+        stored.strategic_reviews(),
+        &[direct.take_review_record().unwrap()]
+    );
+    std::fs::remove_file(history_path).unwrap();
 
     // Opening a recording again replaces the coach: a running analysis of the
     // old one is dropped and its result is refused.

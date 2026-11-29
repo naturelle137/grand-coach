@@ -923,7 +923,7 @@ func announce(table: Node, view: Dictionary, announces: Array) -> void:
 
 # Comment, hindsight and review of the opened recording, each only on request
 # and navigating to the decision.
-func check_replay_coach(table: Node) -> void:
+func check_replay_coach(table: Node, lang: String) -> void:
 	var ui = table.get_node("Replay/Content/CoachScroll/Coach")
 	var tr = table.texts
 	assert(ui.get_node("Title").text == tr.tr_key("replay-coach-title"))
@@ -951,6 +951,18 @@ func check_replay_coach(table: Node) -> void:
 	await wait_for(func(): return not ui.get_node("Buttons/Cancel").visible, table)
 	var text: String = ui.get_node("Comment").text
 	assert(text.contains(tr.tr_key("replay-coach-comment-historical")), text)
+	var result: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
+	var result_review: Dictionary = result["status"]["Ready"]["review"]
+	assert(text.contains(tr.tr_key("coach-details")), text)
+	assert(text.contains(tr.tr_key("coach-section-basis")), text)
+	if result_review["lesson"] is Dictionary and table.LESSON_QUESTIONS.has(result_review["lesson"].keys()[0]):
+		var evidence: Array[String] = table._replay_lesson_lines(result_review["lesson"], result["context"])
+		for line in evidence:
+			assert(text.contains(line), text)
+	if OS.has_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS"):
+		await process_frame
+		await process_frame
+		assert(table.get_node("Replay").get_texture().get_image().save_png(OS.get_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS").path_join(lang + ".png")) == OK)
 	assert(ui.get_node("Buttons/Request").text == tr.tr_key("replay-coach-retry"))
 	ui.get_node("Buttons/Hindsight").pressed.emit()
 	await wait_for(func(): return not ui.get_node("Buttons/Cancel").visible, table)
@@ -1021,7 +1033,7 @@ func check_recording(table: Node, lang: String) -> void:
 	table.get_node("RecordingFile").hide()
 	await process_frame
 	assert(table.get_node("Replay").visible and table.replay_index == 0)
-	await check_replay_coach(table)
+	await check_replay_coach(table, lang)
 	var total: int = table.replay_total
 	assert(total > 0)
 	if OS.has_environment("GODOT_REPLAY_SCREENSHOTS"):

@@ -217,6 +217,7 @@ impl Learning {
 impl Drop for Adapter {
     fn drop(&mut self) {
         self.cancel.cancel();
+        self.replay_stop();
     }
 }
 
@@ -593,13 +594,29 @@ impl Adapter {
         }
         r.review_started = Some(Instant::now());
         r.start_review();
+        self.record_replay_review();
         Ok(true)
     }
 
     /// Cancels the running review; analysed decisions are kept.
     pub fn replay_review_cancel(&mut self) -> Result<(), AdapterError> {
         self.replaying()?.stop_review();
+        self.record_replay_review();
         Ok(())
+    }
+
+    fn record_replay_review(&mut self) {
+        let record = self
+            .replaying
+            .as_mut()
+            .and_then(|r| r.coach.take_review_record());
+        if let Some(record) = record
+            && self.learning.history.record_strategic(&record) == Ok(true)
+            && !self.learning.damaged
+            && let Some(path) = &self.learning.path
+        {
+            let _ = self.learning.history.save_local(path);
+        }
     }
 
     /// Stops all replay work (the window was closed); the opened recording
@@ -610,6 +627,7 @@ impl Adapter {
             r.coach.cancel();
             r.stop_review();
         }
+        self.record_replay_review();
     }
 
     /// Applies finished replay analyses. `true` if the coach view changed.
@@ -622,12 +640,13 @@ impl Adapter {
             changed = true;
             match done {
                 ReplayDone::Comment(result) => {
-                    r.comment = None;
-                    let _ = r.coach.finish(result);
+                    if r.coach.finish(result).is_ok() {
+                        r.comment = None;
+                    }
                 }
                 ReplayDone::Review(result) => {
-                    r.review = None;
                     if r.coach.finish_review(result).is_ok() {
+                        r.review = None;
                         if r.review_started
                             .is_some_and(|t| t.elapsed() >= REPLAY_REVIEW_TIME_LIMIT)
                         {
@@ -639,6 +658,7 @@ impl Adapter {
                 }
             }
         }
+        self.record_replay_review();
         changed
     }
 
@@ -780,5 +800,85 @@ impl Adapter {
     /// `true` while an opponent computation has not been collected.
     pub fn busy(&self) -> bool {
         self.in_flight
+    }
+}
+
+#[cfg(test)]
+mod replay_race_tests {
+    use super::*;
+
+    fn adapter() -> Adapter {
+        let recording: GameRecording = serde_json::from_str(include_str!(
+            "../../skat-app/tests/fixtures/recordings/herz.json"
+        ))
+        .unwrap();
+        let mut adapter =
+            Adapter::new(&serde_json::to_string(&SessionConfig::default()).unwrap()).unwrap();
+        let (sender, receiver) = channel();
+        adapter.replaying = Some(Replaying {
+            coach: ReplayCoach::open(
+                &recording,
+                Budget {
+                    samples: 2,
+                    nodes_per_task: 200_000,
+                },
+            )
+            .unwrap(),
+            sender,
+            receiver,
+            comment: None,
+            review: None,
+            review_started: None,
+        });
+        adapter
+    }
+
+    #[test]
+    fn stale_comment_does_not_clear_new_cancellation_handle() {
+        let mut adapter = adapter();
+        let r = adapter.replaying.as_mut().unwrap();
+        r.coach.select(Some(0));
+        let old = r.coach.request().unwrap();
+        let cancelled = Cancel::new();
+        cancelled.cancel();
+        let old_result = old.run(Some(&cancelled));
+        r.coach.cancel();
+        r.coach.select(Some(1));
+        let _new_job = r.coach.request().unwrap();
+        let current = Cancel::new();
+        r.comment = Some(current.clone());
+        r.sender.send(ReplayDone::Comment(old_result)).unwrap();
+        adapter.replay_poll();
+        adapter.replay_cancel().unwrap();
+        assert!(current.is_cancelled());
+    }
+
+    #[test]
+    fn stale_review_does_not_clear_new_cancellation_handle_on_close() {
+        let mut adapter = adapter();
+        let r = adapter.replaying.as_mut().unwrap();
+        assert!(r.coach.request_review());
+        let old = r.coach.review_job().unwrap();
+        let cancelled = Cancel::new();
+        cancelled.cancel();
+        let old_result = old.run(Some(&cancelled));
+        r.coach.cancel_review();
+        assert!(r.coach.request_review());
+        let _new_job = r.coach.review_job().unwrap();
+        let current = Cancel::new();
+        r.review = Some(current.clone());
+        r.sender.send(ReplayDone::Review(old_result)).unwrap();
+        adapter.replay_poll();
+        adapter.replay_stop();
+        assert!(current.is_cancelled());
+    }
+
+    #[test]
+    fn dropping_adapter_cancels_replay_workers() {
+        let mut adapter = adapter();
+        let current = Cancel::new();
+        adapter.replaying.as_mut().unwrap().comment = Some(current.clone());
+        drop(adapter);
+        assert!(current.is_cancelled());
     }
 }
