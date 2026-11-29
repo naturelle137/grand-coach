@@ -1,9 +1,8 @@
-# Release notes: 1.0 candidate
+# Release notes: 1.0.0
 
-Status: draft for the 1.0 candidate. The workspace version is 1.0.0-rc.1; no
-tag, release or upload exists, and
-[packaging](packaging.md) describes only private RC archives. Statements below
-repeat existing documents and add no new evidence.
+The workspace version is 1.0.0. Historical candidate evidence below applies
+only to the commits named; the final release requires fresh checks on its
+exact integrated commit. See [packaging](packaging.md) for prerequisites.
 
 ## Scope
 
@@ -120,15 +119,15 @@ remain open beyond what the smoke and the `complete`/screenshot jobs cover.
   commands and controllers rather than clicking widgets, use short series
   where noted, and are not interactive play; Linux packages are dynamically
   linked with a glibc 2.39 baseline ([packaging](packaging.md)).
-- **Unsigned private RCs.** Checksums identify bytes but do not authenticate
+- **Unsigned packages.** Checksums identify bytes but do not authenticate
   a release ([packaging](packaging.md)).
 - **No coordination between instances.** Two simultaneous instances share
   the history file and the last save wins ([packaging](packaging.md)).
 
 ## Zusammenfassung (DE)
 
-Dies ist der Entwurf der Release Notes für den 1.0-Kandidaten; Tags und
-Veröffentlichung bleiben ausstehend. Getestet sind Linux
+Diese Hinweise beschreiben Version 1.0.0. Frühere Testergebnisse gelten nur
+für den jeweils genannten Commit; die Veröffentlichung erfordert neue Prüfungen. Getestet sind Linux
 (Ubuntu 24.04 CI) und Windows (Server 2025 CI mit Software-OpenGL); andere
 Plattformen und echte Windows-11-Hardware gelten nicht als verifiziert.
 Installation, Datenort und Upgrade stehen in [packaging](packaging.md).

@@ -805,9 +805,29 @@ func coach_text_flow(lang: String) -> void:
 	await process_frame
 
 func play_series(lang: String) -> void:
+	var path := "user://interaction-deck-%s.cfg" % lang
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var table = load("res://main.tscn").instantiate()
-	table.settings_path = "user://interaction-settings.cfg"
+	table.settings_path = path
 	root.add_child(table)
+	assert(table.deck == "german")
+	var original_face = table._face(0)
+	var deck_index := 1 if lang == "de" else 2
+	var selector = table.get_node("Layout/Deck")
+	selector.select(deck_index)
+	selector.item_selected.emit(deck_index)
+	assert(table.deck == table.DECKS[deck_index])
+	assert(table._face(0) != original_face)
+	for node in table.get_node("Layout/Hand").get_children():
+		assert(node.texture_normal == table._face(int(node.name.trim_prefix("Card"))))
+	table.queue_free()
+	await process_frame
+	table = load("res://main.tscn").instantiate()
+	table.settings_path = path
+	root.add_child(table)
+	assert(table.deck == table.DECKS[deck_index])
+	assert(table.get_node("Layout/Deck").selected == deck_index)
 	for label_lang in ["de", "en"]:
 		assert(table.texts.load_language(label_lang))
 		assert(table._label({"Bid": 18}, 18, false) == table.texts.tr_key("button-bid", {"value": 18}))
@@ -825,12 +845,18 @@ func play_series(lang: String) -> void:
 		language.item_selected.emit(selected)
 		assert(table.texts.language == ["de", "en"][selected])
 		assert(language.tooltip_text == table.texts.tr_key("setting-language"))
+		assert(table.get_node("Layout/Deck").tooltip_text == table.texts.tr_key("setting-deck"))
+		assert(table.get_node("Layout/Deck").accessibility_name == table.texts.tr_key("setting-deck"))
+		for i in range(table.DECKS.size()):
+			assert(table.get_node("Layout/Deck").get_item_text(i) == table.texts.tr_key("deck-" + table.DECKS[i]))
 		assert(table.texts.tr_key("trick-current") in table.get_node("Layout/Table").text)
 	var saw_augen := false
 	var saw_bid := false
 	var saw_play := false
 	var saw_next := false
 	var saw_card_click := false
+	var saw_deck_trick := false
+	var checked_faces := {}
 	var saw_discard := false
 	var saw_announce := false
 	var saw_skat := false
@@ -892,7 +918,17 @@ func play_series(lang: String) -> void:
 			func(node): return not node.is_queued_for_deletion())
 		assert(hand_nodes.size() == view["hand"].size() and trick_nodes.size() == view["current_trick"].size())
 		for node in hand_nodes + trick_nodes:
-			assert(node.texture_normal != null)
+			var card := int(node.name.trim_prefix("Card"))
+			assert(node.texture_normal != null and node.texture_normal == table._face(card))
+			if not checked_faces.has(card):
+				var name := "%s-%s" % [["kreuz", "pik", "herz", "karo"][card / 8],
+					["sieben", "acht", "neun", "zehn", "bube", "dame", "koenig", "ass"][card % 8]]
+				var image := Image.new()
+				assert(image.load_svg_from_string(FileAccess.get_file_as_string(table._asset("cards/%s/%s.svg" % [table.deck, name])), 0.4) == OK)
+				assert(node.texture_normal.get_image().get_data() == image.get_data())
+				checked_faces[card] = true
+		if not hand_nodes.is_empty() and not trick_nodes.is_empty():
+			saw_deck_trick = true
 		if view["opponent_to_move"]:
 			continue
 		var enabled = hand_nodes.filter(func(node): return not node.disabled)
@@ -936,6 +972,7 @@ func play_series(lang: String) -> void:
 		if view["series_finished"]:
 			await check_recording(table, lang)
 			check_sheet(table, view)
+			assert(saw_deck_trick)
 			assert(saw_augen and saw_bid and saw_play and saw_next and saw_card_click and saw_discard and saw_announce and saw_skat and actions.is_empty())
 			if OS.has_environment("GODOT_SHEET_SCREENSHOTS"):
 				table.texts.load_language(lang)
