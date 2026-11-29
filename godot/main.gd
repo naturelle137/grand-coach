@@ -5,6 +5,7 @@ var app := SkatApp.new()
 var failed := false
 var texts := preload("res://i18n.gd").new()
 var faces := {}
+var deck := "german"
 var figure_keys: Array = []
 var cast_keys := ["", "", ""]  # figure key per seat; "" for the human
 var portraits := {}
@@ -31,6 +32,7 @@ var training_active := false
 var discard_selection: Array[int] = []
 const COACH_LEVELS := ["Off", "OnRequest", "Important", "EveryMove"]
 const COACH_LEVEL_KEYS := ["coach-level-off", "coach-level-on-request", "coach-level-important", "coach-level-every-move"]
+const DECKS := ["german", "french4", "french2"]
 const LEVELS := ["Rookie", "Easy", "Medium", "Strong"]
 const MODES := ["Levels", "Goldfish", "Mephisto", "GodMode"]
 const MODE_KEYS := ["mode-levels", "mode-goldfish", "mode-mephisto", "mode-god"]
@@ -42,6 +44,9 @@ func _ready() -> void:
 	var language := "en" if OS.get_locale_language() == "en" else "de"
 	var settings := ConfigFile.new()
 	if settings.load(settings_path) == OK:
+		var saved_deck = settings.get_value("display", "deck", deck)
+		if saved_deck in DECKS:
+			deck = saved_deck
 		var saved = settings.get_value("display", "language", language)
 		if saved in ["de", "en"]:
 			language = saved
@@ -73,6 +78,10 @@ func _ready() -> void:
 	$Layout/Language.add_item(texts.tr_key("language-en"))
 	$Layout/Language.select(1 if texts.language == "en" else 0)
 	$Layout/Language.item_selected.connect(_language_changed)
+	for item in DECKS:
+		$Layout/Deck.add_item(texts.tr_key("deck-" + item))
+	$Layout/Deck.select(DECKS.find(deck))
+	$Layout/Deck.item_selected.connect(_deck_changed)
 	$Layout/KontraRe.button_pressed = kontra_re
 	$Layout/KontraRe.toggled.connect(_kontra_re_changed)
 	$Layout/OpenDisplay.button_pressed = open_display
@@ -487,6 +496,12 @@ func _language_changed(index: int) -> void:
 		_save_setting("display", "language", texts.language)
 		_show()
 
+func _deck_changed(index: int) -> void:
+	deck = DECKS[index]
+	faces.clear()
+	_save_setting("display", "deck", deck)
+	_show()
+
 func _kontra_re_changed(enabled: bool) -> void:
 	$Layout/KontraRe.set_pressed_no_signal(kontra_re)
 	pending_setting = {"kontra_re": enabled}
@@ -620,7 +635,7 @@ func _face(index: int) -> Texture2D:
 	if not faces.has(index):
 		var name := "%s-%s" % [["kreuz", "pik", "herz", "karo"][index / 8],
 			["sieben", "acht", "neun", "zehn", "bube", "dame", "koenig", "ass"][index % 8]]
-		var path := _asset("cards/german/%s.svg" % name)
+		var path := _asset("cards/%s/%s.svg" % [deck, name])
 		var image := Image.new()
 		faces[index] = null
 		if image.load_svg_from_string(FileAccess.get_file_as_string(path), 0.4) == OK:
@@ -802,6 +817,9 @@ func _show() -> void:
 		_training_show()
 	$Layout/RecordingFiles/SaveRecording.disabled = not (view["can_next_game"] or view["series_finished"])
 	$Layout/Language.tooltip_text = texts.tr_key("setting-language")
+	$Layout/Deck.tooltip_text = texts.tr_key("setting-deck")
+	for j in range(DECKS.size()):
+		$Layout/Deck.set_item_text(j, texts.tr_key("deck-" + DECKS[j]))
 	$Layout/KontraRe.text = texts.tr_key("option-kontra-re")
 	$Layout/OpenDisplay.text = texts.tr_key("option-open-display")
 	$Layout/OpenDisplay.tooltip_text = texts.tr_key("option-open-display-description")

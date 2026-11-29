@@ -65,8 +65,7 @@ mkdir -p "$stage/lib"
 cp godot/*.gd godot/*.tscn godot/project.godot godot/export_presets.cfg "$stage/"
 cp -r godot/tests "$stage/tests"
 cp -r assets "$stage/assets"
-rm -rf "$stage/assets/models" "$stage/assets/cards/french2" "$stage/assets/cards/french4" \
-    "$stage/assets/cards/god" "$stage/assets/cards/mephisto" "$stage/assets/cards/back.svg"
+rm -rf "$stage/assets/models" "$stage/assets/cards/god" "$stage/assets/cards/mephisto" "$stage/assets/cards/back.svg"
 find "$stage/assets" -name '*.svg' -exec sh -c 'for f; do mv "$f" "${f%.svg}.svgraw"; done' sh {} +
 cp target/release/libgui_godot.so "$stage/lib/"
 sed 's#res://\.\./target/\(debug\|release\)/#res://lib/#' godot/grand_coach.gdextension >"$stage/grand_coach.gdextension"
