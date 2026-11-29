@@ -8,6 +8,7 @@ func run() -> void:
 	localization()
 	await settings_persistence()
 	await bidding_reachable()
+	await accessibility_flow()
 	for lang in ["de", "en"]:
 		await practice_history_flow(lang)
 		await assist_flow(lang)
@@ -25,6 +26,45 @@ func run() -> void:
 		await play_series(lang)
 	print("Godot interaction: German and English bidding, cards, dialogues, next game and finished series")
 	quit(0)
+
+func accessibility_flow() -> void:
+	for lang in ["de", "en"]:
+		var table = load("res://main.tscn").instantiate()
+		table.settings_path = "user://accessibility-test.cfg"
+		root.add_child(table)
+		table.texts.load_language(lang)
+		table._show()
+		var scale: OptionButton = table.get_node("Layout/Scale")
+		assert(scale.accessibility_name == table.texts.tr_key("godot-display-scale"))
+		assert(scale.accessibility_name != "godot-display-scale")
+		scale.item_selected.emit(2)
+		assert(root.content_scale_factor == 1.5)
+		scale.item_selected.emit(0)
+		assert(root.content_scale_factor == 1.0)
+		var history: Button = table.get_node("Layout/PracticeControls/HistoryButton")
+		history.grab_focus()
+		var tab := InputEventKey.new()
+		tab.keycode = KEY_TAB
+		tab.pressed = true
+		Input.parse_input_event(tab)
+		await process_frame
+		assert(not history.has_focus() and root.gui_get_focus_owner() != null)
+		tab = InputEventKey.new()
+		tab.keycode = KEY_TAB
+		tab.pressed = false
+		Input.parse_input_event(tab)
+		history.grab_focus()
+		table._history()
+		await process_frame
+		table.get_node("History").hide()
+		await process_frame
+		await process_frame
+		assert(history.has_focus())
+		for card in table.get_node("Layout/Hand").get_children():
+			assert(card.accessibility_name == card.tooltip_text and card.accessibility_name != "")
+		table.queue_free()
+		await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://accessibility-test.cfg"))
 
 func bidding_reachable() -> void:
 	root.size = Vector2i(1152, 648)
@@ -747,6 +787,7 @@ func play_series(lang: String) -> void:
 		assert(table.texts.language == ["de", "en"][selected])
 		assert(language.tooltip_text == table.texts.tr_key("setting-language"))
 		assert(table.texts.tr_key("trick-current") in table.get_node("Layout/Table").text)
+	var saw_augen := false
 	var saw_bid := false
 	var saw_play := false
 	var saw_next := false
@@ -760,6 +801,48 @@ func play_series(lang: String) -> void:
 		await process_frame
 		assert(not table.failed, table.get_node("Layout/Status").text)
 		var view: Dictionary = JSON.parse_string(table.app.view())
+		if not saw_augen and int(view["tricks_played"]) > 0:
+			var button: Button = table.get_node("Layout/AugenReveal")
+			var label: Label = table.get_node("Layout/Augen")
+			button.grab_focus()
+			var key := InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.pressed = true
+			Input.parse_input_event(key)
+			await process_frame
+			assert(table.augen_held and table.texts.tr_key("augen-hidden") not in label.text)
+			button.release_focus()
+			assert(not table.augen_held and table.texts.tr_key("augen-hidden") in label.text)
+			button.grab_focus()
+			key = InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.pressed = false
+			Input.parse_input_event(key)
+			await process_frame
+			key.pressed = true
+			Input.parse_input_event(key)
+			await process_frame
+			assert(table.augen_held)
+			table.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+			assert(not table.augen_held and table.texts.tr_key("augen-hidden") in label.text)
+			key = InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.pressed = false
+			Input.parse_input_event(key)
+			await process_frame
+			assert(not table.augen_held and table.texts.tr_key("augen-hidden") in label.text)
+			key.pressed = true
+			Input.parse_input_event(key)
+			await process_frame
+			assert(table.augen_held)
+			key = InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.pressed = false
+			Input.parse_input_event(key)
+			await process_frame
+			assert(not table.augen_held and table.texts.tr_key("augen-hidden") in label.text)
+			saw_augen = true
+			continue
 		if not captured and OS.has_environment("GODOT_SCREENSHOT") and not view["current_trick"].is_empty():
 			assert(table._trick(view["current_trick"]) in table.get_node("Layout/Table").text)
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT"))
@@ -784,7 +867,19 @@ func play_series(lang: String) -> void:
 		assert(enabled.size() == plays.size())
 		if not enabled.is_empty() and not saw_card_click and view["legal_actions"].size() == plays.size():
 			saw_card_click = true
-			enabled[0].pressed.emit()
+			enabled[0].grab_focus()
+			var before: String = table.app.view()
+			var key := InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.pressed = true
+			Input.parse_input_event(key)
+			await process_frame
+			key = InputEventKey.new()
+			key.keycode = KEY_SPACE
+			key.pressed = false
+			Input.parse_input_event(key)
+			await process_frame
+			assert(table.app.view() != before)
 			continue
 		var actions: Array = view["legal_actions"]
 		var buttons = table.get_node("Layout/Scroll/Actions").get_children().filter(
@@ -802,7 +897,7 @@ func play_series(lang: String) -> void:
 		if view["series_finished"]:
 			await check_recording(table, lang)
 			check_sheet(table, view)
-			assert(saw_bid and saw_play and saw_next and saw_card_click and saw_discard and saw_announce and saw_skat and actions.is_empty())
+			assert(saw_augen and saw_bid and saw_play and saw_next and saw_card_click and saw_discard and saw_announce and saw_skat and actions.is_empty())
 			if OS.has_environment("GODOT_SHEET_SCREENSHOTS"):
 				table.texts.load_language(lang)
 				table._show()
