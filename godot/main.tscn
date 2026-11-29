@@ -114,8 +114,73 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Trick" type="HBoxContainer" parent="Layout"]
+[node name="GameStatus" type="Label" parent="Layout"]
 layout_mode = 2
+autowrap_mode = 2
+
+[node name="CoachBasis" type="Label" parent="Layout"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="TableArea" type="HFlowContainer" parent="Layout"]
+layout_mode = 2
+
+[node name="Cast" type="HBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="Trick" type="HBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="Side" type="VBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="LastTrickTitle" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="LastTrick" type="HBoxContainer" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="LastTrickWinner" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="SeatInfo" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="SeriesBox" type="HFlowContainer" parent="Layout"]
+layout_mode = 2
+
+[node name="Free" type="CheckBox" parent="Layout/SeriesBox"]
+layout_mode = 2
+
+[node name="GamesLabel" type="Label" parent="Layout/SeriesBox"]
+layout_mode = 2
+
+[node name="Games" type="SpinBox" parent="Layout/SeriesBox"]
+layout_mode = 2
+min_value = 3.0
+max_value = 72.0
+value = 3.0
+
+[node name="ShowSeed" type="CheckBox" parent="Layout/SeriesBox"]
+layout_mode = 2
+
+[node name="SeedLabel" type="Label" parent="Layout/SeriesBox"]
+layout_mode = 2
+
+[node name="Seed" type="LineEdit" parent="Layout/SeriesBox"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+
+[node name="StartSeries" type="Button" parent="Layout/SeriesBox"]
+layout_mode = 2
+
+[node name="EndSeries" type="Button" parent="Layout/SeriesBox"]
+layout_mode = 2
+
+[node name="SeedNote" type="Label" parent="Layout"]
+layout_mode = 2
+autowrap_mode = 2
 
 [node name="Hand" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
@@ -230,9 +295,6 @@ layout_mode = 2
 autowrap_mode = 2
 
 [node name="Buttons" type="VBoxContainer" parent="Layout/Dialogue"]
-layout_mode = 2
-
-[node name="Cast" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Layout"]

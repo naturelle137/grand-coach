@@ -12,6 +12,11 @@ var portraits := {}
 var settings_path := "user://settings.cfg"
 var kontra_re := false
 var open_display := false
+var series_free := false
+var games := 3
+var show_seed := false
+var seed_text := ""
+const MAX_SEED := "18446744073709551615"
 var levels := ["Easy", "Easy"]
 var engine := "Classic"
 var mode := "Levels"
@@ -61,6 +66,11 @@ func _ready() -> void:
 			language = saved
 		kontra_re = settings.get_value("game", "kontra_re", false) == true
 		open_display = settings.get_value("game", "open_display", false) == true
+		series_free = settings.get_value("game", "series_free", false) == true
+		var saved_games = settings.get_value("game", "games", 3)
+		if saved_games is int and saved_games >= 3 and saved_games <= 72:
+			games = saved_games
+		show_seed = settings.get_value("game", "show_seed", false) == true
 		counting_aid = settings.get_value("assist", "counting_aid", false) == true
 		quiz = settings.get_value("assist", "quiz", false) == true
 		show_figures = settings.get_value("assist", "figures", false) == true
@@ -100,6 +110,22 @@ func _ready() -> void:
 	$Layout/KontraRe.toggled.connect(_kontra_re_changed)
 	$Layout/OpenDisplay.button_pressed = open_display
 	$Layout/OpenDisplay.toggled.connect(_open_display_changed)
+	# Table, status and series controls come before the settings.
+	var at: int = $Layout/Table.get_index() + 1
+	for name in ["GameStatus", "CoachBasis", "TableArea", "SeriesBox", "SeedNote"]:
+		$Layout.move_child($Layout.get_node(name), at)
+		at += 1
+	seed_text = _fresh_seed()
+	$Layout/SeriesBox/Free.button_pressed = series_free
+	$Layout/SeriesBox/Free.toggled.connect(_series_draft_changed)
+	$Layout/SeriesBox/Games.value = games
+	$Layout/SeriesBox/Games.value_changed.connect(_series_draft_changed)
+	$Layout/SeriesBox/ShowSeed.button_pressed = show_seed
+	$Layout/SeriesBox/ShowSeed.toggled.connect(_show_seed_changed)
+	$Layout/SeriesBox/Seed.text = seed_text
+	$Layout/SeriesBox/Seed.text_changed.connect(_series_draft_changed)
+	$Layout/SeriesBox/StartSeries.pressed.connect(_series_start_pressed)
+	$Layout/SeriesBox/EndSeries.pressed.connect(_act.bind("EndSeries"))
 	$Layout/CountingAid.button_pressed = counting_aid
 	$Layout/CountingAid.toggled.connect(_assist_changed)
 	$Layout/Quiz.button_pressed = quiz
@@ -918,15 +944,70 @@ func _mode_note() -> String:
 			return "%s %s" % [texts.tr_key("mode-god-description"), texts.tr_key("option-open-display-god")]
 	return ""
 
-func _start_series() -> void:
-	_augen_up()
-	var config := {"seed": 1, "series": {"Fixed": 3}, "kontra_re": kontra_re,
+# The series seed defaults to the current time; GRAND_COACH_SEED fixes it
+# (as in egui). It only needs to be typed when "Show seed" is on.
+func _fresh_seed() -> String:
+	var fixed := OS.get_environment("GRAND_COACH_SEED")
+	if _seed_valid(fixed):
+		return fixed
+	return str(int(Time.get_unix_time_from_system() * 1000.0))
+
+# A u64 as decimal text: GDScript integers are signed, so it is compared as text.
+func _seed_valid(text: String) -> bool:
+	var t := text.strip_edges()
+	if t.is_empty() or t.length() > MAX_SEED.length() or not t.is_valid_int() or t.begins_with("-") or t.begins_with("+"):
+		return false
+	return t.length() < MAX_SEED.length() or t <= MAX_SEED
+
+func _series_draft_changed(_value: Variant = null) -> void:
+	_show_series_box(JSON.parse_string(app.view()))
+
+func _show_seed_changed(enabled: bool) -> void:
+	show_seed = enabled
+	_save_setting("game", "show_seed", enabled)
+	_show()
+
+func _series_start_pressed() -> void:
+	if show_seed and not _seed_valid($Layout/SeriesBox/Seed.text):
+		return
+	pending_setting = {"series": true}
+	_confirm_restart()
+
+func _show_series_box(view: Variant) -> void:
+	var box := $Layout/SeriesBox
+	box.get_node("Free").text = texts.tr_key("series-free")
+	box.get_node("Free").tooltip_text = texts.tr_key("series-fixed")
+	box.get_node("GamesLabel").text = texts.tr_key("series-games")
+	box.get_node("Games").editable = not box.get_node("Free").button_pressed
+	box.get_node("Games").accessibility_name = texts.tr_key("series-games")
+	box.get_node("ShowSeed").text = texts.tr_key("setting-show-seed")
+	box.get_node("SeedLabel").text = texts.tr_key("series-seed")
+	box.get_node("SeedLabel").visible = show_seed
+	box.get_node("Seed").visible = show_seed
+	box.get_node("Seed").tooltip_text = texts.tr_key("seed-description")
+	box.get_node("Seed").accessibility_name = texts.tr_key("series-seed")
+	var valid := not show_seed or _seed_valid(box.get_node("Seed").text)
+	box.get_node("StartSeries").text = texts.tr_key("new-series-title")
+	box.get_node("StartSeries").disabled = not valid
+	box.get_node("EndSeries").text = texts.tr_key("menu-end-series")
+	box.get_node("EndSeries").visible = view is Dictionary and view["can_end_series"] == true
+	$Layout/SeedNote.visible = show_seed
+	$Layout/SeedNote.text = texts.tr_key("seed-description" if valid else "seed-invalid")
+
+func _series_config() -> Dictionary:
+	return {"seed": 0, "series": "Free" if series_free else {"Fixed": games}, "kontra_re": kontra_re,
 		"display": "Open" if open_display else "Closed",
 		"opponents": {"Levels": levels} if mode == "Levels" else mode}
+
+func _start_series() -> void:
+	_augen_up()
+	var config := _series_config()
 	if engine != "Classic":
 		config["engine"] = engine
 	failed = false
-	var error := app.start(JSON.stringify(config))
+	# The seed is a u64, wider than a GDScript integer: it goes into the JSON as text.
+	var json := JSON.stringify(config).replace("\"seed\":0", "\"seed\":" + seed_text.strip_edges())
+	var error := app.start(json)
 	if error != "":
 		_report_error(error)
 		return
@@ -1071,6 +1152,14 @@ func _apply_setting() -> void:
 		open_display = pending_setting["open_display"]
 		$Layout/OpenDisplay.set_pressed_no_signal(open_display)
 		_save_setting("game", "open_display", open_display)
+	elif pending_setting.has("series"):
+		series_free = $Layout/SeriesBox/Free.button_pressed
+		games = int($Layout/SeriesBox/Games.value)
+		_save_setting("game", "series_free", series_free)
+		_save_setting("game", "games", games)
+		# Without the seed field a new series gets a fresh seed.
+		seed_text = $Layout/SeriesBox/Seed.text.strip_edges() if show_seed else _fresh_seed()
+		$Layout/SeriesBox/Seed.text = seed_text
 	elif pending_setting.has("kontra_re"):
 		kontra_re = pending_setting["kontra_re"]
 		$Layout/KontraRe.set_pressed_no_signal(kontra_re)
@@ -1320,7 +1409,7 @@ func _portrait(key: String) -> Texture2D:
 	return portraits[key]
 
 func _show_cast() -> void:
-	var box: HBoxContainer = $Layout/Cast
+	var box: HBoxContainer = $Layout/TableArea/Cast
 	_clear(box)
 	for seat in [1, 2]:
 		var picture := TextureRect.new()
@@ -1331,6 +1420,58 @@ func _show_cast() -> void:
 		var name_label := Label.new()
 		name_label.text = _player(seat)
 		box.add_child(name_label)
+
+func _call_text(call: Variant) -> String:
+	if call is String:
+		return texts.tr_key("call-pass")
+	if call is Dictionary and call.has("Bid"):
+		return texts.tr_key("call-bid", {"value": int(call["Bid"])})
+	if call is Dictionary and call.has("Hold"):
+		return texts.tr_key("call-hold", {"value": int(call["Hold"])})
+	return ""
+
+# Game status, coach basis, last trick and the seats, as the egui table shows
+# them: all from the permitted view (open cards only when the view carries them).
+func _show_table_info(view: Dictionary) -> void:
+	var config: Dictionary = view["config"]
+	var number := int(view["game_number"])
+	var parts: Array[String] = []
+	if config["series"] is Dictionary:
+		parts.append(texts.tr_key("status-game", {"number": number, "total": int(config["series"]["Fixed"])}))
+	else:
+		parts.append(texts.tr_key("status-game-free", {"number": number}))
+	parts.append(texts.tr_key("phase-" + str(view["phase"]).to_lower()))
+	parts.append(texts.tr_key("status-dealer", {"player": _player(int(view["dealer"]))}))
+	if view["acting"] != null:
+		parts.append(texts.tr_key("status-turn", {"player": _player(int(view["acting"]))}))
+	if show_seed:
+		parts.append(texts.tr_key("status-seed", {"seed": seed_text.strip_edges()}))
+	$Layout/GameStatus.text = " · ".join(parts)
+	var basis: Array[String] = []
+	if view["open_cards"] != null:
+		basis.append(texts.tr_key("status-open-display"))
+	basis.append(texts.tr_key("status-coach-real-deal" if view["coach_basis"] == "RealDeal" else "status-coach-own-view"))
+	$Layout/CoachBasis.text = " · ".join(basis)
+	$Layout/TableArea/Side/LastTrickTitle.text = texts.tr_key("trick-last")
+	var last_box := $Layout/TableArea/Side/LastTrick
+	_clear(last_box)
+	var last = view["last_trick"]
+	if last is Dictionary:
+		for played in last["cards"]:
+			var node := _card_node(int(played["card"]), "%s: %s" % [_player(int(played["player"])), _card(int(played["card"]))])
+			node.disabled = true
+			last_box.add_child(node)
+		$Layout/TableArea/Side/LastTrickWinner.text = texts.tr_key("trick-winner", {"player": _player(int(last["winner"])), "augen": int(last["augen"])})
+	else:
+		$Layout/TableArea/Side/LastTrickWinner.text = "–"
+	var seats: Array[String] = []
+	for info in view["players"]:
+		var line := "%s: %s" % [_player(int(info["player"])), texts.tr_key("label-cards-tricks", {"cards": int(info["cards"]), "tricks": int(info["tricks"])})]
+		var call := _call_text(info["last_call"])
+		if call != "":
+			line += " · " + call
+		seats.append(line)
+	$Layout/TableArea/Side/SeatInfo.text = "\n".join(seats)
 
 func _show_sheet(view: Dictionary) -> void:
 	_update_cast(view)
@@ -1429,6 +1570,8 @@ func _show() -> void:
 			skat_cards.append(_card(int(card)))
 		$Layout/Table.text += "\n%s %s" % [texts.tr_key("label-own-skat"), ", ".join(skat_cards)]
 	_show_sheet(view)
+	_show_series_box(view)
+	_show_table_info(view)
 	var holding := _show_assist(view["assist"])
 	holding = _show_coach(view) or holding
 	_show_coach_text(view)
@@ -1437,7 +1580,7 @@ func _show() -> void:
 	$Layout/OpenCards.text = _open_cards(view["open_cards"])
 	$Layout/OpenCards.visible = view["open_cards"] != null
 	_clear($Layout/Hand)
-	_clear($Layout/Trick)
+	_clear($Layout/TableArea/Trick)
 	for card in view["hand"]:
 		var node := _card_node(int(card), _card(int(card)))
 		node.disabled = true
@@ -1445,7 +1588,7 @@ func _show() -> void:
 	for played in view["current_trick"]:
 		var node := _card_node(int(played["card"]), "%s: %s" % [texts.tr_key(["player-human", "player-left", "player-right"][int(played["player"])]), _card(int(played["card"]))])
 		node.disabled = true
-		$Layout/Trick.add_child(node)
+		$Layout/TableArea/Trick.add_child(node)
 	$Layout/Status.text = texts.tr_key("status-waiting", {"player": texts.tr_key(["player-human", "player-left", "player-right"][int(view["acting"])])}) if view["opponent_to_move"] and view["acting"] != null else ""
 	_clear($Layout/Scroll/Actions)
 	if not view["opponent_to_move"] and not holding:
