@@ -166,6 +166,8 @@ func _training_close() -> void:
 
 # A refused training command leaves training and game unchanged; it is only shown.
 func _training_error(result: String) -> bool:
+	if result == "":
+		return false
 	var parsed = JSON.parse_string(result)
 	if parsed is Dictionary and parsed.has("error"):
 		$Layout/Status.text = JSON.stringify(parsed["error"])
