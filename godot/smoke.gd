@@ -14,6 +14,16 @@ func _ready() -> void:
 	table = get_parent()
 	ready_msec = Time.get_ticks_msec()
 	started_msec = ready_msec
+	var selected: String = table.deck
+	for deck in table.DECKS:
+		table.deck = deck
+		table.faces.clear()
+		for card in range(32):
+			if table._face(card) == null:
+				return _fail("missing card %s/%d" % [deck, card])
+	table.deck = selected
+	table.faces.clear()
+	table._show()
 
 func _fail(reason: String) -> void:
 	printerr("SMOKE failed: ", reason)

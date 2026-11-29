@@ -68,10 +68,16 @@ engine therefore does not yet provide a fully learned opponent.
 `validate-labels` reports Kontra and Re positive and negative labels, incomplete
 analyses, fallbacks and missing option lists separately for each deal split.
 It explicitly flags a split missing either class, including zero opportunities.
+It also reports class coverage restricted to complete analyses without fallback
+and with an estimate for every legal option, so incomplete labels cannot conceal
+a missing class in that subset. This is a structural filter, not a quality test.
 An inference regression also gives illegal Kontra/Re actions extreme logits in
 the opposite decision and checks that the legal policy remains normalised.
-The current-teacher pilot has no positive Kontra in the test split and no Re
-opportunities in validation or test; it cannot support split-level assessment.
+On the replay-verified current-teacher pilot, complete analysed Kontra labels
+are 0 positive / 81 negative in train, 0 / 10 in validation and 0 / 14 in
+test. Re labels are 1 / 4, 0 / 1 and 0 / 0 respectively. The six positive
+Kontra labels overall were rule decisions without analysis; these counts cannot
+support split-level assessment.
 A focused runtime regression exercises both legal decision types with the
 experimental model path and deterministic Classic fallbacks for missing,
 unsupported and non-finite models. These checks do not assess playing strength.
