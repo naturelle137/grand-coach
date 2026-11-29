@@ -40,7 +40,26 @@ def rss_kib(pid):
     return int(text("ps", "-o", "rss=", "-p", str(pid)))
 
 
+def loadavg():
+    return Path("/proc/loadavg").read_text().strip()
+
+
+def drm_use(pid):
+    """DRM clients of a process from /proc/PID/fdinfo: {PCI device: max render-engine ns}."""
+    use = {}
+    try:
+        for fd in Path(f"/proc/{pid}/fdinfo").iterdir():
+            info = dict(line.split(":", 1) for line in fd.read_text().splitlines() if ":" in line)
+            if "drm-pdev" in info:
+                ns = int(info.get("drm-engine-render", "0 ns").split()[0])
+                use[info["drm-pdev"].strip()] = max(ns, use.get(info["drm-pdev"].strip(), 0))
+    except (OSError, ValueError):
+        pass
+    return use
+
+
 def one_run(probe, env, cwd):
+    load_before = loadavg()
     proc = subprocess.Popen([str(probe), "measure"], cwd=cwd, env=env, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, text=True)
     run, samples = {"events": []}, {}
@@ -60,7 +79,11 @@ def one_run(probe, env, cwd):
         proc.kill()
         raise
     run["rss"] = {**samples, "delta_kib": samples["after"]["rss_kib"] - samples["baseline"]["rss_kib"]}
+    run["loadavg"] = {"before": load_before, "after": loadavg()}
     return run
+
+
+GUI_ENV = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DRI_PRIME")
 
 
 def gui_run(binary, neural, env, cwd, delay):
@@ -72,11 +95,11 @@ def gui_run(binary, neural, env, cwd, delay):
     shot = Path(cwd) / "gui.ppm"
     gui_env = dict(env, GRAND_COACH_DATA=str(Path(cwd) / "data"), GRAND_COACH_SEED="13",
                    GRAND_COACH_SCREENSHOT=str(shot), GRAND_COACH_SCREENSHOT_DELAY=str(delay),
-                   **{k: v for k, v in os.environ.items() if k in ("DISPLAY", "XAUTHORITY")})
+                   **{k: v for k, v in os.environ.items() if k in GUI_ENV})
     if neural:
         gui_env["GRAND_COACH_PACKAGE_NEURAL"] = "1"
     proc = subprocess.Popen([str(binary)], cwd=cwd, env=gui_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    samples = []
+    samples, drm, load_before = [], {}, loadavg()
     deadline = time.monotonic() + delay + 60
     try:
         while proc.poll() is None:
@@ -86,6 +109,8 @@ def gui_run(binary, neural, env, cwd, delay):
                 samples.append(rss_kib(proc.pid))
             except ValueError:
                 break
+            for device, ns in drm_use(proc.pid).items():
+                drm[device] = max(ns, drm.get(device, 0))
             time.sleep(0.25)
         if proc.wait(timeout=60) != 0 or not shot.is_file() or not samples:
             raise ValueError("GUI run failed; pair invalid")
@@ -94,7 +119,8 @@ def gui_run(binary, neural, env, cwd, delay):
             proc.kill()
             proc.wait()
     shot.unlink()
-    return {"neural": neural, "samples_kib": samples, "last_kib": samples[-1], "max_sampled_kib": max(samples)}
+    return {"neural": neural, "samples_kib": samples, "last_kib": samples[-1], "max_sampled_kib": max(samples),
+            "drm_render_ns_by_pdev": drm, "loadavg": {"before": load_before, "after": loadavg()}}
 
 
 def dist(values):
