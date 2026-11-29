@@ -263,7 +263,7 @@ access = 2
 [node name="Replay" type="Window" parent="."]
 exclusive = true
 title = "Recording"
-size = Vector2i(760, 760)
+size = Vector2i(760, 600)
 visible = false
 
 [node name="Content" type="VBoxContainer" parent="Replay"]
