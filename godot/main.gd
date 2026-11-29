@@ -20,7 +20,11 @@ var counting_aid := false
 var quiz := false
 var coach_level := "OnRequest"
 var coach_warnings := false
-var learning_path := "user://learning-history.json"
+# Empty: the history file shared with the egui frontend (skat_app::data_dir).
+# A history already kept in user:// by an earlier Godot build stays in use
+# until the shared file exists.
+var learning_path := ""
+var legacy_learning_path := "user://learning-history.json"
 var quiz_id := ""
 var pending_setting := {}
 var comparison_shown := false
@@ -918,6 +922,14 @@ func _mode_note() -> String:
 			return "%s %s" % [texts.tr_key("mode-god-description"), texts.tr_key("option-open-display-god")]
 	return ""
 
+func _learning_file() -> String:
+	if learning_path != "":
+		return learning_path
+	var shared: String = app.shared_learning_file()
+	if shared == "" or (not FileAccess.file_exists(shared) and FileAccess.file_exists(legacy_learning_path)):
+		return legacy_learning_path
+	return shared
+
 func _start_series() -> void:
 	_augen_up()
 	var config := {"seed": 1, "series": {"Fixed": 3}, "kontra_re": kontra_re,
@@ -930,7 +942,7 @@ func _start_series() -> void:
 	if error != "":
 		_report_error(error)
 		return
-	app.use_learning_file(ProjectSettings.globalize_path(learning_path))
+	app.use_learning_file(ProjectSettings.globalize_path(_learning_file()))
 	_send_assist()
 	_send_coach()
 	_show()

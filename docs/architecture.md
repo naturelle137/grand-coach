@@ -417,7 +417,7 @@ skips stored keys, so re-sent batches, reloads and replays never count
 twice. Browsing recordings and replay comments emit no retrieval events.
 Original recordings, score sheets and live jobs are not touched.
 
-File: `learning-history.json` in the data directory: `GRAND_COACH_DATA` if
+File: `learning-history.json` in the data directory (`skat_app::data_dir`, shared by egui and Godot): `GRAND_COACH_DATA` if
 set, on Windows `%APPDATA%\Grand-Coach`, otherwise
 `$XDG_DATA_HOME/grand-coach` or `~/.local/share/grand-coach`; without one
 the history stays in memory and the window says it is not saved. The GUI
