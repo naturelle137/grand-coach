@@ -20,6 +20,14 @@ var counting_aid := false
 var quiz := false
 var coach_level := "OnRequest"
 var coach_warnings := false
+var coach_focus := ""  # "" = no focus, else a CONCEPTS entry
+var debrief_model := false
+var retrieval := false
+var assistance := "VisibleAid"
+var series_free := false
+var series_games := 3
+var show_seed := false
+var seed_value := 1
 var learning_path := "user://learning-history.json"
 var quiz_id := ""
 var pending_setting := {}
@@ -42,6 +50,9 @@ const DECKS := ["german", "french4", "french2"]
 const LEVELS := ["Rookie", "Easy", "Medium", "Strong"]
 const MODES := ["Levels", "Goldfish", "Mephisto", "GodMode"]
 const MODE_KEYS := ["mode-levels", "mode-goldfish", "mode-mephisto", "mode-god"]
+const CONCEPTS := ["HandStructure", "GameValue", "ProvenVoid", "RemainingTrumpf", "TrumpfVulnerability", "PartnerOvertake"]
+const ASSISTANCE := ["VisibleAid", "RevealOnRequest", "AnswerBeforeReveal"]
+const ASSISTANCE_KEYS := ["retrieval-visible", "retrieval-request", "retrieval-answer"]
 const ENGINES := ["Classic", "Neural", "PrePlay", "Hybrid"]
 const LEARNING_TOPICS := {"TrumpfOutside": "learning-topic-trumpf", "ProvenVoids": "learning-topic-voids", "AugenWon": "learning-topic-augen", "ClassPlayed": "learning-topic-played"}
 const ENGINE_KEYS := ["engine-classic", "mode-neural", "mode-pre-play", "mode-hybrid"]
@@ -68,6 +79,22 @@ func _ready() -> void:
 		if saved_coach in COACH_LEVELS:
 			coach_level = saved_coach
 		coach_warnings = settings.get_value("coach", "warnings", false) == true
+		var saved_focus = settings.get_value("coach", "focus", "")
+		if saved_focus in CONCEPTS:
+			coach_focus = saved_focus
+		debrief_model = settings.get_value("coach", "debrief_model", false) == true
+		retrieval = settings.get_value("assist", "retrieval", false) == true
+		var saved_assistance = settings.get_value("assist", "assistance", "VisibleAid")
+		if saved_assistance in ASSISTANCE:
+			assistance = saved_assistance
+		series_free = settings.get_value("game", "series_free", false) == true
+		var saved_games = settings.get_value("game", "series_games", 3)
+		if saved_games is int and saved_games >= 3 and saved_games <= 72:
+			series_games = saved_games
+		show_seed = settings.get_value("developer", "show_seed", false) == true
+		var saved_seed = settings.get_value("game", "seed", 1)
+		if saved_seed is int and saved_seed >= 0:
+			seed_value = saved_seed
 		var saved_engine = settings.get_value("game", "engine", "Classic")
 		if saved_engine in ENGINES:
 			engine = saved_engine
@@ -116,6 +143,33 @@ func _ready() -> void:
 	$Layout/CoachLevel.item_selected.connect(_coach_changed)
 	$Layout/CoachWarnings.button_pressed = coach_warnings
 	$Layout/CoachWarnings.toggled.connect(_coach_changed)
+	$Layout/CoachFocus.add_item("")
+	for concept in CONCEPTS:
+		$Layout/CoachFocus.add_item("")
+	$Layout/CoachFocus.select(CONCEPTS.find(coach_focus) + 1)
+	$Layout/CoachFocus.item_selected.connect(_coach_changed)
+	$Layout/DebriefModel.button_pressed = debrief_model
+	$Layout/DebriefModel.toggled.connect(_debrief_changed)
+	$Layout/Retrieval.button_pressed = retrieval
+	$Layout/Retrieval.toggled.connect(_assist_changed)
+	for key in ASSISTANCE_KEYS:
+		$Layout/RetrievalLevel.add_item("")
+	$Layout/RetrievalLevel.select(ASSISTANCE.find(assistance))
+	$Layout/RetrievalLevel.item_selected.connect(_assist_changed)
+	$Layout/SeriesKind.add_item("")
+	$Layout/SeriesKind.add_item("")
+	$Layout/SeriesKind.select(1 if series_free else 0)
+	$Layout/SeriesKind.item_selected.connect(_series_kind_changed)
+	$Layout/SeriesGames.min_value = 3
+	$Layout/SeriesGames.max_value = 72
+	$Layout/SeriesGames.value = series_games
+	$Layout/SeriesGames.editable = not series_free
+	$Layout/SeriesGames.value_changed.connect(_series_games_changed)
+	$Layout/ShowSeed.button_pressed = show_seed
+	$Layout/ShowSeed.toggled.connect(_show_seed_changed)
+	$Layout/Seed.text = str(seed_value)
+	$Layout/Seed.visible = show_seed
+	$Layout/Seed.text_submitted.connect(_seed_submitted)
 	$Layout/CoachBox/Controls/Proceed.pressed.connect(_act.bind("ProceedAnyway"))
 	$Layout/CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
 	$Layout/CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
@@ -639,7 +693,126 @@ func _replay_coach_show() -> void:
 		elif status.has("Ready"):
 			comment = "\n".join(_replay_comment_lines(status["Ready"], coach["context"]))
 	ui.get_node("Comment").text = comment
+	var situation: Node = ui.get_node("Situation")
+	_clear(situation)
+	if chosen:
+		var title := Label.new()
+		title.text = texts.tr_key("replay-coach-before")
+		situation.add_child(title)
+		_situation_card(situation, coach["context"])
 	_replay_review_show(ui, review, data["limits"], computing)
+
+# The table before a recorded decision from its permitted snapshot: facts,
+# the hand with the chosen cards marked, the trick in progress and the
+# history, collapsed. Display only (as the egui window).
+func _situation_card(box: Node, c: Dictionary) -> void:
+	var name_of := func(p: int) -> String: return _player(p)
+	var cards_text := func(cards: Array) -> String: return ", ".join(cards.map(func(x): return _card(int(x))))
+	var declarer = c["declarer"]
+	var role := "bidder" if declarer == null else ("declarer" if int(declarer) == 0 else "defender")
+	var lines: Array[String] = [texts.tr_key("coach-context-position", {"seat": _seat_name(c["seats"][0]),
+		"role": texts.tr_key("coach-role-" + role), "dealer": name_of.call(int(c["dealer"]))})]
+	var contract = c["contract"]
+	if declarer != null and contract is Dictionary:
+		lines.append(texts.tr_key("coach-context-contract", {"game": " · ".join(_contract_parts(contract["game"], contract["hand"], contract)),
+			"player": name_of.call(int(declarer)), "value": int(c["bid"])}))
+	elif declarer != null:
+		lines.append(texts.tr_key("coach-context-declarer", {"player": name_of.call(int(declarer)), "value": int(c["bid"])}))
+	elif int(c["bid"]) > 0:
+		lines.append(texts.tr_key("coach-context-bid", {"value": int(c["bid"])}))
+	else:
+		lines.append(texts.tr_key("coach-context-no-bid"))
+	if str(c["kontra"]) != "None":
+		lines.append(texts.tr_key("coach-context-kontra", {"level": texts.tr_key("kontra-level-" + str(c["kontra"]).to_lower())}))
+	if c["own_skat"] != null:
+		lines.append(texts.tr_key("coach-context-own-skat", {"cards": cards_text.call(c["own_skat"])}))
+	if c["declarer_cards"] != null and declarer != null:
+		lines.append(texts.tr_key("coach-context-open", {"player": name_of.call(int(declarer)), "cards": cards_text.call(c["declarer_cards"])}))
+	var facts := Label.new()
+	facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	facts.text = "\n".join(lines)
+	box.add_child(facts)
+	var chosen: Array = []
+	var action = c["action"]
+	if action is Dictionary and action.has("Play"):
+		chosen = [int(action["Play"])]
+	elif action is Dictionary and action.has("Discard"):
+		for i in range(32):
+			if int(action["Discard"]) & (1 << i):
+				chosen.append(i)
+	var hand_label := Label.new()
+	hand_label.text = texts.tr_key("coach-context-hand")
+	box.add_child(hand_label)
+	var hand := HBoxContainer.new()
+	hand.name = "SituationHand"
+	hand.add_theme_constant_override("separation", 2)
+	for card in c["hand"]:
+		hand.add_child(_situation_face(int(card), int(card) in chosen))
+	box.add_child(hand)
+	var in_play := str(c["phase"]) == "Spiel"
+	if in_play:
+		var trick_number: int = c["tricks"].size() + 1
+		var trick_label := Label.new()
+		trick_label.text = texts.tr_key("coach-context-trick" if not c["current_trick"].is_empty() else "coach-context-lead", {"trick": trick_number})
+		box.add_child(trick_label)
+		if not c["current_trick"].is_empty():
+			var trick := HBoxContainer.new()
+			trick.name = "SituationTrick"
+			for played in c["current_trick"]:
+				var column := VBoxContainer.new()
+				column.add_child(_situation_face(int(played["card"]), false))
+				var who := Label.new()
+				who.text = name_of.call(int(played["player"]))
+				column.add_child(who)
+				trick.add_child(column)
+			box.add_child(trick)
+	var history: Array[String] = []
+	var calls: Array[String] = []
+	for entry in c["bidding"]:
+		var call = entry[1]
+		var call_text: String = texts.tr_key("button-pass")
+		if call is Dictionary:
+			var kind: String = call.keys()[0]
+			call_text = texts.tr_key("call-" + kind.to_lower(), {"value": int(call[kind])})
+		calls.append(texts.tr_key("coach-context-call", {"player": name_of.call(int(entry[0])), "call": call_text}))
+	history.append(texts.tr_key("coach-context-calls", {"calls": ", ".join(calls)}) if not calls.is_empty() else texts.tr_key("coach-context-no-calls"))
+	if in_play and c["tricks"].is_empty():
+		history.append(texts.tr_key("coach-context-no-tricks"))
+	for n in range(c["tricks"].size()):
+		var trick: Dictionary = c["tricks"][n]
+		var played: Array[String] = []
+		for p in trick["cards"]:
+			played.append(texts.tr_key("coach-context-card", {"player": name_of.call(int(p["player"])), "card": _card(int(p["card"]))}))
+		history.append(texts.tr_key("coach-context-past-trick", {"trick": n + 1, "cards": ", ".join(played),
+			"winner": name_of.call(int(trick["winner"])), "augen": int(trick["augen"])}))
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.text = "\n".join(history)
+	body.visible = false
+	var toggle := Button.new()
+	toggle.name = "SituationHistory"
+	toggle.toggle_mode = true
+	toggle.text = texts.tr_key("coach-context-history")
+	toggle.toggled.connect(func(on: bool) -> void: body.visible = on)
+	box.add_child(toggle)
+	box.add_child(body)
+
+func _situation_face(index: int, marked: bool) -> Control:
+	var frame := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0)
+	style.set_border_width_all(2 if marked else 0)
+	style.border_color = Color(0.95, 0.65, 0.1)
+	style.set_content_margin_all(2)
+	frame.add_theme_stylebox_override("panel", style)
+	var picture := TextureRect.new()
+	picture.texture = _face(index)
+	picture.stretch_mode = TextureRect.STRETCH_KEEP
+	picture.tooltip_text = _card(index)
+	picture.accessibility_name = _card(index)
+	frame.add_child(picture)
+	frame.name = "Marked%d" % index if marked else "Card%d" % index
+	return frame
 
 func _recorded_decision(d: Dictionary) -> String:
 	var when: String = texts.tr_key("coach-moment-trick", {"trick": int(d["trick"])}) if d["trick"] != null else texts.tr_key("phase-" + str(d["phase"]).to_lower())
@@ -703,10 +876,16 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 				var party: String = {"Bidder": "own", "Declarer": "declarer", "Defender": "defenders"}.get(review["role"], "own")
 				label = texts.tr_key("coach-metric-label-" + metric, {"party": texts.tr_key("coach-party-" + party)}) + ": "
 				suffix += "-more" if reason[kind]["this"] > reason[kind]["other"] else "-less"
-			lines.append("• " + label + texts.tr_key("coach-reason-" + suffix, {"other": other}))
+			var figures_text := ""
+			if reason is Dictionary and show_figures:
+				var fmt := func(x: float) -> String: return "%.0f %%" % (x * 100.0) if kind in ["WinChance", "ThrownIn"] else "%+.1f" % x
+				figures_text = " (%s / %s)" % [fmt.call(float(reason[kind]["this"])), fmt.call(float(reason[kind]["other"]))]
+			lines.append("• " + label + texts.tr_key("coach-reason-" + suffix, {"other": other}) + figures_text)
 	for option in [chosen, alternative]:
 		if option is Dictionary:
 			lines.append(texts.tr_key("coach-details-rating", {"action": _label(option["action"], bid, review["hand_game"]), "judgement": texts.tr_key("coach-judgement-" + _kebab(str(option["judgement"])))}))
+			if show_figures and option.get("estimate") is Dictionary:
+				lines.append(_metrics_line(str(review["role"]), option["estimate"]))
 	var view := {"players": []}
 	for i in range(context["seats"].size()):
 		view["players"].append({"seat": context["seats"][i], "player": i})
@@ -714,13 +893,20 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		var section: Array[String] = []
 		for consideration in review["considerations"]:
 			if consideration.has(type):
-				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _inferred_line(view, consideration[type])))
+				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _inferred_line(view, consideration[type], show_figures)))
 		if not section.is_empty():
 			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
 			lines.append_array(section)
 	lines.append(texts.tr_key("coach-section-basis"))
 	var basis: Dictionary = review["basis"]
-	lines.append(texts.tr_key("replay-coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")))
+	if basis["known"]:
+		lines.append(texts.tr_key("replay-coach-basis-known"))
+	elif basis["enumerated"]:
+		lines.append(texts.tr_key("coach-basis-exact"))
+	elif show_figures:
+		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
+	else:
+		lines.append(texts.tr_key("coach-basis-sampled"))
 	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 	for assumption in review["assumptions"]:
 		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
@@ -882,6 +1068,7 @@ func _review_moments(box: Node, summary: Dictionary) -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.text = "%s\n%s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)]
 		box.add_child(label)
+		_situation_card(box, entry["context"])
 		var show := Button.new()
 		show.text = texts.tr_key("replay-review-show")
 		show.pressed.connect(_replay_select.bind(int(entry["decision"]) + 1))
@@ -946,7 +1133,7 @@ func _mode_note() -> String:
 
 func _start_series() -> void:
 	_augen_up()
-	var config := {"seed": 1, "series": {"Fixed": 3}, "kontra_re": kontra_re,
+	var config := {"seed": seed_value, "series": "Free" if series_free else {"Fixed": series_games}, "kontra_re": kontra_re,
 		"display": "Open" if open_display else "Closed",
 		"opponents": {"Levels": levels} if mode == "Levels" else mode}
 	if engine != "Classic":
@@ -959,13 +1146,16 @@ func _start_series() -> void:
 	app.use_learning_file(ProjectSettings.globalize_path(learning_path))
 	_send_assist()
 	_send_coach()
+	debrief_model = app.set_learned_debrief(debrief_model)
+	$Layout/DebriefModel.set_pressed_no_signal(debrief_model)
 	_show()
 
 # Assistance (D-64) is set on every new session; changing it never changes
 # the game, so it needs no restart.
 func _send_assist() -> void:
 	var result := app.execute(JSON.stringify({"SetAssist": {
-		"counting_aid": counting_aid, "quiz": quiz}}))
+		"counting_aid": counting_aid, "quiz": quiz,
+		"retrieval": retrieval, "assistance": assistance}}))
 	_report_error(result)
 
 func _figures_changed(enabled: bool) -> void:
@@ -973,10 +1163,16 @@ func _figures_changed(enabled: bool) -> void:
 	_save_setting("assist", "figures", show_figures)
 	_send_coach()
 	_show()
+	if replay_active:
+		_replay_coach_show()
 
 func _assist_changed(_enabled: bool) -> void:
 	counting_aid = $Layout/CountingAid.button_pressed
 	quiz = $Layout/Quiz.button_pressed
+	retrieval = $Layout/Retrieval.button_pressed
+	assistance = ASSISTANCE[$Layout/RetrievalLevel.selected]
+	_save_setting("assist", "retrieval", retrieval)
+	_save_setting("assist", "assistance", assistance)
 	_save_setting("assist", "counting_aid", counting_aid)
 	_save_setting("assist", "quiz", quiz)
 	_send_assist()
@@ -988,7 +1184,7 @@ func _assist_changed(_enabled: bool) -> void:
 func _send_coach() -> void:
 	var result := app.execute(JSON.stringify({"SetCoach": {
 		"level": coach_level, "warnings": coach_warnings,
-		"show_figures": show_figures, "focus": null}}))
+		"show_figures": show_figures, "focus": null if coach_focus == "" else coach_focus}}))
 	_report_error(result)
 
 func _coach_changed(_value: Variant) -> void:
@@ -996,8 +1192,43 @@ func _coach_changed(_value: Variant) -> void:
 	coach_warnings = $Layout/CoachWarnings.button_pressed
 	_save_setting("coach", "level", coach_level)
 	_save_setting("coach", "warnings", coach_warnings)
+	coach_focus = "" if $Layout/CoachFocus.selected <= 0 else CONCEPTS[$Layout/CoachFocus.selected - 1]
+	_save_setting("coach", "focus", coach_focus)
 	_send_coach()
 	_show()
+
+# The learned debriefing order only reorders the review; it needs no restart.
+func _debrief_changed(enabled: bool) -> void:
+	debrief_model = app.set_learned_debrief(enabled)
+	$Layout/DebriefModel.set_pressed_no_signal(debrief_model)
+	_save_setting("coach", "debrief_model", debrief_model)
+	_show()
+
+func _show_seed_changed(enabled: bool) -> void:
+	show_seed = enabled
+	_save_setting("developer", "show_seed", show_seed)
+	$Layout/Seed.visible = show_seed
+	_show()
+
+# Series length and seed change the deals, so they start a new series after
+# confirmation like the other game settings.
+func _series_kind_changed(index: int) -> void:
+	$Layout/SeriesKind.select(1 if series_free else 0)
+	pending_setting = {"series_free": index == 1}
+	_confirm_restart()
+
+func _series_games_changed(value: float) -> void:
+	$Layout/SeriesGames.set_value_no_signal(series_games)
+	pending_setting = {"series_games": int(value)}
+	_confirm_restart()
+
+func _seed_submitted(text: String) -> void:
+	$Layout/Seed.text = str(seed_value)
+	if not text.is_valid_int() or int(text) < 0 or str(int(text)) != text:
+		$Layout/Status.text = texts.tr_key("seed-invalid")
+		return
+	pending_setting = {"seed": int(text)}
+	_confirm_restart()
 
 func _quiz_off() -> void:
 	$Layout/Quiz.button_pressed = false
@@ -1093,6 +1324,19 @@ func _apply_setting() -> void:
 				levels[i] = "Easy"
 				$Layout/Opponents.get_child(i).select(LEVELS.find("Easy"))
 				_save_setting("game", "level_%d" % i, "Easy")
+	elif pending_setting.has("series_free"):
+		series_free = pending_setting["series_free"]
+		$Layout/SeriesKind.select(1 if series_free else 0)
+		$Layout/SeriesGames.editable = not series_free
+		_save_setting("game", "series_free", series_free)
+	elif pending_setting.has("series_games"):
+		series_games = pending_setting["series_games"]
+		$Layout/SeriesGames.set_value_no_signal(series_games)
+		_save_setting("game", "series_games", series_games)
+	elif pending_setting.has("seed"):
+		seed_value = pending_setting["seed"]
+		$Layout/Seed.text = str(seed_value)
+		_save_setting("game", "seed", seed_value)
 	elif pending_setting.has("open_display"):
 		open_display = pending_setting["open_display"]
 		$Layout/OpenDisplay.set_pressed_no_signal(open_display)
@@ -1464,6 +1708,31 @@ func _show() -> void:
 		$Layout/CoachLevel.set_item_text(j, texts.tr_key(COACH_LEVEL_KEYS[j]))
 	$Layout/CoachWarnings.text = texts.tr_key("setting-coach-warnings")
 	$Layout/CoachWarnings.tooltip_text = texts.tr_key("setting-coach-warnings-description")
+	$Layout/CoachFocus.tooltip_text = texts.tr_key("setting-coach-focus-description")
+	$Layout/CoachFocus.accessibility_name = texts.tr_key("setting-coach-focus")
+	$Layout/CoachFocus.set_item_text(0, texts.tr_key("coach-focus-none"))
+	for j in range(CONCEPTS.size()):
+		$Layout/CoachFocus.set_item_text(j + 1, texts.tr_key(CONCEPT_KEYS[CONCEPTS[j]]))
+	$Layout/DebriefModel.text = texts.tr_key("setting-debrief-model")
+	$Layout/DebriefModel.tooltip_text = texts.tr_key("setting-debrief-model-description")
+	$Layout/Retrieval.text = texts.tr_key("setting-retrieval")
+	$Layout/RetrievalLevel.tooltip_text = texts.tr_key("setting-retrieval-level")
+	$Layout/RetrievalLevel.accessibility_name = $Layout/RetrievalLevel.tooltip_text
+	for j in range(ASSISTANCE.size()):
+		$Layout/RetrievalLevel.set_item_text(j, texts.tr_key(ASSISTANCE_KEYS[j]))
+	$Layout/SeriesKind.tooltip_text = texts.tr_key("series-games")
+	$Layout/SeriesKind.accessibility_name = $Layout/SeriesKind.tooltip_text
+	$Layout/SeriesKind.set_item_text(0, texts.tr_key("series-fixed"))
+	$Layout/SeriesKind.set_item_text(1, texts.tr_key("series-free"))
+	$Layout/SeriesGames.suffix = texts.tr_key("series-games")
+	$Layout/SeriesGames.tooltip_text = texts.tr_key("series-fixed")
+	$Layout/SeriesGames.accessibility_name = $Layout/SeriesGames.tooltip_text
+	$Layout/ShowSeed.text = texts.tr_key("setting-show-seed")
+	$Layout/ShowSeed.tooltip_text = texts.tr_key("seed-description")
+	$Layout/Seed.tooltip_text = texts.tr_key("seed-description")
+	$Layout/Seed.accessibility_name = texts.tr_key("series-seed")
+	$Layout/SeedStatus.visible = show_seed
+	$Layout/SeedStatus.text = texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}) if show_seed else ""
 	$Layout/Mode.tooltip_text = texts.tr_key("mode-levels")
 	$Layout/Mode.accessibility_name = $Layout/Mode.tooltip_text
 	for j in range(MODES.size()):
@@ -2400,22 +2669,26 @@ func _figures_part(guided: Dictionary, view: Dictionary, lines: Array[String]) -
 	_figure_lines(hints, view, lines)
 
 func _figure_lines(hints: Dictionary, view: Dictionary, lines: Array[String]) -> void:
-	var party := texts.tr_key({"Bidder": "coach-party-own", "Declarer": "coach-party-declarer",
-		"Defender": "coach-party-defenders"}.get(str(hints["role"]), "coach-party-own"))
 	for figure in hints["figures"] if hints["figures"] != null else []:
 		lines.append(_label(figure["action"], int(view["bid"]), view["hand_game"]))
 		var e = figure["estimate"]
 		if e == null:
 			lines.append(texts.tr_key("coach-judgement-not-evaluated"))
 			continue
-		var text := texts.tr_key("coach-metric-win", {"party": party,
-			"chance": "%.0f %%" % (float(e["win_chance"]) * 100.0)}) + " · " \
-			+ texts.tr_key("coach-metric-score", {"score": "%+.1f" % float(e["expected_score"]),
-			"se": "%.1f" % float(e["score_std_error"])})
-		if str(hints["role"]) != "Declarer":
-			text += " · " + texts.tr_key("coach-metric-game-points",
-				{"points": "%+.1f" % float(e["expected_game_points"])})
-		lines.append(text)
+		lines.append(_metrics_line(str(hints["role"]), e))
+
+# The figures of one estimate, as in the egui coach.
+func _metrics_line(role: String, e: Dictionary) -> String:
+	var party := texts.tr_key({"Bidder": "coach-party-own", "Declarer": "coach-party-declarer",
+		"Defender": "coach-party-defenders"}.get(role, "coach-party-own"))
+	var text := texts.tr_key("coach-metric-win", {"party": party,
+		"chance": "%.0f %%" % (float(e["win_chance"]) * 100.0)}) + " · " \
+		+ texts.tr_key("coach-metric-score", {"score": "%+.1f" % float(e["expected_score"]),
+		"se": "%.1f" % float(e["score_std_error"])})
+	if role != "Declarer":
+		text += " · " + texts.tr_key("coach-metric-game-points",
+			{"points": "%+.1f" % float(e["expected_game_points"])})
+	return text
 
 # Skataufnahme, Drücken and Ansage: candidate branch, threshold, card or value
 # attempt, then Easy's actual Hand/pickup, discard or announcement.

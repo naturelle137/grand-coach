@@ -89,6 +89,30 @@ layout_mode = 2
 [node name="ShowFigures" type="CheckBox" parent="Layout"]
 layout_mode = 2
 
+[node name="CoachFocus" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="DebriefModel" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="Retrieval" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="RetrievalLevel" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="SeriesKind" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="SeriesGames" type="SpinBox" parent="Layout"]
+layout_mode = 2
+
+[node name="ShowSeed" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="Seed" type="LineEdit" parent="Layout"]
+layout_mode = 2
+
 [node name="Mode" type="OptionButton" parent="Layout"]
 layout_mode = 2
 
@@ -121,6 +145,10 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="Status" type="Label" parent="Layout"]
+layout_mode = 2
+
+[node name="SeedStatus" type="Label" parent="Layout"]
+visible = false
 layout_mode = 2
 
 [node name="SheetTitle" type="Label" parent="Layout"]
@@ -333,6 +361,9 @@ layout_mode = 2
 [node name="Comment" type="Label" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 autowrap_mode = 2
+
+[node name="Situation" type="VBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
 
 [node name="ReviewTitle" type="Label" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2

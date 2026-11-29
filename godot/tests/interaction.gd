@@ -259,7 +259,69 @@ func settings_persistence() -> void:
 				assert(selector.get_item_text(index) == "%s %s" % [selector.tooltip_text, table.texts.tr_key("level-" + table.LEVELS[index].to_lower())])
 			table.queue_free()
 			await process_frame
+	await more_settings(path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+# Coach focus, learned debriefing, focused retrieval, series length, seed and
+# the developer seed display: each persists in settings.cfg, survives a
+# recreated scene and shows its texts in both languages.
+func more_settings(path: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = path
+	root.add_child(table)
+	var focus = table.get_node("Layout/CoachFocus")
+	focus.select(4)
+	focus.item_selected.emit(4)
+	var level = table.get_node("Layout/RetrievalLevel")
+	table.get_node("Layout/Retrieval").button_pressed = true
+	level.select(2)
+	level.item_selected.emit(2)
+	table.get_node("Layout/DebriefModel").button_pressed = true
+	var debrief: bool = table.debrief_model
+	table.get_node("Layout/ShowSeed").button_pressed = true
+	for step in [{"kind": 1}, {"games": 7}, {"seed": "42"}]:
+		if step.has("kind"):
+			table.get_node("Layout/SeriesKind").select(1)
+			table.get_node("Layout/SeriesKind").item_selected.emit(1)
+		elif step.has("games"):
+			table.get_node("Layout/SeriesGames").value = 7
+		else:
+			table.get_node("Layout/Seed").text_submitted.emit(step["seed"])
+		assert(table.get_node("ConfirmRestart").visible)
+		table.get_node("ConfirmRestart").confirmed.emit()
+		assert(not table.failed, table.get_node("Layout/Status").text)
+	table.get_node("Layout/Seed").text_submitted.emit("-3")
+	assert(table.seed_value == 42 and not table.pending_setting.has("seed"))
+	table.queue_free()
+	await process_frame
+	for lang in ["de", "en"]:
+		table = load("res://main.tscn").instantiate()
+		table.settings_path = path
+		root.add_child(table)
+		table.texts.load_language(lang)
+		table._show()
+		assert(table.coach_focus == "RemainingTrumpf" and table.get_node("Layout/CoachFocus").selected == 4)
+		assert(table.retrieval and table.assistance == "AnswerBeforeReveal")
+		assert(table.get_node("Layout/Retrieval").button_pressed and table.get_node("Layout/RetrievalLevel").selected == 2)
+		assert(table.debrief_model == debrief and table.get_node("Layout/DebriefModel").button_pressed == debrief)
+		assert(table.series_free and table.series_games == 7 and table.seed_value == 42)
+		assert(table.get_node("Layout/SeriesKind").selected == 1 and table.get_node("Layout/SeriesGames").value == 7)
+		assert(not table.get_node("Layout/SeriesGames").editable)
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		assert(view["config"]["series"] == "Free" and int(view["config"]["seed"]) == 42)
+		assert(view["coach"]["settings"]["focus"] == "RemainingTrumpf")
+		assert(view["assist"]["settings"]["retrieval"] and view["assist"]["settings"]["assistance"] == "AnswerBeforeReveal")
+		assert(table.show_seed and table.get_node("Layout/Seed").visible and table.get_node("Layout/Seed").text == "42")
+		assert(table.get_node("Layout/SeedStatus").text == table.texts.tr_key("status-seed", {"seed": "42"}))
+		assert(table.get_node("Layout/CoachFocus").get_item_text(4) == table.texts.tr_key("coach-concept-remaining-trumpf"))
+		assert(table.get_node("Layout/CoachFocus").get_item_text(0) == table.texts.tr_key("coach-focus-none"))
+		assert(table.get_node("Layout/Retrieval").text == table.texts.tr_key("setting-retrieval"))
+		assert(table.get_node("Layout/RetrievalLevel").get_item_text(2) == table.texts.tr_key("retrieval-answer"))
+		assert(table.get_node("Layout/DebriefModel").text == table.texts.tr_key("setting-debrief-model"))
+		assert(table.get_node("Layout/SeriesKind").get_item_text(1) == table.texts.tr_key("series-free"))
+		assert(table.get_node("Layout/ShowSeed").text == table.texts.tr_key("setting-show-seed"))
+		table.queue_free()
+		await process_frame
 
 # Goldfish, Mephisto and God Mode: the selector persists, restarts the series,
 # discloses the mode in both languages and shows every card only in God Mode.
@@ -1157,6 +1219,47 @@ func check_replay_coach(table: Node, lang: String) -> void:
 		await process_frame
 		await process_frame
 		assert(table.get_node("Replay").get_texture().get_image().save_png(OS.get_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS").path_join(lang + ".png")) == OK)
+	# The situation card shows the permitted table before the action.
+	var situation = ui.get_node("Situation")
+	var context: Dictionary = result["context"]
+	assert(situation.get_child(0).text == tr.tr_key("replay-coach-before"))
+	assert(situation.get_child(1).text.begins_with(tr.tr_key("coach-context-position", {"seat": table._seat_name(context["seats"][0]), "role": tr.tr_key("coach-role-" + ("bidder" if context["declarer"] == null else ("declarer" if int(context["declarer"]) == 0 else "defender"))), "dealer": table._player(int(context["dealer"]))})))
+	var hand_box = situation.find_child("SituationHand", true, false)
+	assert(hand_box.get_child_count() == context["hand"].size())
+	var marked := hand_box.get_children().filter(func(n): return n.name.begins_with("Marked"))
+	assert(marked.size() == (1 if context["action"] is Dictionary and context["action"].has("Play") else marked.size()))
+	assert(situation.find_child("SituationHistory", true, false).text == tr.tr_key("coach-context-history"))
+	for card in context["hand"]:
+		assert(hand_box.find_child("*%d" % int(card), true, false) != null)
+	# Estimated figures only appear after the explicit opt-in.
+	if OS.has_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS"):
+		await process_frame
+		ui.get_parent().ensure_control_visible(situation.find_child("SituationHistory", true, false))
+		await process_frame
+		await process_frame
+		assert(table.get_node("Replay").get_texture().get_image().save_png(OS.get_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS").path_join(lang + "-situation.png")) == OK)
+	# The small test budget evaluates nothing, so the figure formatting is
+	# checked on a copy of the review that carries an estimate.
+	var rated: Dictionary = result_review.duplicate(true)
+	var figures := {"win_chance": 0.62, "expected_score": 31.5, "score_std_error": 2.5, "expected_game_points": 4.0}
+	rated["chosen"]["estimate"] = figures
+	rated["chosen"]["compared_with"] = rated["chosen"]["action"]
+	rated["chosen"]["reasons"] = [{"WinChance": {"this": 0.62, "other": 0.5}}]
+	rated["basis"]["known"] = false
+	rated["basis"]["enumerated"] = false
+	rated["basis"]["finished"] = 77
+	var metrics: String = table._metrics_line(str(rated["role"]), figures)
+	table.show_figures = false
+	var quiet := "\n".join(table._replay_details(rated, null, result["context"]))
+	assert(not quiet.contains(metrics) and not quiet.contains("62 % / 50 %") and not quiet.contains("77"), quiet)
+	table.show_figures = true
+	var loud := "\n".join(table._replay_details(rated, null, result["context"]))
+	assert(loud.contains(metrics) and loud.contains("62 % / 50 %") and loud.contains(tr.tr_key("coach-basis-sampled-figures", {"finished": 77})), loud)
+	table.show_figures = false
+	table.get_node("Layout/ShowFigures").button_pressed = true
+	assert(table.show_figures)
+	table.get_node("Layout/ShowFigures").button_pressed = false
+	assert(not table.show_figures)
 	assert(ui.get_node("Buttons/Request").text == tr.tr_key("replay-coach-retry"))
 	ui.get_node("Buttons/Hindsight").pressed.emit()
 	await wait_for(func(): return not ui.get_node("Buttons/Cancel").visible, table)
@@ -1184,10 +1287,11 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	assert(review.contains(tr.tr_key("replay-review-perspective")), review)
 	assert(ui.get_node("ReviewButtons/ReviewRequest").text == tr.tr_key("replay-review-again"))
 	var moments: Array = JSON.parse_string(table.app.replay_coach())["coach"]["review"]["Done"]["moments"]
-	var buttons := ui.get_node("Moments").get_children().filter(func(n): return n is Button)
+	var buttons := ui.get_node("Moments").get_children().filter(func(n): return n is Button and n.text == tr.tr_key("replay-review-show"))
 	assert(buttons.size() == moments.size())
 	for i in range(buttons.size()):
 		assert(buttons[i].text == tr.tr_key("replay-review-show"))
+		assert(ui.get_node("Moments").find_child("SituationHand", true, false) != null)
 		buttons[i].pressed.emit()
 		var decision := int(moments[i]["decision"])
 		assert(picker.selected == decision + 1)

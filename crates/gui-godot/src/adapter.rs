@@ -311,6 +311,13 @@ impl Adapter {
         self.learning = learning;
     }
 
+    /// Selects the optional learned debriefing order (or Classic FIFO) and
+    /// returns whether it is active; a missing model leaves Classic active.
+    pub fn set_learned_debrief(&mut self, enabled: bool) -> bool {
+        self.session.set_learned_debrief(enabled);
+        self.session.debrief_model_enabled()
+    }
+
     /// Number of recorded retrieval events (question, answer, skip, help).
     pub fn learning_events(&self) -> usize {
         self.learning.history.events().len()
@@ -941,6 +948,17 @@ mod replay_race_tests {
             review_started: None,
         });
         adapter
+    }
+
+    #[test]
+    fn learned_debrief_switch_reports_the_active_state_and_can_be_reset() {
+        let mut adapter = adapter();
+        assert!(!adapter.session.debrief_model_enabled());
+        assert_eq!(
+            adapter.set_learned_debrief(true),
+            adapter.session.debrief_model_enabled()
+        );
+        assert!(!adapter.set_learned_debrief(false));
     }
 
     #[test]

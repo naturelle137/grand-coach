@@ -121,6 +121,15 @@ impl SkatApp {
         }
     }
 
+    /// Switches the optional learned debriefing order; returns whether it is
+    /// active (false without a session or a usable model).
+    #[func]
+    fn set_learned_debrief(&mut self, enabled: bool) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(|adapter| adapter.set_learned_debrief(enabled))
+    }
+
     /// Keeps the learning history in the file at `path` (absolute, e.g. the
     /// globalised `user://` path). No-op without a session.
     #[func]
