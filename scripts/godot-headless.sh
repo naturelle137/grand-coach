@@ -44,7 +44,7 @@ status=0
 "$godot" --headless --path godot --script res://tests/interaction.gd >"$work/run.log" 2>&1 || status=$?
 cat "$work/run.log"
 # A failed assert prints SCRIPT ERROR but leaves the exit code at 0.
-if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR' "$work/run.log" ||
+if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/run.log" ||
     ! grep -q '^Godot interaction: German and English' "$work/run.log"; then
     echo "Godot interaction test failed (exit $status)" >&2
     exit 1
