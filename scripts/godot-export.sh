@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 # Reproducible headless Linux export of the Godot frontend plus launch smoke.
 # Usage: scripts/godot-export.sh [OUT_DIR]   (default: target/godot-export)
-# Builds the release gdext library, exports godot/ with the pinned Godot 4.4.1
+# Builds the release gdext library, exports godot/ with the pinned Godot 4.5.1
 # and its export templates (SHA-512 verified; the only network access is the
 # download of these two pinned archives, cached in GODOT_CACHE if set), starts
 # the exported binary headless with `-- --smoke` (godot/smoke.gd: one game
@@ -12,13 +12,13 @@
 # editor binary of the pinned version; templates are still downloaded.
 set -euo pipefail
 
-VERSION=4.4.1-stable
+VERSION=4.5.1-stable
 BASE=https://github.com/godotengine/godot-builds/releases/download/${VERSION}
 # From ${BASE}/SHA512-SUMS.txt
 EDITOR_ARCHIVE=Godot_v${VERSION}_linux.x86_64.zip
-EDITOR_SHA512=ef4e76880a514257175544952c61191106fdef3095b909bafed9fcbeb230c3e5533920a0f3012882dd4bbde83028a67549825794e2d2c3cf76eba7918b71370e
+EDITOR_SHA512=5bccbed65a94b82c7c319fdb15719ee8113a6e503976cc54e16f1c61fe95f3d74e5e40b8449b5bb89ff7f424574c20af01a4f5ef08b389e4dc338b245185b0b9
 TEMPLATES_ARCHIVE=Godot_v${VERSION}_export_templates.tpz
-TEMPLATES_SHA512=8f461c7d6e91a0fbabfc95b1e4ca70ff1732c6f2920956a16b086ec2a85b5f7e238baf4dbce60dcc5630fae3bcb9a1fa2ae2027b92cb495c02d082705715e441
+TEMPLATES_SHA512=8a65c73541184fbcf1a7afedb37c9c15ed0f3babdaafe36ff47ccc515548ac84bc7563ba5b94c253e6085b121ac608b7e03d35dfc0b2c8c690a646a8755b57e5
 
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -49,6 +49,10 @@ if [ -z "$godot" ]; then
     unzip -q "$cache/$EDITOR_ARCHIVE" -d "$work/bin"
     godot=$work/bin/Godot_v${VERSION}_linux.x86_64
     chmod +x "$godot"
+fi
+if [[ $("$godot" --version) != "${VERSION/-/.}"* ]]; then
+    echo "Godot version does not match $VERSION" >&2
+    exit 1
 fi
 fetch "$TEMPLATES_ARCHIVE" "$TEMPLATES_SHA512"
 # Isolated user data: templates go here and the smoke never touches real settings.
