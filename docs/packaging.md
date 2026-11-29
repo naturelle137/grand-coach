@@ -52,7 +52,7 @@ so other phases (bidding, Skat, Kontra) stay Classic. Neural levels stay
 experimental; no physical target exists. Latency, RSS and package size are
 recorded only for an **emulated target profile on i9-10900K, not physical target
 hardware** ([results and limits](learned-models.md#emulated-target-profile-423),
-`scripts/emulated-target.py`); iGPU rendering was not achieved there.
+`scripts/emulated-target.py`; Neural and Hybrid warm decision latency, cold start, debriefing, RSS); iGPU rendering was not achieved there.
 
 The Neural probe disables Kontra/Re and requires the observed decision or
 fallback to occur in card play; a pre-play fallback or rule-only Kontra

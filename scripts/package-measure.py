@@ -5,7 +5,7 @@
 Installs the release archive's executable and models into a scratch
 directory, then runs the RC probe's `measure` scenario in fresh processes:
 cold start (fresh process, warm OS cache), warm Neural decisions and one
-full debriefing. RSS is sampled from `ps` at the probe's idle points
+full debriefing, plus separate fresh Hybrid processes (cold start, warm decisions). RSS is sampled from `ps` at the probe's idle points
 (Classic baseline, after the learned scenario) in the same process. Raw
 observations go to --out/runs.jsonl, the record to --out/measurement.json.
 Only a run on the named machine with --classification target is target
@@ -56,6 +56,17 @@ def drm_use(pid):
     except (OSError, ValueError):
         pass
     return use
+
+
+def hybrid_run(probe, env, cwd):
+    """Fresh process, Hybrid engine only: cold start and warm card-play decisions."""
+    load_before = loadavg()
+    out = subprocess.run([str(probe), "measure", "hybrid"], cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+    if out.returncode != 0:
+        raise ValueError("hybrid run failed; pair invalid")
+    run = json.loads(out.stdout.strip().splitlines()[-1])
+    run["loadavg"] = {"before": load_before, "after": loadavg()}
+    return run
 
 
 def one_run(probe, env, cwd):
@@ -177,9 +188,11 @@ def main():
                             "power mode and contention not controlled by this driver; record them manually"],
         }
         runs = [one_run(probe, env, directory) for _ in range(args.runs)]
+        hybrid = [hybrid_run(probe, env, directory) for _ in range(args.runs)]
         guis = [gui_run(install / manifest["binary"], neural, env, directory, args.gui_delay)
                 for _ in range(args.runs) if args.gui_delay for neural in (False, True)]
     (args.out / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in runs), encoding="utf-8")
+    (args.out / "hybrid.jsonl").write_text("".join(json.dumps(r) + "\n" for r in hybrid), encoding="utf-8")
     if guis:
         (args.out / "gui.jsonl").write_text("".join(json.dumps(g) + "\n" for g in guis), encoding="utf-8")
         record["gui_rss"] = {name: {"last_kib": dist([g["last_kib"] for g in guis if g["neural"] == flag]),
@@ -192,6 +205,8 @@ def main():
     record["summary"] = {
         "cold_start_ms": dist([r["cold_start_ms"] for r in runs]),
         "warm_decision_ms": dist([v for r in runs for v in r["warm_decision_ms"]]),
+        "hybrid_cold_start_ms": dist([r["cold_start_ms"] for r in hybrid]),
+        "hybrid_warm_decision_ms": dist([v for r in hybrid for v in r["warm_decision_ms"]]),
         "debriefing_ms": dist([r["debriefing_ms"] for r in runs]),
         "rss_after_kib": dist([r["rss"]["after"]["rss_kib"] for r in runs]),
         "rss_delta_kib": dist([r["rss"]["delta_kib"] for r in runs]),
