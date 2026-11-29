@@ -102,6 +102,14 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: scripts/check.sh native
         shell: bash
+      - name: Godot Windows export and launch smoke
+        run: scripts/godot-export.sh
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-export-Windows
+          path: target/godot-export/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: native-render-Windows

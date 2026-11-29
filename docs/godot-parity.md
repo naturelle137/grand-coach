@@ -55,7 +55,7 @@ adapter contract only, `open` = not started.
 | Same-deal practice | done | The current deal or an opened recording can be practised and retried in isolation, then the unchanged series resumed. The finished attempt is compared read-only with the original without ranking. `same_deal_practice_parks_the_series_and_keeps_cards_private` and `recording_round_trip_exposes_only_the_human_historical_view` check isolation, permitted views and comparison against direct `skat-app`; `interaction.gd` exercises both languages on Godot 4.4.1. |
 | Learning history, statistics, focused training | done | The history overview (`LearningHistory::summary`) and the counting-training window (`TrainingSession`) use `skat-app` through the adapter; training events go to the existing learning-history file, one attempt per presentation. `training_and_history_equal_the_direct_skat_app_result` compares views and summary with direct `skat-app`, checks that nothing beyond the training seat's view crosses the wire, that a refused command changes nothing and that the file reads back unchanged. `godot/tests/interaction.gd` `learning_flow` runs in German and English on Godot 4.4.1 (headless, `scripts/godot-headless.sh`). Catalogue/validation training modes remain egui-only. |
 | Settings persistence | open | The language selector persists in `user://settings.cfg`; `godot/tests/interaction.gd` verifies both languages after recreating the scene. The optional Kontra/Re checkbox and both opponent levels persist in the same file and start a new series after confirmation; `interaction.gd` `settings_persistence` checks both values, all four levels, both seats and both languages on Godot 4.4.1. The open-display checkbox persists the same way and shows all hands and the Skat from the permitted open view; `interaction.gd` checks both values and languages. The counting-aid and quiz checkboxes persist in the same file (`[assist]`). Other settings remain open. |
-| Linux and Windows 11 export, launch smoke, performance | open | **Linux export and launch smoke verified; Windows 11 stays open** (no Windows runner or device reachable for this scope, and no Windows result is claimed). `scripts/godot-export.sh` builds the release gdext library and exports Linux with pinned Godot 4.4.1 and its export templates (SHA-512 verified; no other network access). The exported binary runs headless with `-- --smoke` (`godot/smoke.gd`): one game is played through the legal actions of the adapter to its result, then exit 0; the script fails on a missing result, `SCRIPT ERROR` or non-zero exit. Cards and portraits are bundled in the pack. Proxy-host measurement (Linux 7.3 x86_64, 20 CPUs, headless without GPU, 67 MB binary): startup 453 ms to scene ready, 56 frames, frame mean 9.9 ms, p95 16.7 ms, max 148 ms. These numbers are **not** target-machine, GPU or Windows results and no performance budget is claimed. Windows export, rendered-display frame times and AccessKit remain open. |
+| Linux and Windows 11 export, launch smoke, performance | open | **Linux export and launch smoke verified; Windows export and launch smoke run in the native CI job.** `scripts/godot-export.sh` builds the release gdext library and exports Linux with pinned Godot 4.4.1 and its export templates (SHA-512 verified; no other network access). The exported binary runs headless with `-- --smoke` (`godot/smoke.gd`): one game is played through the legal actions of the adapter to its result, then exit 0; the script fails on a missing result, `SCRIPT ERROR` or non-zero exit. Cards and portraits are bundled in the pack. Proxy-host measurement (Linux 7.3 x86_64, 20 CPUs, headless without GPU, 67 MB binary): startup 453 ms to scene ready, 56 frames, frame mean 9.9 ms, p95 16.7 ms, max 148 ms. These numbers are **not** target-machine, GPU or Windows results and no performance budget is claimed. Windows evidence is retained in the `godot-export-Windows` CI artifact; rendered-display frame times and AccessKit remain open. |
 
 ## Build and run
 
@@ -66,16 +66,16 @@ godot --path godot                  # Godot 4.4+, from the repository root
 cargo test -p gui-godot             # adapter contract tests, no Godot needed
 godot --headless --path godot --script res://tests/interaction.gd # interaction smoke; a failed assert prints SCRIPT ERROR (exit code stays 0)
 scripts/godot-headless.sh           # build, pinned checksum-verified Godot 4.4.1, DE/EN run; fails on SCRIPT ERROR (CI `portable`)
-scripts/godot-export.sh [OUT_DIR]   # Linux export + launch smoke, proxy-host numbers (CI `portable`)
+scripts/godot-export.sh [OUT_DIR]   # native Linux/Windows export + launch smoke (CI `portable`/`native`)
 ```
 
 The `.gdextension` file loads the library from `target/`.
-`scripts/godot-export.sh [OUT_DIR]` stages the project with the release library
-and bundled assets, exports Linux to `OUT_DIR/grand-coach.x86_64`
-(default `target/godot-export`), runs the launch smoke on that binary and
-writes `smoke.txt` (proxy-host numbers). It downloads the pinned editor and
-templates (about 870 MB; set `GODOT_CACHE` to reuse them). Windows export and
-target-platform smoke tests are open work; M9 stays
+`scripts/godot-export.sh [OUT_DIR]` stages the project with the native release library
+and bundled assets, exports Linux to `OUT_DIR/grand-coach.x86_64` or Windows to
+`OUT_DIR/grand-coach.exe` (default `target/godot-export`), runs the launch smoke
+and writes `smoke.txt` (proxy-host numbers). Windows CI retains the package and
+smoke evidence as an artifact. It downloads the pinned, checksum-verified editor
+and templates (set `GODOT_CACHE` to reuse them). M9 stays
 incomplete until every row above is `done` and the lower layers are verified
 unchanged.
 
