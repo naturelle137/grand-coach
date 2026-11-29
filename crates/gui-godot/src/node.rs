@@ -211,6 +211,42 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Starts a catalogue family.
+    #[func]
+    fn start_focus(&mut self, family: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_focus(&family.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// Executes a catalogue command.
+    #[func]
+    fn focus_command(&mut self, command: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .focus_command_json(&command.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// The current catalogue view.
+    #[func]
+    fn focus_view(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .and_then(Adapter::focus_view_json)
+            .map(|v| GString::from(v.as_str()))
+            .unwrap_or_default()
+    }
+
     /// Leaves the training.
     #[func]
     fn stop_training(&mut self) {

@@ -1490,6 +1490,17 @@ fn hints_and_note_show_only_the_permitted_view_and_never_delay_the_decision() {
     assert!(advised.open_cards.is_none());
     // The hints name the options in neutral order and no ranking.
     assert!(!adapter.view_json().contains("\"best\""));
+    // The opt-in and each explicit request expose exactly the shared stages.
+    let settings = skat_app::CoachSettings {
+        show_figures: true,
+        ..advised.coach.settings
+    };
+    same(&mut adapter, &mut direct, Command::SetCoach(settings)).unwrap();
+    for _ in 0..2 {
+        same(&mut adapter, &mut direct, Command::RequestAdvice).unwrap();
+        assert_eq!(view(&adapter).coach, direct.view().coach);
+    }
+    assert!(!adapter.view_json().contains("\"best\""));
     // Moving on: the note comes from the separate review slot.
     let action = advised.legal_actions[0];
     adapter
@@ -1955,4 +1966,79 @@ fn replay_coach_needs_an_opened_recording() {
         Err(AdapterError::NoRecording)
     );
     assert!(!adapter.replay_poll());
+}
+
+#[test]
+fn catalogue_focus_matches_direct_session_and_persists_exposure() {
+    use skat_app::{
+        AssistanceLevel, FocusAnswer, FocusCommand, LearningHistory, TrainingSession,
+        practice_catalogue::PracticeFamily,
+    };
+    let path = temp_file("catalogue");
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    let before = adapter.view_json();
+    let mut history = LearningHistory::new();
+    history.invalidate_exposure();
+    for family in [
+        PracticeFamily::RemainingTrumpf,
+        PracticeFamily::ProvenVoid,
+        PracticeFamily::SideCardVulnerability,
+        PracticeFamily::PartnerOvertaking,
+    ] {
+        adapter
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        let mut direct = TrainingSession::catalogue(
+            family,
+            AssistanceLevel::AnswerBeforeReveal,
+            &mut history,
+            true,
+        )
+        .unwrap();
+        for (wire, command) in [
+            (r#""Help""#, FocusCommand::Help),
+            (r#""Skip""#, FocusCommand::Skip),
+            (r#""Next""#, FocusCommand::Next),
+            if matches!(
+                family,
+                PracticeFamily::RemainingTrumpf | PracticeFamily::ProvenVoid
+            ) {
+                (
+                    r#"{"Answer":{"Count":0}}"#,
+                    FocusCommand::Answer(FocusAnswer::Count(0)),
+                )
+            } else {
+                (
+                    r#"{"Answer":"Possible"}"#,
+                    FocusCommand::Answer(FocusAnswer::Possible),
+                )
+            },
+        ] {
+            let view = direct.focus_view().unwrap();
+            let actual: serde_json::Value =
+                serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+            assert_eq!(
+                actual,
+                serde_json::json!({"entry":view.entry,"position":view.position,"family":view.family,"number":view.number,"count":view.count,"expected":view.feedback.as_ref().and_then(skat_app::focus_expected),"feedback":view.feedback,"settled":view.settled})
+            );
+            adapter.focus_command_json(wire).unwrap();
+            direct.execute_focus(command, &mut history, true).unwrap();
+        }
+    }
+    assert_eq!(adapter.view_json(), before);
+    assert_eq!(LearningHistory::open_local(&path).unwrap(), history);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn catalogue_refuses_to_show_an_exposure_that_cannot_be_saved() {
+    let path = temp_file("catalogue-save-error");
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path.parent().unwrap(), b"not a directory").unwrap();
+    assert!(adapter.start_focus(r#""RemainingTrumpf""#).is_err());
+    assert!(adapter.focus_view_json().is_none());
+    std::fs::remove_file(path.parent().unwrap()).unwrap();
 }

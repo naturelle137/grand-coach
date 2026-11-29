@@ -28,6 +28,8 @@ var replay_index := 0
 var replay_total := 0
 var recording_save := false
 var training_active := false
+var focus_active := false
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -150,6 +152,7 @@ func _ready() -> void:
 	$Layout/LearningButtons/Training.pressed.connect(_training_open)
 	$TrainingWindow.close_requested.connect(_training_close)
 	$TrainingWindow/Content/Close.pressed.connect(_training_close)
+	$TrainingWindow/Content/ChooseTopic.pressed.connect(_training_choose)
 	$TrainingWindow/Content/Topics/Trumpf.pressed.connect(_training_start.bind("TrumpfOutside"))
 	$TrainingWindow/Content/Topics/Voids.pressed.connect(_training_start.bind("ProvenVoids"))
 	$TrainingWindow/Content/Controls/Answer.pressed.connect(_training_answer)
@@ -157,6 +160,11 @@ func _ready() -> void:
 	$TrainingWindow/Content/Controls/Skip.pressed.connect(_training_command.bind("Skip"))
 	$TrainingWindow/Content/Controls/Retry.pressed.connect(_training_command.bind("Retry"))
 	$TrainingWindow/Content/Controls/Next.pressed.connect(_training_command.bind("Next"))
+	for family in FOCUS_FAMILIES:
+		var button := Button.new()
+		button.name = family
+		button.pressed.connect(_focus_start.bind(family))
+		$TrainingWindow/Content/Families.add_child(button)
 	for window in [$ConfirmRestart, $History, $RecordingFile, $RecordingConsent, $RecordingError, $Replay, $Comparison, $TrainingWindow]:
 		window.about_to_popup.connect(_remember_focus.bind(window))
 		window.visibility_changed.connect(_restore_focus.bind(window))
@@ -172,36 +180,46 @@ func _ready() -> void:
 # Focused counting training outside the game: skat-app's TrainingSession,
 # seen from one seat. The running game waits unchanged.
 func _training_open() -> void:
+	focus_active = false
 	training_active = true
 	app.stop_training()
 	_training_show()
 	$TrainingWindow.popup_centered.call_deferred()
+
+func _training_choose() -> void:
+	app.stop_training()
+	focus_active = false
+	_training_show()
 
 func _training_close() -> void:
 	training_active = false
 	app.stop_training()
 	$TrainingWindow.hide()
 
-# A refused training command leaves training and game unchanged; it is only shown.
+# Report failures in the training window; the game stays unchanged.
 func _training_error(result: String) -> bool:
+	$TrainingWindow/Content/Error.text = ""
 	if result == "":
 		return false
 	var parsed = JSON.parse_string(result)
 	if parsed is Dictionary and parsed.has("error"):
-		$Layout/Status.text = JSON.stringify(parsed["error"])
+		$TrainingWindow/Content/Error.text = texts.tr_key("focus-unavailable")
 		return true
 	return false
 
 func _training_start(topic: String) -> void:
+	focus_active = false
 	if not _training_error(app.start_training(JSON.stringify(topic), JSON.stringify("AnswerBeforeReveal"))):
 		_training_show()
 
 func _training_command(command: Variant) -> void:
-	if not _training_error(app.training_command(JSON.stringify(command))):
-		_training_show()
+	var result: String = app.focus_command(JSON.stringify(command)) if focus_active else app.training_command(JSON.stringify(command))
+	_training_error(result)
+	_training_show()
 
 func _training_answer() -> void:
-	_training_command({"Answer": int($TrainingWindow/Content/Controls/Value.value)})
+	var value := int($TrainingWindow/Content/Controls/Value.value)
+	_training_command({"Answer": {"Count": value}} if focus_active else {"Answer": value})
 
 func _training_show() -> void:
 	var window := $TrainingWindow
@@ -209,12 +227,25 @@ func _training_show() -> void:
 	window.get_node("Content/Close").text = texts.tr_key("training-return")
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
+	var choosing := not focus_active and app.training_view() == ""
+	window.get_node("Content/Topics").visible = choosing
+	window.get_node("Content/Families").visible = choosing
+	window.get_node("Content/ChooseTopic").visible = not choosing
+	window.get_node("Content/ChooseTopic").text = texts.tr_key("focus-topics")
 	var controls := window.get_node("Content/Controls")
 	controls.get_node("Answer").text = texts.tr_key("quiz-submit")
 	controls.get_node("Help").text = texts.tr_key("retrieval-help")
 	controls.get_node("Skip").text = texts.tr_key("quiz-skip")
 	controls.get_node("Retry").text = texts.tr_key("training-retry")
 	controls.get_node("Next").text = texts.tr_key("training-next")
+	for family in FOCUS_FAMILIES:
+		window.get_node("Content/Families/" + family).text = texts.tr_key(FOCUS_FAMILIES[family])
+	window.get_node("Content/FocusControls").visible = focus_active
+	if focus_active:
+		_focus_show()
+		return
+	controls.get_node("Value").visible = true
+	controls.get_node("Answer").visible = true
 	var raw: String = app.training_view()
 	var view = JSON.parse_string(raw) if raw != "" else null
 	controls.visible = view is Dictionary
@@ -269,6 +300,113 @@ func _training_show() -> void:
 			lines.append(texts.tr_key("training-was-assisted"))
 	lines.append(texts.tr_key("training-fixture-note", {"version": int(view["task"]["version"])}))
 	text.text = "\n".join(lines)
+
+func _focus_start(family: String) -> void:
+	if not _training_error(app.start_focus(JSON.stringify(family))):
+		focus_active = true
+		_training_show()
+
+func _focus_button(container: Control, label: String, command: Variant) -> void:
+	var button := Button.new()
+	button.text = texts.tr_key(label)
+	button.pressed.connect(_training_command.bind(command))
+	container.add_child(button)
+
+func _focus_cards(mask: int) -> String:
+	var cards: Array[String] = []
+	for index in 32:
+		if mask & (1 << index):
+			cards.append(_card(index))
+	return ", ".join(cards)
+
+func _focus_show() -> void:
+	var view: Dictionary = JSON.parse_string(app.focus_view())
+	var entry: Dictionary = view["entry"]
+	var pos: Dictionary = view["position"]
+	var question: Dictionary = entry["question"]
+	var settled: bool = view["settled"]
+	var controls := $TrainingWindow/Content/Controls
+	controls.visible = true
+	controls.get_node("Value").visible = question.has("Count")
+	controls.get_node("Answer").visible = question.has("Count")
+	controls.get_node("Value").editable = not settled
+	controls.get_node("Value").max_value = 32
+	controls.get_node("Answer").disabled = settled
+	controls.get_node("Help").disabled = settled or view["feedback"] != null
+	controls.get_node("Skip").disabled = settled
+	controls.get_node("Retry").disabled = not settled
+	controls.get_node("Next").disabled = not settled
+	var extra := $TrainingWindow/Content/FocusControls
+	for child in extra.get_children():
+		extra.remove_child(child)
+		child.queue_free()
+	if not settled:
+		if question.has("Consequence"):
+			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		for level in [["retrieval-visible", "VisibleAid"], ["retrieval-request", "RevealOnRequest"], ["retrieval-answer", "AnswerBeforeReveal"]]:
+			_focus_button(extra, level[0], {"Assistance": level[1]})
+	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
+		texts.tr_key("focus-position", {"number": int(view["number"]), "count": int(view["count"])}),
+		texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
+		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
+	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
+	var seat := _seat_name(pos["seat"])
+	var declarer := _seat_name(pos["declarer"])
+	var contract: Dictionary = pos["contract"]
+	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
+	lines.append(texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}))
+	lines.append(texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}))
+	for trick in pos["tricks"]:
+		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
+		lines.append(_card_list(trick["cards"]))
+	var current: Dictionary = pos["current_trick"]
+	if current["leader"] != null:
+		lines.append(texts.tr_key("focus-leader", {"seat": _seat_name(current["leader"])}))
+	var played: Array = current["cards"].filter(func(card): return card != null)
+	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
+	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
+	lines.append(texts.tr_key("training-skat-unknown"))
+	if question.has("Count"):
+		lines.append(_question_text(question["Count"]))
+	else:
+		var q: Dictionary = question["Consequence"]
+		lines.append(texts.tr_key("focus-question-abstich" if q["kind"] == "Abstich" else "focus-question-overtake", {"card": _card(int(q["action"]["Play"]))}))
+		lines.append(texts.tr_key("focus-judgement-note"))
+	var feedback = view["feedback"]
+	if feedback != null:
+		lines.append(texts.tr_key("training-result" if settled else "retrieval-help"))
+		if settled:
+			var action = entry["action"]
+			if action is Dictionary and action.has("Answer"):
+				var answer: Dictionary = action["Answer"]
+				lines.append(texts.tr_key("focus-unscored" if answer["expected"] == null else ("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
+			else:
+				lines.append(texts.tr_key("focus-skipped"))
+		if feedback.has("Count") and feedback["Count"] != null:
+			var derivation: Dictionary = feedback["Count"]
+			lines.append_array(_derivation_lines(derivation))
+			if derivation.has("ProvenVoids"):
+				var names: Array[String] = []
+				for index in 3:
+					if derivation["ProvenVoids"]["seats"][index]:
+						names.append(_seat_name(["Vorhand", "Mittelhand", "Hinterhand"][index]))
+				if not names.is_empty():
+					lines.append(texts.tr_key("training-void-seats", {"seats": ", ".join(names)}))
+		elif feedback.has("Consequences"):
+			if view["expected"] != null:
+				lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[view["expected"]]))
+			for mechanism in feedback["Consequences"]:
+				if mechanism.has("Abstich"):
+					var a: Dictionary = mechanism["Abstich"]
+					lines.append(texts.tr_key("focus-abstich-certain-evidence" if a["certainty"] == "Certain" else "focus-abstich-evidence", {"seat": _seat_name(a["seat"]), "suit": _suit_name(int(a["card"]) / 8), "cards": _card_count(a["suit_unseen"]), "trumps": _card_count(a["trumpf_unseen"])}))
+				else:
+					var o: Dictionary = mechanism["Overtake"]
+					lines.append(texts.tr_key("focus-overtake-evidence", {"seat": _seat_name(o["partner"]), "cards": _card_count(o["higher"]), "trumping": texts.tr_key("focus-trumping-possible" if o["trumping"] else "focus-no-trumping")}))
+			lines.append(texts.tr_key("focus-boundary-note"))
+	if entry["assisted"]:
+		lines.append(texts.tr_key("training-was-assisted"))
+	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
 
 func _practice() -> void:
 	_augen_up()
@@ -1483,7 +1621,7 @@ func _show_coach(view: Dictionary) -> bool:
 
 # Live coach texts from the permitted view: the hints of the revealed stages
 # (never ranked before the move), the note on the last move and the
-# debriefing. Only formatting happens here; figures are not shown.
+# debriefing. Only formatting happens here.
 const CONCEPT_KEYS := {"HandStructure": "coach-concept-hand-structure",
 	"GameValue": "coach-concept-game-value", "ProvenVoid": "coach-concept-proven-void",
 	"RemainingTrumpf": "coach-concept-remaining-trumpf",
@@ -1494,13 +1632,12 @@ const LESSON_QUESTIONS := {"RemainingTrumpf": "coach-lesson-remaining-trumpf-que
 	"HandStructure": "coach-lesson-hand-structure-question",
 	"GameValue": "coach-lesson-game-value-question"}
 const STAGE_KEYS := {"Considerations": "button-coach-considerations",
-	"Situation": "button-coach-situation"}
+	"Situation": "button-coach-situation", "Figures": "button-coach-figures"}
 
 func _show_coach_text(view: Dictionary) -> void:
 	var coach: Dictionary = view["coach"]
 	var help := $Layout/CoachHelp
 	var next = coach["next_stage"]
-	# The figures stage is not rendered, so it is not offered.
 	help.get_node("Ask").visible = coach["help_available"] and next is String and STAGE_KEYS.has(next)
 	if help.get_node("Ask").visible:
 		help.get_node("Ask").text = texts.tr_key(STAGE_KEYS[next])
@@ -1514,6 +1651,11 @@ func _show_coach_text(view: Dictionary) -> void:
 	var last = coach["last_move"]
 	if last is Dictionary and coach["settings"]["level"] != "Off":
 		note_lines.append(_note_line(last))
+		if last.get("lesson") is Dictionary:
+			var context := {"seats": [null, null, null]}
+			for player in view["players"]:
+				context["seats"][int(player["player"])] = player["seat"]
+			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
 	note_lines.append_array(_debriefing_lines(coach["debriefing"]))
 	$Layout/CoachNote.text = "\n".join(note_lines)
 	$Layout/CoachNote.visible = not note_lines.is_empty()
@@ -1545,7 +1687,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		if consideration.has("Known"):
 			facts.append("• " + _fact_line(view, consideration["Known"]))
 		else:
-			guesses.append("• " + _inferred_line(view, consideration["Inferred"]))
+			guesses.append("• " + _inferred_line(view, consideration["Inferred"], hints.get("stage") == "Figures" and view["coach"]["settings"]["show_figures"]))
 	if not facts.is_empty():
 		lines.append(texts.tr_key("coach-section-facts"))
 		lines.append_array(facts)
@@ -1560,9 +1702,21 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-important"))
 		if hints["compare_question"]:
 			lines.append(texts.tr_key("coach-question-compare"))
-		lines.append(texts.tr_key("coach-section-options"))
-		for option in situation["options"]:
-			lines.append("• " + _label(option, int(view["bid"]), view["hand_game"]))
+		if hints.get("figures") is Array and view["coach"]["settings"]["show_figures"]:
+			lines.append(texts.tr_key("coach-section-figures"))
+			_figure_lines(hints, view, lines)
+		else:
+			lines.append(texts.tr_key("coach-section-options"))
+			for option in situation["options"]:
+				lines.append("• " + _label(option, int(view["bid"]), view["hand_game"]))
+	if hints.has("basis"):
+		var basis: Dictionary = hints["basis"]
+		lines.append(texts.tr_key("coach-section-basis"))
+		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
+		lines.append(texts.tr_key(basis_key))
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		for assumption in hints["assumptions"]:
+			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
 
 func _objective_line(role: String, objective: Variant) -> String:
@@ -1639,7 +1793,7 @@ func _fact_line(view: Dictionary, fact: Dictionary) -> String:
 			return texts.tr_key("coach-fact-commitment", {"value": int(data["value"])})
 	return kind
 
-func _inferred_line(view: Dictionary, inferred: Dictionary) -> String:
+func _inferred_line(view: Dictionary, inferred: Dictionary, figures := false) -> String:
 	var inference: Dictionary = inferred["inference"]
 	var holder = inference["holder"]
 	var who := texts.tr_key("coach-holder-skat") if holder is String else _coach_seat_player(view, holder["Seat"])
@@ -1648,7 +1802,10 @@ func _inferred_line(view: Dictionary, inferred: Dictionary) -> String:
 		return texts.tr_key("coach-inferred-certain", {"holder": who, "count": int(inference["max"]), "class": what})
 	var key: String = {"Hardly": "coach-inferred-hardly", "AboutOne": "coach-inferred-about-one"}.get(
 		str(inferred["amount"]), "coach-inferred-several")
-	return texts.tr_key(key, {"holder": who, "class": what})
+	var result := texts.tr_key(key, {"holder": who, "class": what})
+	if figures:
+		result += " " + texts.tr_key("coach-inferred-figures", {"expected": "%.1f" % float(inference["expected"]), "min": int(inference["min"]), "max": int(inference["max"])})
+	return result
 
 func _note_line(last: Dictionary) -> String:
 	var keys := {"Good": "coach-note-good", "AboutEqual": "coach-note-about-equal",
@@ -2155,6 +2312,9 @@ func _figures_part(guided: Dictionary, view: Dictionary, lines: Array[String]) -
 		"game": int(id["game"]), "actions": int(id["actions"])}))
 	lines.append(texts.tr_key("coach-basis-real-deal" if str(guided["basis"]) == "RealDeal"
 		else "guided-basis-own"))
+	_figure_lines(hints, view, lines)
+
+func _figure_lines(hints: Dictionary, view: Dictionary, lines: Array[String]) -> void:
 	var party := texts.tr_key({"Bidder": "coach-party-own", "Declarer": "coach-party-declarer",
 		"Defender": "coach-party-defenders"}.get(str(hints["role"]), "coach-party-own"))
 	for figure in hints["figures"] if hints["figures"] != null else []:
