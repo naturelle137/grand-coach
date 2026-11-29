@@ -2095,3 +2095,18 @@ fn moment_entry_equals_the_catalogue_session_and_leaks_nothing() {
         std::fs::remove_dir_all(pb.parent().unwrap()).unwrap();
     }
 }
+
+/// The Godot table sends free play and a seed wider than a GDScript integer
+/// as JSON text; both reach the session unchanged.
+#[test]
+fn free_series_and_full_width_seed_travel_over_the_wire() {
+    let text = r#"{"seed":18446744073709551615,"series":"Free","kontra_re":false,
+        "display":"Closed","opponents":{"Levels":["Easy","Easy"]}}"#;
+    let adapter = Adapter::new(text).unwrap();
+    let v = view(&adapter);
+    assert_eq!(v.config.seed, u64::MAX);
+    assert_eq!(v.config.series, SeriesLength::Free);
+    assert!(!v.can_end_series);
+    let direct = Session::new(v.config);
+    assert_eq!(direct.view().hand, v.hand);
+}

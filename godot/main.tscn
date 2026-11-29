@@ -89,6 +89,30 @@ layout_mode = 2
 [node name="ShowFigures" type="CheckBox" parent="Layout"]
 layout_mode = 2
 
+[node name="CoachFocus" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="DebriefModel" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="Retrieval" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="RetrievalLevel" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="SeriesKind" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="SeriesGames" type="SpinBox" parent="Layout"]
+layout_mode = 2
+
+[node name="ShowSeed" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="Seed" type="LineEdit" parent="Layout"]
+layout_mode = 2
+
 [node name="Mode" type="OptionButton" parent="Layout"]
 layout_mode = 2
 
@@ -114,13 +138,50 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Trick" type="HBoxContainer" parent="Layout"]
+[node name="GameStatus" type="Label" parent="Layout"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="CoachBasis" type="Label" parent="Layout"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="TableArea" type="HFlowContainer" parent="Layout"]
+layout_mode = 2
+
+[node name="Cast" type="HBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="Trick" type="HBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="Side" type="VBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="LastTrickTitle" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="LastTrick" type="HBoxContainer" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="LastTrickWinner" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="SeatInfo" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="EndSeries" type="Button" parent="Layout"]
 layout_mode = 2
 
 [node name="Hand" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
 
 [node name="Status" type="Label" parent="Layout"]
+layout_mode = 2
+
+[node name="SeedStatus" type="Label" parent="Layout"]
+visible = false
 layout_mode = 2
 
 [node name="SheetTitle" type="Label" parent="Layout"]
@@ -236,9 +297,6 @@ autowrap_mode = 2
 [node name="Buttons" type="VBoxContainer" parent="Layout/Dialogue"]
 layout_mode = 2
 
-[node name="Cast" type="HBoxContainer" parent="Layout"]
-layout_mode = 2
-
 [node name="Scroll" type="ScrollContainer" parent="Layout"]
 custom_minimum_size = Vector2(0, 100)
 layout_mode = 2
@@ -298,6 +356,9 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="Practice" type="Button" parent="Replay/Content/Navigation"]
+layout_mode = 2
+
+[node name="Close" type="Button" parent="Replay/Content/Navigation"]
 layout_mode = 2
 
 [node name="CoachScroll" type="ScrollContainer" parent="Replay/Content"]
@@ -372,10 +433,18 @@ visible = false
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_bottom = -48.0
 
 [node name="Rows" type="VBoxContainer" parent="Comparison/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="Close" type="Button" parent="Comparison"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -48.0
+offset_right = 160.0
 
 [node name="LearningButtons" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
