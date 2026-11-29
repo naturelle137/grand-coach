@@ -375,6 +375,10 @@ offset_top = 16.0
 offset_right = -16.0
 offset_bottom = -16.0
 
+[node name="Error" type="Label" parent="TrainingWindow/Content"]
+layout_mode = 2
+autowrap_mode = 2
+
 [node name="Scroll" type="ScrollContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -391,6 +395,15 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="Voids" type="Button" parent="TrainingWindow/Content/Topics"]
+layout_mode = 2
+
+[node name="ChooseTopic" type="Button" parent="TrainingWindow/Content"]
+layout_mode = 2
+
+[node name="Families" type="HFlowContainer" parent="TrainingWindow/Content"]
+layout_mode = 2
+
+[node name="FocusControls" type="HFlowContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 
 [node name="Controls" type="HBoxContainer" parent="TrainingWindow/Content"]

@@ -1132,6 +1132,33 @@ func learning_flow(lang: String) -> void:
 		await process_frame
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "PartnerOvertaking"]:
+		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
+		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
+		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
+		assert(focus["family"] == family and focus["feedback"] == null)
+		assert(text.text.contains(table.texts.tr_key(table.FOCUS_FAMILIES[family])))
+		table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
+		focus = JSON.parse_string(table.app.focus_view())
+		assert(focus["feedback"] != null and focus["entry"]["assisted"])
+		table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+		focus = JSON.parse_string(table.app.focus_view())
+		assert(focus["settled"])
+		table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
+		focus = JSON.parse_string(table.app.focus_view())
+		assert(int(focus["number"]) == 2 and focus["feedback"] == null)
+		if focus["entry"]["question"].has("Count"):
+			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
+		else:
+			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
+		focus = JSON.parse_string(table.app.focus_view())
+		assert(focus["settled"] and focus["entry"]["action"].has("Answer"))
+		if family == "SideCardVulnerability" and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+			table.get_node("TrainingWindow").popup_centered()
+			await process_frame
+			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
+			await RenderingServer.frame_post_draw
+			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
 	table.get_node("TrainingWindow/Content/Close").pressed.emit()
 	assert(not table.training_active and table.app.training_view() == "")
 	assert(table.app.view() == game_before, "the running game is untouched")
