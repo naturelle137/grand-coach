@@ -1400,8 +1400,62 @@ func check_replay_coach(table: Node, lang: String) -> void:
 		var decision := int(moments[i]["decision"])
 		assert(picker.selected == decision + 1)
 		assert(table.replay_index == int(decisions[decision]["prefix"]))
+		var concept := str(moments[i]["moment"]["concept"])
+		var offered: bool = ui.get_node("Moments").find_child("Practise" + concept, true, false) != null
+		assert(offered == (table.app.moment_family(JSON.stringify(concept)) != ""))
 	table.replay_index = 0
 	table._replay_show()
+	await check_moment_practice(table, tr)
+
+# Offer, entry, answer and return for every concept, from a review moment and
+# from the debriefing: only the four mapped concepts offer practice.
+func check_moment_practice(table: Node, tr) -> void:
+	var families := {"ProvenVoid": "ProvenVoid", "RemainingTrumpf": "RemainingTrumpf",
+		"TrumpfVulnerability": "SideCardVulnerability", "PartnerOvertake": "PartnerOvertaking"}
+	var box := VBoxContainer.new()
+	table.add_child(box)
+	for concept in table.CONCEPT_KEYS:
+		table._practise_button(box, concept)
+	assert(box.get_child_count() == families.size())
+	for concept in table.CONCEPT_KEYS:
+		var button := box.find_child("Practise" + concept, false, false)
+		assert((button != null) == families.has(concept))
+		if button == null:
+			continue
+		assert(button.text == tr.tr_key("godot-practise-theme"))
+		var game_before: String = table.app.view()
+		var replay_was_open: bool = table.get_node("Replay").visible
+		button.pressed.emit()
+		assert(table.training_active and table.focus_active and not table.get_node("Replay").visible)
+		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
+		assert(focus["family"] == families[concept] and focus["feedback"] == null)
+		if concept == "RemainingTrumpf" and OS.has_environment("GODOT_MOMENT_SCREENSHOTS"):
+			await process_frame
+			await RenderingServer.frame_post_draw
+			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_MOMENT_SCREENSHOTS").path_join("moment-" + table.texts.language + ".png")) == OK)
+		table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+		assert(JSON.parse_string(table.app.focus_view())["settled"])
+		table.get_node("TrainingWindow/Content/Close").pressed.emit()
+		assert(not table.training_active and table.app.training_view() == "")
+		assert(table.app.view() == game_before)
+		await process_frame
+		await process_frame
+		assert(table.get_node("Replay").visible == replay_was_open and not table.replay_hidden)
+	box.queue_free()
+	# The debriefing offers one named button per mapped moment.
+	var debriefing := {"Ready": []}
+	for concept in table.CONCEPT_KEYS:
+		debriefing["Ready"].append({"moment": {"concept": concept}})
+	table._debriefing_practice(debriefing)
+	var named: Node = table.get_node("Layout/DebriefPractice")
+	assert(named.visible and named.get_child_count() == families.size())
+	for concept in families:
+		var button: Button = named.find_child("Practise" + concept, false, false)
+		assert(button.text == tr.tr_key("godot-practise-theme-named", {"theme": tr.tr_key(table.CONCEPT_KEYS[concept])}))
+	table._debriefing_practice({"Ready": [{"moment": {"concept": "GameValue"}}]})
+	assert(not named.visible)
+	table._debriefing_practice(null)
+	assert(not named.visible and named.get_child_count() == 0)
 
 func wait_for(done: Callable, table: Node) -> void:
 	var deadline := Time.get_ticks_msec() + 120000
