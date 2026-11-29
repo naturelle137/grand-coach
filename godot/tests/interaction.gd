@@ -9,6 +9,7 @@ func run() -> void:
 	await settings_persistence()
 	await bidding_reachable()
 	await accessibility_flow()
+	await keyboard_reachability_flow()
 	for lang in ["de", "en"]:
 		await practice_history_flow(lang)
 		await assist_flow(lang)
@@ -65,6 +66,54 @@ func accessibility_flow() -> void:
 		table.queue_free()
 		await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://accessibility-test.cfg"))
+
+# Every window offers a keyboard-focusable way out, and tabbing through the
+# table reaches only labelled controls and only cards of the permitted view.
+func keyboard_reachability_flow() -> void:
+	for lang in ["de", "en"]:
+		var table = load("res://main.tscn").instantiate()
+		table.settings_path = "user://keyboard-test.cfg"
+		root.add_child(table)
+		table.texts.load_language(lang)
+		table._show()
+		await process_frame
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		var permitted: Array[int] = []
+		for card in view["hand"]:
+			permitted.append(int(card))
+		for played in view["current_trick"]:
+			permitted.append(int(played["card"]))
+		var seen := 0
+		var control: Control = table.get_node("Layout/Scale")
+		control.grab_focus()
+		var start := control
+		while true:
+			control = control.find_next_valid_focus()
+			if control == null or control == start:
+				break
+			seen += 1
+			assert(seen < 500)
+			if control is TextureButton:
+				assert(int(str(control.name).trim_prefix("Card")) in permitted)
+			if control is BaseButton and not control.disabled and control.text == "":
+				assert(control.accessibility_name != "")
+		assert(seen > 3)
+		for path in ["ConfirmRestart", "History", "RecordingConsent", "RecordingError"]:
+			var dialog: AcceptDialog = table.get_node(path)
+			assert(dialog.get_ok_button().focus_mode == Control.FOCUS_ALL)
+		for path in ["Replay/Content/Navigation/Close", "Comparison/Close", "TrainingWindow/Content/Close"]:
+			assert(table.get_node(path).focus_mode == Control.FOCUS_ALL)
+		table._training_open()
+		await process_frame
+		await process_frame
+		var training: Button = table.get_node("TrainingWindow/Content/Close")
+		assert(table.get_node("TrainingWindow").visible)
+		assert(training.text == table.texts.tr_key("training-return"))
+		training.pressed.emit()
+		assert(not table.get_node("TrainingWindow").visible)
+		table.queue_free()
+		await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://keyboard-test.cfg"))
 
 func bidding_reachable() -> void:
 	root.size = Vector2i(1152, 648)
