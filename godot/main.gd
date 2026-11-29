@@ -12,11 +12,6 @@ var portraits := {}
 var settings_path := "user://settings.cfg"
 var kontra_re := false
 var open_display := false
-var series_free := false
-var games := 3
-var show_seed := false
-var seed_text := ""
-const MAX_SEED := "18446744073709551615"
 var levels := ["Easy", "Easy"]
 var engine := "Classic"
 var mode := "Levels"
@@ -25,6 +20,14 @@ var counting_aid := false
 var quiz := false
 var coach_level := "OnRequest"
 var coach_warnings := false
+var coach_focus := ""  # "" = no focus, else a CONCEPTS entry
+var debrief_model := false
+var retrieval := false
+var assistance := "VisibleAid"
+var series_free := false
+var series_games := 3
+var show_seed := false
+var seed_value := 1
 var learning_path := "user://learning-history.json"
 var quiz_id := ""
 var pending_setting := {}
@@ -47,6 +50,9 @@ const DECKS := ["german", "french4", "french2"]
 const LEVELS := ["Rookie", "Easy", "Medium", "Strong"]
 const MODES := ["Levels", "Goldfish", "Mephisto", "GodMode"]
 const MODE_KEYS := ["mode-levels", "mode-goldfish", "mode-mephisto", "mode-god"]
+const CONCEPTS := ["HandStructure", "GameValue", "ProvenVoid", "RemainingTrumpf", "TrumpfVulnerability", "PartnerOvertake"]
+const ASSISTANCE := ["VisibleAid", "RevealOnRequest", "AnswerBeforeReveal"]
+const ASSISTANCE_KEYS := ["retrieval-visible", "retrieval-request", "retrieval-answer"]
 const ENGINES := ["Classic", "Neural", "PrePlay", "Hybrid"]
 const LEARNING_TOPICS := {"TrumpfOutside": "learning-topic-trumpf", "ProvenVoids": "learning-topic-voids", "AugenWon": "learning-topic-augen", "ClassPlayed": "learning-topic-played"}
 const ENGINE_KEYS := ["engine-classic", "mode-neural", "mode-pre-play", "mode-hybrid"]
@@ -66,11 +72,6 @@ func _ready() -> void:
 			language = saved
 		kontra_re = settings.get_value("game", "kontra_re", false) == true
 		open_display = settings.get_value("game", "open_display", false) == true
-		series_free = settings.get_value("game", "series_free", false) == true
-		var saved_games = settings.get_value("game", "games", 3)
-		if saved_games is int and saved_games >= 3 and saved_games <= 72:
-			games = saved_games
-		show_seed = settings.get_value("game", "show_seed", false) == true
 		counting_aid = settings.get_value("assist", "counting_aid", false) == true
 		quiz = settings.get_value("assist", "quiz", false) == true
 		show_figures = settings.get_value("assist", "figures", false) == true
@@ -78,6 +79,22 @@ func _ready() -> void:
 		if saved_coach in COACH_LEVELS:
 			coach_level = saved_coach
 		coach_warnings = settings.get_value("coach", "warnings", false) == true
+		var saved_focus = settings.get_value("coach", "focus", "")
+		if saved_focus in CONCEPTS:
+			coach_focus = saved_focus
+		debrief_model = settings.get_value("coach", "debrief_model", false) == true
+		retrieval = settings.get_value("assist", "retrieval", false) == true
+		var saved_assistance = settings.get_value("assist", "assistance", "VisibleAid")
+		if saved_assistance in ASSISTANCE:
+			assistance = saved_assistance
+		series_free = settings.get_value("game", "series_free", false) == true
+		var saved_games = settings.get_value("game", "series_games", 3)
+		if saved_games is int and saved_games >= 3 and saved_games <= 72:
+			series_games = saved_games
+		show_seed = settings.get_value("developer", "show_seed", false) == true
+		var saved_seed = settings.get_value("game", "seed", 1)
+		if saved_seed is int and saved_seed >= 0:
+			seed_value = saved_seed
 		var saved_engine = settings.get_value("game", "engine", "Classic")
 		if saved_engine in ENGINES:
 			engine = saved_engine
@@ -112,20 +129,10 @@ func _ready() -> void:
 	$Layout/OpenDisplay.toggled.connect(_open_display_changed)
 	# Table, status and series controls come before the settings.
 	var at: int = $Layout/Table.get_index() + 1
-	for name in ["GameStatus", "CoachBasis", "TableArea", "SeriesBox", "SeedNote"]:
+	for name in ["GameStatus", "CoachBasis", "TableArea", "EndSeries"]:
 		$Layout.move_child($Layout.get_node(name), at)
 		at += 1
-	seed_text = _fresh_seed()
-	$Layout/SeriesBox/Free.button_pressed = series_free
-	$Layout/SeriesBox/Free.toggled.connect(_series_draft_changed)
-	$Layout/SeriesBox/Games.value = games
-	$Layout/SeriesBox/Games.value_changed.connect(_series_draft_changed)
-	$Layout/SeriesBox/ShowSeed.button_pressed = show_seed
-	$Layout/SeriesBox/ShowSeed.toggled.connect(_show_seed_changed)
-	$Layout/SeriesBox/Seed.text = seed_text
-	$Layout/SeriesBox/Seed.text_changed.connect(_series_draft_changed)
-	$Layout/SeriesBox/StartSeries.pressed.connect(_series_start_pressed)
-	$Layout/SeriesBox/EndSeries.pressed.connect(_act.bind("EndSeries"))
+	$Layout/EndSeries.pressed.connect(_act.bind("EndSeries"))
 	$Layout/CountingAid.button_pressed = counting_aid
 	$Layout/CountingAid.toggled.connect(_assist_changed)
 	$Layout/Quiz.button_pressed = quiz
@@ -142,6 +149,33 @@ func _ready() -> void:
 	$Layout/CoachLevel.item_selected.connect(_coach_changed)
 	$Layout/CoachWarnings.button_pressed = coach_warnings
 	$Layout/CoachWarnings.toggled.connect(_coach_changed)
+	$Layout/CoachFocus.add_item("")
+	for concept in CONCEPTS:
+		$Layout/CoachFocus.add_item("")
+	$Layout/CoachFocus.select(CONCEPTS.find(coach_focus) + 1)
+	$Layout/CoachFocus.item_selected.connect(_coach_changed)
+	$Layout/DebriefModel.button_pressed = debrief_model
+	$Layout/DebriefModel.toggled.connect(_debrief_changed)
+	$Layout/Retrieval.button_pressed = retrieval
+	$Layout/Retrieval.toggled.connect(_assist_changed)
+	for key in ASSISTANCE_KEYS:
+		$Layout/RetrievalLevel.add_item("")
+	$Layout/RetrievalLevel.select(ASSISTANCE.find(assistance))
+	$Layout/RetrievalLevel.item_selected.connect(_assist_changed)
+	$Layout/SeriesKind.add_item("")
+	$Layout/SeriesKind.add_item("")
+	$Layout/SeriesKind.select(1 if series_free else 0)
+	$Layout/SeriesKind.item_selected.connect(_series_kind_changed)
+	$Layout/SeriesGames.min_value = 3
+	$Layout/SeriesGames.max_value = 72
+	$Layout/SeriesGames.value = series_games
+	$Layout/SeriesGames.editable = not series_free
+	$Layout/SeriesGames.value_changed.connect(_series_games_changed)
+	$Layout/ShowSeed.button_pressed = show_seed
+	$Layout/ShowSeed.toggled.connect(_show_seed_changed)
+	$Layout/Seed.text = str(seed_value)
+	$Layout/Seed.visible = show_seed
+	$Layout/Seed.text_submitted.connect(_seed_submitted)
 	$Layout/CoachBox/Controls/Proceed.pressed.connect(_act.bind("ProceedAnyway"))
 	$Layout/CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
 	$Layout/CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
@@ -1077,58 +1111,8 @@ func _mode_note() -> String:
 			return "%s %s" % [texts.tr_key("mode-god-description"), texts.tr_key("option-open-display-god")]
 	return ""
 
-# The series seed defaults to the current time; GRAND_COACH_SEED fixes it
-# (as in egui). It only needs to be typed when "Show seed" is on.
-func _fresh_seed() -> String:
-	var fixed := OS.get_environment("GRAND_COACH_SEED")
-	if _seed_valid(fixed):
-		return fixed
-	return str(int(Time.get_unix_time_from_system() * 1000.0))
-
-# A u64 as decimal text: GDScript integers are signed, so it is compared as text.
-func _seed_valid(text: String) -> bool:
-	var t := text.strip_edges()
-	if t.is_empty() or t.length() > MAX_SEED.length() or not t.is_valid_int() or t.begins_with("-") or t.begins_with("+"):
-		return false
-	return t.length() < MAX_SEED.length() or t <= MAX_SEED
-
-func _series_draft_changed(_value: Variant = null) -> void:
-	_show_series_box(JSON.parse_string(app.view()))
-
-func _show_seed_changed(enabled: bool) -> void:
-	show_seed = enabled
-	_save_setting("game", "show_seed", enabled)
-	_show()
-
-func _series_start_pressed() -> void:
-	if show_seed and not _seed_valid($Layout/SeriesBox/Seed.text):
-		return
-	pending_setting = {"series": true}
-	_confirm_restart()
-
-func _show_series_box(view: Variant) -> void:
-	var box := $Layout/SeriesBox
-	box.get_node("Free").text = texts.tr_key("series-free")
-	box.get_node("Free").tooltip_text = texts.tr_key("series-fixed")
-	box.get_node("GamesLabel").text = texts.tr_key("series-games")
-	box.get_node("Games").editable = not box.get_node("Free").button_pressed
-	box.get_node("Games").accessibility_name = texts.tr_key("series-games")
-	box.get_node("ShowSeed").text = texts.tr_key("setting-show-seed")
-	box.get_node("SeedLabel").text = texts.tr_key("series-seed")
-	box.get_node("SeedLabel").visible = show_seed
-	box.get_node("Seed").visible = show_seed
-	box.get_node("Seed").tooltip_text = texts.tr_key("seed-description")
-	box.get_node("Seed").accessibility_name = texts.tr_key("series-seed")
-	var valid := not show_seed or _seed_valid(box.get_node("Seed").text)
-	box.get_node("StartSeries").text = texts.tr_key("new-series-title")
-	box.get_node("StartSeries").disabled = not valid
-	box.get_node("EndSeries").text = texts.tr_key("menu-end-series")
-	box.get_node("EndSeries").visible = view is Dictionary and view["can_end_series"] == true
-	$Layout/SeedNote.visible = show_seed
-	$Layout/SeedNote.text = texts.tr_key("seed-description" if valid else "seed-invalid")
-
 func _series_config() -> Dictionary:
-	return {"seed": 0, "series": "Free" if series_free else {"Fixed": games}, "kontra_re": kontra_re,
+	return {"seed": seed_value, "series": "Free" if series_free else {"Fixed": series_games}, "kontra_re": kontra_re,
 		"display": "Open" if open_display else "Closed",
 		"opponents": {"Levels": levels} if mode == "Levels" else mode}
 
@@ -1138,22 +1122,23 @@ func _start_series() -> void:
 	if engine != "Classic":
 		config["engine"] = engine
 	failed = false
-	# The seed is a u64, wider than a GDScript integer: it goes into the JSON as text.
-	var json := JSON.stringify(config).replace("\"seed\":0", "\"seed\":" + seed_text.strip_edges())
-	var error := app.start(json)
+	var error := app.start(JSON.stringify(config))
 	if error != "":
 		_report_error(error)
 		return
 	app.use_learning_file(ProjectSettings.globalize_path(learning_path))
 	_send_assist()
 	_send_coach()
+	debrief_model = app.set_learned_debrief(debrief_model)
+	$Layout/DebriefModel.set_pressed_no_signal(debrief_model)
 	_show()
 
 # Assistance (D-64) is set on every new session; changing it never changes
 # the game, so it needs no restart.
 func _send_assist() -> void:
 	var result := app.execute(JSON.stringify({"SetAssist": {
-		"counting_aid": counting_aid, "quiz": quiz}}))
+		"counting_aid": counting_aid, "quiz": quiz,
+		"retrieval": retrieval, "assistance": assistance}}))
 	_report_error(result)
 
 func _figures_changed(enabled: bool) -> void:
@@ -1167,6 +1152,10 @@ func _figures_changed(enabled: bool) -> void:
 func _assist_changed(_enabled: bool) -> void:
 	counting_aid = $Layout/CountingAid.button_pressed
 	quiz = $Layout/Quiz.button_pressed
+	retrieval = $Layout/Retrieval.button_pressed
+	assistance = ASSISTANCE[$Layout/RetrievalLevel.selected]
+	_save_setting("assist", "retrieval", retrieval)
+	_save_setting("assist", "assistance", assistance)
 	_save_setting("assist", "counting_aid", counting_aid)
 	_save_setting("assist", "quiz", quiz)
 	_send_assist()
@@ -1178,7 +1167,7 @@ func _assist_changed(_enabled: bool) -> void:
 func _send_coach() -> void:
 	var result := app.execute(JSON.stringify({"SetCoach": {
 		"level": coach_level, "warnings": coach_warnings,
-		"show_figures": show_figures, "focus": null}}))
+		"show_figures": show_figures, "focus": null if coach_focus == "" else coach_focus}}))
 	_report_error(result)
 
 func _coach_changed(_value: Variant) -> void:
@@ -1186,8 +1175,43 @@ func _coach_changed(_value: Variant) -> void:
 	coach_warnings = $Layout/CoachWarnings.button_pressed
 	_save_setting("coach", "level", coach_level)
 	_save_setting("coach", "warnings", coach_warnings)
+	coach_focus = "" if $Layout/CoachFocus.selected <= 0 else CONCEPTS[$Layout/CoachFocus.selected - 1]
+	_save_setting("coach", "focus", coach_focus)
 	_send_coach()
 	_show()
+
+# The learned debriefing order only reorders the review; it needs no restart.
+func _debrief_changed(enabled: bool) -> void:
+	debrief_model = app.set_learned_debrief(enabled)
+	$Layout/DebriefModel.set_pressed_no_signal(debrief_model)
+	_save_setting("coach", "debrief_model", debrief_model)
+	_show()
+
+func _show_seed_changed(enabled: bool) -> void:
+	show_seed = enabled
+	_save_setting("developer", "show_seed", show_seed)
+	$Layout/Seed.visible = show_seed
+	_show()
+
+# Series length and seed change the deals, so they start a new series after
+# confirmation like the other game settings.
+func _series_kind_changed(index: int) -> void:
+	$Layout/SeriesKind.select(1 if series_free else 0)
+	pending_setting = {"series_free": index == 1}
+	_confirm_restart()
+
+func _series_games_changed(value: float) -> void:
+	$Layout/SeriesGames.set_value_no_signal(series_games)
+	pending_setting = {"series_games": int(value)}
+	_confirm_restart()
+
+func _seed_submitted(text: String) -> void:
+	$Layout/Seed.text = str(seed_value)
+	if not text.is_valid_int() or int(text) < 0 or str(int(text)) != text:
+		$Layout/Status.text = texts.tr_key("seed-invalid")
+		return
+	pending_setting = {"seed": int(text)}
+	_confirm_restart()
 
 func _quiz_off() -> void:
 	$Layout/Quiz.button_pressed = false
@@ -1283,18 +1307,23 @@ func _apply_setting() -> void:
 				levels[i] = "Easy"
 				$Layout/Opponents.get_child(i).select(LEVELS.find("Easy"))
 				_save_setting("game", "level_%d" % i, "Easy")
+	elif pending_setting.has("series_free"):
+		series_free = pending_setting["series_free"]
+		$Layout/SeriesKind.select(1 if series_free else 0)
+		$Layout/SeriesGames.editable = not series_free
+		_save_setting("game", "series_free", series_free)
+	elif pending_setting.has("series_games"):
+		series_games = pending_setting["series_games"]
+		$Layout/SeriesGames.set_value_no_signal(series_games)
+		_save_setting("game", "series_games", series_games)
+	elif pending_setting.has("seed"):
+		seed_value = pending_setting["seed"]
+		$Layout/Seed.text = str(seed_value)
+		_save_setting("game", "seed", seed_value)
 	elif pending_setting.has("open_display"):
 		open_display = pending_setting["open_display"]
 		$Layout/OpenDisplay.set_pressed_no_signal(open_display)
 		_save_setting("game", "open_display", open_display)
-	elif pending_setting.has("series"):
-		series_free = $Layout/SeriesBox/Free.button_pressed
-		games = int($Layout/SeriesBox/Games.value)
-		_save_setting("game", "series_free", series_free)
-		_save_setting("game", "games", games)
-		# Without the seed field a new series gets a fresh seed.
-		seed_text = $Layout/SeriesBox/Seed.text.strip_edges() if show_seed else _fresh_seed()
-		$Layout/SeriesBox/Seed.text = seed_text
 	elif pending_setting.has("kontra_re"):
 		kontra_re = pending_setting["kontra_re"]
 		$Layout/KontraRe.set_pressed_no_signal(kontra_re)
@@ -1580,7 +1609,7 @@ func _show_table_info(view: Dictionary) -> void:
 	if view["acting"] != null:
 		parts.append(texts.tr_key("status-turn", {"player": _player(int(view["acting"]))}))
 	if show_seed:
-		parts.append(texts.tr_key("status-seed", {"seed": seed_text.strip_edges()}))
+		parts.append(texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}))
 	$Layout/GameStatus.text = " · ".join(parts)
 	var basis: Array[String] = []
 	if view["open_cards"] != null:
@@ -1678,6 +1707,31 @@ func _show() -> void:
 		$Layout/CoachLevel.set_item_text(j, texts.tr_key(COACH_LEVEL_KEYS[j]))
 	$Layout/CoachWarnings.text = texts.tr_key("setting-coach-warnings")
 	$Layout/CoachWarnings.tooltip_text = texts.tr_key("setting-coach-warnings-description")
+	$Layout/CoachFocus.tooltip_text = texts.tr_key("setting-coach-focus-description")
+	$Layout/CoachFocus.accessibility_name = texts.tr_key("setting-coach-focus")
+	$Layout/CoachFocus.set_item_text(0, texts.tr_key("coach-focus-none"))
+	for j in range(CONCEPTS.size()):
+		$Layout/CoachFocus.set_item_text(j + 1, texts.tr_key(CONCEPT_KEYS[CONCEPTS[j]]))
+	$Layout/DebriefModel.text = texts.tr_key("setting-debrief-model")
+	$Layout/DebriefModel.tooltip_text = texts.tr_key("setting-debrief-model-description")
+	$Layout/Retrieval.text = texts.tr_key("setting-retrieval")
+	$Layout/RetrievalLevel.tooltip_text = texts.tr_key("setting-retrieval-level")
+	$Layout/RetrievalLevel.accessibility_name = $Layout/RetrievalLevel.tooltip_text
+	for j in range(ASSISTANCE.size()):
+		$Layout/RetrievalLevel.set_item_text(j, texts.tr_key(ASSISTANCE_KEYS[j]))
+	$Layout/SeriesKind.tooltip_text = texts.tr_key("series-games")
+	$Layout/SeriesKind.accessibility_name = $Layout/SeriesKind.tooltip_text
+	$Layout/SeriesKind.set_item_text(0, texts.tr_key("series-fixed"))
+	$Layout/SeriesKind.set_item_text(1, texts.tr_key("series-free"))
+	$Layout/SeriesGames.suffix = texts.tr_key("series-games")
+	$Layout/SeriesGames.tooltip_text = texts.tr_key("series-fixed")
+	$Layout/SeriesGames.accessibility_name = $Layout/SeriesGames.tooltip_text
+	$Layout/ShowSeed.text = texts.tr_key("setting-show-seed")
+	$Layout/ShowSeed.tooltip_text = texts.tr_key("seed-description")
+	$Layout/Seed.tooltip_text = texts.tr_key("seed-description")
+	$Layout/Seed.accessibility_name = texts.tr_key("series-seed")
+	$Layout/SeedStatus.visible = show_seed
+	$Layout/SeedStatus.text = texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}) if show_seed else ""
 	$Layout/Mode.tooltip_text = texts.tr_key("mode-levels")
 	$Layout/Mode.accessibility_name = $Layout/Mode.tooltip_text
 	for j in range(MODES.size()):
@@ -1705,7 +1759,8 @@ func _show() -> void:
 			skat_cards.append(_card(int(card)))
 		$Layout/Table.text += "\n%s %s" % [texts.tr_key("label-own-skat"), ", ".join(skat_cards)]
 	_show_sheet(view)
-	_show_series_box(view)
+	$Layout/EndSeries.text = texts.tr_key("menu-end-series")
+	$Layout/EndSeries.visible = view["can_end_series"] == true
 	_show_table_info(view)
 	var holding := _show_assist(view["assist"])
 	holding = _show_coach(view) or holding

@@ -89,6 +89,30 @@ layout_mode = 2
 [node name="ShowFigures" type="CheckBox" parent="Layout"]
 layout_mode = 2
 
+[node name="CoachFocus" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="DebriefModel" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="Retrieval" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="RetrievalLevel" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="SeriesKind" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
+[node name="SeriesGames" type="SpinBox" parent="Layout"]
+layout_mode = 2
+
+[node name="ShowSeed" type="CheckBox" parent="Layout"]
+layout_mode = 2
+
+[node name="Seed" type="LineEdit" parent="Layout"]
+layout_mode = 2
+
 [node name="Mode" type="OptionButton" parent="Layout"]
 layout_mode = 2
 
@@ -147,45 +171,17 @@ layout_mode = 2
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="SeriesBox" type="HFlowContainer" parent="Layout"]
+[node name="EndSeries" type="Button" parent="Layout"]
 layout_mode = 2
-
-[node name="Free" type="CheckBox" parent="Layout/SeriesBox"]
-layout_mode = 2
-
-[node name="GamesLabel" type="Label" parent="Layout/SeriesBox"]
-layout_mode = 2
-
-[node name="Games" type="SpinBox" parent="Layout/SeriesBox"]
-layout_mode = 2
-min_value = 3.0
-max_value = 72.0
-value = 3.0
-
-[node name="ShowSeed" type="CheckBox" parent="Layout/SeriesBox"]
-layout_mode = 2
-
-[node name="SeedLabel" type="Label" parent="Layout/SeriesBox"]
-layout_mode = 2
-
-[node name="Seed" type="LineEdit" parent="Layout/SeriesBox"]
-custom_minimum_size = Vector2(200, 0)
-layout_mode = 2
-
-[node name="StartSeries" type="Button" parent="Layout/SeriesBox"]
-layout_mode = 2
-
-[node name="EndSeries" type="Button" parent="Layout/SeriesBox"]
-layout_mode = 2
-
-[node name="SeedNote" type="Label" parent="Layout"]
-layout_mode = 2
-autowrap_mode = 2
 
 [node name="Hand" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
 
 [node name="Status" type="Label" parent="Layout"]
+layout_mode = 2
+
+[node name="SeedStatus" type="Label" parent="Layout"]
+visible = false
 layout_mode = 2
 
 [node name="SheetTitle" type="Label" parent="Layout"]

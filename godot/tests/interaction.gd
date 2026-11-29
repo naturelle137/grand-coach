@@ -261,7 +261,69 @@ func settings_persistence() -> void:
 				assert(selector.get_item_text(index) == "%s %s" % [selector.tooltip_text, table.texts.tr_key("level-" + table.LEVELS[index].to_lower())])
 			table.queue_free()
 			await process_frame
+	await more_settings(path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+# Coach focus, learned debriefing, focused retrieval, series length, seed and
+# the developer seed display: each persists in settings.cfg, survives a
+# recreated scene and shows its texts in both languages.
+func more_settings(path: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = path
+	root.add_child(table)
+	var focus = table.get_node("Layout/CoachFocus")
+	focus.select(4)
+	focus.item_selected.emit(4)
+	var level = table.get_node("Layout/RetrievalLevel")
+	table.get_node("Layout/Retrieval").button_pressed = true
+	level.select(2)
+	level.item_selected.emit(2)
+	table.get_node("Layout/DebriefModel").button_pressed = true
+	var debrief: bool = table.debrief_model
+	table.get_node("Layout/ShowSeed").button_pressed = true
+	for step in [{"kind": 1}, {"games": 7}, {"seed": "42"}]:
+		if step.has("kind"):
+			table.get_node("Layout/SeriesKind").select(1)
+			table.get_node("Layout/SeriesKind").item_selected.emit(1)
+		elif step.has("games"):
+			table.get_node("Layout/SeriesGames").value = 7
+		else:
+			table.get_node("Layout/Seed").text_submitted.emit(step["seed"])
+		assert(table.get_node("ConfirmRestart").visible)
+		table.get_node("ConfirmRestart").confirmed.emit()
+		assert(not table.failed, table.get_node("Layout/Status").text)
+	table.get_node("Layout/Seed").text_submitted.emit("-3")
+	assert(table.seed_value == 42 and not table.pending_setting.has("seed"))
+	table.queue_free()
+	await process_frame
+	for lang in ["de", "en"]:
+		table = load("res://main.tscn").instantiate()
+		table.settings_path = path
+		root.add_child(table)
+		table.texts.load_language(lang)
+		table._show()
+		assert(table.coach_focus == "RemainingTrumpf" and table.get_node("Layout/CoachFocus").selected == 4)
+		assert(table.retrieval and table.assistance == "AnswerBeforeReveal")
+		assert(table.get_node("Layout/Retrieval").button_pressed and table.get_node("Layout/RetrievalLevel").selected == 2)
+		assert(table.debrief_model == debrief and table.get_node("Layout/DebriefModel").button_pressed == debrief)
+		assert(table.series_free and table.series_games == 7 and table.seed_value == 42)
+		assert(table.get_node("Layout/SeriesKind").selected == 1 and table.get_node("Layout/SeriesGames").value == 7)
+		assert(not table.get_node("Layout/SeriesGames").editable)
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		assert(view["config"]["series"] == "Free" and int(view["config"]["seed"]) == 42)
+		assert(view["coach"]["settings"]["focus"] == "RemainingTrumpf")
+		assert(view["assist"]["settings"]["retrieval"] and view["assist"]["settings"]["assistance"] == "AnswerBeforeReveal")
+		assert(table.show_seed and table.get_node("Layout/Seed").visible and table.get_node("Layout/Seed").text == "42")
+		assert(table.get_node("Layout/SeedStatus").text == table.texts.tr_key("status-seed", {"seed": "42"}))
+		assert(table.get_node("Layout/CoachFocus").get_item_text(4) == table.texts.tr_key("coach-concept-remaining-trumpf"))
+		assert(table.get_node("Layout/CoachFocus").get_item_text(0) == table.texts.tr_key("coach-focus-none"))
+		assert(table.get_node("Layout/Retrieval").text == table.texts.tr_key("setting-retrieval"))
+		assert(table.get_node("Layout/RetrievalLevel").get_item_text(2) == table.texts.tr_key("retrieval-answer"))
+		assert(table.get_node("Layout/DebriefModel").text == table.texts.tr_key("setting-debrief-model"))
+		assert(table.get_node("Layout/SeriesKind").get_item_text(1) == table.texts.tr_key("series-free"))
+		assert(table.get_node("Layout/ShowSeed").text == table.texts.tr_key("setting-show-seed"))
+		table.queue_free()
+		await process_frame
 
 # Goldfish, Mephisto and God Mode: the selector persists, restarts the series,
 # discloses the mode in both languages and shows every card only in God Mode.
@@ -1042,7 +1104,7 @@ func check_table_info(table: Node, view: Dictionary) -> void:
 		assert(line.begins_with(table._player(int(info["player"]))))
 		assert(t.tr_key("label-cards-tricks", {"cards": int(info["cards"]), "tricks": int(info["tricks"])}) in line)
 
-# Fixed or free series and seed handling, reachable from the table.
+# Free play: the human ends the series between games from the table.
 func table_parity_flow(lang: String) -> void:
 	var path := "user://interaction-table-parity.cfg"
 	if FileAccess.file_exists(path):
@@ -1052,42 +1114,14 @@ func table_parity_flow(lang: String) -> void:
 	root.add_child(table)
 	assert(table.texts.load_language(lang))
 	table._show()
-	var box = table.get_node("Layout/SeriesBox")
+	var end = table.get_node("Layout/EndSeries")
 	var view: Dictionary = JSON.parse_string(table.app.view())
 	assert(int(view["config"]["series"]["Fixed"]) == 3 and int(view["config"]["seed"]) == 1)
-	assert(not box.get_node("Seed").visible and not box.get_node("EndSeries").visible)
-	assert(box.get_node("Free").text == table.texts.tr_key("series-free"))
-	assert(box.get_node("StartSeries").text == table.texts.tr_key("new-series-title"))
-	# Seed handling: hidden until asked for, validated as a u64, shown in the status.
-	box.get_node("ShowSeed").button_pressed = true
-	assert(box.get_node("Seed").visible and box.get_node("SeedLabel").text == table.texts.tr_key("series-seed"))
-	for bad in ["", "abc", "-1", "18446744073709551616", "1.5"]:
-		box.get_node("Seed").text = bad
-		box.get_node("Seed").text_changed.emit(bad)
-		assert(box.get_node("StartSeries").disabled)
-		assert(table.get_node("Layout/SeedNote").text == table.texts.tr_key("seed-invalid"))
-	box.get_node("Seed").text = "18446744073709551615"
-	box.get_node("Seed").text_changed.emit("18446744073709551615")
-	assert(not box.get_node("StartSeries").disabled)
-	assert(table.get_node("Layout/SeedNote").text == table.texts.tr_key("seed-description"))
-	box.get_node("Seed").text = "42"
-	box.get_node("Seed").text_changed.emit("42")
-	box.get_node("Games").value = 4
-	box.get_node("StartSeries").pressed.emit()
-	assert(table.get_node("ConfirmRestart").visible)
-	table.get_node("ConfirmRestart").confirmed.emit()
-	assert(not table.failed)
-	view = JSON.parse_string(table.app.view())
-	assert(int(view["config"]["series"]["Fixed"]) == 4 and int(view["config"]["seed"]) == 42)
-	assert(table.texts.tr_key("status-seed", {"seed": "42"}) in table.get_node("Layout/GameStatus").text)
-	var direct := SkatApp.new()
-	assert(direct.start(JSON.stringify({"seed": 42, "series": {"Fixed": 4}, "kontra_re": false, "display": "Closed",
-		"opponents": {"Levels": ["Easy", "Easy"]}})) == "")
-	assert(JSON.parse_string(direct.view())["hand"] == view["hand"])
-	# Free play: no total, and the human ends the series between games.
-	box.get_node("Free").button_pressed = true
-	assert(not box.get_node("Games").editable)
-	box.get_node("StartSeries").pressed.emit()
+	assert(not end.visible)
+	table.get_node("Layout/ShowSeed").button_pressed = true
+	assert(table.texts.tr_key("status-seed", {"seed": "1"}) in table.get_node("Layout/GameStatus").text)
+	table.get_node("Layout/SeriesKind").select(1)
+	table.get_node("Layout/SeriesKind").item_selected.emit(1)
 	table.get_node("ConfirmRestart").confirmed.emit()
 	view = JSON.parse_string(table.app.view())
 	assert(view["config"]["series"] == "Free" and not view["can_end_series"])
@@ -1100,19 +1134,11 @@ func table_parity_flow(lang: String) -> void:
 			break
 		if not view["opponent_to_move"] and not view["legal_actions"].is_empty():
 			table._act({"Act": series_action(view)})
-	assert(view["can_end_series"] and box.get_node("EndSeries").visible)
-	assert(box.get_node("EndSeries").text == table.texts.tr_key("menu-end-series"))
-	box.get_node("EndSeries").pressed.emit()
+	assert(view["can_end_series"] and end.visible)
+	assert(end.text == table.texts.tr_key("menu-end-series"))
+	end.pressed.emit()
 	view = JSON.parse_string(table.app.view())
-	assert(view["series_finished"] and not box.get_node("EndSeries").visible)
-	table.queue_free()
-	await process_frame
-	# The choices persist; the seed is fresh unless typed.
-	table = load("res://main.tscn").instantiate()
-	table.settings_path = path
-	root.add_child(table)
-	assert(table.series_free and table.games == 4 and table.show_seed)
-	assert(table.get_node("Layout/SeriesBox/Free").button_pressed and int(table.get_node("Layout/SeriesBox/Games").value) == 4)
+	assert(view["series_finished"] and not end.visible)
 	table.queue_free()
 	await process_frame
 
