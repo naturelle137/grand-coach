@@ -915,6 +915,65 @@ mod replay_tests {
     }
 
     #[test]
+    fn analysed_doubling_coverage_requires_complete_options_in_every_split() {
+        use crate::selfplay::Split;
+        use skat_core::Action;
+
+        let rows = parse_records(include_bytes!("../fixtures/selfplay/shard-00000.jsonl")).unwrap();
+        for (call, decline, index) in [
+            (Action::Kontra, Action::KeinKontra, 0),
+            (Action::Re, Action::KeinRe, 1),
+        ] {
+            let fixture = rows
+                .iter()
+                .find(|r| r.view.legal_actions.contains(&call))
+                .unwrap();
+            for (split, split_index) in
+                [(Split::Train, 0), (Split::Validation, 1), (Split::Test, 2)]
+            {
+                let mut positive = fixture.clone();
+                positive.split = split;
+                positive.action = call;
+                positive.teacher.status = Some(skat_ai::Status::Complete);
+                positive.teacher.fallback = false;
+                // Estimates are schema fixtures, not strategic labels.
+                let option = rows
+                    .iter()
+                    .flat_map(|r| &r.teacher.options)
+                    .find(|o| o.estimate.is_some())
+                    .unwrap();
+                positive.teacher.options = positive
+                    .view
+                    .legal_actions
+                    .iter()
+                    .map(|&action| {
+                        let mut option = *option;
+                        option.action = action;
+                        option
+                    })
+                    .collect();
+                let mut negative = positive.clone();
+                negative.action = decline;
+                let mut reordered = positive.clone();
+                reordered.teacher.options.reverse();
+                let mut incomplete = negative.clone();
+                incomplete.teacher.status = Some(skat_ai::Status::BudgetExhausted);
+                let mut missing = positive.clone();
+                missing.teacher.options.pop();
+                let mut report = LabelReport::default();
+                check_labels(
+                    &[positive, negative, reordered, incomplete, missing],
+                    &mut report,
+                );
+                assert_eq!(
+                    report.analysed_doubling_by_split[split_index][index],
+                    (1, 1)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn label_validation_counts_kontra_opportunities_and_overlap() {
         use skat_ai::KontraRule;
         use skat_core::Action;
