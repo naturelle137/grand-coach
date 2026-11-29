@@ -1750,3 +1750,209 @@ fn find_ouvert_kontra() -> (SessionConfig, Vec<Command>) {
     }
     panic!("no eligible Ouvert Kontra decision");
 }
+
+const REPLAY_BUDGET: skat_app::Budget = skat_app::Budget {
+    samples: 2,
+    nodes_per_task: 200_000,
+};
+
+/// Plays a seeded game to its end, saves it and opens it in a new adapter
+/// (small analysis budget) and in a direct `ReplayCoach`.
+fn opened_recording(seed: u64, name: &str) -> (Adapter, skat_app::ReplayCoach, std::path::PathBuf) {
+    let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+    loop {
+        let v = view(&adapter);
+        if v.can_next_game || v.series_finished {
+            break;
+        }
+        if v.opponent_to_move {
+            assert!(adapter.start_opponent());
+            finish_opponent(&mut adapter).unwrap();
+        } else {
+            let action = *v.legal_actions.first().expect("game stalled");
+            adapter
+                .execute_json(&command(Command::Act(action)))
+                .unwrap();
+        }
+    }
+    let path = temp_file(name).with_file_name("game.json");
+    adapter.save_recording(&path).unwrap();
+    let recording = skat_app::GameRecording::open_local(&path).unwrap();
+    adapter.set_replay_budget(REPLAY_BUDGET);
+    adapter.open_recording(&path).unwrap();
+    let direct = skat_app::ReplayCoach::open(&recording, REPLAY_BUDGET).unwrap();
+    (adapter, direct, path)
+}
+
+fn coach_json(adapter: &Adapter) -> serde_json::Value {
+    serde_json::from_str(&adapter.replay_coach_json().unwrap()).unwrap()
+}
+
+fn wait_replay(adapter: &mut Adapter) {
+    let start = Instant::now();
+    while coach_json(adapter)["busy"] == true {
+        adapter.replay_poll();
+        assert!(start.elapsed() < Duration::from_secs(120), "replay stuck");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn replay_comment_hindsight_and_review_equal_the_direct_skat_app_result() {
+    let (mut adapter, mut direct, _) = opened_recording(11, "replay-coach");
+    let history_path = temp_file("replay-history");
+    adapter.use_learning_file(history_path.clone());
+    assert_eq!(
+        coach_json(&adapter)["coach"],
+        serde_json::to_value(direct.view()).unwrap()
+    );
+    let choice = direct
+        .decisions()
+        .iter()
+        .position(|d| d.options > 1)
+        .expect("a decision with a choice");
+
+    // Selecting computes nothing; the comment comes only on request.
+    adapter.replay_select(Some(choice)).unwrap();
+    direct.select(Some(choice));
+    assert_eq!(
+        coach_json(&adapter)["coach"],
+        serde_json::to_value(direct.view()).unwrap()
+    );
+    assert_eq!(coach_json(&adapter)["coach"]["status"], "Idle");
+
+    // Historical comment on request equals the direct result.
+    assert!(adapter.replay_request().unwrap());
+    wait_replay(&mut adapter);
+    let job = direct.request().unwrap();
+    direct.finish(job.run(None)).unwrap();
+    let wire = coach_json(&adapter);
+    assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+    assert_eq!(wire["coach"]["perspective"], "Historical");
+    // Only the human's permitted table crosses the wire: no deal, no hands
+    // of the opponents (sizes only).
+    let context = &wire["coach"]["context"];
+    assert_eq!(
+        context["hand"].as_array().unwrap().len() as u8,
+        direct.view().context.unwrap().hand_sizes[0]
+    );
+    assert!(wire.get("deal").is_none() && context.get("deal").is_none());
+    assert_eq!(
+        wire["coach"]["status"]["Ready"]["review"]["basis"]["known"],
+        false
+    );
+
+    // Hindsight is a separate, labelled request.
+    assert!(adapter.replay_perspective(true).unwrap());
+    wait_replay(&mut adapter);
+    direct.set_perspective(skat_app::ReplayPerspective::Hindsight);
+    let job = direct.request().unwrap();
+    direct.finish(job.run(None)).unwrap();
+    let wire = coach_json(&adapter);
+    assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+    assert_eq!(wire["coach"]["perspective"], "Hindsight");
+    assert_eq!(wire["coach"]["status"]["Ready"]["perspective"], "Hindsight");
+    // Selecting another decision restores the historical perspective.
+    adapter.replay_select(Some(0)).unwrap();
+    assert_eq!(coach_json(&adapter)["coach"]["perspective"], "Historical");
+
+    // The review runs decision by decision and equals the direct review.
+    assert!(adapter.replay_review().unwrap());
+    assert!(!adapter.replay_request().unwrap(), "one analysis at a time");
+    wait_replay(&mut adapter);
+    assert!(direct.request_review());
+    while let Some(job) = direct.review_job() {
+        direct.finish_review(job.run(None)).unwrap();
+    }
+    let wire = coach_json(&adapter);
+    assert_eq!(
+        wire["coach"]["review"],
+        serde_json::to_value(direct.review_status()).unwrap()
+    );
+    let stored = skat_app::LearningHistory::open_local(&history_path).unwrap();
+    assert_eq!(
+        stored.strategic_reviews(),
+        &[direct.take_review_record().unwrap()]
+    );
+    let mut reopened = Adapter::new(&json(&config(11))).unwrap();
+    reopened.use_learning_file(history_path.clone());
+    assert_eq!(
+        reopened.learning_summary_json(),
+        adapter.learning_summary_json()
+    );
+    std::fs::remove_file(history_path).unwrap();
+    let done = &wire["coach"]["review"]["Done"];
+    assert!(done["moments"].as_array().unwrap().len() <= 3);
+    for moment in done["moments"].as_array().unwrap() {
+        assert_eq!(moment["moment"]["review"]["basis"]["known"], false);
+        let n = moment["decision"].as_u64().unwrap();
+        adapter.replay_select(Some(n as usize)).unwrap();
+        assert_eq!(coach_json(&adapter)["coach"]["selected"], n);
+    }
+}
+
+#[test]
+fn replay_work_can_be_cancelled_and_never_reaches_another_recording() {
+    let (mut adapter, mut direct, path) = opened_recording(12, "replay-cancel");
+    let history_path = temp_file("replay-cancel-history");
+    adapter.use_learning_file(history_path.clone());
+    let choice = direct
+        .decisions()
+        .iter()
+        .position(|d| d.options > 1)
+        .unwrap();
+    adapter.replay_select(Some(choice)).unwrap();
+    assert!(adapter.replay_request().unwrap());
+    adapter.replay_cancel().unwrap();
+    wait_replay(&mut adapter);
+    let wire = coach_json(&adapter);
+    assert_eq!(wire["coach"]["status"]["Unavailable"], "Cancelled");
+
+    // A review that is cancelled ends as cancelled; analysed decisions stay.
+    assert!(adapter.replay_review().unwrap());
+    adapter.replay_review_cancel().unwrap();
+    wait_replay(&mut adapter);
+    let wire = coach_json(&adapter);
+    assert_eq!(wire["coach"]["review"]["Done"]["end"], "Cancelled");
+    assert!(direct.request_review());
+    direct.cancel_review();
+    let stored = skat_app::LearningHistory::open_local(&history_path).unwrap();
+    assert_eq!(
+        stored.strategic_reviews(),
+        &[direct.take_review_record().unwrap()]
+    );
+    assert!(adapter.replay_review().unwrap());
+    wait_replay(&mut adapter);
+    assert!(direct.request_review());
+    while let Some(job) = direct.review_job() {
+        direct.finish_review(job.run(None)).unwrap();
+    }
+    let stored = skat_app::LearningHistory::open_local(&history_path).unwrap();
+    assert_eq!(
+        stored.strategic_reviews(),
+        &[direct.take_review_record().unwrap()]
+    );
+    std::fs::remove_file(history_path).unwrap();
+
+    // Opening a recording again replaces the coach: a running analysis of the
+    // old one is dropped and its result is refused.
+    adapter.replay_select(Some(choice)).unwrap();
+    assert!(adapter.replay_request().unwrap());
+    adapter.open_recording(&path).unwrap();
+    assert_eq!(coach_json(&adapter)["coach"]["status"], "NotSelected");
+    std::thread::sleep(Duration::from_millis(200));
+    adapter.replay_poll();
+    assert_eq!(coach_json(&adapter)["coach"]["status"], "NotSelected");
+    adapter.replay_stop();
+}
+
+#[test]
+fn replay_coach_needs_an_opened_recording() {
+    let mut adapter = Adapter::new(&json(&config(13))).unwrap();
+    assert_eq!(adapter.replay_coach_json(), Err(AdapterError::NoRecording));
+    assert_eq!(
+        adapter.replay_select(Some(0)),
+        Err(AdapterError::NoRecording)
+    );
+    assert!(!adapter.replay_poll());
+}

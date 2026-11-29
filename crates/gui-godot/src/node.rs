@@ -27,6 +27,19 @@ fn error_text(e: &AdapterError) -> GString {
     GString::from(e.to_json().as_str())
 }
 
+impl SkatApp {
+    fn replay_call(
+        &mut self,
+        call: impl FnOnce(&mut Adapter) -> Result<(), AdapterError>,
+    ) -> GString {
+        match self.adapter.as_mut().map(call) {
+            Some(Err(e)) => error_text(&e),
+            Some(Ok(())) => GString::new(),
+            None => GString::from(r#"{"error":"NoSession"}"#),
+        }
+    }
+}
+
 #[godot_api]
 impl SkatApp {
     /// Full Fluent formatting of the embedded shared translations.
@@ -262,6 +275,87 @@ impl SkatApp {
             Some(view) => GString::from(view.as_str()),
             None => GString::from(r#"{"error":"InvalidReplayPosition"}"#),
         }
+    }
+
+    /// Replay coach of the opened recording: decisions, selection, comment
+    /// and review as JSON, or an error JSON.
+    #[func]
+    fn replay_coach(&self) -> GString {
+        match self.adapter.as_ref().map(Adapter::replay_coach_json) {
+            Some(Ok(json)) => GString::from(json.as_str()),
+            Some(Err(e)) => error_text(&e),
+            None => GString::from(r#"{"error":"NoSession"}"#),
+        }
+    }
+
+    /// Work budget of replay analyses of recordings opened from now on
+    /// (smoke tests; the default is the interactive budget).
+    #[func]
+    fn set_replay_budget(&mut self, samples: i64, nodes_per_task: i64) {
+        if let Some(a) = self.adapter.as_mut() {
+            a.set_replay_budget(skat_app::Budget {
+                samples: u32::try_from(samples).unwrap_or(1).max(1),
+                nodes_per_task: u64::try_from(nodes_per_task).unwrap_or(1).max(1),
+            });
+        }
+    }
+
+    /// Selects a recorded decision; a negative index selects none.
+    #[func]
+    fn replay_select(&mut self, index: i64) -> GString {
+        self.replay_call(|a| a.replay_select(usize::try_from(index).ok()))
+    }
+
+    /// Switches the perspective (hindsight or historical) and requests the
+    /// comment in it. Returns whether a computation started.
+    #[func]
+    fn replay_perspective(&mut self, hindsight: bool) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(|a| a.replay_perspective(hindsight).unwrap_or(false))
+    }
+
+    /// Requests the comment on the selected decision. Returns whether a
+    /// computation started.
+    #[func]
+    fn replay_request(&mut self) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(|a| a.replay_request().unwrap_or(false))
+    }
+
+    /// Cancels the running comment.
+    #[func]
+    fn replay_cancel(&mut self) -> GString {
+        self.replay_call(Adapter::replay_cancel)
+    }
+
+    /// Starts or continues the recording review.
+    #[func]
+    fn replay_review(&mut self) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(|a| a.replay_review().unwrap_or(false))
+    }
+
+    /// Cancels the running review.
+    #[func]
+    fn replay_review_cancel(&mut self) -> GString {
+        self.replay_call(Adapter::replay_review_cancel)
+    }
+
+    /// Stops all replay work (window closed).
+    #[func]
+    fn replay_stop(&mut self) {
+        if let Some(a) = self.adapter.as_mut() {
+            a.replay_stop();
+        }
+    }
+
+    /// Collects finished replay analyses; `true` if the view changed.
+    #[func]
+    fn replay_poll(&mut self) -> bool {
+        self.adapter.as_mut().is_some_and(Adapter::replay_poll)
     }
 
     /// Starts the pending opponent computation on a worker thread.

@@ -128,6 +128,13 @@ func _ready() -> void:
 	$Replay.close_requested.connect(_replay_close)
 	$Replay/Content/Navigation/Previous.pressed.connect(_replay_step.bind(-1))
 	$Replay/Content/Navigation/Next.pressed.connect(_replay_step.bind(1))
+	var coach_ui := $Replay/Content/CoachScroll/Coach
+	coach_ui.get_node("Picker").item_selected.connect(_replay_select)
+	coach_ui.get_node("Buttons/Request").pressed.connect(_replay_request)
+	coach_ui.get_node("Buttons/Hindsight").pressed.connect(_replay_perspective)
+	coach_ui.get_node("Buttons/Cancel").pressed.connect(_replay_cancel)
+	coach_ui.get_node("ReviewButtons/ReviewRequest").pressed.connect(_replay_review)
+	coach_ui.get_node("ReviewButtons/ReviewCancel").pressed.connect(_replay_review_cancel)
 	$Layout/LearningButtons/Training.pressed.connect(_training_open)
 	$TrainingWindow.close_requested.connect(_training_close)
 	$TrainingWindow/Content/Close.pressed.connect(_training_close)
@@ -348,10 +355,12 @@ func _recording_selected(path: String) -> void:
 		replay_active = true
 		replay_index = 0
 		_replay_show()
+		_replay_coach_show()
 		$Replay.popup_centered.call_deferred()
 
 func _replay_close() -> void:
 	replay_active = false
+	app.replay_stop()
 	$Replay.hide()
 
 func _replay_step(delta: int) -> void:
@@ -393,6 +402,331 @@ func _replay_show() -> void:
 	$Replay/Content/Navigation/Next.text = texts.tr_key("record-next")
 	$Replay/Content/Navigation/Previous.disabled = replay_index == 0
 	$Replay/Content/Navigation/Next.disabled = replay_index == replay_total
+
+# On-demand comment, hindsight and review of the opened recording. Texts are
+# formatted from the structured `skat-app` result; nothing is computed here.
+func _replay_coach_show() -> void:
+	var data: Dictionary = JSON.parse_string(app.replay_coach())
+	var coach: Dictionary = data["coach"]
+	var ui := $Replay/Content/CoachScroll/Coach
+	var decisions: Array = coach["decisions"]
+	var status = coach["status"]
+	var busy: bool = data["busy"]
+	var review = coach["review"]
+	var review_running: bool = review is Dictionary and review.has("Running")
+	var selected = coach["selected"]
+	ui.get_node("Title").text = texts.tr_key("replay-coach-title")
+	ui.get_node("Help").text = texts.tr_key("replay-coach-help")
+	var picker: OptionButton = ui.get_node("Picker")
+	picker.clear()
+	picker.add_item(texts.tr_key("replay-coach-none-selected"))
+	for d in decisions:
+		picker.add_item(_recorded_decision(d))
+	picker.select(0 if selected == null else int(selected) + 1)
+	var none: bool = status is String and status == "NoDecisions"
+	picker.visible = not none
+	ui.get_node("Help").visible = not none
+	var comment := ""
+	if none:
+		comment = texts.tr_key("replay-coach-no-decisions")
+	var chosen: bool = coach["context"] != null
+	var hindsight: bool = coach["perspective"] == "Hindsight"
+	var perspective: Label = ui.get_node("Perspective")
+	perspective.visible = chosen
+	perspective.text = texts.tr_key("replay-coach-perspective-" + ("hindsight" if hindsight else "historical"))
+	var again: bool = status is Dictionary
+	var computing: bool = status is String and status == "Computing"
+	ui.get_node("Buttons").visible = chosen
+	ui.get_node("Buttons/Request").text = texts.tr_key("replay-coach-retry" if again else "replay-coach-request")
+	ui.get_node("Buttons/Request").disabled = computing or review_running
+	ui.get_node("Buttons/Hindsight").text = texts.tr_key("replay-coach-historical" if hindsight else "replay-coach-hindsight")
+	ui.get_node("Buttons/Hindsight").disabled = review_running
+	ui.get_node("Buttons/Cancel").text = texts.tr_key("replay-coach-cancel")
+	ui.get_node("Buttons/Cancel").visible = computing
+	if chosen:
+		if status is String:
+			comment = texts.tr_key({"Computing": "replay-coach-computing", "Idle": "replay-coach-idle"}.get(status, "replay-coach-idle"))
+		elif status.has("Unavailable"):
+			comment = texts.tr_key("coach-unavailable-" + str(status["Unavailable"]).to_lower())
+		elif status.has("Ready"):
+			comment = "\n".join(_replay_comment_lines(status["Ready"], coach["context"]))
+	ui.get_node("Comment").text = comment
+	_replay_review_show(ui, review, data["limits"], computing)
+
+func _recorded_decision(d: Dictionary) -> String:
+	var when: String = texts.tr_key("coach-moment-trick", {"trick": int(d["trick"])}) if d["trick"] != null else texts.tr_key("phase-" + str(d["phase"]).to_lower())
+	var label := texts.tr_key("replay-coach-option", {"number": int(d["prefix"]) + 1, "when": when,
+		"action": _label(d["action"], int(d["bid"]), d["hand_game"])})
+	return texts.tr_key("replay-coach-forced-option", {"label": label}) if int(d["options"]) == 1 else label
+
+func _replay_comment_lines(comment: Dictionary, context: Dictionary) -> Array[String]:
+	var review: Dictionary = comment["review"]
+	var what: String = texts.tr_key("coach-decision-" + str(review["decision"]).to_lower())
+	if review["trick"] != null:
+		what = "%s · %s" % [texts.tr_key("coach-moment-trick", {"trick": int(review["trick"])}), what]
+	var seen := "hindsight" if comment["perspective"] == "Hindsight" else "historical"
+	var lines: Array[String] = [what, texts.tr_key("replay-coach-comment-" + seen)]
+	var bid := int(review["bid"])
+	var chosen: Dictionary = review["chosen"]
+	if review["forced"]:
+		lines.append(texts.tr_key("replay-coach-forced", {"action": _label(chosen["action"], bid, review["hand_game"])}))
+	else:
+		lines.append(_chosen_line(review))
+	var alt = comment["alternative"]
+	if alt is Dictionary:
+		lines.append(texts.tr_key("replay-coach-alternative", {"action": _label(alt["action"], bid, review["hand_game"]),
+			"judgement": texts.tr_key("coach-judgement-" + _kebab(str(alt["judgement"])))}))
+	if review["status"] != "Complete":
+		lines.append(texts.tr_key("replay-coach-provisional"))
+	var lesson = review["lesson"]
+	if lesson is Dictionary and (LESSON_QUESTIONS.has(lesson.keys()[0]) or lesson.keys()[0] in ["TrumpfVulnerability", "PartnerOvertake"]):
+		if LESSON_QUESTIONS.has(lesson.keys()[0]):
+			lines.append(texts.tr_key(LESSON_QUESTIONS[lesson.keys()[0]]))
+		lines.append(texts.tr_key("coach-moment-no-reason"))
+		lines.append_array(_replay_lesson_lines(lesson, context))
+	else:
+		lines.append(texts.tr_key("replay-coach-fallback"))
+	lines.append_array(_replay_details(review, comment["alternative"], context))
+	return lines
+
+func _mask_cards(mask: int) -> String:
+	var cards: Array[String] = []
+	for i in range(32):
+		if mask & (1 << i):
+			cards.append(_card(i))
+	return ", ".join(cards) if not cards.is_empty() else "–"
+
+func _replay_details(review: Dictionary, alternative: Variant, context: Dictionary) -> Array[String]:
+	var lines: Array[String] = [texts.tr_key("coach-details")]
+	var chosen: Dictionary = review["chosen"]
+	var bid := int(review["bid"])
+	var action := _label(chosen["action"], bid, review["hand_game"])
+	if chosen["compared_with"] != null:
+		var other := _label(chosen["compared_with"], bid, review["hand_game"])
+		lines.append(texts.tr_key("coach-details-comparison", {"action": action, "other": other}))
+		for reason in chosen["reasons"]:
+			var kind: String = reason if reason is String else reason.keys()[0]
+			var suffix: String = {"SameValue": "same", "WithinUncertainty": "uncertain", "WinChance": "win", "Points": "points", "DeclarerPoints": "declarer", "ThrownIn": "thrown-in"}.get(kind, "uncertain")
+			var label := ""
+			if reason is Dictionary:
+				var metric := suffix
+				if kind == "Points" and review["role"] == "Defender":
+					metric = "points-defender"
+				var party: String = {"Bidder": "own", "Declarer": "declarer", "Defender": "defenders"}.get(review["role"], "own")
+				label = texts.tr_key("coach-metric-label-" + metric, {"party": texts.tr_key("coach-party-" + party)}) + ": "
+				suffix += "-more" if reason[kind]["this"] > reason[kind]["other"] else "-less"
+			lines.append("• " + label + texts.tr_key("coach-reason-" + suffix, {"other": other}))
+	for option in [chosen, alternative]:
+		if option is Dictionary:
+			lines.append(texts.tr_key("coach-details-rating", {"action": _label(option["action"], bid, review["hand_game"]), "judgement": texts.tr_key("coach-judgement-" + _kebab(str(option["judgement"])))}))
+	var view := {"players": []}
+	for i in range(context["seats"].size()):
+		view["players"].append({"seat": context["seats"][i], "player": i})
+	for type in ["Known", "Inferred"]:
+		var section: Array[String] = []
+		for consideration in review["considerations"]:
+			if consideration.has(type):
+				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _inferred_line(view, consideration[type])))
+		if not section.is_empty():
+			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
+			lines.append_array(section)
+	lines.append(texts.tr_key("coach-section-basis"))
+	var basis: Dictionary = review["basis"]
+	lines.append(texts.tr_key("replay-coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")))
+	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+	for assumption in review["assumptions"]:
+		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
+	return lines
+
+func _replay_player(context: Dictionary, seat: String) -> String:
+	return _player(context["seats"].find(seat))
+
+func _replay_lesson_lines(lesson: Dictionary, context: Dictionary) -> Array[String]:
+	var kind: String = lesson.keys()[0]
+	var data: Dictionary = lesson[kind]
+	var lines: Array[String] = [texts.tr_key("coach-section-lesson-mechanism" if kind in ["TrumpfVulnerability", "PartnerOvertake"] else "coach-section-lesson-review")]
+	match kind:
+		"RemainingTrumpf":
+			var sets: Dictionary = data["sets"]
+			var skat := "unknown" if sets["skat_unknown"] else "known"
+			lines.append(texts.tr_key("coach-lesson-remaining-trumpf-total", {"kind": "grand" if str(data["game"]) == "Grand" else "suit", "game": _game_name(data["game"]), "count": _popcount(int(sets["total"]))}))
+			for key in ["own", "played", "own_skat", "revealed", "unseen"]:
+				var mask := int(sets[key])
+				if key in ["own_skat", "revealed"] and mask == 0:
+					continue
+				var suffix: String = "skat" if key == "own_skat" else key
+				lines.append(texts.tr_key("coach-lesson-remaining-trumpf-" + suffix, {"count": _popcount(mask), "cards": _mask_cards(mask), "skat": skat}))
+			lines.append(texts.tr_key("coach-lesson-remaining-trumpf-exception-none" if int(sets["unseen"]) == 0 else "coach-lesson-remaining-trumpf-exception", {"skat": skat}))
+			lines.append(texts.tr_key("coach-lesson-remaining-trumpf-transfer"))
+		"ProvenVoid":
+			for v in data["voids"]:
+				var follow: Variant = v["follow"]
+				var what := _class_name(follow)
+				lines.append(texts.tr_key("coach-lesson-proven-void-evidence", {"trick": int(v["trick"]), "player": _replay_player(context, v["seat"]), "card": _card(int(v["card"])), "led": _card(int(v["led"])), "class": what, "follow": "trumpf" if follow is String else "suit"}))
+				var case := "null" if str(data["game"]) == "Null" else ("trumpf" if follow is String else "suit")
+				lines.append(texts.tr_key("coach-lesson-proven-void-exception", {"case": case, "class": what}))
+				lines.append(texts.tr_key("coach-lesson-proven-void-transfer", {"class": what}))
+		"TrumpfVulnerability":
+			for threat in data["threats"]:
+				var suit := _suit_name(int(threat["card"]) / 8)
+				lines.append(texts.tr_key("coach-lesson-trumpf-vulnerability-evidence", {"player": _replay_player(context, threat["seat"]), "card": _card(int(threat["card"])), "suit": suit, "certainty": str(threat["certainty"]).to_lower(), "count": _popcount(int(threat["suit_unseen"])), "trumps": _popcount(int(threat["trumpf_unseen"]))}))
+				lines.append(texts.tr_key("coach-lesson-trumpf-vulnerability-rule", {"suit": suit}))
+			for key in ["coach-lesson-trumpf-vulnerability-exception", "coach-lesson-trumpf-vulnerability-transfer"]:
+				lines.append(texts.tr_key(key))
+		"PartnerOvertake":
+			var overtake: Dictionary = data["overtake"]
+			var player := _replay_player(context, overtake["partner"])
+			var follow: Variant = overtake["led"]
+			var what := _class_name(follow)
+			var way := "both" if int(overtake["higher"]) != 0 and overtake["trumping"] else ("trump" if overtake["trumping"] else "follow")
+			lines.append(texts.tr_key("coach-lesson-partner-overtake-evidence", {"declarer": _replay_player(context, overtake["declarer"]), "best": _card(int(overtake["best"])), "card": _card(int(overtake["card"])), "player": player}))
+			lines.append(texts.tr_key("coach-lesson-partner-overtake-ways", {"player": player, "way": way, "cards": _mask_cards(int(overtake["higher"])), "class": what, "certainty": str(overtake["certainty"]).to_lower()}))
+			lines.append(texts.tr_key("coach-lesson-partner-overtake-rule", {"player": player, "class": what, "case": "trumpf" if follow is String else "suit"}))
+			for key in ["coach-lesson-partner-overtake-exception", "coach-lesson-partner-overtake-transfer"]:
+				lines.append(texts.tr_key(key))
+		"HandStructure":
+			for s in data["games"]:
+				var game_kind := "grand" if str(s["game"]) == "Grand" else "suit"
+				var spitzen := texts.tr_key("coach-lesson-spitzen", {"case": "mit" if s["spitzen"]["mit"] else "ohne", "count": int(s["spitzen"]["count"])})
+				lines.append(texts.tr_key("coach-lesson-hand-structure-game", {"game": _game_name(s["game"]), "kind": game_kind, "count": _popcount(int(s["trumpf"])), "cards": _mask_cards(int(s["trumpf"])), "value": spitzen}))
+				if int(s["skat_trumpf"]) != 0:
+					lines.append(texts.tr_key("coach-lesson-hand-structure-discarded", {"count": _popcount(int(s["skat_trumpf"])), "cards": _mask_cards(int(s["skat_trumpf"]))}))
+				if s["skat"] == "Unknown":
+					lines.append(texts.tr_key("coach-lesson-hand-structure-range", {"kind": game_kind, "case": "fixed" if s["counts"]["low"] == s["counts"]["high"] else "range", "min": int(s["counts"]["low"]), "max": int(s["counts"]["high"]), "count": int(s["trumpf_most"])}))
+			if not data["games"].is_empty():
+				lines.append(texts.tr_key("coach-lesson-hand-structure-skat", {"skat": str(data["games"][0]["skat"]).to_lower()}))
+			for key in ["coach-lesson-hand-structure-exception", "coach-lesson-preplay-model", "coach-lesson-hand-structure-transfer"]:
+				lines.append(texts.tr_key(key))
+		"GameValue":
+			lines.append(texts.tr_key("coach-lesson-game-value-bid", {"case": "call" if data["bidding"] else "declarer", "value": int(data["value"])}))
+			for game in data["games"]:
+				var entries: Array[String] = []
+				for c in game[1]:
+					var contract: Dictionary = c["contract"]
+					var contract_kind := "handouvert" if contract["hand"] and contract["ouvert"] else ("hand" if contract["hand"] else ("ouvert" if contract["ouvert"] else "plain"))
+					entries.append(texts.tr_key("coach-lesson-game-value-entry", {"kind": contract_kind, "value": _range_text(c["range"]), "case": str(c["reach"]).to_lower()}))
+				lines.append(texts.tr_key("coach-lesson-game-value-game", {"game": _game_name(game[0]), "value": " · ".join(entries)}))
+			lines.append(texts.tr_key("coach-lesson-game-value-skat", {"skat": "unknown" if data["skat"] == "Unknown" else "known"}))
+			lines.append(texts.tr_key("coach-lesson-game-value-levels"))
+			if data["kontra_re"]:
+				lines.append(texts.tr_key("coach-lesson-game-value-kontra"))
+			for key in ["coach-lesson-game-value-exception", "coach-lesson-preplay-model", "coach-lesson-game-value-transfer"]:
+				lines.append(texts.tr_key(key))
+	return lines
+
+func _kebab(name: String) -> String:
+	var out := ""
+	for i in range(name.length()):
+		var c := name[i]
+		if c != c.to_lower() and i > 0:
+			out += "-"
+		out += c.to_lower()
+	return out
+
+func _replay_review_show(ui: Node, review: Variant, limits: Dictionary, single_busy: bool) -> void:
+	ui.get_node("ReviewTitle").text = texts.tr_key("replay-review-title")
+	var request: Button = ui.get_node("ReviewButtons/ReviewRequest")
+	var cancel: Button = ui.get_node("ReviewButtons/ReviewCancel")
+	var help: Label = ui.get_node("ReviewHelp")
+	var text: Label = ui.get_node("ReviewText")
+	var moments: Node = ui.get_node("Moments")
+	for child in moments.get_children():
+		moments.remove_child(child)
+		child.queue_free()
+	help.text = texts.tr_key("replay-review-help")
+	cancel.text = texts.tr_key("replay-review-cancel")
+	cancel.visible = false
+	request.visible = true
+	request.disabled = single_busy
+	request.tooltip_text = texts.tr_key("replay-review-single-busy") if single_busy else ""
+	var key := "replay-review-request"
+	var lines: Array[String] = []
+	var state: String = review.keys()[0]
+	var body = review[state]
+	match state:
+		"Unavailable":
+			request.visible = false
+			help.visible = false
+			lines.append(texts.tr_key("replay-review-incomplete" if body == "Incomplete" else "replay-review-no-decisions"))
+		"Idle":
+			lines.append(texts.tr_key("replay-review-eligible", {"count": int(body["eligible"]),
+				"total": int(limits["total"]), "each": int(limits["each"])}))
+		"Running":
+			request.visible = false
+			cancel.visible = true
+			lines.append(texts.tr_key("replay-review-running", {"current": mini(int(body["attempted"]) + 1, int(body["eligible"])),
+				"eligible": int(body["eligible"])}))
+		"Done":
+			var exhaustive: bool = int(body["analysed"]) == int(body["eligible"])
+			key = "replay-review-again" if exhaustive else "replay-review-continue"
+			lines.append_array(_review_summary_lines(body, exhaustive))
+			_review_moments(moments, body)
+	request.text = texts.tr_key(key)
+	text.text = "\n".join(lines)
+	text.visible = not lines.is_empty()
+
+func _review_summary_lines(s: Dictionary, exhaustive: bool) -> Array[String]:
+	var args := {"analysed": int(s["analysed"]), "eligible": int(s["eligible"]), "forced": int(s["forced"])}
+	var scope := "replay-review-partial"
+	if s["end"] == "Cancelled":
+		scope = "replay-review-cancelled"
+	elif s["end"] == "TimeLimit":
+		scope = "replay-review-time-limit"
+	elif exhaustive:
+		scope = "replay-review-complete"
+	var lines: Array[String] = [texts.tr_key("replay-review-perspective"), texts.tr_key(scope, args)]
+	if int(s["unavailable"]) > 0:
+		lines.append(texts.tr_key("replay-review-unavailable", {"count": int(s["unavailable"])}))
+	if int(s["provisional"]) > 0:
+		lines.append(texts.tr_key("replay-review-provisional", {"count": int(s["provisional"])}))
+	var count: int = s["moments"].size()
+	if count == 0:
+		lines.append(texts.tr_key("replay-review-none" if exhaustive else "replay-review-none-partial"))
+	elif count < 3 and exhaustive:
+		lines.append(texts.tr_key("replay-review-fewer", {"count": count}))
+	return lines
+
+func _review_moments(box: Node, summary: Dictionary) -> void:
+	for entry in summary["moments"]:
+		var moment: Dictionary = entry["moment"]
+		var review: Dictionary = moment["review"]
+		var label := Label.new()
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.text = "%s\n%s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)]
+		box.add_child(label)
+		var show := Button.new()
+		show.text = texts.tr_key("replay-review-show")
+		show.pressed.connect(_replay_select.bind(int(entry["decision"]) + 1))
+		box.add_child(show)
+
+func _replay_select(item: int) -> void:
+	app.replay_select(item - 1)
+	if item > 0:
+		var data: Dictionary = JSON.parse_string(app.replay_coach())
+		replay_index = int(data["coach"]["decisions"][item - 1]["prefix"])
+		_replay_show()
+	_replay_coach_show()
+
+func _replay_request() -> void:
+	app.replay_request()
+	_replay_coach_show()
+
+func _replay_perspective() -> void:
+	var data: Dictionary = JSON.parse_string(app.replay_coach())
+	app.replay_perspective(data["coach"]["perspective"] != "Hindsight")
+	_replay_coach_show()
+
+func _replay_cancel() -> void:
+	app.replay_cancel()
+	_replay_coach_show()
+
+func _replay_review() -> void:
+	app.replay_review()
+	_replay_coach_show()
+
+func _replay_review_cancel() -> void:
+	app.replay_review_cancel()
+	_replay_coach_show()
 
 func _replay_cards(cards: Array) -> String:
 	var names: Array[String] = []
@@ -567,6 +901,8 @@ func _apply_setting() -> void:
 	_start_series()
 
 func _process(_delta: float) -> void:
+	if replay_active and app.replay_poll():
+		_replay_coach_show()
 	if failed or replay_active or training_active:
 		return
 	var coach_events := app.poll_coach()
@@ -1239,23 +1575,26 @@ func _debriefing_lines(debriefing: Variant) -> Array[String]:
 	for entry in moments:
 		var moment: Dictionary = entry["moment"]
 		var review: Dictionary = moment["review"]
-		var chosen: Dictionary = review["chosen"]
-		var action := _label(chosen["action"], int(review["bid"]), review["hand_game"])
-		var best := ""
-		if review["best"] is Dictionary:
-			best = _label(review["best"]["action"], int(review["bid"]), review["hand_game"])
-		var id := "coach-moment-chosen-unrated"
-		if review["status"] == "Complete":
-			id = {"Best": "coach-moment-chosen-best", "Equivalent": "coach-moment-chosen-equivalent",
-				"Worse": "coach-moment-chosen-worse", "Weak": "coach-moment-chosen-weak"}.get(
-				str(chosen["judgement"]), id)
-		else:
-			id = "coach-moment-chosen-provisional"
-		if best == "" and id != "coach-moment-chosen-best":
-			id = "coach-moment-chosen-unrated"
-		lines.append("• %s: %s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]),
-			texts.tr_key(id, {"action": action, "best": best})])
+		lines.append("• %s: %s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)])
 	return lines
+
+# The model's judgement of the chosen option, unrated when there is none.
+func _chosen_line(review: Dictionary) -> String:
+	var chosen: Dictionary = review["chosen"]
+	var action := _label(chosen["action"], int(review["bid"]), review["hand_game"])
+	var best := ""
+	if review["best"] is Dictionary:
+		best = _label(review["best"]["action"], int(review["bid"]), review["hand_game"])
+	var id := "coach-moment-chosen-unrated"
+	if review["status"] == "Complete":
+		id = {"Best": "coach-moment-chosen-best", "Equivalent": "coach-moment-chosen-equivalent",
+			"Worse": "coach-moment-chosen-worse", "Weak": "coach-moment-chosen-weak"}.get(
+			str(chosen["judgement"]), id)
+	else:
+		id = "coach-moment-chosen-provisional"
+	if best == "" and id != "coach-moment-chosen-best":
+		id = "coach-moment-chosen-unrated"
+	return texts.tr_key(id, {"action": action, "best": best})
 
 func _class_name(follow: Variant) -> String:
 	if follow is Dictionary:
