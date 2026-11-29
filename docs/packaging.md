@@ -49,9 +49,10 @@ a missing or corrupt model makes Neural and Hybrid fall back to the correspondin
 touching user data. The smoke test launches with the model installed and again
 with a corrupted one, checking valid history is unchanged. A same-build app API probe beside the executable checks Neural and Hybrid card-play decisions with the shipped model, and fallback for missing, corrupt and incompatible format/encoder models for both; these decisions are not GUI interactions. The Hybrid fallback probes compare decisions through the first card play with Classic Easy. The incompatible files have their manifest hashes updated so the probe checks the version rejection rather than a hash mismatch. The shipped model covers card play only,
 so other phases (bidding, Skat, Kontra) stay Classic. Neural levels stay
-experimental; no target-machine latency/RSS measurement is recorded yet (no
-six-core integrated-graphics hardware available to agents), and results from
-other machines are only proxies.
+experimental; no physical target exists. Latency, RSS and package size are
+recorded only for an **emulated target profile on i9-10900K, not physical target
+hardware** ([results and limits](learned-models.md#emulated-target-profile-423),
+`scripts/emulated-target.py`); iGPU rendering was not achieved there.
 
 The Neural probe disables Kontra/Re and requires the observed decision or
 fallback to occur in card play; a pre-play fallback or rule-only Kontra
@@ -65,8 +66,8 @@ format-incompatible and encoder-incompatible files each fell back to Classic
 Strong (`fallback`, `format`, `encoder`: all exit 0). The GUI smoke could not
 run in that sandbox (`XOpenDisplayFailed`, also without the namespace), so GUI
 launch evidence stays with the CI runtime container (`--network=none`) and the
-Windows job. The six-core target machine is still unavailable: no latency,
-RSS or package-size result for it exists.
+Windows job. No physical six-core target exists; see the emulated target profile
+in [learned models](learned-models.md#emulated-target-profile-423).
 
 Packaged coach/counting/quiz and training smoke (2026-11-19, workflow
 [RC packages run 44565081576](https://github.com/naturelle137/grand-coach/actions/runs/44565081576),
