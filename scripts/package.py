@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LEGAL = ("LICENSE", "LICENSE-ASSETS", "THIRD-PARTY-NOTICES", "Cargo.lock")
 # Shipped beside the executable, where the app looks for `assets/models` (D-63).
 PRE_PLAY = ("assets/models/pre-play.gcnn", "assets/models/pre-play.json")
+# Godot frontend (#523): MIT licence text of the engine bundled in every exported binary.
+GODOT_NOTICE = "assets/godot/GODOT-LICENSE.txt"
+GODOT_VERSION = "4.5.1-stable"
 MODELS = ("assets/models/card-play.gcnn", "assets/models/card-play.json", "assets/models/card-play.md")
 # Format 1 as written by the earlier PR #133 build; the old events must survive a save.
 LEGACY_HISTORY = {"format": 1, "next_attempt": 4,
@@ -109,6 +112,16 @@ def notices(root):
         raise ValueError("THIRD-PARTY-NOTICES does not match Cargo.lock")
 
 
+def godot_notices(root, files):
+    """The Godot engine (MIT) and godot-rust (MPL-2.0, via Cargo.lock) notices ship with the Godot package."""
+    text = (root / GODOT_NOTICE).read_text(encoding="utf-8")
+    if "Godot Engine contributors" not in text or "Permission is hereby granted, free of charge" not in text:
+        raise ValueError("Godot MIT licence notice is incomplete")
+    lines = (root / "THIRD-PARTY-NOTICES").read_text(encoding="utf-8").splitlines()
+    if not any(line.startswith("- godot ") and "(MPL-2.0)" in line for line in lines):
+        raise ValueError("godot-rust MPL-2.0 notice missing from THIRD-PARTY-NOTICES")
+
+
 def linux_libraries(binary):
     libraries = run("ldd", str(binary))
     if "not found" in libraries:
@@ -117,7 +130,7 @@ def linux_libraries(binary):
     return re.sub(r" \(0x[0-9a-f]+\)", "", libraries)
 
 
-def archive_bytes(files, windows, epoch):
+def archive_bytes(files, windows, epoch, executables=("grand-coach",)):
     """Stable ordering, modes, owners and timestamps, independent of staging paths."""
     output = io.BytesIO()
     if windows:
@@ -134,7 +147,7 @@ def archive_bytes(files, windows, epoch):
                 for name, data in sorted(files.items()):
                     info = tarfile.TarInfo(name)
                     info.size = len(data)
-                    info.mode = 0o755 if name == "grand-coach" else 0o644
+                    info.mode = 0o755 if name in executables else 0o644
                     info.mtime = epoch
                     archive.addfile(info, io.BytesIO(data))
     return output.getvalue()
@@ -168,6 +181,8 @@ def verify(path, data=None):
     if {name: digest(data) for name, data in files.items()} != expected:
         raise ValueError("archive contents/hashes differ from manifest")
     required = {*LEGAL, "INSTALL.md", "THIRD-PARTY.md", manifest["binary"], *manifest["embedded_resources"], *manifest["models"]}
+    if manifest.get("frontend") == "godot":
+        required.add(GODOT_NOTICE)
     if not required <= files.keys() or not all(files[name] for name in required):
         raise ValueError("missing/empty required package files")
     with tempfile.TemporaryDirectory() as directory:
@@ -181,10 +196,65 @@ def verify(path, data=None):
         if models(root) != manifest["models"]:
             raise ValueError("incomplete model inventory")
         notices(root)
+        if manifest.get("frontend") == "godot":
+            godot_notices(root, files)
     return manifest, files
 
 
+def build_godot(args, windows, identity, target):
+    """Package an existing scripts/godot-export.sh output; the engine binary is built there."""
+    export = args.godot_export
+    names = ["grand-coach.exe", "grand-coach.console.exe"] if windows else ["grand-coach.x86_64"]
+    exported = {}
+    for name in names:
+        if not (export / name).is_file() or not (export / name).read_bytes():
+            raise ValueError(f"missing/empty Godot export file: {export / name}")
+        exported[name] = (export / name).read_bytes()
+    # Native extension libraries the export placed beside the executable are shipped as they are.
+    for extra in sorted(export.glob("*.so")) + sorted(export.glob("*.dll")) + sorted(export.glob("*.pck")):
+        exported[extra.name] = extra.read_bytes()
+    smoke = (export / "smoke.txt")
+    if not smoke.is_file() or "SMOKE ok" not in smoke.read_text(encoding="utf-8"):
+        raise ValueError("Godot export has no passing launch smoke (smoke.txt)")
+    sha = run("git", "rev-parse", "HEAD")
+    epoch = int(run("git", "show", "-s", "--format=%ct", "HEAD"))
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    files = dict(exported)
+    for name in (*LEGAL, GODOT_NOTICE, *models(ROOT)):
+        files[name] = (ROOT / name).read_bytes()
+    files["INSTALL.md"] = (ROOT / "docs/packaging.md").read_bytes().replace(
+        b"(release-test-plan.md)",
+        f"(https://github.com/naturelle137/grand-coach/blob/{sha}/docs/release-test-plan.md)".encode())
+    files["THIRD-PARTY.md"] = (ROOT / "docs/third-party.md").read_bytes()
+    binary = names[0]
+    manifest = {
+        "schema": 1, "channel": "release", "version": version, "frontend": "godot",
+        "godot": GODOT_VERSION, "commit": sha, "source_date_epoch": epoch, "target": target,
+        "binary": binary, "rustc": identity, "cargo": run("cargo", "-V"),
+        "os": platform.platform(), "python": platform.python_version(),
+        "build_command": ["scripts/godot-export.sh"], "features": "default", "models": models(ROOT),
+        "runner_image": runner_image(os.environ), "embedded_resources": [],
+        "files": {name: digest(data) for name, data in sorted(files.items())},
+    }
+    files["manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+    args.out.mkdir(parents=True, exist_ok=True)
+    path = args.out / f"grand-coach-{version}-{sha[:12]}-godot-{target}{'.zip' if windows else '.tar.gz'}"
+    executables = tuple(name for name in files if name.endswith((".x86_64", ".exe", ".so")))
+    data = archive_bytes(files, windows, epoch, executables)
+    path.write_bytes(data)
+    if data != archive_bytes(files, windows, epoch, executables):
+        raise ValueError("archive reproducibility check failed")
+    verify(path)
+    path.with_name(path.name + ".sha256").write_text(f"{digest(data)}  {path.name}\n", encoding="utf-8", newline="\n")
+    print(write_release_manifest(path).resolve())
+    print(path.resolve())
+
+
 def build(args):
+    if args.frontend == "godot" and args.godot_export is None:
+        raise ValueError("--frontend godot requires --godot-export DIR (output of scripts/godot-export.sh)")
+    if args.frontend != "godot" and args.godot_export is not None:
+        raise ValueError("--godot-export requires --frontend godot")
     if run("git", "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("build requires a clean committed worktree")
     identity = run("rustc", "-Vv")
@@ -194,6 +264,8 @@ def build(args):
     if target not in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
         raise ValueError(f"unsupported native target: {target}")
     windows = target.endswith("msvc")
+    if args.frontend == "godot":
+        return build_godot(args, windows, identity, target)
     names = resources(ROOT)
     shipped = models(ROOT)
     notices(ROOT)
@@ -340,8 +412,43 @@ def smoke(args):
         unblock_windows_network(names)
 
 
+def godot_smoke(args, manifest, files):
+    """Extract the Godot package and play one game headless (`-- --smoke`, godot/smoke.gd)."""
+    args.out.mkdir(parents=True, exist_ok=True)
+    windows = manifest["binary"].endswith(".exe")
+    with tempfile.TemporaryDirectory(prefix="grand-coach-godot-") as directory:
+        root = Path(directory).resolve()
+        install = root / "install"
+        for name, data in files.items():
+            (install / name).parent.mkdir(parents=True, exist_ok=True)
+            (install / name).write_bytes(data)
+        # Fresh user data, so the smoke never touches real settings or history.
+        env = dict(os.environ, HOME=str(root / "home"), XDG_DATA_HOME=str(root / "data"),
+                   XDG_CONFIG_HOME=str(root / "config"), XDG_CACHE_HOME=str(root / "cache"),
+                   GRAND_COACH_DATA=str(root / "user-data"))
+        if windows:
+            env.update(APPDATA=str(root / "data"), LOCALAPPDATA=str(root / "data"))
+        binary = install / ("grand-coach.console.exe" if windows else manifest["binary"])
+        binary.chmod(0o755)
+        log = subprocess.run([str(binary), "--headless", "--", "--smoke"], cwd=install, env=env, timeout=120,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        print(log.stdout[-8192:])
+        if log.returncode or "SCRIPT ERROR" in log.stdout or "SMOKE failed" in log.stdout or "SMOKE ok " not in log.stdout:
+            raise ValueError(f"Godot package smoke failed (exit {log.returncode})")
+    (args.out / "smoke.json").write_text(json.dumps({
+        "commit": manifest["commit"], "archive_sha256": digest(args.archive.read_bytes()),
+        "os": platform.platform(), "result": "passed", "network_isolation": "not verified by this smoke",
+        "checks": ["archive resources/hashes/notices incl. Godot MIT and godot-rust MPL-2.0",
+                   "extracted Godot executable launched headless with `-- --smoke`: one game played to its result"],
+        "limitations": "Headless Godot launch only: no GPU rendering, no GUI interaction, no packaged-model, history, "
+                       "upgrade or screenshot checks (the egui package smoke covers those); no clean OS or Windows 11 claim.",
+    }, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
 def smoke_run(args, rules):
     manifest, files = verify(args.archive)
+    if manifest.get("frontend") == "godot":
+        return godot_smoke(args, manifest, files)
     args.out.mkdir(parents=True, exist_ok=True)
     runtime_dlls = {}
     with tempfile.TemporaryDirectory(prefix="grand-coach-package-") as directory:
@@ -484,6 +591,8 @@ def main():
     b = sub.add_parser("build")
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--rust-version", default="1.95.0")
+    b.add_argument("--frontend", choices=("egui", "godot"), default="egui")
+    b.add_argument("--godot-export", type=Path, help="scripts/godot-export.sh output directory (with --frontend godot)")
     v = sub.add_parser("verify")
     v.add_argument("archive", type=Path)
     m = sub.add_parser("manifest")

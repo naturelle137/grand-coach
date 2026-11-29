@@ -126,6 +126,31 @@ hardware, unsigned private archives. The manifests written at build time list
 artifacts (14 days) and recorded here. Strategic-error trends beyond the
 descriptive review classification remain unsupported.
 
+## Godot frontend package (#523)
+
+The egui package above stays the default. The Godot frontend is packaged from
+an existing `scripts/godot-export.sh` output (Linux or Windows, pinned Godot
+4.5.1 and its SHA-512-verified templates are the only network access):
+
+```sh
+scripts/godot-export.sh target/godot-export
+python3 scripts/package.py build --frontend godot --godot-export target/godot-export --out target/package
+python3 scripts/package.py smoke target/package/grand-coach-*-godot-*.tar.gz --out target/package/smoke
+```
+
+The archive is named `grand-coach-<version>-<commit>-godot-<target>` with
+`.tar.gz` (executable `grand-coach.x86_64`) or `.zip` (`grand-coach.exe` and
+`grand-coach.console.exe`). Build requires the export's `smoke.txt` to show a
+passing launch smoke. Besides the licences, the shipped models and the
+manifest (`"frontend": "godot"`), the archive carries the Godot MIT licence
+(`assets/godot/GODOT-LICENSE.txt`); `verify` fails without it, and also
+without the godot-rust MPL-2.0 entries in `THIRD-PARTY-NOTICES`. The
+`smoke` command extracts the archive and runs the executable headless with
+`-- --smoke` (one game to its result) in fresh user-data directories. It does
+not repeat the egui package's model, history, upgrade and screenshot checks and
+makes no GPU, Windows 11 or clean-OS claim. CI workflows, tags and publication
+are unchanged: the Godot package is not published.
+
 ## Reproduce and inspect
 
 Use a clean committed checkout, Python 3.11+, native Rust 1.95.0, Cargo and
