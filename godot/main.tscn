@@ -138,7 +138,40 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Trick" type="HBoxContainer" parent="Layout"]
+[node name="GameStatus" type="Label" parent="Layout"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="CoachBasis" type="Label" parent="Layout"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="TableArea" type="HFlowContainer" parent="Layout"]
+layout_mode = 2
+
+[node name="Cast" type="HBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="Trick" type="HBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="Side" type="VBoxContainer" parent="Layout/TableArea"]
+layout_mode = 2
+
+[node name="LastTrickTitle" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="LastTrick" type="HBoxContainer" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="LastTrickWinner" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+
+[node name="SeatInfo" type="Label" parent="Layout/TableArea/Side"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="EndSeries" type="Button" parent="Layout"]
 layout_mode = 2
 
 [node name="Hand" type="HBoxContainer" parent="Layout"]
@@ -258,9 +291,6 @@ layout_mode = 2
 autowrap_mode = 2
 
 [node name="Buttons" type="VBoxContainer" parent="Layout/Dialogue"]
-layout_mode = 2
-
-[node name="Cast" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Layout"]
