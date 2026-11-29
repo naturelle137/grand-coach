@@ -22,6 +22,7 @@ var coach_warnings := false
 var learning_path := "user://learning-history.json"
 var quiz_id := ""
 var pending_setting := {}
+var comparison_shown := false
 var replay_active := false
 var replay_index := 0
 var replay_total := 0
@@ -114,6 +115,9 @@ func _ready() -> void:
 		selector.select(LEVELS.find(levels[i]))
 		selector.item_selected.connect(_level_changed.bind(i))
 	$Layout/PracticeControls/Practice.pressed.connect(_practice)
+	$Layout/PracticeControls/Compare.pressed.connect(_comparison_show)
+	$Comparison.close_requested.connect(func(): $Comparison.hide())
+	$Replay/Content/Navigation/Practice.pressed.connect(_practice_replay)
 	$Layout/PracticeControls/Return.pressed.connect(_return_to_series)
 	$Layout/PracticeControls/HistoryButton.pressed.connect(_history)
 
@@ -238,11 +242,60 @@ func _training_show() -> void:
 	text.text = "\n".join(lines)
 
 func _practice() -> void:
+	comparison_shown = false
 	var error := app.practice()
 	if error != "":
 		_report_error(error)
 		return
 	_show()
+
+func _practice_replay() -> void:
+	comparison_shown = false
+	var error := app.practice_replay()
+	if error != "":
+		_report_error(error)
+		return
+	_replay_close()
+	_show()
+
+func _comparison_side(context: Variant) -> String:
+	if context == null:
+		return texts.tr_key("compare-none")
+	var hand: Array[String] = []
+	for card in context["hand"]:
+		hand.append(_card(int(card)))
+	var tricks: Array[String] = []
+	for trick in context["tricks"]:
+		tricks.append(_trick(trick["cards"]))
+	return "\n".join([texts.tr_key("compare-chose", {"action": _label(context["action"], int(context["bid"]), context["hand_game"])}), texts.tr_key("phase-" + str(context["phase"]).to_lower()), ", ".join(hand), texts.tr_key("record-tricks") + ": " + "; ".join(tricks), texts.tr_key("record-current-trick") + ": " + _trick(context["current_trick"])])
+
+func _comparison_show() -> void:
+	var data := app.comparison()
+	if data == "":
+		return
+	var rows: Array = JSON.parse_string(data)
+	var container = $Comparison/Scroll/Rows
+	_clear(container)
+	for text in [texts.tr_key("compare-isolation"), texts.tr_key("compare-no-ranking")]:
+		var label := Label.new()
+		label.text = text
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		container.add_child(label)
+	for row in rows:
+		var title := Label.new()
+		title.text = texts.tr_key("compare-identical", {"count": int(row["count"])}) if row.has("count") else texts.tr_key("compare-decision", {"number": int(row["ordinal"])})
+		container.add_child(title)
+		if row.has("ordinal"):
+			var columns := HBoxContainer.new()
+			container.add_child(columns)
+			for side in ["original", "attempt"]:
+				var label := Label.new()
+				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				label.text = texts.tr_key("compare-" + side) + "\n" + _comparison_side(row[side])
+				columns.add_child(label)
+	$Comparison.title = texts.tr_key("compare-title")
+	$Comparison.popup_centered(Vector2i(900, 600))
 
 func _return_to_series() -> void:
 	app.return_to_series()
@@ -334,6 +387,8 @@ func _replay_show() -> void:
 			if int(view["own_skat"]) & (1 << i):
 				skat.append(_card(i))
 		$Replay/Content/Scroll/Position.text += "\n" + texts.tr_key("label-own-skat") + " " + ", ".join(skat)
+	$Replay/Content/Navigation/Practice.text = texts.tr_key("record-practice-start")
+	$Replay/Content/Navigation/Practice.disabled = JSON.parse_string(app.view())["practice"]
 	$Replay/Content/Navigation/Previous.text = texts.tr_key("record-previous")
 	$Replay/Content/Navigation/Next.text = texts.tr_key("record-next")
 	$Replay/Content/Navigation/Previous.disabled = replay_index == 0
@@ -727,6 +782,12 @@ func _show() -> void:
 	var view = JSON.parse_string(app.view())
 	if not view is Dictionary:
 		return
+	var comparison_ready := app.comparison() != ""
+	$Layout/PracticeControls/Compare.visible = comparison_ready
+	if comparison_ready and not comparison_shown:
+		comparison_shown = true
+		_comparison_show.call_deferred()
+	$Layout/PracticeControls/Compare.text = texts.tr_key("compare-title")
 	$Layout/PracticeControls/Practice.text = texts.tr_key("practice-restart" if view["practice"] else "record-practice-start")
 	$Layout/PracticeControls/Practice.tooltip_text = texts.tr_key("record-practice-help")
 	$Layout/PracticeNotice.visible = view["practice"]

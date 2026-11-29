@@ -14,9 +14,9 @@ use std::thread;
 use serde::Serialize;
 use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Cancel, CoachResult, Command,
-    GameRecording, LearningFileError, LearningHistory, OpponentMove, PlayerId, RecordingEnd,
-    RecordingFileError, RetrievalEvent, Session, SessionConfig, TrainingCommand, TrainingFixture,
-    TrainingSession, TrainingTopic,
+    ComparisonRow, GameRecording, LearningFileError, LearningHistory, OpponentMove, PlayerId,
+    PracticeComparison, RecordingEnd, RecordingFileError, RetrievalEvent, Session, SessionConfig,
+    TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
 };
 
 /// Structured failure at the boundary, serialised as `{"error": ...}`.
@@ -304,14 +304,27 @@ impl Adapter {
 
     /// Start or retry practice using the current deal without exposing its recording.
     pub fn practice(&mut self) -> Result<(), AdapterError> {
+        self.start_practice(None)
+    }
+
+    /// Start practice from the opened recording.
+    pub fn practice_replay(&mut self) -> Result<(), AdapterError> {
+        let source = self.replay.clone().ok_or(AdapterError::NoRecording)?;
+        if self.practice.is_some() {
+            return Err(AdapterError::Config);
+        }
+        self.start_practice(Some(source))
+    }
+
+    fn start_practice(&mut self, source: Option<GameRecording>) -> Result<(), AdapterError> {
         let (source, attempt) = match &self.practice {
             Some(p) => (
                 p.source.clone(),
                 p.attempt.checked_add(1).ok_or(AdapterError::Config)?,
             ),
             None => (
-                self.session
-                    .export_current_recording_privileged()
+                source
+                    .or_else(|| self.session.export_current_recording_privileged())
                     .ok_or(AdapterError::Config)?,
                 1,
             ),
@@ -334,6 +347,19 @@ impl Adapter {
         }
         self.learning.attempt = None;
         Ok(())
+    }
+
+    /// Finished comparison, containing only permitted decision contexts.
+    pub fn comparison_json(&self) -> Option<String> {
+        let source = &self.practice.as_ref()?.source;
+        let attempt = self.session.finished_practice_privileged()?;
+        let comparison = PracticeComparison::new(source, &attempt).ok()?;
+        let rows: Vec<_> = comparison.rows.iter().map(|row| match row {
+            ComparisonRow::Identical { count } => serde_json::json!({"count": count}),
+            ComparisonRow::Diverged { ordinal, original, attempt } =>
+                serde_json::json!({"ordinal": ordinal, "original": original, "attempt": attempt}),
+        }).collect();
+        Some(serde_json::to_string(&rows).expect("plain data serialises"))
     }
 
     /// Return to the unchanged live series.
