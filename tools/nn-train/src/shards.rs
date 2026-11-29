@@ -392,6 +392,8 @@ pub struct LabelReport {
     /// Kontra and Re analysis diagnostics by split: (opportunities, positive
     /// labels, incomplete analyses, fallbacks, missing option values).
     pub doubling_by_split: [[DoublingCounts; 2]; 3],
+    /// Complete analysed, non-fallback labels: (positive, negative) by split and call.
+    pub analysed_doubling_by_split: [[(u64, u64); 2]; 3],
     /// Teacher choices and opportunities for each pre-play category.
     pub categories: [(u64, u64); 6],
     /// Category counts by deal split: train, validation, test.
@@ -457,6 +459,22 @@ pub fn check_labels(records: &[DecisionRecord], out: &mut LabelReport) {
                 ));
                 counts.3 += u64::from(r.teacher.fallback);
                 counts.4 += u64::from(r.teacher.options.is_empty());
+                if r.teacher.status == Some(skat_ai::Status::Complete)
+                    && !r.teacher.fallback
+                    && r.teacher.options.len() == r.view.legal_actions.len()
+                    && r.teacher
+                        .options
+                        .iter()
+                        .zip(&r.view.legal_actions)
+                        .all(|(o, a)| o.action == *a && o.estimate.is_some())
+                {
+                    let coverage = &mut out.analysed_doubling_by_split[split][i];
+                    if r.action == action {
+                        coverage.0 += 1;
+                    } else {
+                        coverage.1 += 1;
+                    }
+                }
             }
         }
         if r.view.result.is_some() {
@@ -867,6 +885,33 @@ mod replay_tests {
         assert_eq!(report.doubling_by_split[2][1].1, 0);
         assert_eq!(report.doubling_by_split[2][1].2, 0);
         assert_eq!(report.doubling_by_split[2][1].3, 0);
+        assert_eq!(report.analysed_doubling_by_split[0][0], (0, 0));
+    }
+
+    #[test]
+    fn analysed_coverage_excludes_fallback_and_missing_estimates() {
+        use skat_core::Action;
+        let rows = parse_records(include_bytes!("../fixtures/selfplay/shard-00000.jsonl")).unwrap();
+        let mut row = rows
+            .into_iter()
+            .find(|r| {
+                r.view.legal_actions.contains(&Action::Re)
+                    && r.teacher.status == Some(skat_ai::Status::Complete)
+                    && r.teacher.options.iter().all(|o| o.estimate.is_some())
+            })
+            .unwrap();
+        row.split = crate::selfplay::Split::Test;
+        row.action = Action::Re;
+        let mut decline = row.clone();
+        decline.action = Action::KeinRe;
+        let mut fallback = row.clone();
+        fallback.teacher.fallback = true;
+        let mut missing = decline.clone();
+        missing.teacher.options[0].estimate = None;
+        let mut report = LabelReport::default();
+        check_labels(&[row, decline, fallback, missing], &mut report);
+        assert_eq!(report.doubling_by_split[2][1].0, 4);
+        assert_eq!(report.analysed_doubling_by_split[2][1], (1, 1));
     }
 
     #[test]
