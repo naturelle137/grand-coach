@@ -31,10 +31,10 @@ Every learned level and engine keeps its experimental label. Removal needs
 calibration that supports the level: adjacent-level ordering and Classic
 equivalence are not established (see [ai.md](ai.md#neural-engine-selection)),
 and Phase 2 ended as a no-go. Neural estimates are model preferences, not
-exact values or win probabilities. Target-machine (six-core, integrated
-graphics) latency, RSS and package size are unmeasured because the hardware
-is unavailable to agents; i9-10900K figures are proxies only. Target measurements
-remain open in [#423](https://github.com/naturelle137/grand-coach/issues/423).
+exact values or win probabilities. No physical six-core
+integrated-graphics target exists and none will be acquired; latency, RSS and
+package size are measured only on an **emulated target profile on i9-10900K,
+not physical target hardware** ([results](#emulated-target-profile-423)).
 
 ## Phase 2
 
@@ -514,6 +514,58 @@ Neural GUI RSS at exit median 306,748 KiB (286,628-310,004), sampled maximum
 median 329,688 KiB (320,332-347,796). Software GL is included, so this is not
 target evidence either. Raw files:
 `grand-coach-data/studies/2026-11-27-packaged-measure-proxy-gui/`. Target
-measurements (`--classification target`, Windows native) stay open until the named six-core machine is available;
-[#423](https://github.com/naturelle137/grand-coach/issues/423) is not
-complete.
+measurements (`--classification target`) are not planned: the board decided
+on emulation instead of a physical device.
+
+### Emulated target profile (#423)
+
+**Emulated target profile on i9-10900K, not physical target hardware**; never
+target evidence and no strength or level-ordering claim. `scripts/emulated-target.py`
+applies the profile and runs `package-measure.py` under it (always `proxy`):
+
+```sh
+python3 -B scripts/emulated-target.py --check   # verify profile, measure nothing
+xvfb-run -a -s "-screen 0 1920x1080x24" env -u WAYLAND_DISPLAY \
+  python3 -B scripts/emulated-target.py ARCHIVE --out NEW_DIR --runs 7 --gui-delay 5
+```
+
+Profile: CPU affinity to physical cores 0-5, one thread per core
+(`taskset -c 0-5` equivalent, inherited by all children; the script refuses
+a selection whose cores share an SMT sibling). SMT cannot be switched off
+without root, so siblings 10-15 stay online for other host processes. No clock
+cap (cpufreq needs root). GUI processes get
+`DRI_PRIME=pci-0000_00_02_0` (Intel UHD 630, `/dev/dri/renderD128`); the iGPU
+claim is only made if `/proc/PID/fdinfo` of the GUI shows `drm-pdev`
+`0000:00:02.0` with render-engine time. `/proc/loadavg` is stored before and
+after every run in `runs.jsonl` and `gui.jsonl`.
+
+Measurement (2026-11-29, Fedora, Linux 7.3.4, rustc 1.99.1, 7 runs, archive
+from commit `e0679280a4e2`, SHA-256 `62f41ceaf5c8…105846eb`, 19,697,030 B;
+installed executable 26,427,000 B; `card-play.gcnn` SHA-256 `6eeb33593eb1…69def75`,
+5,621,708 B; both shipped models 5.6 MB each). Median (min-max):
+
+| Measure | Value |
+| --- | --- |
+| Cold start to first Neural decision | 24.0 ms (23.8-25.7) |
+| Warm Neural decision (133 decisions) | 0.144 ms median, p95 0.191, max 0.375 |
+| Debriefing, learned order | 991 ms (947-1,075) |
+| Probe RSS after learned scenario / delta over Classic baseline | 131,228 KiB (122,684-131,484) / 126,984 KiB (118,376-127,180) |
+| GUI RSS, Classic at exit | 119,348 KiB (118,928-130,004) |
+| GUI RSS, Neural at exit / sampled maximum | 203,476 KiB (183,520-217,312) / 242,724 KiB (235,112-251,044) |
+
+Incremental learned RSS in the GUI is therefore about 82 MiB at exit
+(median difference; separate processes, indicative only). Hybrid shares the Neural
+card-play path, so its decision latency is not measured separately here.
+The probe's pre-play model is not exercised.
+
+Limitations: **iGPU rendering was not achieved.** On the host session
+(`:0`, also Wayland) the packaged GUI opens `renderD128` (i915) but never
+presents a frame: no screenshot within 25 s, no render-engine time, in both
+the X11 and Wayland cases, with and without `DRI_PRIME` (so not caused by it;
+the session is non-interactive and no nested compositor is installed). The GUI
+figures therefore come from Xvfb with Mesa software rendering and the script
+records `igpu_proof.proven: false`; GPU-related timings and memory are
+not represented. Host was shared: 1-minute load 4-13 during the runs
+(the other host jobs can use the SMT siblings of cores 0-5), no clock cap,
+turbo active. Cold start keeps a warm OS cache. Raw data:
+`grand-coach-data/studies/2026-11-29-emulated-target/`.
