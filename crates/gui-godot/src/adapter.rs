@@ -10,13 +10,16 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
+use std::time::Instant;
 
 use serde::Serialize;
 use skat_app::{
-    AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Cancel, CoachResult, Command,
-    ComparisonRow, GameRecording, LearningFileError, LearningHistory, OpponentMove, PlayerId,
-    PracticeComparison, RecordingEnd, RecordingFileError, RetrievalEvent, Session, SessionConfig,
-    TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
+    AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, CoachResult,
+    Command, ComparisonRow, GameRecording, LearningFileError, LearningHistory, OpponentMove,
+    PlayerId, PracticeComparison, REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT,
+    REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError, ReplayCoach, ReplayCoachResult,
+    ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session, SessionConfig, TrainingCommand,
+    TrainingFixture, TrainingSession, TrainingTopic,
 };
 
 /// Structured failure at the boundary, serialised as `{"error": ...}`.
@@ -60,6 +63,67 @@ struct CoachDone {
     result: CoachResult,
 }
 
+/// A finished analysis of the opened recording.
+enum ReplayDone {
+    Comment(ReplayCoachResult),
+    Review(ReplayReviewResult),
+}
+
+/// The replay coach of the opened recording (D-69) and its two worker slots.
+/// Results of another recording are refused by `skat-app` itself (stale key).
+struct Replaying {
+    coach: ReplayCoach,
+    sender: Sender<ReplayDone>,
+    receiver: Receiver<ReplayDone>,
+    comment: Option<Cancel>,
+    review: Option<Cancel>,
+    review_started: Option<Instant>,
+}
+
+impl Replaying {
+    fn stop_comment(&mut self) {
+        if let Some(cancel) = self.comment.take() {
+            cancel.cancel();
+        }
+    }
+
+    fn stop_review(&mut self) {
+        if let Some(cancel) = self.review.take() {
+            cancel.cancel();
+        }
+        self.coach.cancel_review();
+    }
+
+    fn start_comment(&mut self) {
+        let Some(job) = self.coach.request() else {
+            return;
+        };
+        let cancel = Cancel::with_deadline(Instant::now() + REPLAY_COACH_TIME_LIMIT);
+        self.comment = Some(cancel.clone());
+        let sender = self.sender.clone();
+        thread::spawn(move || {
+            let _ = sender.send(ReplayDone::Comment(job.run(Some(&cancel))));
+        });
+    }
+
+    /// Next review decision, bounded by the decision limit and what is left
+    /// of the total limit.
+    fn start_review(&mut self) {
+        let Some(job) = self.coach.review_job() else {
+            return;
+        };
+        let started = self.review_started.unwrap_or_else(Instant::now);
+        let deadline =
+            (Instant::now() + REPLAY_REVIEW_DECISION_LIMIT).min(started + REPLAY_REVIEW_TIME_LIMIT);
+        let cancel = Cancel::with_deadline(deadline);
+        self.review = Some(cancel.clone());
+        let sender = self.sender.clone();
+        thread::spawn(move || {
+            let _ = sender.send(ReplayDone::Review(job.run(Some(&cancel))));
+        });
+    }
+}
+
 /// One session plus its asynchronous opponent computation.
 pub struct Adapter {
     session: Session,
@@ -75,6 +139,8 @@ pub struct Adapter {
     learning: Learning,
     practice: Option<Practice>,
     replay: Option<GameRecording>,
+    replaying: Option<Replaying>,
+    replay_budget: Budget,
     training: Option<Training>,
 }
 
@@ -180,6 +246,8 @@ impl Adapter {
             learning: Learning::default(),
             practice: None,
             replay: None,
+            replaying: None,
+            replay_budget: Budget::INTERACTIVE,
             training: None,
         })
     }
@@ -433,8 +501,145 @@ impl Adapter {
     /// Opens and validates a recording before replacing the current replay.
     pub fn open_recording(&mut self, path: &std::path::Path) -> Result<(), AdapterError> {
         let recording = GameRecording::open_local(path).map_err(AdapterError::Recording)?;
+        self.replay_stop();
+        let coach = ReplayCoach::open(&recording, self.replay_budget)
+            .map_err(|e| AdapterError::Recording(RecordingFileError::InvalidRecording(e)))?;
+        let (sender, receiver) = channel();
+        self.replaying = Some(Replaying {
+            coach,
+            sender,
+            receiver,
+            comment: None,
+            review: None,
+            review_started: None,
+        });
         self.replay = Some(recording);
         Ok(())
+    }
+
+    /// Work budget of replay analyses opened from now on (tests).
+    pub fn set_replay_budget(&mut self, budget: Budget) {
+        self.replay_budget = budget;
+    }
+
+    fn replaying(&mut self) -> Result<&mut Replaying, AdapterError> {
+        self.replaying.as_mut().ok_or(AdapterError::NoRecording)
+    }
+
+    /// The replay coach of the opened recording as plain data: the human's
+    /// recorded decisions with their permitted tables, the selected comment
+    /// and the review. Only a requested hindsight comment is computed with
+    /// concealed cards, and it is labelled by its perspective.
+    pub fn replay_coach_json(&self) -> Result<String, AdapterError> {
+        let r = self.replaying.as_ref().ok_or(AdapterError::NoRecording)?;
+        Ok(serde_json::json!({
+            "coach": r.coach.view(),
+            "busy": r.coach.computing() || r.coach.review_running(),
+            "limits": {"total": REPLAY_REVIEW_TIME_LIMIT.as_secs(),
+                "each": REPLAY_REVIEW_DECISION_LIMIT.as_secs()},
+        })
+        .to_string())
+    }
+
+    /// Selects a recorded decision (or none). Drops a running comment;
+    /// a running review continues.
+    pub fn replay_select(&mut self, index: Option<usize>) -> Result<(), AdapterError> {
+        let r = self.replaying()?;
+        r.stop_comment();
+        r.coach.select(index);
+        Ok(())
+    }
+
+    /// Switches between the historical and the hindsight perspective and
+    /// requests the comment in it. `false` while the review runs.
+    pub fn replay_perspective(&mut self, hindsight: bool) -> Result<bool, AdapterError> {
+        let r = self.replaying()?;
+        if r.coach.review_running() {
+            return Ok(false);
+        }
+        r.stop_comment();
+        r.coach.set_perspective(if hindsight {
+            ReplayPerspective::Hindsight
+        } else {
+            ReplayPerspective::Historical
+        });
+        r.start_comment();
+        Ok(r.coach.computing())
+    }
+
+    /// Requests the comment on the selected decision in the current
+    /// perspective (also a retry). `false` if nothing was started.
+    pub fn replay_request(&mut self) -> Result<bool, AdapterError> {
+        let r = self.replaying()?;
+        r.stop_comment();
+        r.start_comment();
+        Ok(r.coach.computing())
+    }
+
+    /// Cancels the running comment.
+    pub fn replay_cancel(&mut self) -> Result<(), AdapterError> {
+        let r = self.replaying()?;
+        r.stop_comment();
+        r.coach.cancel();
+        Ok(())
+    }
+
+    /// Starts or continues the recording review. `false` if unavailable or
+    /// a single comment is being computed.
+    pub fn replay_review(&mut self) -> Result<bool, AdapterError> {
+        let r = self.replaying()?;
+        if r.coach.computing() || !r.coach.request_review() {
+            return Ok(false);
+        }
+        r.review_started = Some(Instant::now());
+        r.start_review();
+        Ok(true)
+    }
+
+    /// Cancels the running review; analysed decisions are kept.
+    pub fn replay_review_cancel(&mut self) -> Result<(), AdapterError> {
+        self.replaying()?.stop_review();
+        Ok(())
+    }
+
+    /// Stops all replay work (the window was closed); the opened recording
+    /// and what was computed stay.
+    pub fn replay_stop(&mut self) {
+        if let Some(r) = &mut self.replaying {
+            r.stop_comment();
+            r.coach.cancel();
+            r.stop_review();
+        }
+    }
+
+    /// Applies finished replay analyses. `true` if the coach view changed.
+    pub fn replay_poll(&mut self) -> bool {
+        let Some(r) = &mut self.replaying else {
+            return false;
+        };
+        let mut changed = false;
+        while let Ok(done) = r.receiver.try_recv() {
+            changed = true;
+            match done {
+                ReplayDone::Comment(result) => {
+                    r.comment = None;
+                    let _ = r.coach.finish(result);
+                }
+                ReplayDone::Review(result) => {
+                    r.review = None;
+                    if r.coach.finish_review(result).is_ok() {
+                        if r.review_started
+                            .is_some_and(|t| t.elapsed() >= REPLAY_REVIEW_TIME_LIMIT)
+                        {
+                            r.coach.review_time_limit();
+                        } else {
+                            r.start_review();
+                        }
+                    }
+                }
+            }
+        }
+        changed
     }
 
     /// Historical view of the human at an action boundary; no concealed deal crosses the wire.

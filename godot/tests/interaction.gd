@@ -921,6 +921,80 @@ func announce(table: Node, view: Dictionary, announces: Array) -> void:
 	table.get_node("Layout/Scroll/Actions/ConfirmAnnounce").pressed.emit()
 	assert(not table.failed, table.get_node("Layout/Status").text)
 
+# Comment, hindsight and review of the opened recording, each only on request
+# and navigating to the decision.
+func check_replay_coach(table: Node) -> void:
+	var ui = table.get_node("Replay/Content/CoachScroll/Coach")
+	var tr = table.texts
+	assert(ui.get_node("Title").text == tr.tr_key("replay-coach-title"))
+	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
+	var decisions: Array = coach["decisions"]
+	var pick := -1
+	for i in range(decisions.size()):
+		if int(decisions[i]["options"]) > 1:
+			pick = i
+			break
+	assert(pick >= 0)
+	var picker: OptionButton = ui.get_node("Picker")
+	assert(picker.item_count == decisions.size() + 1)
+	assert(picker.get_item_text(pick + 1) == table._recorded_decision(decisions[pick]))
+	assert(not ui.get_node("Perspective").visible and not ui.get_node("Buttons").visible)
+	picker.select(pick + 1)
+	picker.item_selected.emit(pick + 1)
+	assert(table.replay_index == int(decisions[pick]["prefix"]))
+	assert(ui.get_node("Comment").text == tr.tr_key("replay-coach-idle"))
+	assert(ui.get_node("Perspective").text == tr.tr_key("replay-coach-perspective-historical"))
+	assert(ui.get_node("Buttons/Request").text == tr.tr_key("replay-coach-request"))
+	ui.get_node("Buttons/Request").pressed.emit()
+	assert(ui.get_node("Comment").text == tr.tr_key("replay-coach-computing"))
+	assert(ui.get_node("Buttons/Cancel").visible)
+	await wait_for(func(): return not ui.get_node("Buttons/Cancel").visible, table)
+	var text: String = ui.get_node("Comment").text
+	assert(text.contains(tr.tr_key("replay-coach-comment-historical")), text)
+	assert(ui.get_node("Buttons/Request").text == tr.tr_key("replay-coach-retry"))
+	ui.get_node("Buttons/Hindsight").pressed.emit()
+	await wait_for(func(): return not ui.get_node("Buttons/Cancel").visible, table)
+	text = ui.get_node("Comment").text
+	assert(text.contains(tr.tr_key("replay-coach-comment-hindsight")), text)
+	assert(ui.get_node("Perspective").text == tr.tr_key("replay-coach-perspective-hindsight"))
+	assert(ui.get_node("Buttons/Hindsight").text == tr.tr_key("replay-coach-historical"))
+	# Selecting a decision restores the historical perspective.
+	picker.select(1)
+	picker.item_selected.emit(1)
+	assert(ui.get_node("Perspective").text == tr.tr_key("replay-coach-perspective-historical"))
+	assert(ui.get_node("Comment").text == tr.tr_key("replay-coach-idle"))
+	# A started comment can be cancelled.
+	ui.get_node("Buttons/Request").pressed.emit()
+	ui.get_node("Buttons/Cancel").pressed.emit()
+	assert(ui.get_node("Comment").text == tr.tr_key("coach-unavailable-cancelled"))
+	# The review: request, progress, scope, moments that navigate.
+	assert(ui.get_node("ReviewTitle").text == tr.tr_key("replay-review-title"))
+	assert(ui.get_node("ReviewButtons/ReviewRequest").text == tr.tr_key("replay-review-request"))
+	ui.get_node("ReviewButtons/ReviewRequest").pressed.emit()
+	assert(ui.get_node("ReviewButtons/ReviewCancel").visible)
+	assert(ui.get_node("Buttons/Request").disabled and ui.get_node("Buttons/Hindsight").disabled)
+	await wait_for(func(): return not ui.get_node("ReviewButtons/ReviewCancel").visible, table)
+	var review: String = ui.get_node("ReviewText").text
+	assert(review.contains(tr.tr_key("replay-review-perspective")), review)
+	assert(ui.get_node("ReviewButtons/ReviewRequest").text == tr.tr_key("replay-review-again"))
+	var moments: Array = JSON.parse_string(table.app.replay_coach())["coach"]["review"]["Done"]["moments"]
+	var buttons := ui.get_node("Moments").get_children().filter(func(n): return n is Button)
+	assert(buttons.size() == moments.size())
+	for i in range(buttons.size()):
+		assert(buttons[i].text == tr.tr_key("replay-review-show"))
+		buttons[i].pressed.emit()
+		var decision := int(moments[i]["decision"])
+		assert(picker.selected == decision + 1)
+		assert(table.replay_index == int(decisions[decision]["prefix"]))
+	table.replay_index = 0
+	table._replay_show()
+
+func wait_for(done: Callable, table: Node) -> void:
+	var deadline := Time.get_ticks_msec() + 120000
+	while not done.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(done.call())
+
 # Save and reopen the finished game, navigating every recorded action.
 func check_recording(table: Node, lang: String) -> void:
 	table.texts.load_language(lang)
@@ -941,11 +1015,13 @@ func check_recording(table: Node, lang: String) -> void:
 	await process_frame
 	assert(table.get_node("RecordingError").dialog_text == table.texts.tr_key("record-error-exists"))
 	table.get_node("RecordingError").hide()
+	table.app.set_replay_budget(2, 200000)
 	table.get_node("Layout/RecordingFiles/OpenRecording").pressed.emit()
 	table.get_node("RecordingFile").file_selected.emit(absolute)
 	table.get_node("RecordingFile").hide()
 	await process_frame
 	assert(table.get_node("Replay").visible and table.replay_index == 0)
+	await check_replay_coach(table)
 	var total: int = table.replay_total
 	assert(total > 0)
 	if OS.has_environment("GODOT_REPLAY_SCREENSHOTS"):
