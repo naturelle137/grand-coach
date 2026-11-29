@@ -59,7 +59,7 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(package.verify(path, snapshot)[1], self.files)
 
     def test_release_manifest_is_deterministic_and_lists_absent_checks(self):
-        inner = {"channel": "private-rc", "version": "1.0.0", "commit": "c" * 40, "rustc": "rustc 1.95.0",
+        inner = {"channel": "release", "version": "1.0.0", "commit": "c" * 40, "rustc": "rustc 1.95.0",
                  "cargo": "cargo 1.95.0", "target": "x86_64-unknown-linux-gnu", "os": "Linux", "runner_image": {}}
         archive, data = Path("pkg.tar.gz"), b"archive bytes"
         first = package.release_manifest(archive, data, inner)
