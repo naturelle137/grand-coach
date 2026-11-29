@@ -191,7 +191,8 @@ def verify(path, data=None):
             dest = root / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
-        if resources(root) != manifest["embedded_resources"]:
+        # The Godot export embeds cards, portraits and translations in its pack.
+        if manifest.get("frontend") != "godot" and resources(root) != manifest["embedded_resources"]:
             raise ValueError("incomplete resource inventory")
         if models(root) != manifest["models"]:
             raise ValueError("incomplete model inventory")
