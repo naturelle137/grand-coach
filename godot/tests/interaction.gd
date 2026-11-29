@@ -1147,6 +1147,12 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	for card in context["hand"]:
 		assert(hand_box.find_child("*%d" % int(card), true, false) != null)
 	# Estimated figures only appear after the explicit opt-in.
+	if OS.has_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS"):
+		await process_frame
+		ui.get_parent().ensure_control_visible(situation.find_child("SituationHistory", true, false))
+		await process_frame
+		await process_frame
+		assert(table.get_node("Replay").get_texture().get_image().save_png(OS.get_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS").path_join(lang + "-situation.png")) == OK)
 	# The small test budget evaluates nothing, so the figure formatting is
 	# checked on a copy of the review that carries an estimate.
 	var rated: Dictionary = result_review.duplicate(true)
