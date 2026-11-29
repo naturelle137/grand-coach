@@ -29,6 +29,22 @@ class MeasurementTests(unittest.TestCase):
             process.wait.assert_called_once()
 
 
+class EmulatedTargetTests(unittest.TestCase):
+    def load(self):
+        spec = importlib.util.spec_from_file_location("emulated_target", Path(__file__).with_name("emulated-target.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_profile_rejects_smt_siblings_and_missing_igpu(self):
+        target = self.load()
+        node = {"pci-0000:00:02.0-render"}
+        good = {c: {c, c + 10} for c in range(6)}
+        self.assertEqual(target.profile_errors(sibling_sets=good, render_nodes=node), [])
+        self.assertTrue(target.profile_errors(sibling_sets={**good, 1: {0, 1}}, render_nodes=node))
+        self.assertTrue(target.profile_errors(sibling_sets=good, render_nodes={"pci-0000:03:00.0-render"}))
+
+
 class PackageTests(unittest.TestCase):
     def setUp(self):
         self.names = package.resources(package.ROOT)
