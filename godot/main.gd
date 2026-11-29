@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends Control
+extends ScrollContainer
 
 var app := SkatApp.new()
 var failed := false
@@ -31,6 +31,10 @@ var training_active := false
 var focus_active := false
 const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner"}
 var discard_selection: Array[int] = []
+var display_scale := 1.0
+var augen_held := false
+var augen_game := ""
+var dialog_focus := {}
 const COACH_LEVELS := ["Off", "OnRequest", "Important", "EveryMove"]
 const COACH_LEVEL_KEYS := ["coach-level-off", "coach-level-on-request", "coach-level-important", "coach-level-every-move"]
 const LEVELS := ["Rookie", "Easy", "Medium", "Strong"]
@@ -44,6 +48,9 @@ func _ready() -> void:
 	var language := "en" if OS.get_locale_language() == "en" else "de"
 	var settings := ConfigFile.new()
 	if settings.load(settings_path) == OK:
+		var scale = settings.get_value("display", "scale", 1.0)
+		if scale in [1.0, 1.25, 1.5]:
+			display_scale = scale
 		var saved = settings.get_value("display", "language", language)
 		if saved in ["de", "en"]:
 			language = saved
@@ -71,6 +78,11 @@ func _ready() -> void:
 		_coerce_rookie()
 	if not texts.load_language(language):
 		texts.load_language("de")
+	for percent in [100, 125, 150]:
+		$Layout/Scale.add_item("%d%%" % percent)
+	$Layout/Scale.select([1.0, 1.25, 1.5].find(display_scale))
+	$Layout/Scale.item_selected.connect(_scale_changed)
+	get_window().content_scale_factor = display_scale
 	$Layout/Language.add_item(texts.tr_key("language-de"))
 	$Layout/Language.add_item(texts.tr_key("language-en"))
 	$Layout/Language.select(1 if texts.language == "en" else 0)
@@ -153,6 +165,14 @@ func _ready() -> void:
 		button.name = family
 		button.pressed.connect(_focus_start.bind(family))
 		$TrainingWindow/Content/Families.add_child(button)
+	for window in [$ConfirmRestart, $History, $RecordingFile, $RecordingConsent, $RecordingError, $Replay, $Comparison, $TrainingWindow]:
+		window.about_to_popup.connect(_remember_focus.bind(window))
+		window.visibility_changed.connect(_restore_focus.bind(window))
+	follow_focus = true
+	$Layout/Scroll.follow_focus = true
+	$Layout/AugenReveal.button_down.connect(_augen_down)
+	$Layout/AugenReveal.button_up.connect(_augen_up)
+	$Layout/AugenReveal.focus_exited.connect(_augen_up)
 	_start_series()
 	if "--smoke" in OS.get_cmdline_user_args():
 		add_child(preload("res://smoke.gd").new())
@@ -389,6 +409,7 @@ func _focus_show() -> void:
 	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
 
 func _practice() -> void:
+	_augen_up()
 	comparison_shown = false
 	var error := app.practice()
 	if error != "":
@@ -445,6 +466,7 @@ func _comparison_show() -> void:
 	$Comparison.popup_centered(Vector2i(900, 600))
 
 func _return_to_series() -> void:
+	_augen_up()
 	app.return_to_series()
 	_show()
 
@@ -888,6 +910,7 @@ func _mode_note() -> String:
 	return ""
 
 func _start_series() -> void:
+	_augen_up()
 	var config := {"seed": 1, "series": {"Fixed": 3}, "kontra_re": kontra_re,
 		"display": "Open" if open_display else "Closed",
 		"opponents": {"Levels": levels} if mode == "Levels" else mode}
@@ -955,6 +978,11 @@ func _save_setting(section: String, key: String, value: Variant) -> void:
 		error = settings.save(settings_path)
 	if error != OK:
 		push_warning("Could not save settings: %s" % error_string(error))
+
+func _scale_changed(index: int) -> void:
+	display_scale = [1.0, 1.25, 1.5][index]
+	get_window().content_scale_factor = display_scale
+	_save_setting("display", "scale", display_scale)
 
 func _language_changed(index: int) -> void:
 	if texts.load_language(["de", "en"][index]):
@@ -1116,10 +1144,61 @@ func _clear(box: Node) -> void:
 		box.remove_child(child)
 		child.queue_free()
 
+func _remember_focus(window: Window) -> void:
+	_augen_up()
+	var owner := get_viewport().gui_get_focus_owner()
+	dialog_focus[window.get_instance_id()] = weakref(owner) if owner != null else null
+
+func _restore_focus(window: Window) -> void:
+	if window.visible:
+		return
+	var saved: WeakRef = dialog_focus.get(window.get_instance_id())
+	dialog_focus.erase(window.get_instance_id())
+	if saved != null:
+		var control = saved.get_ref()
+		if is_instance_valid(control) and control.is_visible_in_tree():
+			control.grab_focus.call_deferred()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_augen_up()
+
+func _augen_down() -> void:
+	augen_held = true
+	_show_augen(JSON.parse_string(app.view()))
+
+func _augen_up() -> void:
+	augen_held = false
+	if is_inside_tree() and has_node("Layout/Augen"):
+		var raw := app.view()
+		if raw != "":
+			_show_augen(JSON.parse_string(raw))
+
+func _show_augen(view: Variant) -> void:
+	if not view is Dictionary:
+		return
+	var label := $Layout/Augen
+	$Layout/AugenReveal.text = texts.tr_key("augen-reveal")
+	var game := JSON.stringify([view["config"], view["game_number"], view["practice"]])
+	if game != augen_game:
+		augen_game = game
+		augen_held = false
+	var lines: Array[String] = []
+	if int(view["tricks_played"]) == 0 or view["declarer"] == null:
+		lines.append(texts.tr_key("augen-none"))
+	elif not augen_held:
+		lines.append(texts.tr_key("augen-hidden"))
+	else:
+		for i in range(3):
+			lines.append(texts.tr_key("augen-player", {"player": _player(i), "augen": int(view["trick_augen"][i])}))
+	lines.append(texts.tr_key("augen-skat-excluded"))
+	label.text = "\n".join(lines)
+
 func _card_node(index: int, label: String) -> TextureButton:
 	var node := TextureButton.new()
 	node.texture_normal = _face(index)
 	node.tooltip_text = label
+	node.accessibility_name = label
 	node.name = "Card%d" % index
 	return node
 
@@ -1258,6 +1337,11 @@ func _show() -> void:
 	var view = JSON.parse_string(app.view())
 	if not view is Dictionary:
 		return
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	var focus_path := NodePath()
+	if focus_owner != null and ($Layout/Hand.is_ancestor_of(focus_owner) or $Layout/Scroll/Actions.is_ancestor_of(focus_owner)):
+		focus_path = get_path_to(focus_owner)
+	_show_augen(view)
 	var comparison_ready := app.comparison() != ""
 	$Layout/PracticeControls/Compare.visible = comparison_ready
 	if comparison_ready and not comparison_shown:
@@ -1277,22 +1361,30 @@ func _show() -> void:
 	if training_active:
 		_training_show()
 	$Layout/RecordingFiles/SaveRecording.disabled = not (view["can_next_game"] or view["series_finished"])
+	$Layout/ScaleLabel.text = texts.tr_key("godot-display-scale")
+	$Layout/Scale.accessibility_name = texts.tr_key("godot-display-scale")
+	$Layout/Scale.tooltip_text = texts.tr_key("godot-display-scale")
 	$Layout/Language.tooltip_text = texts.tr_key("setting-language")
+	$Layout/Language.accessibility_name = $Layout/Language.tooltip_text
 	$Layout/KontraRe.text = texts.tr_key("option-kontra-re")
 	$Layout/OpenDisplay.text = texts.tr_key("option-open-display")
 	$Layout/OpenDisplay.tooltip_text = texts.tr_key("option-open-display-description")
 	for i in range(2):
 		var selector = $Layout/Opponents.get_child(i)
 		selector.tooltip_text = texts.tr_key(["opponent-left", "opponent-right"][i])
+		selector.accessibility_name = selector.tooltip_text
 		for j in range(LEVELS.size()):
 			selector.set_item_text(j, "%s %s" % [selector.tooltip_text, texts.tr_key("level-" + LEVELS[j].to_lower())])
 	$Layout/Engine.tooltip_text = texts.tr_key("opponent-engine")
+	$Layout/Engine.accessibility_name = $Layout/Engine.tooltip_text
 	$Layout/CoachLevel.tooltip_text = texts.tr_key("setting-coach-level")
+	$Layout/CoachLevel.accessibility_name = $Layout/CoachLevel.tooltip_text
 	for j in range(COACH_LEVELS.size()):
 		$Layout/CoachLevel.set_item_text(j, texts.tr_key(COACH_LEVEL_KEYS[j]))
 	$Layout/CoachWarnings.text = texts.tr_key("setting-coach-warnings")
 	$Layout/CoachWarnings.tooltip_text = texts.tr_key("setting-coach-warnings-description")
 	$Layout/Mode.tooltip_text = texts.tr_key("mode-levels")
+	$Layout/Mode.accessibility_name = $Layout/Mode.tooltip_text
 	for j in range(MODES.size()):
 		$Layout/Mode.set_item_text(j, texts.tr_key(MODE_KEYS[j]))
 	$Layout/ModeNote.text = _mode_note()
@@ -1362,6 +1454,12 @@ func _show() -> void:
 		elif view["legal_actions"].is_empty():
 			$Layout/Status.text = texts.tr_key("series-finished", {"games": int(view["game_number"])}) if view["series_finished"] else ""
 
+	if not focus_path.is_empty():
+		var replacement := get_node_or_null(focus_path) as Control
+		if replacement != null and replacement.is_visible_in_tree() and replacement.focus_mode != Control.FOCUS_NONE:
+			if not replacement is BaseButton or not replacement.disabled:
+				replacement.grab_focus.call_deferred()
+
 # Ansage: one picker over exactly the legal Announce actions of the view.
 func _show_announcements(announcements: Array, hand_game: Variant) -> void:
 	if announcements.is_empty():
@@ -1372,6 +1470,7 @@ func _show_announcements(announcements: Array, hand_game: Variant) -> void:
 	$Layout/Scroll/Actions.add_child(title)
 	var picker := OptionButton.new()
 	picker.name = "AnnouncePicker"
+	picker.accessibility_name = texts.tr_key("label-announce")
 	for action in announcements:
 		picker.add_item(_label(action, 0, hand_game))
 	$Layout/Scroll/Actions.add_child(picker)
@@ -1451,6 +1550,7 @@ func _open_cards(open: Variant) -> String:
 
 func _add_button(label: String, command: Variant) -> void:
 	var button := Button.new()
+	button.name = "Action%d" % $Layout/Scroll/Actions.get_child_count()
 	button.text = label
 	button.pressed.connect(_act.bind(command))
 	$Layout/Scroll/Actions.add_child(button)

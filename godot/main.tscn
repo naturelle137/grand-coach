@@ -49,6 +49,19 @@ autowrap_mode = 2
 layout_mode = 2
 autowrap_mode = 2
 
+[node name="AugenReveal" type="Button" parent="Layout"]
+layout_mode = 2
+
+[node name="Augen" type="Label" parent="Layout"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="ScaleLabel" type="Label" parent="Layout"]
+layout_mode = 2
+
+[node name="Scale" type="OptionButton" parent="Layout"]
+layout_mode = 2
+
 [node name="Language" type="OptionButton" parent="Layout"]
 layout_mode = 2
 

@@ -6,9 +6,9 @@
 # into a temporary directory and its SHA-512 is verified first).
 set -euo pipefail
 
-VERSION=4.4.1-stable
-# From https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/SHA512-SUMS.txt
-SHA512=ef4e76880a514257175544952c61191106fdef3095b909bafed9fcbeb230c3e5533920a0f3012882dd4bbde83028a67549825794e2d2c3cf76eba7918b71370e
+VERSION=4.5.1-stable
+# From https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/SHA512-SUMS.txt
+SHA512=5bccbed65a94b82c7c319fdb15719ee8113a6e503976cc54e16f1c61fe95f3d74e5e40b8449b5bb89ff7f424574c20af01a4f5ef08b389e4dc338b245185b0b9
 ARCHIVE=Godot_v${VERSION}_linux.x86_64.zip
 URL=https://github.com/godotengine/godot-builds/releases/download/${VERSION}/${ARCHIVE}
 
@@ -28,6 +28,11 @@ if [ -z "$godot" ]; then
     unzip -q "$work/$ARCHIVE" -d "$work/bin"
     godot=$work/bin/Godot_v${VERSION}_linux.x86_64
     chmod +x "$godot"
+fi
+
+if [[ $("$godot" --version) != "${VERSION/-/.}"* ]]; then
+    echo "Godot version does not match $VERSION" >&2
+    exit 1
 fi
 
 cargo build --locked -p gui-godot
