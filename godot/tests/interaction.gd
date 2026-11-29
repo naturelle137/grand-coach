@@ -1248,6 +1248,47 @@ func check_replay_coach(table: Node, lang: String) -> void:
 		await process_frame
 		await process_frame
 		assert(table.get_node("Replay").get_texture().get_image().save_png(OS.get_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS").path_join(lang + ".png")) == OK)
+	# The situation card shows the permitted table before the action.
+	var situation = ui.get_node("Situation")
+	var context: Dictionary = result["context"]
+	assert(situation.get_child(0).text == tr.tr_key("replay-coach-before"))
+	assert(situation.get_child(1).text.begins_with(tr.tr_key("coach-context-position", {"seat": table._seat_name(context["seats"][0]), "role": tr.tr_key("coach-role-" + ("bidder" if context["declarer"] == null else ("declarer" if int(context["declarer"]) == 0 else "defender"))), "dealer": table._player(int(context["dealer"]))})))
+	var hand_box = situation.find_child("SituationHand", true, false)
+	assert(hand_box.get_child_count() == context["hand"].size())
+	var marked := hand_box.get_children().filter(func(n): return n.name.begins_with("Marked"))
+	assert(marked.size() == (1 if context["action"] is Dictionary and context["action"].has("Play") else marked.size()))
+	assert(situation.find_child("SituationHistory", true, false).text == tr.tr_key("coach-context-history"))
+	for card in context["hand"]:
+		assert(hand_box.find_child("*%d" % int(card), true, false) != null)
+	# Estimated figures only appear after the explicit opt-in.
+	if OS.has_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS"):
+		await process_frame
+		ui.get_parent().ensure_control_visible(situation.find_child("SituationHistory", true, false))
+		await process_frame
+		await process_frame
+		assert(table.get_node("Replay").get_texture().get_image().save_png(OS.get_environment("GODOT_REPLAY_COMMENT_SCREENSHOTS").path_join(lang + "-situation.png")) == OK)
+	# The small test budget evaluates nothing, so the figure formatting is
+	# checked on a copy of the review that carries an estimate.
+	var rated: Dictionary = result_review.duplicate(true)
+	var figures := {"win_chance": 0.62, "expected_score": 31.5, "score_std_error": 2.5, "expected_game_points": 4.0}
+	rated["chosen"]["estimate"] = figures
+	rated["chosen"]["compared_with"] = rated["chosen"]["action"]
+	rated["chosen"]["reasons"] = [{"WinChance": {"this": 0.62, "other": 0.5}}]
+	rated["basis"]["known"] = false
+	rated["basis"]["enumerated"] = false
+	rated["basis"]["finished"] = 77
+	var metrics: String = table._metrics_line(str(rated["role"]), figures)
+	table.show_figures = false
+	var quiet := "\n".join(table._replay_details(rated, null, result["context"]))
+	assert(not quiet.contains(metrics) and not quiet.contains("62 % / 50 %") and not quiet.contains("77"), quiet)
+	table.show_figures = true
+	var loud := "\n".join(table._replay_details(rated, null, result["context"]))
+	assert(loud.contains(metrics) and loud.contains("62 % / 50 %") and loud.contains(tr.tr_key("coach-basis-sampled-figures", {"finished": 77})), loud)
+	table.show_figures = false
+	table.get_node("Layout/ShowFigures").button_pressed = true
+	assert(table.show_figures)
+	table.get_node("Layout/ShowFigures").button_pressed = false
+	assert(not table.show_figures)
 	assert(ui.get_node("Buttons/Request").text == tr.tr_key("replay-coach-retry"))
 	ui.get_node("Buttons/Hindsight").pressed.emit()
 	await wait_for(func(): return not ui.get_node("Buttons/Cancel").visible, table)
@@ -1275,10 +1316,11 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	assert(review.contains(tr.tr_key("replay-review-perspective")), review)
 	assert(ui.get_node("ReviewButtons/ReviewRequest").text == tr.tr_key("replay-review-again"))
 	var moments: Array = JSON.parse_string(table.app.replay_coach())["coach"]["review"]["Done"]["moments"]
-	var buttons := ui.get_node("Moments").get_children().filter(func(n): return n is Button)
+	var buttons := ui.get_node("Moments").get_children().filter(func(n): return n is Button and n.text == tr.tr_key("replay-review-show"))
 	assert(buttons.size() == moments.size())
 	for i in range(buttons.size()):
 		assert(buttons[i].text == tr.tr_key("replay-review-show"))
+		assert(ui.get_node("Moments").find_child("SituationHand", true, false) != null)
 		buttons[i].pressed.emit()
 		var decision := int(moments[i]["decision"])
 		assert(picker.selected == decision + 1)

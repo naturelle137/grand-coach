@@ -648,7 +648,126 @@ func _replay_coach_show() -> void:
 		elif status.has("Ready"):
 			comment = "\n".join(_replay_comment_lines(status["Ready"], coach["context"]))
 	ui.get_node("Comment").text = comment
+	var situation: Node = ui.get_node("Situation")
+	_clear(situation)
+	if chosen:
+		var title := Label.new()
+		title.text = texts.tr_key("replay-coach-before")
+		situation.add_child(title)
+		_situation_card(situation, coach["context"])
 	_replay_review_show(ui, review, data["limits"], computing)
+
+# The table before a recorded decision from its permitted snapshot: facts,
+# the hand with the chosen cards marked, the trick in progress and the
+# history, collapsed. Display only (as the egui window).
+func _situation_card(box: Node, c: Dictionary) -> void:
+	var name_of := func(p: int) -> String: return _player(p)
+	var cards_text := func(cards: Array) -> String: return ", ".join(cards.map(func(x): return _card(int(x))))
+	var declarer = c["declarer"]
+	var role := "bidder" if declarer == null else ("declarer" if int(declarer) == 0 else "defender")
+	var lines: Array[String] = [texts.tr_key("coach-context-position", {"seat": _seat_name(c["seats"][0]),
+		"role": texts.tr_key("coach-role-" + role), "dealer": name_of.call(int(c["dealer"]))})]
+	var contract = c["contract"]
+	if declarer != null and contract is Dictionary:
+		lines.append(texts.tr_key("coach-context-contract", {"game": " · ".join(_contract_parts(contract["game"], contract["hand"], contract)),
+			"player": name_of.call(int(declarer)), "value": int(c["bid"])}))
+	elif declarer != null:
+		lines.append(texts.tr_key("coach-context-declarer", {"player": name_of.call(int(declarer)), "value": int(c["bid"])}))
+	elif int(c["bid"]) > 0:
+		lines.append(texts.tr_key("coach-context-bid", {"value": int(c["bid"])}))
+	else:
+		lines.append(texts.tr_key("coach-context-no-bid"))
+	if str(c["kontra"]) != "None":
+		lines.append(texts.tr_key("coach-context-kontra", {"level": texts.tr_key("kontra-level-" + str(c["kontra"]).to_lower())}))
+	if c["own_skat"] != null:
+		lines.append(texts.tr_key("coach-context-own-skat", {"cards": cards_text.call(c["own_skat"])}))
+	if c["declarer_cards"] != null and declarer != null:
+		lines.append(texts.tr_key("coach-context-open", {"player": name_of.call(int(declarer)), "cards": cards_text.call(c["declarer_cards"])}))
+	var facts := Label.new()
+	facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	facts.text = "\n".join(lines)
+	box.add_child(facts)
+	var chosen: Array = []
+	var action = c["action"]
+	if action is Dictionary and action.has("Play"):
+		chosen = [int(action["Play"])]
+	elif action is Dictionary and action.has("Discard"):
+		for i in range(32):
+			if int(action["Discard"]) & (1 << i):
+				chosen.append(i)
+	var hand_label := Label.new()
+	hand_label.text = texts.tr_key("coach-context-hand")
+	box.add_child(hand_label)
+	var hand := HBoxContainer.new()
+	hand.name = "SituationHand"
+	hand.add_theme_constant_override("separation", 2)
+	for card in c["hand"]:
+		hand.add_child(_situation_face(int(card), int(card) in chosen))
+	box.add_child(hand)
+	var in_play := str(c["phase"]) == "Spiel"
+	if in_play:
+		var trick_number: int = c["tricks"].size() + 1
+		var trick_label := Label.new()
+		trick_label.text = texts.tr_key("coach-context-trick" if not c["current_trick"].is_empty() else "coach-context-lead", {"trick": trick_number})
+		box.add_child(trick_label)
+		if not c["current_trick"].is_empty():
+			var trick := HBoxContainer.new()
+			trick.name = "SituationTrick"
+			for played in c["current_trick"]:
+				var column := VBoxContainer.new()
+				column.add_child(_situation_face(int(played["card"]), false))
+				var who := Label.new()
+				who.text = name_of.call(int(played["player"]))
+				column.add_child(who)
+				trick.add_child(column)
+			box.add_child(trick)
+	var history: Array[String] = []
+	var calls: Array[String] = []
+	for entry in c["bidding"]:
+		var call = entry[1]
+		var call_text: String = texts.tr_key("button-pass")
+		if call is Dictionary:
+			var kind: String = call.keys()[0]
+			call_text = texts.tr_key("call-" + kind.to_lower(), {"value": int(call[kind])})
+		calls.append(texts.tr_key("coach-context-call", {"player": name_of.call(int(entry[0])), "call": call_text}))
+	history.append(texts.tr_key("coach-context-calls", {"calls": ", ".join(calls)}) if not calls.is_empty() else texts.tr_key("coach-context-no-calls"))
+	if in_play and c["tricks"].is_empty():
+		history.append(texts.tr_key("coach-context-no-tricks"))
+	for n in range(c["tricks"].size()):
+		var trick: Dictionary = c["tricks"][n]
+		var played: Array[String] = []
+		for p in trick["cards"]:
+			played.append(texts.tr_key("coach-context-card", {"player": name_of.call(int(p["player"])), "card": _card(int(p["card"]))}))
+		history.append(texts.tr_key("coach-context-past-trick", {"trick": n + 1, "cards": ", ".join(played),
+			"winner": name_of.call(int(trick["winner"])), "augen": int(trick["augen"])}))
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.text = "\n".join(history)
+	body.visible = false
+	var toggle := Button.new()
+	toggle.name = "SituationHistory"
+	toggle.toggle_mode = true
+	toggle.text = texts.tr_key("coach-context-history")
+	toggle.toggled.connect(func(on: bool) -> void: body.visible = on)
+	box.add_child(toggle)
+	box.add_child(body)
+
+func _situation_face(index: int, marked: bool) -> Control:
+	var frame := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0)
+	style.set_border_width_all(2 if marked else 0)
+	style.border_color = Color(0.95, 0.65, 0.1)
+	style.set_content_margin_all(2)
+	frame.add_theme_stylebox_override("panel", style)
+	var picture := TextureRect.new()
+	picture.texture = _face(index)
+	picture.stretch_mode = TextureRect.STRETCH_KEEP
+	picture.tooltip_text = _card(index)
+	picture.accessibility_name = _card(index)
+	frame.add_child(picture)
+	frame.name = "Marked%d" % index if marked else "Card%d" % index
+	return frame
 
 func _recorded_decision(d: Dictionary) -> String:
 	var when: String = texts.tr_key("coach-moment-trick", {"trick": int(d["trick"])}) if d["trick"] != null else texts.tr_key("phase-" + str(d["phase"]).to_lower())
@@ -712,10 +831,16 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 				var party: String = {"Bidder": "own", "Declarer": "declarer", "Defender": "defenders"}.get(review["role"], "own")
 				label = texts.tr_key("coach-metric-label-" + metric, {"party": texts.tr_key("coach-party-" + party)}) + ": "
 				suffix += "-more" if reason[kind]["this"] > reason[kind]["other"] else "-less"
-			lines.append("• " + label + texts.tr_key("coach-reason-" + suffix, {"other": other}))
+			var figures_text := ""
+			if reason is Dictionary and show_figures:
+				var fmt := func(x: float) -> String: return "%.0f %%" % (x * 100.0) if kind in ["WinChance", "ThrownIn"] else "%+.1f" % x
+				figures_text = " (%s / %s)" % [fmt.call(float(reason[kind]["this"])), fmt.call(float(reason[kind]["other"]))]
+			lines.append("• " + label + texts.tr_key("coach-reason-" + suffix, {"other": other}) + figures_text)
 	for option in [chosen, alternative]:
 		if option is Dictionary:
 			lines.append(texts.tr_key("coach-details-rating", {"action": _label(option["action"], bid, review["hand_game"]), "judgement": texts.tr_key("coach-judgement-" + _kebab(str(option["judgement"])))}))
+			if show_figures and option.get("estimate") is Dictionary:
+				lines.append(_metrics_line(str(review["role"]), option["estimate"]))
 	var view := {"players": []}
 	for i in range(context["seats"].size()):
 		view["players"].append({"seat": context["seats"][i], "player": i})
@@ -723,13 +848,20 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		var section: Array[String] = []
 		for consideration in review["considerations"]:
 			if consideration.has(type):
-				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _inferred_line(view, consideration[type])))
+				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _inferred_line(view, consideration[type], show_figures)))
 		if not section.is_empty():
 			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
 			lines.append_array(section)
 	lines.append(texts.tr_key("coach-section-basis"))
 	var basis: Dictionary = review["basis"]
-	lines.append(texts.tr_key("replay-coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")))
+	if basis["known"]:
+		lines.append(texts.tr_key("replay-coach-basis-known"))
+	elif basis["enumerated"]:
+		lines.append(texts.tr_key("coach-basis-exact"))
+	elif show_figures:
+		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
+	else:
+		lines.append(texts.tr_key("coach-basis-sampled"))
 	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 	for assumption in review["assumptions"]:
 		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
@@ -891,6 +1023,7 @@ func _review_moments(box: Node, summary: Dictionary) -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.text = "%s\n%s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)]
 		box.add_child(label)
+		_situation_card(box, entry["context"])
 		var show := Button.new()
 		show.text = texts.tr_key("replay-review-show")
 		show.pressed.connect(_replay_select.bind(int(entry["decision"]) + 1))
@@ -1028,6 +1161,8 @@ func _figures_changed(enabled: bool) -> void:
 	_save_setting("assist", "figures", show_figures)
 	_send_coach()
 	_show()
+	if replay_active:
+		_replay_coach_show()
 
 func _assist_changed(_enabled: bool) -> void:
 	counting_aid = $Layout/CountingAid.button_pressed
@@ -2477,22 +2612,26 @@ func _figures_part(guided: Dictionary, view: Dictionary, lines: Array[String]) -
 	_figure_lines(hints, view, lines)
 
 func _figure_lines(hints: Dictionary, view: Dictionary, lines: Array[String]) -> void:
-	var party := texts.tr_key({"Bidder": "coach-party-own", "Declarer": "coach-party-declarer",
-		"Defender": "coach-party-defenders"}.get(str(hints["role"]), "coach-party-own"))
 	for figure in hints["figures"] if hints["figures"] != null else []:
 		lines.append(_label(figure["action"], int(view["bid"]), view["hand_game"]))
 		var e = figure["estimate"]
 		if e == null:
 			lines.append(texts.tr_key("coach-judgement-not-evaluated"))
 			continue
-		var text := texts.tr_key("coach-metric-win", {"party": party,
-			"chance": "%.0f %%" % (float(e["win_chance"]) * 100.0)}) + " · " \
-			+ texts.tr_key("coach-metric-score", {"score": "%+.1f" % float(e["expected_score"]),
-			"se": "%.1f" % float(e["score_std_error"])})
-		if str(hints["role"]) != "Declarer":
-			text += " · " + texts.tr_key("coach-metric-game-points",
-				{"points": "%+.1f" % float(e["expected_game_points"])})
-		lines.append(text)
+		lines.append(_metrics_line(str(hints["role"]), e))
+
+# The figures of one estimate, as in the egui coach.
+func _metrics_line(role: String, e: Dictionary) -> String:
+	var party := texts.tr_key({"Bidder": "coach-party-own", "Declarer": "coach-party-declarer",
+		"Defender": "coach-party-defenders"}.get(role, "coach-party-own"))
+	var text := texts.tr_key("coach-metric-win", {"party": party,
+		"chance": "%.0f %%" % (float(e["win_chance"]) * 100.0)}) + " · " \
+		+ texts.tr_key("coach-metric-score", {"score": "%+.1f" % float(e["expected_score"]),
+		"se": "%.1f" % float(e["score_std_error"])})
+	if role != "Declarer":
+		text += " · " + texts.tr_key("coach-metric-game-points",
+			{"points": "%+.1f" % float(e["expected_game_points"])})
+	return text
 
 # Skataufnahme, Drücken and Ansage: candidate branch, threshold, card or value
 # attempt, then Easy's actual Hand/pickup, discard or announcement.
