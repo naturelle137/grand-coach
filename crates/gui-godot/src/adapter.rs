@@ -12,14 +12,15 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Instant;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, CoachResult,
-    Command, ComparisonRow, GameRecording, LearningFileError, LearningHistory, OpponentMove,
-    PlayerId, PracticeComparison, REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT,
-    REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError, ReplayCoach, ReplayCoachResult,
-    ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session, SessionConfig, TrainingCommand,
-    TrainingFixture, TrainingSession, TrainingTopic,
+    Command, ComparisonRow, FocusAnswer, FocusCommand, GameRecording, LearningFileError,
+    LearningHistory, OpponentMove, PlayerId, PracticeComparison, REPLAY_COACH_TIME_LIMIT,
+    REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError,
+    ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session,
+    SessionConfig, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
+    practice_catalogue::PracticeFamily,
 };
 
 /// Structured failure at the boundary, serialised as `{"error": ...}`.
@@ -39,6 +40,10 @@ pub enum AdapterError {
     NoTraining,
     /// The training refused the command; it is unchanged.
     Training(skat_app::TrainingError),
+    /// The catalogue or its learning history refused the operation.
+    Learning(skat_app::LearningError),
+    /// The learning history could not be saved.
+    LearningFile(skat_app::LearningFileError),
 }
 
 impl AdapterError {
@@ -152,6 +157,16 @@ struct Training {
     presented: Option<(TrainingFixture, u32)>,
 }
 
+#[derive(Deserialize)]
+enum FocusWireCommand {
+    Answer(FocusAnswer),
+    Help,
+    Assistance(AssistanceLevel),
+    Skip,
+    Retry,
+    Next,
+}
+
 struct Practice {
     live: Session,
     source: GameRecording,
@@ -168,6 +183,7 @@ struct Learning {
     attempt: Option<AttemptId>,
     path: Option<PathBuf>,
     damaged: bool,
+    save_failed: bool,
 }
 
 impl Learning {
@@ -340,6 +356,99 @@ impl Adapter {
         Ok(())
     }
 
+    /// Starts a catalogue family and records its presentation before display.
+    pub fn start_focus(&mut self, family_json: &str) -> Result<(), AdapterError> {
+        let family: PracticeFamily =
+            serde_json::from_str(family_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let reliable =
+            self.learning.path.is_some() && !self.learning.damaged && !self.learning.save_failed;
+        let mut session = TrainingSession::catalogue(
+            family,
+            AssistanceLevel::AnswerBeforeReveal,
+            &mut self.learning.history,
+            reliable,
+        )
+        .map_err(AdapterError::Learning)?;
+        if let Err(error) = self.save_focus() {
+            session.withhold_focus_credit(&mut self.learning.history);
+            return Err(error);
+        }
+        self.training = Some(Training {
+            session,
+            attempt: None,
+            presented: None,
+        });
+        Ok(())
+    }
+
+    fn save_focus(&mut self) -> Result<(), AdapterError> {
+        if !self.learning.damaged
+            && let Some(path) = &self.learning.path
+        {
+            if let Err(error) = self.learning.history.save_local(path) {
+                self.learning.save_failed = true;
+                return Err(AdapterError::LearningFile(error));
+            }
+            self.learning.save_failed = false;
+        }
+        Ok(())
+    }
+
+    /// Executes one catalogue transition using the shared learning history.
+    pub fn focus_command_json(&mut self, json: &str) -> Result<(), AdapterError> {
+        let wire: FocusWireCommand =
+            serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let command = match wire {
+            FocusWireCommand::Answer(a) => FocusCommand::Answer(a),
+            FocusWireCommand::Help => FocusCommand::Help,
+            FocusWireCommand::Assistance(a) => FocusCommand::Assistance(a),
+            FocusWireCommand::Skip => FocusCommand::Skip,
+            FocusWireCommand::Retry => FocusCommand::Retry,
+            FocusWireCommand::Next => FocusCommand::Next,
+        };
+        let training = self.training.as_mut().ok_or(AdapterError::NoTraining)?;
+        let previous = training.session.clone();
+        let prior = training
+            .session
+            .focus_view()
+            .ok_or(AdapterError::NoTraining)?
+            .entry
+            .attempt;
+        let reliable =
+            self.learning.path.is_some() && !self.learning.damaged && !self.learning.save_failed;
+        training
+            .session
+            .execute_focus(command, &mut self.learning.history, reliable)
+            .map_err(AdapterError::Learning)?;
+        if let Err(error) = self.save_focus() {
+            let training = self.training.as_mut().expect("training exists");
+            if training
+                .session
+                .focus_view()
+                .is_some_and(|v| v.entry.attempt != prior)
+            {
+                training.session = previous;
+            }
+            training
+                .session
+                .withhold_focus_credit(&mut self.learning.history);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Permitted position and feedback only after explicit reveal.
+    pub fn focus_view_json(&self) -> Option<String> {
+        let view = self.training.as_ref()?.session.focus_view()?;
+        Some(
+            serde_json::json!({"entry": view.entry, "position": view.position,
+            "family": view.family, "number": view.number, "count": view.count,
+            "expected": view.feedback.as_ref().and_then(skat_app::focus_expected),
+            "feedback": view.feedback, "settled": view.settled})
+            .to_string(),
+        )
+    }
+
     /// Leaves the training; the history keeps its events.
     pub fn stop_training(&mut self) {
         self.training = None;
@@ -349,6 +458,7 @@ impl Adapter {
     pub fn training_view_json(&self) -> Option<String> {
         self.training
             .as_ref()
+            .filter(|t| t.session.focus_view().is_none())
             .map(|t| serde_json::to_string(&t.session.view()).expect("plain data serialises"))
     }
 
