@@ -101,6 +101,9 @@ find "$stage/assets" -name '*.svg' -exec sh -c 'for f; do mv "$f" "${f%.svg}.svg
 cp "target/release/$library" "$stage/lib/"
 sed 's#res://\.\./target/\(debug\|release\)/#res://lib/#' godot/grand_coach.gdextension >"$stage/grand_coach.gdextension"
 
+# Load the extension before the first scan to avoid Godot's headless editor shutdown race.
+mkdir -p "$stage/.godot"
+printf 'res://grand_coach.gdextension\n' >"$stage/.godot/extension_list.cfg"
 "$godot" --headless --editor --path "$stage" --import --quit >"$work/import.log" 2>&1 || {
     cat "$work/import.log"
     exit 1
