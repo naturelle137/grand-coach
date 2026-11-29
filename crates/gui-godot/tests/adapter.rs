@@ -1679,3 +1679,74 @@ fn card_memory_and_model_comparison_match_the_direct_session() {
     .unwrap();
     assert!(guided_view(&adapter).unwrap().figures_requested);
 }
+
+#[test]
+fn kontra_re_calls_and_declines_match_the_permitted_session() {
+    for action in [
+        skat_app::Action::Kontra,
+        skat_app::Action::KeinKontra,
+        skat_app::Action::Re,
+        skat_app::Action::KeinRe,
+    ] {
+        let (cfg, path) = if action == skat_app::Action::KeinKontra {
+            find_ouvert_kontra()
+        } else {
+            find_decision(SeriesLength::Fixed(6), |session| {
+                session.view().legal_actions.contains(&action)
+            })
+        };
+        let (mut adapter, mut direct) = replay(&cfg, &path);
+        assert_eq!(view(&adapter), direct.view());
+        assert!(view(&adapter).open_cards.is_none());
+        same(&mut adapter, &mut direct, Command::Act(action)).unwrap();
+        assert_eq!(view(&adapter), direct.view());
+    }
+    let mut adapter = Adapter::new(&json(&config(1))).unwrap();
+    let mut direct = Session::new(config(1));
+    for action in [
+        skat_app::Action::Kontra,
+        skat_app::Action::KeinKontra,
+        skat_app::Action::Re,
+        skat_app::Action::KeinRe,
+    ] {
+        assert!(!view(&adapter).legal_actions.contains(&action));
+        assert!(same(&mut adapter, &mut direct, Command::Act(action)).is_err());
+    }
+}
+
+fn find_ouvert_kontra() -> (SessionConfig, Vec<Command>) {
+    use skat_app::Action;
+    for seed in 0..400 {
+        let cfg = SessionConfig {
+            series: SeriesLength::Fixed(36),
+            kontra_re: true,
+            ..config(seed)
+        };
+        let mut session = Session::new(cfg);
+        let mut path = Vec::new();
+        for _ in 0..10_000 {
+            session.run_opponents();
+            let v = session.view();
+            if v.legal_actions.contains(&Action::KeinKontra) {
+                assert!(v.declarer_cards.is_none());
+                return (cfg, path);
+            }
+            if v.series_finished {
+                break;
+            }
+            let action = if v.legal_actions.contains(&Action::Hold) && v.bid <= 18 {
+                Some(Action::Hold)
+            } else if v.legal_actions.contains(&Action::Bid(18)) {
+                Some(Action::Bid(18))
+            } else if v.legal_actions.contains(&Action::Pass) {
+                Some(Action::Pass)
+            } else {
+                v.legal_actions.first().copied()
+            };
+            let command = action.map_or(Command::NextGame, Command::Act);
+            session.execute(command).unwrap();
+            path.push(command);
+        }
+    }
+    panic!("no eligible Ouvert Kontra decision");
+}
