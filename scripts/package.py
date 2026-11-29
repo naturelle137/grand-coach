@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
-"""Build, verify and smoke-test private RC archives using only the standard library."""
+"""Build, verify and smoke-test portable archives using only the standard library."""
 
 import argparse
 import gzip
@@ -217,7 +217,7 @@ def build(args):
         f"(https://github.com/naturelle137/grand-coach/blob/{sha}/docs/release-test-plan.md)".encode())
     files["THIRD-PARTY.md"] = (ROOT / "docs/third-party.md").read_bytes()
     manifest = {
-        "schema": 1, "channel": "private-rc", "version": version,
+        "schema": 1, "channel": "release", "version": version,
         "commit": sha, "source_date_epoch": epoch, "target": target,
         "binary": binary, "rustc": identity, "cargo": run("cargo", "-V"),
         "os": platform.platform(), "python": platform.python_version(),
@@ -237,7 +237,7 @@ def build(args):
                     "-L", f"dependency={app_lib.parent}",
                     "-L", f"dependency={target_dir / 'release/deps'}", "-o", str(probe)], check=True, cwd=ROOT)
     suffix = ".zip" if windows else ".tar.gz"
-    path = args.out / f"grand-coach-{version}-rc-{sha[:12]}-{target}{suffix}"
+    path = args.out / f"grand-coach-{version}-{sha[:12]}-{target}{suffix}"
     data = archive_bytes(files, windows, epoch)
     path.write_bytes(data)
     if data != archive_bytes(files, windows, epoch):

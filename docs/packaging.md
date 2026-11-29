@@ -1,9 +1,9 @@
-# Private RC packages
+# Portable packages
 
-These packages are candidates for technical validation of #13, not a public
-release or evidence of 1.0 readiness. The workspace version is 1.0.0-rc.1.
-The archive name adds `rc`, the source commit and native target. No release,
-tag, installer, administrator access, updater or network service is created.
+The workspace version is 1.0.0. Archive names include the source commit and
+native target. Building a package does not create a release, tag, installer,
+updater or network service and requires no administrator access. Published
+packages must pass the release checks on their exact source commit.
 
 ## Formats and environments
 
@@ -161,7 +161,7 @@ The adjacent `.sha256` identifies the entire archive. The adjacent
 skat-app artifacts; it is not inside the application archive or required to
 play. Keep it alongside the archive when running `smoke`. Verify the archive independently
 with `sha256sum` or PowerShell `Get-FileHash -Algorithm SHA256`. Checksums
-identify bytes; these are unsigned private RCs, not authenticated releases.
+identify bytes but do not authenticate unsigned packages.
 
 `build` also writes `<archive>.manifest.json` next to the archive: artifact
 name, SHA-256 and size, version, commit, rustc/Cargo, target/build OS and a
@@ -173,7 +173,7 @@ rewrites it with the smoke result, OS and limitations; it refuses a
 for the Windows program-scoped block. The file has no timestamps and is
 deterministic. Linux evidence comes from a local or CI run, Windows only from
 CI output; a platform without a recorded smoke is not claimed verified.
-This is not a version bump, tag or publication.
+This command does not create a tag or publication.
 
 Archive entry order, timestamps, ownership and modes are normalized. Each
 build creates the archive twice and requires identical bytes from identical
