@@ -1308,6 +1308,14 @@ func check_recording(table: Node, lang: String) -> void:
 	table.get_node("RecordingFile").hide()
 	await process_frame
 	assert(table.get_node("Replay").visible and table.replay_index == 0)
+	var replay_close: Button = table.get_node("Replay/Content/Navigation/Close")
+	assert(replay_close.text == table.texts.tr_key("record-close"))
+	assert(replay_close.focus_mode == Control.FOCUS_ALL)
+	replay_close.pressed.emit()
+	assert(not table.replay_active and not table.get_node("Replay").visible)
+	table._recording_selected(absolute)
+	await process_frame
+	assert(table.get_node("Replay").visible and table.replay_active)
 	await check_replay_coach(table, lang)
 	var total: int = table.replay_total
 	assert(total > 0)
@@ -1340,11 +1348,26 @@ func check_recording(table: Node, lang: String) -> void:
 	table.get_node("Layout/PracticeControls/Compare").pressed.emit()
 	assert(table.get_node("Comparison").visible)
 	assert(table.get_node("Comparison").title == table.texts.tr_key("compare-title"))
+	var close: Button = table.get_node("Comparison/Close")
+	assert(close.text == table.texts.tr_key("learning-close"))
+	assert(close.focus_mode == Control.FOCUS_ALL)
 	if OS.has_environment("GODOT_COMPARISON_SCREENSHOTS"):
 		await process_frame
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("Comparison").get_texture().get_image().save_png(OS.get_environment("GODOT_COMPARISON_SCREENSHOTS").path_join(lang + ".png")) == OK)
-	table.get_node("Comparison").hide()
+	await process_frame
+	await process_frame
+	assert(close.has_focus())
+	var accept := InputEventAction.new()
+	accept.action = "ui_accept"
+	accept.pressed = true
+	Input.parse_input_event(accept)
+	accept = InputEventAction.new()
+	accept.action = "ui_accept"
+	accept.pressed = false
+	Input.parse_input_event(accept)
+	await process_frame
+	assert(not table.get_node("Comparison").visible)
 	table.get_node("Layout/PracticeControls/Return").pressed.emit()
 	assert(JSON.parse_string(table.app.view()) == parked)
 	DirAccess.remove_absolute(absolute)
