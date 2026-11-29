@@ -1739,6 +1739,12 @@ Checked against the merged sources, not by a new learner study: Reizen
 (`guided_kontra.rs`, #153, #155, #271, #308) each have core-legal fixtures, a
 comparison, a source-backed Easy action, changed-condition cases and a
 phase-specific fallback; Grand and Null have their own rules and fixtures.
+`crates/skat-coach/tests/guided_phase_coverage.rs` adds a sample over 8000
+seeded deals, Kontra/Re off and on, with random legal play from the deal on:
+every reached Reizen decision has a `bid_lesson` and every Skataufnahme, Drücken
+and Ansage decision a `pre_lesson`, and the sampled announcements include
+Farbspiel, Grand, Null and Null Ouvert (Hand and pickup). Kontra/Re decisions are
+sampled by the card-play test above. As there, this is a sample, not a proof.
 Single-card turns stay outside the dialogue. Whether this closes the open
 "Later phase support" checkbox is the maintainer's call. No learning, transfer
 or UAT claim follows.
