@@ -24,23 +24,22 @@ fn ms(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
-/// Timing and RSS-sync scenario for `scripts/package-measure.py`; one fresh
-/// process per run. Panics on any model fallback so a run is never silently
-/// measured on Classic.
-fn measure() {
-    let config = SessionConfig {
+fn measure_config() -> SessionConfig {
+    SessionConfig {
         seed: 7,
         series: SeriesLength::Fixed(1),
         opponents: Opponents::Levels([Level::Easy; 2]),
         kontra_re: false,
         ..SessionConfig::default()
-    };
-    let mut classic = Session::new(config);
-    classic.run_opponents();
-    sync("baseline");
+    }
+}
+
+/// Cold start (new session to first card-play decision) and warm card-play
+/// decision latencies for one learned engine; panics on any model fallback.
+fn decisions(config: SessionConfig, engine: OpponentEngine) -> (f64, Vec<f64>) {
     let cold = Instant::now();
     let mut session = Session::new(SessionConfig {
-        engine: OpponentEngine::Neural,
+        engine,
         ..config
     });
     let provenance = session.neural_provenance().unwrap();
@@ -72,6 +71,18 @@ fn measure() {
         }
     }
     let cold_ms = cold_ms.expect("no card-play decision");
+    (cold_ms, warm)
+}
+
+/// Timing and RSS-sync scenario for `scripts/package-measure.py`; one fresh
+/// process per run. Panics on any model fallback so a run is never silently
+/// measured on Classic.
+fn measure() {
+    let config = measure_config();
+    let mut classic = Session::new(config);
+    classic.run_opponents();
+    sync("baseline");
+    let (cold_ms, warm) = decisions(config, OpponentEngine::Neural);
     println!("{{\"cold_start_ms\":{cold_ms},\"warm_decision_ms\":{warm:?}}}");
     // Debriefing: the human plays Pass/first legal actions with the coach on.
     let mut run = Session::new(config);
@@ -117,6 +128,12 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let mode = args.next().expect("create or check");
     if mode == "measure" {
+        if args.next().as_deref() == Some("hybrid") {
+            let config = measure_config();
+            let (cold_ms, warm) = decisions(config, OpponentEngine::Hybrid);
+            println!("{{\"cold_start_ms\":{cold_ms},\"warm_decision_ms\":{warm:?}}}");
+            return;
+        }
         return measure();
     }
     if mode == "hybrid" || mode.starts_with("hybrid-") {

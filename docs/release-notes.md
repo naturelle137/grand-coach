@@ -114,7 +114,7 @@ remain open beyond what the smoke and the `complete`/screenshot jobs cover.
   [AI](ai.md)).
 - **No physical target-hardware measurement.** Latency, RSS and package size
   exist only for an emulated target profile on i9-10900K (cores 0-5, no clock
-  cap, GUI figures with software rendering because iGPU rendering was not
+  cap; Neural and Hybrid decision latency measured separately, GUI figures with software rendering because iGPU rendering was not
   achieved); not physical target hardware
   ([learned models](learned-models.md#emulated-target-profile-423)).
 - **Platform evidence is CI-server evidence.** Smoke checks drive app
