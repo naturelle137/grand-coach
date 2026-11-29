@@ -259,7 +259,69 @@ func settings_persistence() -> void:
 				assert(selector.get_item_text(index) == "%s %s" % [selector.tooltip_text, table.texts.tr_key("level-" + table.LEVELS[index].to_lower())])
 			table.queue_free()
 			await process_frame
+	await more_settings(path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+# Coach focus, learned debriefing, focused retrieval, series length, seed and
+# the developer seed display: each persists in settings.cfg, survives a
+# recreated scene and shows its texts in both languages.
+func more_settings(path: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = path
+	root.add_child(table)
+	var focus = table.get_node("Layout/CoachFocus")
+	focus.select(4)
+	focus.item_selected.emit(4)
+	var level = table.get_node("Layout/RetrievalLevel")
+	table.get_node("Layout/Retrieval").button_pressed = true
+	level.select(2)
+	level.item_selected.emit(2)
+	table.get_node("Layout/DebriefModel").button_pressed = true
+	var debrief: bool = table.debrief_model
+	table.get_node("Layout/ShowSeed").button_pressed = true
+	for step in [{"kind": 1}, {"games": 7}, {"seed": "42"}]:
+		if step.has("kind"):
+			table.get_node("Layout/SeriesKind").select(1)
+			table.get_node("Layout/SeriesKind").item_selected.emit(1)
+		elif step.has("games"):
+			table.get_node("Layout/SeriesGames").value = 7
+		else:
+			table.get_node("Layout/Seed").text_submitted.emit(step["seed"])
+		assert(table.get_node("ConfirmRestart").visible)
+		table.get_node("ConfirmRestart").confirmed.emit()
+		assert(not table.failed, table.get_node("Layout/Status").text)
+	table.get_node("Layout/Seed").text_submitted.emit("-3")
+	assert(table.seed_value == 42 and not table.pending_setting.has("seed"))
+	table.queue_free()
+	await process_frame
+	for lang in ["de", "en"]:
+		table = load("res://main.tscn").instantiate()
+		table.settings_path = path
+		root.add_child(table)
+		table.texts.load_language(lang)
+		table._show()
+		assert(table.coach_focus == "RemainingTrumpf" and table.get_node("Layout/CoachFocus").selected == 4)
+		assert(table.retrieval and table.assistance == "AnswerBeforeReveal")
+		assert(table.get_node("Layout/Retrieval").button_pressed and table.get_node("Layout/RetrievalLevel").selected == 2)
+		assert(table.debrief_model == debrief and table.get_node("Layout/DebriefModel").button_pressed == debrief)
+		assert(table.series_free and table.series_games == 7 and table.seed_value == 42)
+		assert(table.get_node("Layout/SeriesKind").selected == 1 and table.get_node("Layout/SeriesGames").value == 7)
+		assert(not table.get_node("Layout/SeriesGames").editable)
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		assert(view["config"]["series"] == "Free" and int(view["config"]["seed"]) == 42)
+		assert(view["coach"]["settings"]["focus"] == "RemainingTrumpf")
+		assert(view["assist"]["settings"]["retrieval"] and view["assist"]["settings"]["assistance"] == "AnswerBeforeReveal")
+		assert(table.show_seed and table.get_node("Layout/Seed").visible and table.get_node("Layout/Seed").text == "42")
+		assert(table.get_node("Layout/SeedStatus").text == table.texts.tr_key("status-seed", {"seed": "42"}))
+		assert(table.get_node("Layout/CoachFocus").get_item_text(4) == table.texts.tr_key("coach-concept-remaining-trumpf"))
+		assert(table.get_node("Layout/CoachFocus").get_item_text(0) == table.texts.tr_key("coach-focus-none"))
+		assert(table.get_node("Layout/Retrieval").text == table.texts.tr_key("setting-retrieval"))
+		assert(table.get_node("Layout/RetrievalLevel").get_item_text(2) == table.texts.tr_key("retrieval-answer"))
+		assert(table.get_node("Layout/DebriefModel").text == table.texts.tr_key("setting-debrief-model"))
+		assert(table.get_node("Layout/SeriesKind").get_item_text(1) == table.texts.tr_key("series-free"))
+		assert(table.get_node("Layout/ShowSeed").text == table.texts.tr_key("setting-show-seed"))
+		table.queue_free()
+		await process_frame
 
 # Goldfish, Mephisto and God Mode: the selector persists, restarts the series,
 # discloses the mode in both languages and shows every card only in God Mode.
