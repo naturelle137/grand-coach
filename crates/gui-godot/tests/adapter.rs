@@ -1490,6 +1490,17 @@ fn hints_and_note_show_only_the_permitted_view_and_never_delay_the_decision() {
     assert!(advised.open_cards.is_none());
     // The hints name the options in neutral order and no ranking.
     assert!(!adapter.view_json().contains("\"best\""));
+    // The opt-in and each explicit request expose exactly the shared stages.
+    let settings = skat_app::CoachSettings {
+        show_figures: true,
+        ..advised.coach.settings
+    };
+    same(&mut adapter, &mut direct, Command::SetCoach(settings)).unwrap();
+    for _ in 0..2 {
+        same(&mut adapter, &mut direct, Command::RequestAdvice).unwrap();
+        assert_eq!(view(&adapter).coach, direct.view().coach);
+    }
+    assert!(!adapter.view_json().contains("\"best\""));
     // Moving on: the note comes from the separate review slot.
     let action = advised.legal_actions[0];
     adapter

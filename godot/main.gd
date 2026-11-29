@@ -1640,7 +1640,7 @@ func _show_coach(view: Dictionary) -> bool:
 
 # Live coach texts from the permitted view: the hints of the revealed stages
 # (never ranked before the move), the note on the last move and the
-# debriefing. Only formatting happens here; figures are not shown.
+# debriefing. Only formatting happens here.
 const CONCEPT_KEYS := {"HandStructure": "coach-concept-hand-structure",
 	"GameValue": "coach-concept-game-value", "ProvenVoid": "coach-concept-proven-void",
 	"RemainingTrumpf": "coach-concept-remaining-trumpf",
@@ -1651,13 +1651,12 @@ const LESSON_QUESTIONS := {"RemainingTrumpf": "coach-lesson-remaining-trumpf-que
 	"HandStructure": "coach-lesson-hand-structure-question",
 	"GameValue": "coach-lesson-game-value-question"}
 const STAGE_KEYS := {"Considerations": "button-coach-considerations",
-	"Situation": "button-coach-situation"}
+	"Situation": "button-coach-situation", "Figures": "button-coach-figures"}
 
 func _show_coach_text(view: Dictionary) -> void:
 	var coach: Dictionary = view["coach"]
 	var help := $Layout/CoachHelp
 	var next = coach["next_stage"]
-	# The figures stage is not rendered, so it is not offered.
 	help.get_node("Ask").visible = coach["help_available"] and next is String and STAGE_KEYS.has(next)
 	if help.get_node("Ask").visible:
 		help.get_node("Ask").text = texts.tr_key(STAGE_KEYS[next])
@@ -1671,6 +1670,11 @@ func _show_coach_text(view: Dictionary) -> void:
 	var last = coach["last_move"]
 	if last is Dictionary and coach["settings"]["level"] != "Off":
 		note_lines.append(_note_line(last))
+		if last.get("lesson") is Dictionary:
+			var context := {"seats": [null, null, null]}
+			for player in view["players"]:
+				context["seats"][int(player["player"])] = player["seat"]
+			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
 	note_lines.append_array(_debriefing_lines(coach["debriefing"]))
 	$Layout/CoachNote.text = "\n".join(note_lines)
 	$Layout/CoachNote.visible = not note_lines.is_empty()
@@ -1702,7 +1706,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		if consideration.has("Known"):
 			facts.append("• " + _fact_line(view, consideration["Known"]))
 		else:
-			guesses.append("• " + _inferred_line(view, consideration["Inferred"]))
+			guesses.append("• " + _inferred_line(view, consideration["Inferred"], hints.get("stage") == "Figures" and view["coach"]["settings"]["show_figures"]))
 	if not facts.is_empty():
 		lines.append(texts.tr_key("coach-section-facts"))
 		lines.append_array(facts)
@@ -1717,9 +1721,21 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-important"))
 		if hints["compare_question"]:
 			lines.append(texts.tr_key("coach-question-compare"))
-		lines.append(texts.tr_key("coach-section-options"))
-		for option in situation["options"]:
-			lines.append("• " + _label(option, int(view["bid"]), view["hand_game"]))
+		if hints.get("figures") is Array and view["coach"]["settings"]["show_figures"]:
+			lines.append(texts.tr_key("coach-section-figures"))
+			_figure_lines(hints, view, lines)
+		else:
+			lines.append(texts.tr_key("coach-section-options"))
+			for option in situation["options"]:
+				lines.append("• " + _label(option, int(view["bid"]), view["hand_game"]))
+	if hints.has("basis"):
+		var basis: Dictionary = hints["basis"]
+		lines.append(texts.tr_key("coach-section-basis"))
+		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
+		lines.append(texts.tr_key(basis_key))
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		for assumption in hints["assumptions"]:
+			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
 
 func _objective_line(role: String, objective: Variant) -> String:
@@ -1796,7 +1812,7 @@ func _fact_line(view: Dictionary, fact: Dictionary) -> String:
 			return texts.tr_key("coach-fact-commitment", {"value": int(data["value"])})
 	return kind
 
-func _inferred_line(view: Dictionary, inferred: Dictionary) -> String:
+func _inferred_line(view: Dictionary, inferred: Dictionary, figures := false) -> String:
 	var inference: Dictionary = inferred["inference"]
 	var holder = inference["holder"]
 	var who := texts.tr_key("coach-holder-skat") if holder is String else _coach_seat_player(view, holder["Seat"])
@@ -1805,7 +1821,10 @@ func _inferred_line(view: Dictionary, inferred: Dictionary) -> String:
 		return texts.tr_key("coach-inferred-certain", {"holder": who, "count": int(inference["max"]), "class": what})
 	var key: String = {"Hardly": "coach-inferred-hardly", "AboutOne": "coach-inferred-about-one"}.get(
 		str(inferred["amount"]), "coach-inferred-several")
-	return texts.tr_key(key, {"holder": who, "class": what})
+	var result := texts.tr_key(key, {"holder": who, "class": what})
+	if figures:
+		result += " " + texts.tr_key("coach-inferred-figures", {"expected": "%.1f" % float(inference["expected"]), "min": int(inference["min"]), "max": int(inference["max"])})
+	return result
 
 func _note_line(last: Dictionary) -> String:
 	var keys := {"Good": "coach-note-good", "AboutEqual": "coach-note-about-equal",
@@ -2312,6 +2331,9 @@ func _figures_part(guided: Dictionary, view: Dictionary, lines: Array[String]) -
 		"game": int(id["game"]), "actions": int(id["actions"])}))
 	lines.append(texts.tr_key("coach-basis-real-deal" if str(guided["basis"]) == "RealDeal"
 		else "guided-basis-own"))
+	_figure_lines(hints, view, lines)
+
+func _figure_lines(hints: Dictionary, view: Dictionary, lines: Array[String]) -> void:
 	var party := texts.tr_key({"Bidder": "coach-party-own", "Declarer": "coach-party-declarer",
 		"Defender": "coach-party-defenders"}.get(str(hints["role"]), "coach-party-own"))
 	for figure in hints["figures"] if hints["figures"] != null else []:

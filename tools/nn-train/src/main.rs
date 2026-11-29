@@ -1336,6 +1336,23 @@ fn main() {
                             }
                         }
                     }
+                    for (split, counts) in ["train", "validation", "test"]
+                        .into_iter()
+                        .zip(r.analysed_doubling_by_split)
+                    {
+                        for (phase, (positive, negative)) in
+                            ["Kontra", "Re"].into_iter().zip(counts)
+                        {
+                            println!(
+                                "{split} {phase}: complete analysed non-fallback labels: {positive} positive, {negative} negative"
+                            );
+                            if positive == 0 || negative == 0 {
+                                println!(
+                                    "{split} {phase}: missing complete analysed positive or negative label coverage"
+                                );
+                            }
+                        }
+                    }
                     println!("Kontra/Re diagnostics do not validate strategic label quality");
                     let (n, teacher, rules, both) = r.kontra;
                     println!(
