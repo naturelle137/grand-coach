@@ -554,8 +554,8 @@ installed executable 26,427,000 B; `card-play.gcnn` SHA-256 `6eeb33593eb1…69de
 | GUI RSS, Neural at exit / sampled maximum | 203,476 KiB (183,520-217,312) / 242,724 KiB (235,112-251,044) |
 
 Incremental learned RSS in the GUI is therefore about 82 MiB at exit
-(median difference; separate processes, indicative only). Hybrid shares the Neural
-card-play path, so its decision latency is not measured separately here.
+(median difference; separate processes, indicative only). Hybrid is measured
+separately below.
 The probe's pre-play model is not exercised.
 
 Limitations: **iGPU rendering was not achieved.** On the host session
@@ -569,3 +569,25 @@ not represented. Host was shared: 1-minute load 4-13 during the runs
 (the other host jobs can use the SMT siblings of cores 0-5), no clock cap,
 turbo active. Cold start keeps a warm OS cache. Raw data:
 `grand-coach-data/studies/2026-11-29-emulated-target/`.
+
+Hybrid warm latency (2026-11-29, same host and profile, 7 runs, archive from
+commit `0e27dfa31a0c`, SHA-256 `aba1a55b1fa2…dc0dd107`, 19,697,048 B; the
+`card-play.gcnn` hash and size are unchanged). The probe's `measure hybrid`
+mode runs fresh Hybrid processes (same Easy/seed-7 scenario, any model
+fallback invalidates the run); the driver stores them in `hybrid.jsonl`.
+Neural, re-measured in the same run, was unchanged (0.147 ms median, 24.7 ms
+cold start, debriefing 982 ms, GUI Classic/Neural RSS at exit 120,492 /
+202,080 KiB). Hybrid, median (min-max):
+
+| Measure | Neural | Hybrid |
+| --- | --- | --- |
+| Cold start to first card-play decision | 24.7 ms (24.0-38.8) | 26.6 ms (26.5-27.5) |
+| Warm decision (133 decisions), median / p95 / max | 0.147 / 0.172 / 0.244 ms | 2.95 / 5.06 / 5.11 ms |
+
+Hybrid's warm decisions are about 20 times slower than Neural's, as its
+ordinary-search verification of the network's proposals runs on top of the
+network; both are well under a second per decision. Hybrid RSS and debriefing are not measured separately (the
+debriefing does not depend on the opponent engine). Load: 1-minute load
+average 16.5 throughout the Hybrid runs (shared host; no isolation). Raw data:
+`grand-coach-data/studies/2026-11-29-emulated-target-hybrid/`. No strength or
+level-ordering claim follows from these timings.
