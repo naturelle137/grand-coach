@@ -678,7 +678,7 @@ func coach_text_flow(lang: String) -> void:
 	assert(table.texts.load_language(lang))
 	var t = table.texts
 	# Samples shaped like the skat-app view.
-	var view := {"bid": 18, "hand_game": false, "players": [
+	var view := {"bid": 18, "hand_game": false, "coach": {"settings": {"show_figures": true}}, "players": [
 		{"seat": "Vorhand", "player": 0}, {"seat": "Mittelhand", "player": 1}, {"seat": "Hinterhand", "player": 2}]}
 	var hints := {"decision": "Card", "role": "Defender", "objective": {"Augen": {"target": 61}},
 		"status": "Complete", "lesson": {"ProvenVoid": {}}, "compare_question": true,
@@ -686,7 +686,7 @@ func coach_text_flow(lang: String) -> void:
 			{"Known": {"Void": {"seat": "Mittelhand", "follow": "Trumpf"}}},
 			{"Known": {"TrumpsOut": {"count": 3}}},
 			{"Inferred": {"inference": {"holder": {"Seat": "Hinterhand"}, "class": "Trumps", "certain": false,
-				"max": 2}, "amount": "AboutOne"}}],
+				"min": 0, "max": 2, "expected": 1.2}, "amount": "AboutOne"}}],
 		"situation": {"situation": {"SeveralEqual": {"count": 2}}, "important": true, "options": [{"Play": 0}, {"Play": 9}]}}
 	var text := "\n".join(table._advice_lines(view, {"Ready": hints}))
 	for expected in [t.tr_key("coach-decision-card"), t.tr_key("coach-role-defender"),
@@ -698,12 +698,31 @@ func coach_text_flow(lang: String) -> void:
 			t.tr_key("coach-situation-several", {"count": 2}), t.tr_key("coach-important"),
 			t.tr_key("coach-question-compare"), "• " + table._card(0), "• " + table._card(9)]:
 		assert(text.contains(expected), expected)
+	hints["stage"] = "Figures"
+	hints["figures"] = [{"action": {"Play": 0}, "estimate": {"win_chance": 0.5, "expected_score": 1.0, "score_std_error": 2.0, "expected_game_points": 3.0}}, {"action": {"Play": 9}, "estimate": null}]
+	hints["basis"] = {"known": false, "enumerated": false}
+	hints["assumptions"] = ["UniformHiddenCards"]
+	var figures_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(figures_text.contains(t.tr_key("coach-section-figures")) and figures_text.contains("50 %"))
+	assert(figures_text.contains("1.2"))
+	assert(figures_text.contains(t.tr_key("coach-judgement-not-evaluated")))
+	assert(figures_text.contains(t.tr_key("coach-basis-sampled")) and figures_text.contains(t.tr_key("coach-assumption-uniform")))
+	view["coach"]["settings"]["show_figures"] = false
+	assert(not "\n".join(table._advice_lines(view, {"Ready": hints})).contains("50 %"))
 	assert(not text.contains("coach-"), "untranslated key in " + text)
 	assert(table._advice_lines(view, "Computing") == [t.tr_key("coach-status-computing")])
 	assert(table._advice_lines(view, {"Unavailable": "Cancelled"}) == [t.tr_key("coach-unavailable-cancelled")])
 	var last := {"action": {"Play": 0}, "bid": 18, "hand_game": false, "note": "ClearlyWeaker"}
 	assert(table._note_line(last) == t.tr_key("coach-note", {"action": table._card(0),
 		"note": t.tr_key("coach-note-clearly-weaker")}))
+	last["lesson"] = {"ProvenVoid": {"game": "Null", "voids": [{"trick": 1, "seat": "Mittelhand", "card": 0, "led": 9, "follow": {"Farbe": "Kreuz"}}]}}
+	view["coach"] = {"last_move": last, "settings": {"level": "OnRequest", "show_figures": true}, "help_available": false, "next_stage": null, "skippable": false, "advice": "Hidden", "debriefing": null}
+	table._show_coach_text(view)
+	assert(table.get_node("Layout/CoachNote").text.contains(t.tr_key("coach-section-lesson-review")))
+	assert(table.get_node("Layout/CoachNote").text.contains(table._player(1)))
+	last["lesson"] = null
+	table._show_coach_text(view)
+	assert(not table.get_node("Layout/CoachNote").text.contains(t.tr_key("coach-section-lesson-review")))
 	last["note"] = null
 	assert(table._note_line(last).contains(t.tr_key("coach-note-computing")))
 	var moment := {"moment": {"concept": "ProvenVoid", "review": {"bid": 18, "hand_game": false, "status": "Complete",
@@ -718,6 +737,7 @@ func coach_text_flow(lang: String) -> void:
 	var selector = table.get_node("Layout/CoachLevel")
 	selector.select(1)
 	selector.item_selected.emit(1)
+	table.get_node("Layout/ShowFigures").button_pressed = true
 	table._start_series()
 	var ask = table.get_node("Layout/CoachHelp/Ask")
 	var advice = table.get_node("Layout/CoachAdvice")
@@ -738,19 +758,38 @@ func coach_text_flow(lang: String) -> void:
 	await process_frame
 	assert(advice.visible and advice.text.contains(t.tr_key("coach-decision-" + str(view_now["coach"]["advice"].values()[0]["decision"]).to_lower())))
 	assert(not advice.text.contains("coach-"))
+	assert(not advice.text.contains(t.tr_key("coach-section-figures")))
+	for stage in ["Situation", "Figures"]:
+		assert(ask.visible and ask.text == t.tr_key(table.STAGE_KEYS[stage]))
+		ask.pressed.emit()
+		await process_frame
+		view_now = JSON.parse_string(table.app.view())
+		assert(view_now["coach"]["advice"].values()[0]["stage"] == stage)
+	assert(advice.text.contains(t.tr_key("coach-section-figures")))
 	if OS.has_environment("GODOT_COACH_SCREENSHOT"):
 		root.size = Vector2i(1152, 648)
+		table.scroll_vertical = int(advice.position.y)
 		await process_frame
-		root.get_texture().get_image().save_png(OS.get_environment("GODOT_COACH_SCREENSHOT") + "-" + lang + ".png")
+		await process_frame
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_COACH_SCREENSHOT") + "-figures-" + lang + ".png")
 	table.get_node("Layout/CoachHelp/Hide").pressed.emit()
 	assert(not advice.visible)
 	# Finish the series: the note on the last move and the debriefing arrive.
 	var saw_note := false
 	var saw_debriefing := false
+	var saw_lesson := false
 	while Time.get_ticks_msec() < deadline + 120000:
 		await process_frame
 		assert(not table.failed, table.get_node("Layout/Status").text)
 		view_now = JSON.parse_string(table.app.view())
+		if view_now["coach"]["last_move"] is Dictionary and view_now["coach"]["last_move"]["lesson"] is Dictionary:
+			assert(table.get_node("Layout/CoachNote").text.contains(t.tr_key("coach-section-lesson-review")) or table.get_node("Layout/CoachNote").text.contains(t.tr_key("coach-section-lesson-mechanism")))
+			if not saw_lesson and OS.has_environment("GODOT_COACH_SCREENSHOT"):
+				table.scroll_vertical = int(table.get_node("Layout/CoachNote").position.y)
+				await process_frame
+				await process_frame
+				root.get_texture().get_image().save_png(OS.get_environment("GODOT_COACH_SCREENSHOT") + "-lesson-" + lang + ".png")
+			saw_lesson = true
 		saw_note = saw_note or table.get_node("Layout/CoachNote").text.contains(t.tr_key("coach-note", {"action": "", "note": ""}).substr(0, 8))
 		saw_debriefing = saw_debriefing or (view_now["coach"]["debriefing"] != null and table.get_node("Layout/CoachNote").text.contains(t.tr_key("coach-debriefing-title")))
 		if view_now["series_finished"]:
@@ -761,7 +800,7 @@ func coach_text_flow(lang: String) -> void:
 			table._act({"Act": view_now["legal_actions"][0]})
 		elif view_now["can_next_game"]:
 			table._act("NextGame")
-	assert(saw_note and saw_debriefing, "note or debriefing missing")
+	assert(saw_note and saw_debriefing and saw_lesson, "note, lesson or debriefing missing")
 	table.queue_free()
 	await process_frame
 
