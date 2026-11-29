@@ -200,6 +200,7 @@ func _ready() -> void:
 	$Layout/PracticeControls/Practice.pressed.connect(_practice)
 	$Layout/PracticeControls/Compare.pressed.connect(_comparison_show)
 	$Comparison.close_requested.connect(func(): $Comparison.hide())
+	$Comparison/Close.pressed.connect(func(): $Comparison.hide())
 	$Replay/Content/Navigation/Practice.pressed.connect(_practice_replay)
 	$Layout/PracticeControls/Return.pressed.connect(_return_to_series)
 	$Layout/PracticeControls/HistoryButton.pressed.connect(_history)
@@ -209,6 +210,7 @@ func _ready() -> void:
 	$RecordingConsent.confirmed.connect(func(): _recording_save_dialog.call_deferred())
 	$RecordingFile.file_selected.connect(_recording_selected)
 	$Replay.close_requested.connect(_replay_close)
+	$Replay/Content/Navigation/Close.pressed.connect(_replay_close)
 	$Replay/Content/Navigation/Previous.pressed.connect(_replay_step.bind(-1))
 	$Replay/Content/Navigation/Next.pressed.connect(_replay_step.bind(1))
 	var coach_ui := $Replay/Content/CoachScroll/Coach
@@ -548,7 +550,9 @@ func _comparison_show() -> void:
 				strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				faces.add_child(strip)
 	$Comparison.title = texts.tr_key("compare-title")
+	$Comparison/Close.text = texts.tr_key("learning-close")
 	$Comparison.popup_centered(Vector2i(900, 600))
+	$Comparison/Close.grab_focus.call_deferred()
 
 func _return_to_series() -> void:
 	_augen_up()
@@ -645,6 +649,7 @@ func _replay_show() -> void:
 				skat.append(_card(i))
 		$Replay/Content/Scroll/Position.text += "\n" + texts.tr_key("label-own-skat") + " " + ", ".join(skat)
 	$Replay/Content/Navigation/Practice.text = texts.tr_key("record-practice-start")
+	$Replay/Content/Navigation/Close.text = texts.tr_key("record-close")
 	$Replay/Content/Navigation/Practice.disabled = JSON.parse_string(app.view())["practice"]
 	$Replay/Content/Navigation/Previous.text = texts.tr_key("record-previous")
 	$Replay/Content/Navigation/Next.text = texts.tr_key("record-next")
