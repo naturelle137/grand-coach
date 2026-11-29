@@ -112,9 +112,11 @@ remain open beyond what the smoke and the `complete`/screenshot jobs cover.
   card play only; strength ordering and Classic equivalence are not
   established ([learned models](learned-models.md#supported-phases-levels-and-limits),
   [AI](ai.md)).
-- **Target-hardware performance is unmeasured.** No latency, RSS or package
-  size result exists for the six-core integrated-graphics target
-  ([packaging](packaging.md)).
+- **No physical target-hardware measurement.** Latency, RSS and package size
+  exist only for an emulated target profile on i9-10900K (cores 0-5, no clock
+  cap, GUI figures with software rendering because iGPU rendering was not
+  achieved); not physical target hardware
+  ([learned models](learned-models.md#emulated-target-profile-423)).
 - **Platform evidence is CI-server evidence.** Smoke checks drive app
   commands and controllers rather than clicking widgets, use short series
   where noted, and are not interactive play; Linux packages are dynamically
