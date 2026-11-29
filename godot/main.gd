@@ -309,6 +309,11 @@ func _training_show() -> void:
 			lines.append(texts.tr_key("training-was-assisted"))
 	lines.append(texts.tr_key("training-fixture-note", {"version": int(view["task"]["version"])}))
 	text.text = "\n".join(lines)
+	var shown: Array = view["hand"].duplicate()
+	if view["own_skat"] != null:
+		shown.append_array(view["own_skat"])
+	shown.append_array(_played_cards(view["current_trick"]))
+	_faces(window.get_node("Content/Scroll"), "Faces", shown)
 
 func _focus_start(family: String) -> void:
 	if not _training_error(app.start_focus(JSON.stringify(family))):
@@ -471,6 +476,17 @@ func _comparison_show() -> void:
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				label.text = texts.tr_key("compare-" + side) + "\n" + _comparison_side(row[side])
 				columns.add_child(label)
+			var faces := HBoxContainer.new()
+			faces.name = "Sides"
+			container.add_child(faces)
+			for side in ["original", "attempt"]:
+				var context = row[side]
+				var cards: Array = []
+				if context != null:
+					cards = context["hand"] + _played_cards(context["current_trick"])
+				var strip := _strip("Faces" + side.capitalize(), cards)
+				strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				faces.add_child(strip)
 	$Comparison.title = texts.tr_key("compare-title")
 	$Comparison.popup_centered(Vector2i(900, 600))
 
@@ -556,6 +572,7 @@ func _replay_show() -> void:
 	var tricks: Array[String] = []
 	for trick in view["tricks"]:
 		tricks.append(_replay_cards(trick["cards"]))
+	_faces($Replay/Content/Scroll, "Faces", _replay_faces(replay, view))
 	$Replay.title = texts.tr_key("record-title")
 	$Replay/Content/Scroll/Position.text = "\n".join([texts.tr_key("record-boundary", {"count": replay_index}), texts.tr_key("phase-" + str(view["phase"]).to_lower()), ", ".join(cards), texts.tr_key("record-bidding") + ": " + ", ".join(bids), texts.tr_key("record-tricks") + ": " + "; ".join(tricks), texts.tr_key("record-current-trick") + ": " + _replay_cards(view["current_trick"]["cards"])])
 	if view["contract"] is Dictionary:
@@ -899,6 +916,15 @@ func _replay_review_cancel() -> void:
 	app.replay_review_cancel()
 	_replay_coach_show()
 
+func _replay_faces(replay: Dictionary, view: Dictionary) -> Array:
+	var cards: Array = replay["hand"].duplicate()
+	for trick in view["tricks"]:
+		cards.append_array(trick["cards"])
+	cards.append_array(view["current_trick"]["cards"])
+	if view["own_skat"] != null:
+		cards.append_array(_mask_indices(int(view["own_skat"])))
+	return cards
+
 func _replay_cards(cards: Array) -> String:
 	var names: Array[String] = []
 	for card in cards:
@@ -1217,6 +1243,42 @@ func _card_node(index: int, label: String) -> TextureButton:
 	node.name = "Card%d" % index
 	return node
 
+# Face strip of cards (null entries are concealed and skipped).
+func _strip(box_name: String, cards: Array) -> HFlowContainer:
+	var box := HFlowContainer.new()
+	box.name = box_name
+	box.visible = not cards.is_empty()
+	for card in cards:
+		if card == null:
+			continue
+		var face := TextureRect.new()
+		face.texture = _face(int(card))
+		face.tooltip_text = _card(int(card))
+		face.accessibility_name = face.tooltip_text
+		face.name = "Face%d" % int(card)
+		box.add_child(face)
+	return box
+
+# Put (or refresh) the strip `box_name` directly below `anchor` on that surface.
+func _faces(anchor: Node, box_name: String, cards: Array) -> void:
+	var parent := anchor.get_parent()
+	var old := parent.get_node_or_null(box_name)
+	if old != null:
+		parent.remove_child(old)
+		old.queue_free()
+	parent.add_child(_strip(box_name, cards))
+	parent.move_child(parent.get_node(box_name), anchor.get_index() + 1)
+
+func _mask_indices(mask: int) -> Array:
+	var cards := []
+	for i in range(32):
+		if mask & (1 << i):
+			cards.append(i)
+	return cards
+
+func _played_cards(played: Array, key := "card") -> Array:
+	return played.map(func(entry): return entry[key] if entry is Dictionary else entry[1])
+
 func _trick(cards: Array) -> String:
 	var played: Array[String] = []
 	for card in cards:
@@ -1446,6 +1508,8 @@ func _show() -> void:
 		var node := _card_node(int(played["card"]), "%s: %s" % [texts.tr_key(["player-human", "player-left", "player-right"][int(played["player"])]), _card(int(played["card"]))])
 		node.disabled = true
 		$Layout/Trick.add_child(node)
+	_faces($Layout/Trick, "LastTrick", _played_cards(view["last_trick"]["cards"]) if view["last_trick"] != null else [])
+	_faces($Layout/Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array else [])
 	$Layout/Status.text = texts.tr_key("status-waiting", {"player": texts.tr_key(["player-human", "player-left", "player-right"][int(view["acting"])])}) if view["opponent_to_move"] and view["acting"] != null else ""
 	_clear($Layout/Scroll/Actions)
 	if not view["opponent_to_move"] and not holding:
@@ -2003,8 +2067,10 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 		_show_abstich(abstich, view)
 	return abstich is Dictionary
 
-func _dialogue_button(label: String, command: Variant, pressed := false) -> void:
+func _dialogue_button(label: String, command: Variant, pressed := false, card := -1) -> void:
 	var button := Button.new()
+	if card >= 0:
+		button.icon = _face(card)
 	button.text = label
 	button.toggle_mode = pressed
 	button.button_pressed = pressed
@@ -2272,7 +2338,7 @@ func _show_card_play(guided: Dictionary, view: Dictionary, lines: Array[String])
 	if step == "Narrow" or (lead != null and step == "Check"):
 		for card in guided["legal_cards"]:
 			_dialogue_button(texts.tr_key("guided-consider", {"card": _card(int(card))}),
-				_guided_command(guided, {"Answer": {"Card": int(card)}}))
+				_guided_command(guided, {"Answer": {"Card": int(card)}}), false, int(card))
 	if guided.get("evidence") != null and guided["correct"] == false and step == "Orient":
 		lines.append(_source_line(guided["evidence"]))
 	if guided["rule"] != null and step == "Act":
@@ -2394,9 +2460,10 @@ func _show_preplay(guided: Dictionary, view: Dictionary, lines: Array[String]) -
 	elif step == "Threshold":
 		for card in p["cards"]:
 			answers.append([texts.tr_key("guided-pre-consider", {"card": _card(int(card))}),
-				{"Card": int(card)}])
+				{"Card": int(card)}, int(card)])
 	for answer in answers:
-		_dialogue_button(answer[0], _guided_command(guided, {"Answer": answer[1]}))
+		_dialogue_button(answer[0], _guided_command(guided, {"Answer": answer[1]}), false,
+			answer[2] if answer.size() > 2 else -1)
 	var rule = guided.get("pre_rule")
 	if rule is Dictionary:
 		_pre_rule_lines(rule, ansage, pickup, view, lines)
@@ -2657,7 +2724,7 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("live-abstich-select"))
 		for card in abstich["candidates"]:
 			_dialogue_button(_card(int(card)), {"SelectLiveAbstich": [abstich["boundary"], int(card)]},
-				identity != null and int(identity["card"]) == int(card))
+				identity != null and int(identity["card"]) == int(card), int(card))
 	if identity != null and identity["opponent"] != null:
 		var player := 0
 		for info in view["players"]:
