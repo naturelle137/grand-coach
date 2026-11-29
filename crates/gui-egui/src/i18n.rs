@@ -449,6 +449,7 @@ mod tests {
                     "good",
                     "bad",
                     "neutral",
+                    "theme",
                 ] {
                     args.set(name, "x");
                 }

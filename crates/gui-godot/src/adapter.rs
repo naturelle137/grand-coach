@@ -356,6 +356,24 @@ impl Adapter {
         Ok(())
     }
 
+    /// The catalogue family a review or debriefing moment's concept
+    /// (`Concept` JSON) can practise, as `PracticeFamily` JSON; `None` when
+    /// there is none, so no practice is offered.
+    pub fn moment_family_json(concept_json: &str) -> Result<Option<String>, AdapterError> {
+        let concept: skat_app::practice_catalogue::Concept =
+            serde_json::from_str(concept_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        Ok(PracticeFamily::for_concept(concept)
+            .map(|f| serde_json::to_string(&f).expect("family serialises")))
+    }
+
+    /// Enters the catalogue session of a moment's family exactly as the
+    /// menu does; a concept without a family is refused and changes nothing.
+    pub fn start_focus_from_moment(&mut self, concept_json: &str) -> Result<(), AdapterError> {
+        let family = Self::moment_family_json(concept_json)?
+            .ok_or_else(|| AdapterError::Invalid("no practice family".into()))?;
+        self.start_focus(&family)
+    }
+
     /// Starts a catalogue family and records its presentation before display.
     pub fn start_focus(&mut self, family_json: &str) -> Result<(), AdapterError> {
         let family: PracticeFamily =

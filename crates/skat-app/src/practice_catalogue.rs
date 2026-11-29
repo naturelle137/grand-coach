@@ -12,6 +12,7 @@ use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
 use skat_analysis::mechanism::mechanisms;
 pub use skat_analysis::mechanism::{Certainty, Mechanism, MechanismKind};
+pub use skat_coach::Concept;
 use skat_core::{
     Action, Announcement, Card, CardSet, Deal, Follow, Game, GameType, Phase, PlayerView, Rank,
     RuleConfig, Seat, Suit,
@@ -28,6 +29,21 @@ pub enum PracticeFamily {
     SideCardVulnerability,
     /// Conditional possibility of a later partner beating the declarer's lead.
     PartnerOvertaking,
+}
+
+impl PracticeFamily {
+    /// The one family that practises the theme of a review or debriefing
+    /// moment's lesson, or `None` when the catalogue has no matching family
+    /// (then no practice is offered). A pure lookup: nothing is evaluated.
+    pub const fn for_concept(concept: Concept) -> Option<PracticeFamily> {
+        match concept {
+            Concept::RemainingTrumpf => Some(PracticeFamily::RemainingTrumpf),
+            Concept::ProvenVoid => Some(PracticeFamily::ProvenVoid),
+            Concept::TrumpfVulnerability => Some(PracticeFamily::SideCardVulnerability),
+            Concept::PartnerOvertake => Some(PracticeFamily::PartnerOvertaking),
+            Concept::HandStructure | Concept::GameValue => None,
+        }
+    }
 }
 
 /// Intended position within a future family sequence, not exposure evidence.
@@ -611,6 +627,32 @@ mod tests {
     use skat_core::Rank::*;
     use skat_core::Seat::*;
     use skat_core::Suit::*;
+
+    #[test]
+    fn every_concept_maps_to_at_most_one_family() {
+        let expected = [
+            (Concept::HandStructure, None),
+            (Concept::GameValue, None),
+            (Concept::ProvenVoid, Some(PracticeFamily::ProvenVoid)),
+            (
+                Concept::RemainingTrumpf,
+                Some(PracticeFamily::RemainingTrumpf),
+            ),
+            (
+                Concept::TrumpfVulnerability,
+                Some(PracticeFamily::SideCardVulnerability),
+            ),
+            (
+                Concept::PartnerOvertake,
+                Some(PracticeFamily::PartnerOvertaking),
+            ),
+        ];
+        assert_eq!(expected.len(), Concept::ALL.len());
+        for (concept, family) in expected {
+            assert!(Concept::ALL.contains(&concept));
+            assert_eq!(PracticeFamily::for_concept(concept), family);
+        }
+    }
 
     // Independent references are specified in docs/practice-catalogue.md.
     // No expected count, certainty or candidate set is copied from analysis.

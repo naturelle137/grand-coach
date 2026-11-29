@@ -224,6 +224,30 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The `PracticeFamily` JSON a moment's concept (`Concept` JSON) can
+    /// practise; `""` when none, so no practice is offered.
+    #[func]
+    fn moment_family(&self, concept: GString) -> GString {
+        Adapter::moment_family_json(&concept.to_string())
+            .ok()
+            .flatten()
+            .map(|f| GString::from(f.as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Starts the catalogue family of a moment's concept (`Concept` JSON).
+    #[func]
+    fn start_focus_from_moment(&mut self, concept: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_focus_from_moment(&concept.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
     /// Executes a catalogue command.
     #[func]
     fn focus_command(&mut self, command: GString) -> GString {
