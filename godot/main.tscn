@@ -334,6 +334,9 @@ layout_mode = 2
 layout_mode = 2
 autowrap_mode = 2
 
+[node name="Situation" type="VBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
+
 [node name="ReviewTitle" type="Label" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 
