@@ -84,6 +84,8 @@ jobs:
       - run: scripts/check.sh pr
       - name: Godot headless interaction (DE/EN, pinned Godot)
         run: scripts/godot-headless.sh
+      - name: Godot Linux export and launch smoke (proxy host)
+        run: scripts/godot-export.sh
 
   native:
     needs: changes

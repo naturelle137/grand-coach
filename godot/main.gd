@@ -139,6 +139,8 @@ func _ready() -> void:
 	$TrainingWindow/Content/Controls/Retry.pressed.connect(_training_command.bind("Retry"))
 	$TrainingWindow/Content/Controls/Next.pressed.connect(_training_command.bind("Next"))
 	_start_series()
+	if "--smoke" in OS.get_cmdline_user_args():
+		add_child(preload("res://smoke.gd").new())
 
 # Focused counting training outside the game: skat-app's TrainingSession,
 # seen from one seat. The running game waits unchanged.
@@ -618,12 +620,20 @@ func _face(index: int) -> Texture2D:
 	if not faces.has(index):
 		var name := "%s-%s" % [["kreuz", "pik", "herz", "karo"][index / 8],
 			["sieben", "acht", "neun", "zehn", "bube", "dame", "koenig", "ass"][index % 8]]
-		var path := ProjectSettings.globalize_path("res://").path_join("../assets/cards/german/%s.svg" % name)
+		var path := _asset("cards/german/%s.svg" % name)
 		var image := Image.new()
 		faces[index] = null
 		if image.load_svg_from_string(FileAccess.get_file_as_string(path), 0.4) == OK:
 			faces[index] = ImageTexture.create_from_image(image)
 	return faces[index]
+
+# Exported builds bundle assets/ in the pack as raw `.svgraw` copies (Godot
+# would import `.svg` and drop the source); a checkout reads the repository copy.
+func _asset(relative: String) -> String:
+	var bundled := "res://assets/" + relative.replace(".svg", ".svgraw")
+	if FileAccess.file_exists(bundled):
+		return bundled
+	return ProjectSettings.globalize_path("res://").path_join("../assets/" + relative)
 
 func _clear(box: Node) -> void:
 	for child in box.get_children():
@@ -732,7 +742,7 @@ func _update_cast(view: Dictionary) -> void:
 
 func _portrait(key: String) -> Texture2D:
 	if not portraits.has(key):
-		var path := ProjectSettings.globalize_path("res://").path_join("../assets/portraits/%s.svg" % key)
+		var path := _asset("portraits/%s.svg" % key)
 		var image := Image.new()
 		portraits[key] = null
 		if image.load_svg_from_string(FileAccess.get_file_as_string(path), 0.5) == OK:
