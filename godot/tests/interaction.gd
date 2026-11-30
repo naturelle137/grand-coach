@@ -1697,6 +1697,12 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-observe-title")))
 			for option in step["options"]:
 				assert(table._observation_label(option) != "")
+			if family == "SideCardVulnerability" and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+				table.get_node("TrainingWindow").popup_centered()
+				await process_frame
+				table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
+				await RenderingServer.frame_post_draw
+				assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("observation-" + lang + ".png")) == OK)
 			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
 			focus = JSON.parse_string(table.app.focus_view())
 			assert(focus["observation"]["response"] != null and not focus["observation"]["pending"])
