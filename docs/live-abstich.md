@@ -61,6 +61,36 @@ partner cannot beat the declarer's card in any distribution) is **unsupported**,
 never an expected Absent, and an Absent answer to supported evidence is
 DeniedPossibility. The target in the identity is the partner's seat.
 
+## Observation step (#546)
+
+In the Godot frontend (`Session::offer_live_observation_step`; egui and
+sessions that do not switch it on never show it) an **unaided** answer to
+either question is followed, before feedback, by the optional step of
+[#534](practice-catalogue.md#observation-step-534): which observation
+supported the answer. Options and the accepted set are the shared
+`PracticePosition::accepted_observations` of the question's permitted view
+(never a hidden card). The step is omitted when the candidate is unsupported,
+the evidence names nothing or the answer was assisted.
+
+The answer is stored and scored first and is never changed by the step;
+`LiveAbstichAction::Observe` is accepted only in the open step and is refused
+as stale otherwise. While the step is open the evidence and the answer's
+category stay hidden. Skip records an explicit skip of the step only. Help
+reveals the feedback and marks only the response assisted (the answer stays
+unaided). Return preserves the open step, and advancing the decision
+invalidates its commands like every other live command.
+
+Each response is a `live_observations` entry of the history (format 10:
+attempt, question identity, choice or skip, whether it matched, assisted).
+Loading recomputes the accepted set from the stored provenance and rejects a
+response without its stored unaided answer or with a mismatching flag.
+Formats up to 9 migrate unchanged and hold no responses; reset clears them.
+The overview counts them per question kind
+(`LearningSummary::live_observation_responses` and
+`overtake_observation_responses`: recorded, named, named by the analysis,
+without help, skipped), separate from the catalogue counts and from the
+answer categories. Counts only; no percentage, mastery or efficacy claim.
+
 ## Durable observations
 
 History format 6 adds `live_abstich` entries to the existing single file; format 9
@@ -123,7 +153,7 @@ unbeatable SA lead and the ineligible modes as unsupported, random legal Farbspi
 positions against enumeration of every compatible distribution (Possible,
 Certain and unsupported all seen), and persistence with its own denominators,
 reopen, and format-8/legacy-file migration. `godot/tests/interaction.gd` also
-answers the overtake question in German and English.
+answers the overtake question in German and English, including the observation step (screenshots: [Abstich DE](screenshots/pr-546/abstich-step-de.png), [EN](screenshots/pr-546/abstich-step-en.png), [overtake DE](screenshots/pr-546/overtake-step-de.png), [EN](screenshots/pr-546/overtake-step-en.png)).
 
 The real widget flow in `crates/gui-egui/tests/live_abstich.rs` covers both
 languages, candidates, answer/help/skip/unsupported/return, unchanged recording,

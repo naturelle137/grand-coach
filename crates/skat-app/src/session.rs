@@ -562,6 +562,8 @@ pub struct Session {
     pub(crate) quiz: QuizState,
     pub(crate) guided: Option<crate::guided::GuidedState>,
     pub(crate) live_abstich: crate::live_abstich::LiveAbstichState,
+    /// The frontend offers the live observation step (#546); off by default.
+    pub(crate) live_observation_step: bool,
 }
 
 impl Session {
@@ -627,6 +629,7 @@ impl Session {
             quiz: QuizState::new(quiz_rng.next_u64()),
             guided: None,
             live_abstich: Default::default(),
+            live_observation_step: false,
         })
     }
 
@@ -1398,6 +1401,7 @@ impl Session {
             quiz,
             guided: None,
             live_abstich: Default::default(),
+            live_observation_step: false,
         };
         practice.refresh_quiz();
         practice.quiz.take_events();

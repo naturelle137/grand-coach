@@ -29,7 +29,8 @@
 //! reviewed recordings ([`crate::StrategicReview`]); format 8 adds the
 //! observation responses of catalogue sessions ([`crate::ObservationEntry`]),
 //! stored apart from the answers; format 9 adds the partner-overtake kind of live
-//! observations; the next save writes version 9.
+//! observations; format 10 adds the observation responses of live questions
+//! ([`crate::LiveObservationEntry`]); the next save writes version 10.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -47,10 +48,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 9;
+pub const LEARNING_FORMAT: u32 = 10;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 9] = [1, 2, 3, 4, 5, 6, 7, 8, LEARNING_FORMAT];
+pub const LEARNING_FORMATS_READ: [u32; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, LEARNING_FORMAT];
 
 /// Most events one history holds. Further events are refused, never
 /// replacing older ones; [`LearningSummary::full`] reports it.
@@ -169,6 +170,8 @@ pub struct LearningHistory {
     pub(crate) strategic: Vec<crate::StrategicReview>,
     #[serde(default)]
     pub(crate) observations: Vec<crate::training::ObservationEntry>,
+    #[serde(default)]
+    pub(crate) live_observations: Vec<crate::LiveObservationEntry>,
     #[serde(skip)]
     pub(crate) live_keys: HashMap<(AttemptId, crate::LiveAbstichId), usize>,
     #[serde(default)]
@@ -281,6 +284,7 @@ impl LearningHistory {
             live_abstich: Vec::new(),
             strategic: Vec::new(),
             observations: Vec::new(),
+            live_observations: Vec::new(),
             live_keys: HashMap::new(),
             focus: Vec::new(),
             exposure_complete: true,
@@ -364,6 +368,7 @@ impl LearningHistory {
             + self.live_abstich.len()
             + self.strategic.len()
             + self.observations.len()
+            + self.live_observations.len()
     }
 
     /// Deliberately forgets every attempt and event. The attempt counter is
@@ -373,6 +378,7 @@ impl LearningHistory {
         self.live_abstich.clear();
         self.strategic.clear();
         self.observations.clear();
+        self.live_observations.clear();
         self.live_keys.clear();
         self.exposure_complete = false;
         self.attempts.clear();
@@ -404,6 +410,9 @@ impl LearningHistory {
     /// [`LearningError::InvalidProvenance`]. Format 1 knows no training:
     /// training content in it is [`LearningError::InvalidContext`].
     pub(crate) fn validate(&mut self) -> Result<(), LearningError> {
+        if self.format < 10 && !self.live_observations.is_empty() {
+            return Err(LearningError::InvalidProvenance);
+        }
         if self.format < 9
             && self
                 .live_abstich
@@ -459,7 +468,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=8 => {
+            5..=9 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -495,6 +504,7 @@ impl LearningHistory {
         self.validate_live_abstich()?;
         self.validate_strategic()?;
         self.validate_observations()?;
+        self.validate_live_observations()?;
         self.keys = keys;
         self.lessons = lessons;
         self.refused = false;
@@ -603,6 +613,8 @@ impl LearningHistory {
         };
         LearningSummary {
             observation_responses: self.observation_counts(),
+            live_observation_responses: self.live_observation_counts(crate::LiveKind::Abstich),
+            overtake_observation_responses: self.live_observation_counts(crate::LiveKind::Overtake),
             rows,
             totals,
             responses,
@@ -876,6 +888,12 @@ pub struct LearningSummary {
     /// Observation responses of catalogue sessions (own row; counts only).
     #[serde(default)]
     pub observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Abstich questions (own counts, #546).
+    #[serde(default)]
+    pub live_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live partner-overtaking questions (#546).
+    #[serde(default)]
+    pub overtake_observation_responses: crate::training::ObservationCounts,
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.

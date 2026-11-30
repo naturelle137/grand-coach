@@ -699,6 +699,10 @@ func _history() -> void:
 	var observed: Dictionary = summary["observation_responses"]
 	if observed["responses"] > 0:
 		lines.append(texts.tr_key("godot-learning-observations", {"responses": int(observed["responses"]), "chosen": int(observed["chosen"]), "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": int(observed["skipped"])}))
+	for key in [["live_observation_responses", "godot-learning-live-observations"], ["overtake_observation_responses", "godot-learning-overtake-observations"]]:
+		var live: Dictionary = summary[key[0]]
+		if live["responses"] > 0:
+			lines.append(texts.tr_key(key[1], {"responses": int(live["responses"]), "chosen": int(live["chosen"]), "matching": int(live["matching"]), "unaided": int(live["unaided_chosen"]), "unaided_matching": int(live["unaided_matching"]), "skipped": int(live["skipped"])}))
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))
@@ -3234,6 +3238,16 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("focus-question-overtake" if partner else "live-abstich-question",
 			{"card": _card(int(identity["card"])), "player": _player(player)}))
 		lines.append(texts.tr_key("live-abstich-definition"))
+	var step = abstich.get("observation")
+	var observing: bool = step != null and step["pending"]
+	if observing:
+		lines.append(texts.tr_key("godot-focus-observe-title"))
+		lines.append(texts.tr_key("godot-focus-observe-note"))
+	elif step != null and step["response"] is Dictionary:
+		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
+		lines.append(texts.tr_key("godot-focus-observed-supported" if step["matching"] else "godot-focus-observed-other"))
+	elif step != null:
+		lines.append(texts.tr_key("godot-focus-observation-skipped"))
 	var response = abstich["response"]
 	if response != null:
 		lines.append(texts.tr_key({"Correct": "live-response-correct",
@@ -3263,10 +3277,17 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("focus-boundary-note"))
 	if abstich["assisted"]:
 		lines.append(texts.tr_key("live-abstich-assisted"))
-	if identity != null and identity["opponent"] != null and response == null:
+	if observing:
+		for option in step["options"]:
+			_dialogue_button(_observation_label(option), {"LiveAbstich": [identity, {"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}]})
+	if identity != null and identity["opponent"] != null and response == null and not observing:
 		for answer in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 			_dialogue_button(texts.tr_key(answer[0]), {"LiveAbstich": [identity, {"Answer": answer[1]}]})
 		_dialogue_button(texts.tr_key("live-abstich-help"), {"LiveAbstich": [identity, "Help"]})
+		_dialogue_button(texts.tr_key("quiz-skip"), {"LiveAbstich": [identity, "Skip"]})
+	if observing:
+		if response == null:
+			_dialogue_button(texts.tr_key("live-abstich-help"), {"LiveAbstich": [identity, "Help"]})
 		_dialogue_button(texts.tr_key("quiz-skip"), {"LiveAbstich": [identity, "Skip"]})
 	_dialogue_button(texts.tr_key("live-abstich-return"), "CloseLiveAbstich")
 	$Layout/Dialogue/Text.text = "\n".join(lines)

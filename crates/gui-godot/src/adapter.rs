@@ -231,6 +231,29 @@ impl Learning {
     }
 }
 
+impl Learning {
+    /// Stores the live questions (and their observation responses) of the
+    /// running series, starting its attempt when there is none.
+    fn record_live(&mut self, observations: &[skat_app::LiveAbstichObservation]) {
+        if observations.is_empty() {
+            return;
+        }
+        let id = match self.attempt {
+            Some(id) => id,
+            None => match self.history.begin_attempt(AttemptKind::Series) {
+                Ok(id) => *self.attempt.insert(id),
+                Err(_) => return,
+            },
+        };
+        if self.history.record_live_abstich(id, observations) == Ok(true)
+            && !self.damaged
+            && let Some(path) = &self.path
+        {
+            let _ = self.history.save_local(path);
+        }
+    }
+}
+
 impl Drop for Adapter {
     fn drop(&mut self) {
         self.cancel.cancel();
@@ -241,7 +264,9 @@ impl Drop for Adapter {
 fn parse_config(json: &str) -> Result<Session, AdapterError> {
     let config: SessionConfig =
         serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
-    Session::try_new(config).map_err(|_| AdapterError::Config)
+    let mut session = Session::try_new(config).map_err(|_| AdapterError::Config)?;
+    session.offer_live_observation_step();
+    Ok(session)
 }
 
 impl Adapter {
@@ -586,6 +611,10 @@ impl Adapter {
                 attempt: p.attempt,
             });
         self.learning.record(events, kind);
+        if events.contains(&AppEvent::LiveAbstich) && self.practice.is_none() {
+            self.learning
+                .record_live(self.session.live_abstich_observations());
+        }
     }
 
     /// Generation of the current session; changes on every restart.
