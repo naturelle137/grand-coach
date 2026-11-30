@@ -559,3 +559,43 @@ fn hall(slots: &[Slot], unseen: CardSet) -> bool {
         only_there <= room
     })
 }
+
+/// Who leads the next trick after the viewing seat plays its last card of
+/// this trick, and where the declarer then plays ([`next_lead`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct NextLead {
+    /// The trick's winner, who leads the next trick.
+    pub leader: Seat,
+    /// The declarer's play position in the next trick: 1 (leads), 2 or 3.
+    pub declarer_position: u8,
+}
+
+/// The exact next leader if the viewing seat plays `action` as the last card
+/// of the trick in progress. It follows from the two cards on the table, this
+/// card and the seat order alone, never from a hidden card. `None` unless
+/// `action` is a legal card played third in a Farbspiel or Grand trick. It
+/// says nothing about whether taking or giving up the lead is better.
+pub fn next_lead(view: &PlayerView, action: Action) -> Option<NextLead> {
+    let Action::Play(card) = action else {
+        return None;
+    };
+    let game = view.contract?.game;
+    let declarer = view.declarer?;
+    let leader = view.current_trick.leader?;
+    let [Some(first), Some(second), None] = view.current_trick.cards else {
+        return None;
+    };
+    if game == GameType::Null
+        || view.current_seat != Some(view.seat)
+        || !view.legal_actions.contains(&action)
+    {
+        return None;
+    }
+    let winner =
+        Seat::from_index(leader.index() + skat_core::trick_winner(game, [first, second, card]));
+    Some(NextLead {
+        leader: winner,
+        declarer_position: ((declarer.index() + 3 - winner.index()) % 3 + 1) as u8,
+    })
+}

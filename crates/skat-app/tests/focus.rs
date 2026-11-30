@@ -434,3 +434,70 @@ fn preplay_changed_case_is_not_unseen_after_help_or_skip() {
         assert!(v.entry.assisted && !v.entry.unseen_correct());
     }
 }
+
+// Hand-derived references: docs/practice-catalogue.md (next-lead family).
+#[test]
+fn next_lead_family_scores_hand_derived_answers_and_rejects_other_shapes() {
+    use skat_app::Seat::{Hinterhand as H, Mittelhand as M, Vorhand as V};
+    use skat_app::practice_catalogue::NextLead;
+    let lead = |leader, declarer_position| {
+        R::NextLead(NextLead {
+            leader,
+            declarer_position,
+        })
+    };
+    let answers = [lead(V, 2), lead(M, 3), lead(H, 3), lead(M, 1)];
+    let wrong = [lead(V, 1), lead(M, 2), lead(V, 3), lead(H, 1)];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::NextLead, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::NextLead { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        // The changed cases (2nd and 4th) are the only unseen-eligible ones.
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        assert_eq!(v.position.hand.len(), 10);
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(wrong[i]));
+        let w = wrong_s.focus_view().unwrap();
+        assert_eq!(w.entry.correct(), Some(false));
+        assert!(w.feedback.is_some());
+        for other in [R::Count(1), R::Value(1), R::Possible, R::Absent] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(after.entry.unseen_correct(), i % 2 == 1, "unaided only");
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    let again = roundtrip(&h);
+    assert_eq!(again.focus_entries(), h.focus_entries());
+    // The typed answer round-trips through its wire form.
+    let wire = serde_json::to_string(&answers[3]).unwrap();
+    assert_eq!(serde_json::from_str::<R>(&wire).unwrap(), answers[3]);
+}
+
+#[test]
+fn counting_and_mechanism_families_refuse_the_next_lead_answer() {
+    use skat_app::practice_catalogue::NextLead;
+    let lead = R::NextLead(NextLead {
+        leader: skat_app::Seat::Vorhand,
+        declarer_position: 1,
+    });
+    for family in [F::RemainingTrumpf, F::SideCardVulnerability, F::GameValue] {
+        let mut h = LearningHistory::new();
+        let mut s = start(family, &mut h);
+        assert!(s.execute_focus(C::Answer(lead), &mut h, true).is_err());
+    }
+}

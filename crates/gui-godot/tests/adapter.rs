@@ -2018,9 +2018,10 @@ fn replay_coach_needs_an_opened_recording() {
 
 #[test]
 fn catalogue_focus_matches_direct_session_and_persists_exposure() {
+    use skat_app::Seat;
     use skat_app::{
         AssistanceLevel, FocusAnswer, FocusCommand, LearningHistory, TrainingSession,
-        practice_catalogue::PracticeFamily,
+        practice_catalogue::{NextLead, PracticeFamily},
     };
     let path = temp_file("catalogue");
     let mut adapter = Adapter::new(&json(&config(3))).unwrap();
@@ -2035,6 +2036,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::PartnerOvertaking,
         PracticeFamily::HandStructure,
         PracticeFamily::GameValue,
+        PracticeFamily::NextLead,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
@@ -2055,6 +2057,14 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
                 (
                     r#"{"Answer":{"Value":72}}"#,
                     FocusCommand::Answer(FocusAnswer::Value(72)),
+                )
+            } else if family == PracticeFamily::NextLead {
+                (
+                    r#"{"Answer":{"NextLead":{"leader":"Mittelhand","declarer_position":3}}}"#,
+                    FocusCommand::Answer(FocusAnswer::NextLead(NextLead {
+                        leader: Seat::Mittelhand,
+                        declarer_position: 3,
+                    })),
                 )
             } else if matches!(
                 family,
