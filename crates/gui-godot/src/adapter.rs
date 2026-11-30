@@ -407,6 +407,22 @@ impl Adapter {
         self.start_focus(&family)
     }
 
+    /// The `PracticeFamily` JSON offered after a settled live question, if any.
+    pub fn live_practice_family_json(&self) -> Option<String> {
+        let family = self.session.live_abstich()?.practice_family()?;
+        Some(serde_json::to_string(&family).expect("family serialises"))
+    }
+
+    /// Enters the catalogue session offered by the settled live question
+    /// exactly as the menu does; nothing of the live position is passed. A
+    /// question that is not settled or supported is refused, changing nothing.
+    pub fn start_focus_from_live(&mut self) -> Result<(), AdapterError> {
+        let family = self
+            .live_practice_family_json()
+            .ok_or_else(|| AdapterError::Invalid("no practice family".into()))?;
+        self.start_focus(&family)
+    }
+
     /// Starts a catalogue family and records its presentation before display.
     pub fn start_focus(&mut self, family_json: &str) -> Result<(), AdapterError> {
         let family: PracticeFamily =
