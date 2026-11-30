@@ -37,7 +37,7 @@ case "$(uname -s)" in
         echo "$MESA_SHA256  $work/mesa.7z" | sha256sum -c -
         7z x "$work/mesa.7z" "-o$work/mesa" -y >/dev/null
         mkdir "$work/app"
-        cp "$export_dir/grand-coach.exe" "$export_dir/grand-coach.console.exe" "$work/app/"
+        cp -r "$export_dir/." "$work/app/"  # executables and the gdext library beside them
         cp "$work/mesa/x64/opengl32.dll" "$work/mesa/x64/libgallium_wgl.dll" "$work/app/"
         (cd "$work/app" && timeout 120 ./grand-coach.console.exe --rendering-method gl_compatibility --rendering-driver opengl3 \
             --resolution "${WIDTH}x${HEIGHT}" -- --smoke "--capture=$(cygpath -w "$out")") >"$work/run.log" 2>&1 || status=$?
