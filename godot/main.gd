@@ -736,7 +736,7 @@ func _history() -> void:
 	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
 		var lead: Dictionary = summary["live_next_lead"][row[0]]
 		if lead["presented"] > 0:
-			lines.append(texts.tr_key("godot-learning-next-lead", {"kind": texts.tr_key(row[1]), "presented": int(lead["presented"]), "answered": int(lead["answered"]), "correct": int(lead["correct"]), "incorrect": int(lead["incorrect"]), "skipped": int(lead["skipped"])}))
+			lines.append(texts.tr_key("godot-learning-next-lead", {"kind": texts.tr_key(row[1]), "presented": int(lead["presented"]), "answered": int(lead["answered"]), "correct": int(lead["correct"]), "other": int(lead["incorrect"]), "skipped": int(lead["skipped"])}))
 	var next_lead_steps: Dictionary = summary["next_lead_observation_responses"]
 	if next_lead_steps["responses"] > 0:
 		lines.append(texts.tr_key("godot-learning-next-lead-observations", {"responses": int(next_lead_steps["responses"]), "chosen": int(next_lead_steps["chosen"]), "matching": int(next_lead_steps["matching"]), "unaided": int(next_lead_steps["unaided_chosen"]), "unaided_matching": int(next_lead_steps["unaided_matching"]), "skipped": int(next_lead_steps["skipped"])}))

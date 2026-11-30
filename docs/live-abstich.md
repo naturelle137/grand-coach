@@ -183,7 +183,7 @@ commands, ineligible modes and the last trick as unsupported, 150 seeded
 random Farbspiel and Grand positions against the trick winner computed by
 core's `beats`, and persistence, own denominators, tampering and format
 migration. `crates/gui-godot/tests/adapter.rs` sends the wire answer and checks
-the hidden seats; `godot/tests/interaction.gd` answers it in German and English.
+the hidden seats; `godot/tests/interaction.gd` answers it in German and English (screenshots: [German](screenshots/pr-556/next-lead-step-de.png), [English](screenshots/pr-556/next-lead-step-en.png)).
 
 `crates/skat-app/src/live_abstich_tests.rs` extends the independent legal fixtures
 in `crates/skat-analysis/tests/mechanisms.rs` through actual Session commands:

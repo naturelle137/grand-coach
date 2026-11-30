@@ -734,6 +734,7 @@ func dialogue_flow(lang: String) -> void:
 				table._show()
 				assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observe-title")))
 			if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+				table.get_node("TrainingWindow").hide()
 				await show_dialogue(table)
 				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-next-lead-step-" if asks_lead else ("-overtake-step-" if asks_partner else "-abstich-step-")) + lang + ".png")
 			# Return keeps the open step.
@@ -771,7 +772,7 @@ func dialogue_flow(lang: String) -> void:
 			if asks_lead:
 				answered_lead = true
 				for key in ["godot-focus-question-next-lead", "godot-focus-next-lead-result", "godot-live-response-incorrect", "godot-learning-next-lead"]:
-					assert(texts.tr_key(key, {"card": "x", "seat": "x", "declarer": "x", "position": "x", "kind": "x", "presented": 1, "answered": 1, "correct": 1, "incorrect": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+					assert(texts.tr_key(key, {"card": "x", "seat": "x", "declarer": "x", "position": "x", "kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
 			elif asks_partner:
 				answered_overtake = true
 				for key in ["focus-question-overtake", "focus-overtake-evidence", "focus-trumping-possible", "focus-no-trumping"]:
@@ -779,6 +780,8 @@ func dialogue_flow(lang: String) -> void:
 			else:
 				answered = true
 			if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+				table.get_node("TrainingWindow").hide()
+				await show_dialogue(table)
 				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-next-lead-" if asks_lead else ("-overtake-" if asks_partner else "-abstich-")) + lang + ".png")
 		press(table, texts.tr_key("live-abstich-return"))
 		assert(not dialogue.visible and table.app.live_abstich() == "null")

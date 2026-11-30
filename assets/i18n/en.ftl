@@ -1283,5 +1283,5 @@ godot-display-scale = Display scale
 godot-next-lead-start = Consider who leads next
 godot-next-lead-title = Live question: who leads next
 godot-live-response-incorrect = Different seats than the trick gives
-godot-learning-next-lead = Live question who leads next ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the trick, { $incorrect } differing, { $skipped } skipped. Counts only.
+godot-learning-next-lead = Live question who leads next ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the trick, { $other } differing, { $skipped } skipped. Counts only.
 godot-learning-next-lead-observations = Observation responses (live question who leads next): { $responses } recorded, { $chosen } named ({ $matching } named by the analysis), { $unaided } named without help ({ $unaided_matching } named by the analysis), { $skipped } skipped. Counts only; the answers above are unaffected.

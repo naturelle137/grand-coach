@@ -1283,5 +1283,5 @@ godot-display-scale = Darstellung
 godot-next-lead-start = Bedenken, wer als Nächster ausspielt
 godot-next-lead-title = Live-Frage: Wer spielt als Nächster aus
 godot-live-response-incorrect = Andere Plätze, als der Stich ergibt
-godot-learning-next-lead = Live-Frage, wer als Nächster ausspielt ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zum Stich, { $incorrect } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-learning-next-lead = Live-Frage, wer als Nächster ausspielt ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zum Stich, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 godot-learning-next-lead-observations = Beobachtungsantworten (Live-Frage, wer als Nächster ausspielt): { $responses } erfasst, { $chosen } genannt ({ $matching } von der Analyse genannt), { $unaided } ohne Hilfe genannt ({ $unaided_matching } von der Analyse genannt), { $skipped } übersprungen. Nur Anzahlen; die Antworten oben bleiben unberührt.
