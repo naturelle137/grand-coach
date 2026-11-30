@@ -1099,8 +1099,11 @@ fn guided_dialogue_runs_to_observation_with_the_permitted_view_only() {
 
 #[test]
 fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_answered() {
+    let path = temp_file("live-observation");
     let mut adapter = Adapter::new(&json(&config(21))).unwrap();
+    adapter.use_learning_file(path.clone());
     let mut session = Session::new(config(21));
+    session.offer_live_observation_step();
     to_card_choice(&mut adapter, &mut session);
     let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
         serde_json::from_str(&adapter.live_abstich_json()).unwrap()
@@ -1112,6 +1115,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
     assert!(first.evidence.is_none() && first.response.is_none());
     assert!(first.candidates.iter().all(|c| permitted.hand.contains(c)));
     let mut answered = false;
+    let mut stepped = false;
     for &card in &first.candidates {
         let wire = Command::SelectLiveAbstich(first.boundary, card);
         let direct = Command::SelectLiveAbstich(session.live_abstich().unwrap().boundary, card);
@@ -1130,18 +1134,57 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 Command::LiveAbstich(direct_id, answer),
             )
             .unwrap();
+            // The unaided answer is stored; its feedback waits for the observation step.
+            let waiting = open(&adapter).unwrap();
+            // Where the evidence names no observation the step is omitted.
+            let Some(step) = waiting.observation.clone() else {
+                assert!(waiting.response.is_some());
+                answered = true;
+                continue;
+            };
+            assert!(step.pending && waiting.response.is_none() && waiting.evidence.is_none());
+            assert!(waiting.absence.is_none() && waiting.overtake.is_none());
+            let stored = skat_app::LearningHistory::open_local(&path).unwrap();
+            assert!(!stored.live_abstich_entries().is_empty());
+            assert!(stored.live_observation_entries().is_empty());
+            let choose = skat_app::LiveAbstichAction::Observe(step.options[0]);
+            both(
+                &mut adapter,
+                &mut session,
+                Command::LiveAbstich(id, choose),
+                Command::LiveAbstich(direct_id, choose),
+            )
+            .unwrap();
+            let stored = skat_app::LearningHistory::open_local(&path).unwrap();
+            assert_eq!(stored.live_observation_entries().len(), 1);
+            assert_eq!(
+                stored.live_observation_entries()[0].response,
+                skat_app::ObservationResponse::Chosen(step.options[0])
+            );
+            let summary: serde_json::Value =
+                serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+            let counts = [
+                &summary["live_observation_responses"],
+                &summary["overtake_observation_responses"],
+            ];
+            assert_eq!(
+                counts[0]["responses"].as_u64().unwrap() + counts[1]["responses"].as_u64().unwrap(),
+                1
+            );
             let settled = open(&adapter).unwrap();
+            assert!(!settled.observation.as_ref().unwrap().pending);
             assert!(
                 settled.response.is_some()
                     && (settled.evidence.is_some()
                         || settled.absence.is_some()
                         || settled.overtake.is_some())
             );
-            answered = true;
+            stepped = true;
             break;
         }
     }
-    assert!(answered, "a supported candidate was answered");
+    assert!(answered || stepped, "a supported candidate was answered");
+    assert!(stepped, "a candidate offered the observation step");
     same(&mut adapter, &mut session, Command::CloseLiveAbstich).unwrap();
     assert!(open(&adapter).is_none());
     assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);

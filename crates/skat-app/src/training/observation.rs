@@ -59,6 +59,29 @@ pub struct ObservationCounts {
     pub skipped: u32,
 }
 
+impl ObservationCounts {
+    /// Counts of `(response, matching, assisted)` triples; shared by the
+    /// catalogue and the live questions (#546).
+    pub(crate) fn tally(items: impl Iterator<Item = (ObservationResponse, bool, bool)>) -> Self {
+        let mut c = Self::default();
+        for (response, matching, assisted) in items {
+            c.responses += 1;
+            match response {
+                ObservationResponse::Skipped => c.skipped += 1,
+                ObservationResponse::Chosen(_) => {
+                    c.chosen += 1;
+                    c.matching += u32::from(matching);
+                    if !assisted {
+                        c.unaided_chosen += 1;
+                        c.unaided_matching += u32::from(matching);
+                    }
+                }
+            }
+        }
+        c
+    }
+}
+
 /// The step of the current presentation, without the accepted set.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObservationView {
@@ -81,22 +104,11 @@ impl LearningHistory {
 
     /// Descriptive counts of all observation responses.
     pub fn observation_counts(&self) -> ObservationCounts {
-        let mut c = ObservationCounts::default();
-        for e in &self.observations {
-            c.responses += 1;
-            match e.response {
-                ObservationResponse::Skipped => c.skipped += 1,
-                ObservationResponse::Chosen(_) => {
-                    c.chosen += 1;
-                    c.matching += u32::from(e.matching);
-                    if !e.assisted {
-                        c.unaided_chosen += 1;
-                        c.unaided_matching += u32::from(e.matching);
-                    }
-                }
-            }
-        }
-        c
+        ObservationCounts::tally(
+            self.observations
+                .iter()
+                .map(|e| (e.response, e.matching, e.assisted)),
+        )
     }
 
     /// Append one response; recording the same opportunity again changes nothing.
