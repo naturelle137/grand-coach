@@ -8,7 +8,7 @@ use crate::{
 #[path = "../../skat-analysis/tests/common/mod.rs"]
 mod common;
 use common::*;
-use skat_core::{Announcement, Deal, GameType, Suit};
+use skat_core::{Announcement, Card, Deal, GameType, PlayerView, Suit};
 
 // Independent expectations and exact legal setups fixed by the commissioning
 // brief and skat-analysis/tests/mechanisms.rs:185-312, not the classifier.
@@ -76,10 +76,16 @@ fn fixture(which: u8, swapped: bool) -> Session {
     at_position(deal, setup, plays)
 }
 fn at_position(deal: Deal, setup: Vec<Action>, plays: Vec<&str>) -> Session {
+    at_position_as(Seat::Vorhand, deal, setup, plays)
+}
+/// The human sits on `human`; Vorhand is always the declarer's seat in `setup`.
+fn at_position_as(human: Seat, deal: Deal, setup: Vec<Action>, plays: Vec<&str>) -> Session {
     let mut s = Session::new(SessionConfig {
         kontra_re: false,
         ..SessionConfig::default()
     });
+    s.dealer = crate::PlayerId(((5 - human.index()) % 3) as u8);
+    assert_eq!(crate::PlayerId::HUMAN.seat(s.dealer), human);
     s.game = Game::from_deal(deal, RuleConfig { kontra_re: false });
     s.recording.deal = deal;
     let actions = [Action::Bid(18), Action::Hold, Action::Pass, Action::Pass]
@@ -87,7 +93,7 @@ fn at_position(deal: Deal, setup: Vec<Action>, plays: Vec<&str>) -> Session {
         .chain(setup)
         .chain(plays.into_iter().map(|s| Action::Play(c(s))));
     for a in actions {
-        if s.game.current_seat() == Some(Seat::Vorhand) {
+        if s.game.current_seat() == Some(human) {
             s.execute(Command::Act(a)).unwrap();
         } else {
             s.apply(a).unwrap();
@@ -676,4 +682,322 @@ fn live_old_unsupported_entry_for_provable_absence_loads_unchanged() {
     assert!(load(&bad).is_err());
     assert_eq!(id.version, 2);
     assert!(load(&value).is_ok());
+}
+
+// ---- Partner overtaking: the human defends second after the declarer's lead ----
+
+/// Kreuz Hand by Vorhand; trick 2: VH led SK, the human on Mittelhand decides.
+fn overtake_fixture() -> Session {
+    at_position_as(
+        Seat::Mittelhand,
+        deal(
+            "CJ SJ HJ DJ CA CT CK CQ SA SK",
+            "C9 HA HT HK HQ H9 DA DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+            "C8 C7",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Kreuz))),
+        ],
+        vec!["CJ", "C9", "D8", "SK"],
+    )
+}
+
+/// Independent expectation: enumerate every hidden distribution compatible with
+/// the human's permitted view and ask whether the partner, playing last, can
+/// legally beat the declarer's card that still wins after `card`.
+fn enumerated_overtake(view: &PlayerView, card: Card) -> Option<A> {
+    enumerated(view, card).flatten()
+}
+/// `None`: too many distributions to enumerate.
+fn enumerated(view: &PlayerView, card: Card) -> Option<Option<A>> {
+    use skat_analysis::sampling::HiddenCards;
+    let game = view.contract?.game;
+    let best = *view.current_trick.cards.iter().flatten().next()?;
+    if game.beats(card, best, best) {
+        return Some(None);
+    }
+    let partner = Seat::ALL
+        .into_iter()
+        .find(|&x| x != view.seat && Some(x) != view.declarer)?;
+    let worlds = HiddenCards::from_view(view).ok()?.enumerate(50_000)?;
+    let can = |w: &skat_analysis::sampling::World| {
+        skat_core::legal_cards(game, w.hands[partner.index()], Some(best))
+            .iter()
+            .any(|x| game.beats(x, best, best))
+    };
+    let some = worlds.iter().any(can);
+    let all = worlds.iter().all(can);
+    Some(match (some, all) {
+        (_, true) => Some(A::Certain),
+        (true, false) => Some(A::Possible),
+        _ => None,
+    })
+}
+
+#[test]
+fn live_overtake_is_its_own_question_with_enumerated_certain_evidence() {
+    let mut s = overtake_fixture();
+    let view = s.game.view(Seat::Mittelhand);
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::Overtake);
+    for card in s.live_abstich().unwrap().candidates {
+        let boundary = s.live_abstich().unwrap().boundary;
+        s.execute(Command::SelectLiveAbstich(boundary, card))
+            .unwrap();
+        let id = s.live_abstich().unwrap().id.unwrap();
+        assert_eq!(id.kind, crate::LiveKind::Overtake);
+        assert_eq!(id.opponent, Some(Seat::Hinterhand));
+        assert_eq!(enumerated_overtake(&view, card), Some(A::Certain));
+        let v = s.live_abstich().unwrap();
+        assert!(v.overtake.is_none() && v.evidence.is_none() && v.response.is_none());
+        assert_eq!(answer(&mut s, id, A::Certain), R::Correct);
+        assert_eq!(
+            s.live_abstich().unwrap().overtake.unwrap().higher,
+            cards("SA ST")
+        );
+    }
+    // Selection and answers never play or change the game.
+    assert_eq!(s.game.view(Seat::Mittelhand), view);
+}
+
+#[test]
+fn live_overtake_answers_help_skip_return_and_stale_commands() {
+    let mut s = overtake_fixture();
+    let id = select(&mut s, "D7");
+    let boundary = s.live_abstich().unwrap().boundary;
+    assert_eq!(answer(&mut s, id, A::Possible), R::UnderstatedCertainty);
+    // A settled answer cannot change.
+    assert_eq!(answer(&mut s, id, A::Certain), R::UnderstatedCertainty);
+    let id = select(&mut s, "H9");
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.overtake.is_some() && v.response.is_none());
+    assert_eq!(answer(&mut s, id, A::Absent), R::DeniedPossibility);
+    let id = select(&mut s, "DQ");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    assert!(s.live_abstich().unwrap().overtake.is_none());
+    let id = select(&mut s, "DK");
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    assert_eq!(s.live_abstich_observations().len(), 4);
+    assert_eq!(
+        s.live_abstich_observations()
+            .iter()
+            .filter(|o| o.response() == R::Unanswered)
+            .count(),
+        1
+    );
+    // A card of the old decision is refused after the game moves on.
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(c("D7")))).unwrap();
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(boundary, c("D7"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Help)),
+        Err(AppError::StaleLiveAbstich)
+    );
+}
+
+#[test]
+fn live_overtake_is_unsupported_without_a_possible_overtake_and_in_ineligible_modes() {
+    // The declarer's SA cannot be beaten: unsupported, never an expected Absent.
+    let mut s = at_position_as(
+        Seat::Mittelhand,
+        deal(
+            "CJ SJ HJ DJ CA CT CK CQ SA SK",
+            "C9 HA HT HK HQ H9 DA DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+            "C8 C7",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Kreuz))),
+        ],
+        vec!["CJ", "C9", "D8", "SK", "D7", "S7", "SA"],
+    );
+    // Trick 3: Vorhand leads SA; only a Trumpf lead of the partner could beat it.
+    let view = s.game.view(Seat::Mittelhand);
+    assert_eq!(view.current_trick.len(), 1);
+    s.execute(Command::StartLiveAbstich).unwrap();
+    let boundary = s.live_abstich().unwrap().boundary;
+    for card in s.live_abstich().unwrap().candidates {
+        s.execute(Command::SelectLiveAbstich(boundary, card))
+            .unwrap();
+        let v = s.live_abstich().unwrap();
+        assert!(v.unsupported && v.overtake.is_none() && v.id.unwrap().opponent.is_none());
+        assert_eq!(enumerated_overtake(&view, card), None);
+        assert_eq!(
+            s.execute(Command::LiveAbstich(v.id.unwrap(), L::Answer(A::Possible))),
+            Err(AppError::StaleLiveAbstich)
+        );
+    }
+    for excluded in 0..3 {
+        let mut s = overtake_fixture();
+        match excluded {
+            0 => s.config.display = TableDisplay::Open,
+            1 => s.config.opponents = Opponents::GodMode,
+            _ => s.practice = true,
+        }
+        s.execute(Command::StartLiveAbstich).unwrap();
+        let v = s.live_abstich().unwrap();
+        assert!(v.unsupported);
+        assert_eq!(
+            s.execute(Command::SelectLiveAbstich(v.boundary, v.candidates[0])),
+            Err(AppError::StaleLiveAbstich)
+        );
+        assert!(s.live_abstich_observations().is_empty());
+    }
+}
+
+// Random legal positions: the app's Possible/Certain/unsupported result equals
+// the enumeration of every compatible hidden distribution.
+#[test]
+fn live_overtake_matches_enumeration_of_all_compatible_distributions() {
+    let (mut possible, mut certain, mut none, mut skipped) = (0, 0, 0, 0);
+    for seed in 0..120u64 {
+        let game_type = match seed % 3 {
+            0 => GameType::Grand,
+            1 => GameType::Farbe(Suit::ALL[(seed / 3 % 4) as usize]),
+            _ => GameType::Farbe(Suit::Herz),
+        };
+        for cards_played in [4, 7, 10, 13, 16, 19, 22, 25] {
+            let mut s = Session::new(SessionConfig {
+                kontra_re: false,
+                ..SessionConfig::default()
+            });
+            s.dealer = crate::PlayerId(1);
+            s.game = Game::new(seed, RuleConfig { kontra_re: false });
+            let (mut played, mut step) = (0, seed);
+            let mut stop = false;
+            while !stop && !s.game.legal_actions().is_empty() {
+                let legal = s.game.legal_actions();
+                let a = match s.game.phase() {
+                    Phase::Reizen if legal.contains(&Action::Bid(18)) && s.game.bid() == 0 => {
+                        Action::Bid(18)
+                    }
+                    Phase::Reizen if legal.contains(&Action::Hold) => Action::Hold,
+                    Phase::Reizen => Action::Pass,
+                    Phase::SkatAufnahme => Action::Hand,
+                    Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+                    _ => {
+                        let view = s.game.view(Seat::Mittelhand);
+                        if played >= cards_played
+                            && s.game.current_seat() == Some(Seat::Mittelhand)
+                            && view.declarer == Some(Seat::Vorhand)
+                            && view.current_trick.len() == 1
+                            && view.current_trick.leader == Some(Seat::Vorhand)
+                            && legal.len() > 1
+                        {
+                            stop = true;
+                            break;
+                        }
+                        step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                        played += 1;
+                        legal[(step >> 33) as usize % legal.len()]
+                    }
+                };
+                if s.game.current_seat() == Some(Seat::Mittelhand) {
+                    s.execute(Command::Act(a)).unwrap();
+                } else {
+                    s.apply(a).unwrap();
+                }
+            }
+            if !stop {
+                continue;
+            }
+            let view = s.game.view(Seat::Mittelhand);
+            s.execute(Command::StartLiveAbstich).unwrap();
+            let boundary = s.live_abstich().unwrap().boundary;
+            for card in s.live_abstich().unwrap().candidates {
+                s.execute(Command::SelectLiveAbstich(boundary, card))
+                    .unwrap();
+                let v = s.live_abstich().unwrap();
+                let id = v.id.unwrap();
+                assert_eq!(id.kind, crate::LiveKind::Overtake);
+                let Some(want) = enumerated(&view, card) else {
+                    skipped += 1;
+                    continue;
+                };
+                assert_eq!(v.unsupported, want.is_none(), "seed {seed} {card:?}");
+                let Some(want) = want else {
+                    none += 1;
+                    continue;
+                };
+                assert_eq!(answer(&mut s, id, want), R::Correct, "seed {seed} {card:?}");
+                if want == A::Certain {
+                    certain += 1;
+                } else {
+                    possible += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        possible > 0 && certain > 0 && none > 0,
+        "{possible} {certain} {none} {skipped}"
+    );
+}
+
+#[test]
+fn live_overtake_persists_with_its_own_denominators_and_migrates() {
+    let mut s = overtake_fixture();
+    let id = select(&mut s, "D7");
+    assert_eq!(answer(&mut s, id, A::Certain), R::Correct);
+    select(&mut s, "H9");
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_overtake_summary(),
+        h.live_overtake_summary(),
+    ] {
+        assert_eq!(
+            (rows[0].1.presented, rows[0].1.correct, rows[0].1.unanswered),
+            (2, 1, 1)
+        );
+    }
+    // The Abstich denominators are untouched.
+    assert_eq!(reload(&h).live_abstich_summary()[0].1.presented, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the new kind.
+    let mut old = value.clone();
+    old["format"] = serde_json::json!(8);
+    assert!(load(&old).is_err());
+    // Tampered target or version is refused.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Vorhand");
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["version"] = serde_json::json!(2);
+    assert!(load(&bad).is_err());
+    // An Abstich entry recorded before the kind existed (no field) reads unchanged,
+    // even if it was an unsupported selection at what is now an overtake position.
+    let mut legacy = value.clone();
+    legacy["format"] = serde_json::json!(8);
+    for e in legacy["live_abstich"].as_array_mut().unwrap() {
+        let id = e["observation"]["id"].as_object_mut().unwrap();
+        id.remove("kind");
+        id.insert("opponent".into(), serde_json::Value::Null);
+        e["observation"]["given"] = serde_json::Value::Null;
+        e["observation"]["assisted"] = serde_json::json!(false);
+    }
+    let rows = load(&legacy).unwrap().live_abstich_summary();
+    assert_eq!((rows[0].1.presented, rows[0].1.unsupported), (2, 2));
+    assert_eq!(
+        load(&legacy).unwrap().live_overtake_summary()[0]
+            .1
+            .presented,
+        0
+    );
 }

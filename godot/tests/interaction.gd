@@ -546,7 +546,7 @@ func assist_flow(lang: String) -> void:
 
 # Advances the game (first legal action) to the next human card choice among
 # at least two cards; null when the series ends first.
-func next_card_choice(table: Node, skip_first := false) -> Variant:
+func next_card_choice(table: Node, skip_first := false, defend := false) -> Variant:
 	var deadline := Time.get_ticks_msec() + 60000
 	var skipped := not skip_first
 	while Time.get_ticks_msec() < deadline:
@@ -560,7 +560,10 @@ func next_card_choice(table: Node, skip_first := false) -> Variant:
 			return view
 		if not view["legal_actions"].is_empty():
 			skipped = true
-			table._act({"Act": view["legal_actions"][0]})
+			var chosen = view["legal_actions"][0]
+			if defend and view["legal_actions"].has("Pass"):
+				chosen = "Pass"
+			table._act({"Act": chosen})
 		elif view["can_next_game"]:
 			table._act("NextGame")
 		else:
@@ -666,16 +669,24 @@ func dialogue_flow(lang: String) -> void:
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-" + lang + ".png")
 	assert(reached_observation, "no supported guided dialogue in the series")
 	var answered := false
-	view = await next_card_choice(table, true)
-	while view != null and not answered:
+	var answered_overtake := false
+	# A longer fresh series reaches a defender's second-seat decision as well.
+	table.series_games = 12
+	table._start_series()
+	view = await next_card_choice(table, false, true)
+	while view != null and not (answered and answered_overtake):
 		table._show()
-		assert(entry.visible and entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+		var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
+			and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
+		assert(entry.visible and entry.get_node("Abstich").text == texts.tr_key("godot-overtake-start" if asks_partner else "live-abstich-start"))
 		entry.get_node("Abstich").pressed.emit()
 		assert(not table.failed, table.get_node("Layout/Status").text)
 		var abstich = JSON.parse_string(table.app.live_abstich())
 		assert(abstich is Dictionary and dialogue.visible)
 		assert(abstich["evidence"] == null and abstich["response"] == null)
-		assert(dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-title")))
+		assert((abstich["kind"] == "Overtake") == asks_partner)
+		var title_key := "godot-overtake-title" if asks_partner else "live-abstich-title"
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key(title_key)))
 		# The question holds game actions until return; nothing is playable.
 		for node in table.get_node("Layout/Hand").get_children():
 			assert(node.disabled)
@@ -694,7 +705,8 @@ func dialogue_flow(lang: String) -> void:
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
 			press(table, texts.tr_key("focus-possible"))
 			abstich = JSON.parse_string(table.app.live_abstich())
-			assert(abstich["response"] != null and (abstich["evidence"] != null or abstich["absence"] != null))
+			assert(abstich["response"] != null and (abstich["evidence"] != null or abstich["absence"] != null or abstich["overtake"] != null))
+			assert((abstich["overtake"] != null) == asks_partner)
 			var text: String = dialogue.get_node("Text").text
 			if abstich["absence"] != null:
 				# A proven absence scores Possible as overstated danger, in both languages.
@@ -709,18 +721,24 @@ func dialogue_flow(lang: String) -> void:
 			for other in ["de", "en", lang]:
 				texts.load_language(other)
 				table._show()
-				assert(dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-title")))
-			answered = true
+				assert(dialogue.get_node("Text").text.contains(texts.tr_key(title_key)))
+			if asks_partner:
+				answered_overtake = true
+				for key in ["focus-question-overtake", "focus-overtake-evidence", "focus-trumping-possible", "focus-no-trumping"]:
+					assert(texts.tr_key(key, {"card": "x", "seat": "x", "cards": 1, "trumping": "x"}) != key, "missing text " + key + " in " + lang)
+			else:
+				answered = true
 			if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
-				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-abstich-" + lang + ".png")
+				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-overtake-" if asks_partner else "-abstich-") + lang + ".png")
 		press(table, texts.tr_key("live-abstich-return"))
 		assert(not dialogue.visible and table.app.live_abstich() == "null")
 		var again = table.get_node("Layout/Hand").get_children().filter(
 			func(node): return not node.is_queued_for_deletion() and not node.disabled)
 		assert(again.size() >= 2, "legal cards return after the question")
-		if not answered:
-			view = await next_card_choice(table, true)
+		if not (answered and answered_overtake):
+			view = await next_card_choice(table, true, true)
 	assert(answered, "no supported Abstich question in the series")
+	assert(answered_overtake, "no supported partner-overtaking question in the series")
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-dialogue.cfg", "user://interaction-dialogue-history.json"]:

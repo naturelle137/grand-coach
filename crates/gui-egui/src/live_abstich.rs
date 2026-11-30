@@ -50,7 +50,11 @@ pub(crate) fn panel(
     {
         let player = PlayerId::on_seat(seat, table.dealer);
         ui.label(i.tf(
-            "live-abstich-question",
+            if id.kind == skat_app::LiveKind::Overtake {
+                "focus-question-overtake"
+            } else {
+                "live-abstich-question"
+            },
             &[
                 ("card", text::card(i, id.card).into()),
                 ("player", text::player(i, player).into()),

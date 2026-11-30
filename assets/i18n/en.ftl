@@ -1170,6 +1170,8 @@ opponent-engine = Opponent engine:
 engine-classic = Classic
 
 live-abstich-start = Consider a hypothetical Abstich
+godot-overtake-start = Consider a hypothetical partner overtake
+godot-overtake-title = Live partner-overtaking question
 live-abstich-title = Live Abstich question
 live-abstich-note = Deliberate observation of your explicit answer. Selecting a candidate does not play or recommend it. Different candidates are separate hypothetical questions at the same decision, not extra game decisions.
 live-abstich-select = Choose any legal candidate:

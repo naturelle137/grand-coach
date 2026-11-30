@@ -2550,7 +2550,9 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 		and not view["legal_actions"].is_empty() and guided == null and abstich == null
 	$Layout/DialogueEntry.visible = entry
 	$Layout/DialogueEntry/Guided.text = texts.tr_key("guided-start")
-	$Layout/DialogueEntry/Abstich.text = texts.tr_key("live-abstich-start")
+	var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
+		and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
+	$Layout/DialogueEntry/Abstich.text = texts.tr_key("godot-overtake-start" if asks_partner else "live-abstich-start")
 	$Layout/DialogueEntry/Abstich.disabled = plays.size() < 2
 	var box := $Layout/Dialogue
 	_clear(box.get_node("Buttons"))
@@ -3214,7 +3216,8 @@ func _card_count(mask: Variant) -> int:
 	return count
 
 func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
-	var lines: Array[String] = [texts.tr_key("live-abstich-title"), texts.tr_key("live-abstich-note")]
+	var partner: bool = abstich["kind"] == "Overtake"
+	var lines: Array[String] = [texts.tr_key("godot-overtake-title" if partner else "live-abstich-title"), texts.tr_key("live-abstich-note")]
 	var identity = abstich["id"]
 	if abstich["unsupported"]:
 		lines.append(texts.tr_key("live-abstich-unsupported"))
@@ -3228,7 +3231,7 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		for info in view["players"]:
 			if info["seat"] == identity["opponent"]:
 				player = int(info["player"])
-		lines.append(texts.tr_key("live-abstich-question",
+		lines.append(texts.tr_key("focus-question-overtake" if partner else "live-abstich-question",
 			{"card": _card(int(identity["card"])), "player": _player(player)}))
 		lines.append(texts.tr_key("live-abstich-definition"))
 	var response = abstich["response"]
@@ -3243,6 +3246,12 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("focus-abstich-evidence", {"seat": _seat_name(evidence["seat"]),
 			"suit": _suit_name(int(evidence["card"]) / 8), "cards": _card_count(evidence["suit_unseen"]),
 			"trumps": _card_count(evidence["trumpf_unseen"])}))
+		lines.append(texts.tr_key("focus-boundary-note"))
+	var overtake = abstich["overtake"]
+	if overtake != null:
+		lines.append(texts.tr_key("focus-possible" if overtake["certainty"] == "Possible" else "focus-certain"))
+		lines.append(texts.tr_key("focus-overtake-evidence", {"seat": _seat_name(overtake["partner"]), "cards": _card_count(overtake["higher"]),
+			"trumping": texts.tr_key("focus-trumping-possible" if overtake["trumping"] else "focus-no-trumping")}))
 		lines.append(texts.tr_key("focus-boundary-note"))
 	var absence = abstich["absence"]
 	if absence != null:
