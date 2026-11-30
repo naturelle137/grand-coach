@@ -1985,6 +1985,8 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::ProvenVoid,
         PracticeFamily::SideCardVulnerability,
         PracticeFamily::PartnerOvertaking,
+        PracticeFamily::HandStructure,
+        PracticeFamily::GameValue,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
@@ -2000,9 +2002,16 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
             (r#""Help""#, FocusCommand::Help),
             (r#""Skip""#, FocusCommand::Skip),
             (r#""Next""#, FocusCommand::Next),
-            if matches!(
+            if family == PracticeFamily::GameValue {
+                (
+                    r#"{"Answer":{"Value":72}}"#,
+                    FocusCommand::Answer(FocusAnswer::Value(72)),
+                )
+            } else if matches!(
                 family,
-                PracticeFamily::RemainingTrumpf | PracticeFamily::ProvenVoid
+                PracticeFamily::RemainingTrumpf
+                    | PracticeFamily::ProvenVoid
+                    | PracticeFamily::HandStructure
             ) {
                 (
                     r#"{"Answer":{"Count":0}}"#,
@@ -2175,8 +2184,8 @@ fn learning_history_is_shared_in_both_directions_without_conversion() {
 fn moment_entry_equals_the_catalogue_session_and_leaks_nothing() {
     use skat_app::practice_catalogue::PracticeFamily;
     let cases = [
-        ("HandStructure", None),
-        ("GameValue", None),
+        ("HandStructure", Some(PracticeFamily::HandStructure)),
+        ("GameValue", Some(PracticeFamily::GameValue)),
         ("ProvenVoid", Some(PracticeFamily::ProvenVoid)),
         ("RemainingTrumpf", Some(PracticeFamily::RemainingTrumpf)),
         (

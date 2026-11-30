@@ -43,7 +43,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -300,6 +300,9 @@ func _training_command(command: Variant) -> void:
 
 func _training_answer() -> void:
 	var value := int($TrainingWindow/Content/Controls/Value.value)
+	if focus_active and JSON.parse_string(app.focus_view())["entry"]["question"].has("LowestValue"):
+		_training_command({"Answer": {"Value": value}})
+		return
 	_training_command({"Answer": {"Count": value}} if focus_active else {"Answer": value})
 
 func _training_show() -> void:
@@ -436,12 +439,15 @@ func _focus_show() -> void:
 	var pos: Dictionary = view["position"]
 	var question: Dictionary = entry["question"]
 	var settled: bool = view["settled"]
+	# The faces always show this position's own hand, never a former training's.
+	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(int(pos["hand"])))
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	controls.get_node("Value").visible = question.has("Count")
-	controls.get_node("Answer").visible = question.has("Count")
+	var numeric: bool = not question.has("Consequence")
+	controls.get_node("Value").visible = numeric
+	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled
-	controls.get_node("Value").max_value = 32
+	controls.get_node("Value").max_value = 400 if question.has("LowestValue") else 32
 	controls.get_node("Answer").disabled = settled
 	controls.get_node("Help").disabled = settled or view["feedback"] != null
 	controls.get_node("Skip").disabled = settled
@@ -462,6 +468,9 @@ func _focus_show() -> void:
 		texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
 		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
+	if pos["phase"] == "Reizen" or pos["phase"] == "Ansage":
+		_focus_preplay_show(view, lines)
+		return
 	var seat := _seat_name(pos["seat"])
 	var declarer := _seat_name(pos["declarer"])
 	var contract: Dictionary = pos["contract"]
@@ -518,6 +527,67 @@ func _focus_show() -> void:
 	if entry["assisted"]:
 		lines.append(texts.tr_key("training-was-assisted"))
 	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+
+# Hand structure and game value: a permitted pre-play view of one seat, the
+# bidder (Reizen) or the declarer of a Hand game (Ansage). Only the own cards,
+# the bid and the facts skat-app derived; no card is played and no game or bid
+# is recommended.
+func _focus_preplay_show(view: Dictionary, lines: Array[String]) -> void:
+	var entry: Dictionary = view["entry"]
+	var pos: Dictionary = view["position"]
+	var question: Dictionary = entry["question"]
+	var settled: bool = view["settled"]
+	lines.append(texts.tr_key("godot-focus-preplay-seat", {"seat": _seat_name(pos["seat"])}))
+	if pos["phase"] == "Ansage":
+		lines.append(texts.tr_key("godot-focus-preplay-hand", {"bid": int(pos["bid"])}))
+	else:
+		lines.append(texts.tr_key("godot-focus-preplay-bidding"))
+	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
+	lines.append(texts.tr_key("training-skat-unknown"))
+	if question.has("Structure"):
+		var asked: Dictionary = question["Structure"]
+		lines.append(texts.tr_key({"Trumpf": "godot-focus-question-trumpf", "Spitzen": "godot-focus-question-spitzen"}[asked["fact"]], {"game": _game_name(asked["game"])}))
+	else:
+		var asked: Dictionary = question["LowestValue"]
+		lines.append(texts.tr_key("godot-focus-question-value", {"game": _game_name(asked["game"]), "bid": int(pos["bid"])}))
+	lines.append(texts.tr_key("godot-focus-preplay-note"))
+	var feedback = view["feedback"]
+	if feedback != null:
+		lines.append(texts.tr_key("training-result" if settled else "retrieval-help"))
+		if settled:
+			var action = entry["action"]
+			if action is Dictionary and action.has("Answer"):
+				var answer: Dictionary = action["Answer"]
+				lines.append(texts.tr_key("focus-unscored" if answer["expected"] == null else ("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
+			else:
+				lines.append(texts.tr_key("focus-skipped"))
+		lines.append_array(_focus_preplay_feedback(feedback))
+	if entry["assisted"]:
+		lines.append(texts.tr_key("training-was-assisted"))
+	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+
+func _focus_preplay_feedback(feedback: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	if feedback.has("Structure"):
+		var fact: String = feedback["Structure"]["fact"]
+		var s = feedback["Structure"]["structure"]
+		if s == null:
+			return lines
+		var game := _game_name(s["game"])
+		if fact == "Trumpf":
+			var jacks := _card_count(int(s["buben"]) & int(s["trumpf"]))
+			lines.append(texts.tr_key("godot-focus-why-trumpf", {"game": game, "count": _card_count(s["trumpf"]), "jacks": jacks, "others": _card_count(s["trumpf"]) - jacks}))
+		else:
+			var spitzen: Dictionary = s["spitzen"]
+			lines.append(texts.tr_key("godot-focus-why-spitzen-mit" if spitzen["mit"] else "godot-focus-why-spitzen-ohne", {"game": game, "count": int(spitzen["count"])}))
+			lines.append(texts.tr_key("godot-focus-why-spitzen-skat", {"low": int(s["counts"]["low"]), "high": int(s["counts"]["high"])}))
+	else:
+		for row in feedback["Value"]:
+			var contract: Dictionary = row["contract"]
+			lines.append(texts.tr_key("godot-focus-why-value", {"contract": " · ".join(_contract_parts(contract["game"], contract["hand"], contract)),
+				"low": int(row["range"]["low"]), "high": int(row["range"]["high"]), "reach": texts.tr_key({"Reached": "godot-focus-reach-reached", "Skat": "godot-focus-reach-skat", "Play": "godot-focus-reach-play", "Never": "godot-focus-reach-never"}[row["reach"]])}))
+		lines.append(texts.tr_key("godot-focus-why-value-skat"))
+	return lines
 
 func _practice() -> void:
 	_augen_up()
