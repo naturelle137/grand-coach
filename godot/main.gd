@@ -38,6 +38,7 @@ var replay_total := 0
 var recording_save := false
 var training_active := false
 var focus_active := false
+var replay_hidden := false
 const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
@@ -255,6 +256,7 @@ func _training_open() -> void:
 	training_active = true
 	app.stop_training()
 	_training_show()
+	$TrainingWindow.exclusive = true
 	$TrainingWindow.popup_centered.call_deferred()
 
 func _training_choose() -> void:
@@ -266,6 +268,10 @@ func _training_close() -> void:
 	training_active = false
 	app.stop_training()
 	$TrainingWindow.hide()
+	$TrainingWindow.exclusive = false  # a hidden exclusive window still blocks the replay's popup
+	if replay_hidden:
+		replay_hidden = false
+		$Replay.popup_centered()
 
 # Report failures in the training window; the game stays unchanged.
 func _training_error(result: String) -> bool:
@@ -381,6 +387,31 @@ func _focus_start(family: String) -> void:
 	if not _training_error(app.start_focus(JSON.stringify(family))):
 		focus_active = true
 		_training_show()
+
+# "Practise this theme" from a review or debriefing moment: the catalogue
+# session of the concept's family, as from the menu; closing returns unchanged.
+func _practise_moment(concept: String) -> void:
+	# Both windows are exclusive: the replay waits hidden, state kept.
+	if $Replay.visible:
+		replay_hidden = true
+		$Replay.hide()
+	focus_active = false
+	training_active = true
+	app.stop_training()
+	if not _training_error(app.start_focus_from_moment(JSON.stringify(concept))):
+		focus_active = true
+	_training_show()
+	$TrainingWindow.exclusive = true
+	$TrainingWindow.popup_centered.call_deferred()
+
+func _practise_button(box: Node, concept: String, named := false) -> void:
+	if app.moment_family(JSON.stringify(concept)) == "":
+		return
+	var practise := Button.new()
+	practise.name = "Practise" + concept
+	practise.text = texts.tr_key("godot-practise-theme-named", {"theme": texts.tr_key(CONCEPT_KEYS[concept])}) if named else texts.tr_key("godot-practise-theme")
+	practise.pressed.connect(_practise_moment.bind(concept))
+	box.add_child(practise)
 
 func _focus_button(container: Control, label: String, command: Variant) -> void:
 	var button := Button.new()
@@ -1084,6 +1115,7 @@ func _review_moments(box: Node, summary: Dictionary) -> void:
 		show.text = texts.tr_key("replay-review-show")
 		show.pressed.connect(_replay_select.bind(int(entry["decision"]) + 1))
 		box.add_child(show)
+		_practise_button(box, moment["concept"])
 
 func _replay_select(item: int) -> void:
 	app.replay_select(item - 1)
@@ -2079,6 +2111,25 @@ func _show_coach_text(view: Dictionary) -> void:
 	note_lines.append_array(_debriefing_lines(coach["debriefing"]))
 	$Layout/CoachNote.text = "\n".join(note_lines)
 	$Layout/CoachNote.visible = not note_lines.is_empty()
+	_debriefing_practice(coach["debriefing"])
+
+# One button per mapped debriefing decision, rebuilt only when they change.
+func _debriefing_practice(debriefing: Variant) -> void:
+	var concepts: Array[String] = []
+	if debriefing is Dictionary:
+		for entry in debriefing["Computing"]["moments"] if debriefing.has("Computing") else debriefing["Ready"]:
+			concepts.append(str(entry["moment"]["concept"]))
+	var box := $Layout/DebriefPractice
+	var key := ",".join(concepts) + "|" + texts.language
+	if box.has_meta("key") and box.get_meta("key") == key:
+		return
+	box.set_meta("key", key)
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	for concept in concepts:
+		_practise_button(box, concept, true)
+	box.visible = box.get_child_count() > 0
 
 func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	if advice is String:
