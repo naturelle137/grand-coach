@@ -34,6 +34,7 @@
 
 mod coach;
 mod context;
+mod data_dir;
 mod figures;
 mod guided;
 mod learning;
@@ -68,6 +69,7 @@ pub use coach::{
     DebriefingMoment, LastMove, Pending, Unavailable,
 };
 pub use context::DecisionContext;
+pub use data_dir::{HISTORY_FILE, data_dir};
 pub use figures::{
     FAMILIAR_WEIGHT, FIGURES, Figure, FigureId, FigurePool, Gender, RARE_WEIGHT, SeriesCast,
 };
