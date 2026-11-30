@@ -303,7 +303,7 @@ fn paired_side_ace_practice_is_accessible_in_both_languages() {
             button(&mut h, t("Überspringen", "Skip"));
             button(&mut h, t("Nächste Stellung", "Next position"));
         }
-        h.get_by_label(t("Stellung 5 von 6", "Position 5 of 6"));
+        h.get_by_label(t("Stellung 5 von 8", "Position 5 of 8"));
         h.get_by_label_contains(t(
             "Angenommen, du spielst die legale Karte",
             "Suppose you play the legal card",
@@ -313,7 +313,7 @@ fn paired_side_ace_practice_is_accessible_in_both_languages() {
             t("Möglich, aber nicht sicher", "Possible, but not certain"),
         );
         button(&mut h, t("Nächste Stellung", "Next position"));
-        h.get_by_label(t("Stellung 6 von 6", "Position 6 of 6"));
+        h.get_by_label(t("Stellung 6 von 8", "Position 6 of 8"));
         button(
             &mut h,
             t(
