@@ -126,6 +126,18 @@ The app cannot know exposure in another file, an older installation, screenshots
 or outside the app. Concurrent app writers are not coordinated (last save wins).
 These local observations certify neither efficacy nor human transfer.
 
+## Starting from a review or debriefing moment
+
+The Godot frontend offers "Practise this theme" on a review or debriefing
+moment whose coach concept names a family (`PracticeFamily::for_concept`):
+remaining Trumpf, proven void, Trumpf vulnerability (side-card
+vulnerability) and partner overtake (partner overtaking). Hand structure and
+game value have no family, so no practice is offered. The lookup evaluates
+nothing and reads nothing of the recording. The button starts the same
+catalogue session as the menu (same entry, view and exposure record, existing
+assistance choice); closing it returns to the unchanged replay or series. No
+learning efficacy is claimed. egui keeps its menu entry only.
+
 The separate [reserved validation](validation54.md) uses eight additional
 identities outside `PRACTICE_CASES`. They never enter these public sequences.
 Format 5 retains their explicit protocol/build/exposure/timestamp and verbatim
