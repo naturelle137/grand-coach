@@ -1740,7 +1740,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "PartnerOvertaking"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "PartnerOvertaking", "NextLead"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1755,7 +1755,13 @@ func learning_flow(lang: String) -> void:
 		table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
 		assert(int(focus["number"]) == 2 and focus["feedback"] == null)
-		if not focus["entry"]["question"].has("Consequence"):
+		if focus["entry"]["question"].has("NextLead"):
+			# Nine typed choices (then the three assistance buttons) (leader x declarer position); Mittelhand, third.
+			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
+			assert(choices.size() == 12 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
+			assert(text.text.contains(table.texts.tr_key("godot-focus-next-lead-prompt-note")))
+			choices[5].pressed.emit()
+		elif not focus["entry"]["question"].has("Consequence"):
 			# Pre-play families: the hand-derived answers of the changed case.
 			if family == "HandStructure" or family == "GameValue":
 				table.get_node("TrainingWindow/Content/Controls/Value").value = 2 if family == "HandStructure" else 72
@@ -1788,6 +1794,11 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-observed-supported" if focus["observation"]["matching"] else "godot-focus-observed-other")))
 			observed_steps += 1
 		assert(focus["settled"] and focus["entry"]["action"].has("Answer") and focus["feedback"] != null)
+		if family == "NextLead":
+			var lead: Dictionary = focus["entry"]["action"]["Answer"]
+			assert(lead["given"] == lead["expected"] and focus["feedback"]["NextLead"]["leader"] == "Mittelhand")
+			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-next-lead-note")))
+			assert(not text.text.contains(table.texts.tr_key("focus-possible")))
 		if family == "HandStructure" or family == "GameValue":
 			var given: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(given["given"] == given["expected"])
@@ -1798,13 +1809,13 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
-		if (family == "HandStructure" or family == "GameValue") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+		if (family == "HandStructure" or family == "GameValue" or family == "NextLead") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
-	assert(observed_steps == 3, "proven void, side card and partner overtaking offer the step; remaining Trumpf does not")
+	assert(observed_steps == 4, "proven void, side card, partner overtaking and next lead offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
 	table.get_node("TrainingWindow/Content/Controls/Retry").pressed.emit()
 	table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
@@ -1832,8 +1843,8 @@ func learning_flow(lang: String) -> void:
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-trumpf")))
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-voids")))
 	var observed: Dictionary = rows["observation_responses"]
-	assert(observed["responses"] == 4 and observed["chosen"] == 3 and observed["skipped"] == 1)
-	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 4, "chosen": 3, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
+	assert(observed["responses"] == 5 and observed["chosen"] == 4 and observed["skipped"] == 1)
+	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 5, "chosen": 4, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
 	assert(summary.text.contains(table.texts.tr_key("learning-observed", {"count": int(rows["totals"]["opportunities"]), "attempts": int(rows["attempts"])})))
 	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 		await process_frame

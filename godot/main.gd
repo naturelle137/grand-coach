@@ -43,7 +43,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -438,6 +438,9 @@ func _focus_button(container: Control, label: String, command: Variant) -> void:
 	button.pressed.connect(_training_command.bind(command))
 	container.add_child(button)
 
+func _next_lead_position(position: int) -> String:
+	return texts.tr_key(["godot-focus-next-lead-first", "godot-focus-next-lead-second", "godot-focus-next-lead-third"][position - 1])
+
 func _focus_cards(mask: int) -> String:
 	var cards: Array[String] = []
 	for index in 32:
@@ -462,7 +465,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not question.has("Consequence")
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -483,6 +486,13 @@ func _focus_show() -> void:
 			button.pressed.connect(_training_command.bind({"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}))
 			extra.add_child(button)
 	if not settled and not observing:
+		if question.has("NextLead"):
+			for leader in ["Vorhand", "Mittelhand", "Hinterhand"]:
+				for position in [1, 2, 3]:
+					var choice := Button.new()
+					choice.text = texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)})
+					choice.pressed.connect(_training_command.bind({"Answer": {"NextLead": {"leader": leader, "declarer_position": position}}}))
+					extra.add_child(choice)
 		if question.has("Consequence"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
@@ -514,6 +524,9 @@ func _focus_show() -> void:
 	lines.append(texts.tr_key("training-skat-unknown"))
 	if question.has("Count"):
 		lines.append(_question_text(question["Count"]))
+	elif question.has("NextLead"):
+		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
 	else:
 		var q: Dictionary = question["Consequence"]
 		lines.append(texts.tr_key("focus-question-abstich" if q["kind"] == "Abstich" else "focus-question-overtake", {"card": _card(int(q["action"]["Play"]))}))
@@ -546,6 +559,11 @@ func _focus_show() -> void:
 						names.append(_seat_name(["Vorhand", "Mittelhand", "Hinterhand"][index]))
 				if not names.is_empty():
 					lines.append(texts.tr_key("training-void-seats", {"seats": ", ".join(names)}))
+		elif feedback.has("NextLead"):
+			var lead = feedback["NextLead"]
+			if lead != null:
+				lines.append(texts.tr_key("godot-focus-next-lead-result", {"seat": _seat_name(lead["leader"]), "declarer": declarer, "position": _next_lead_position(int(lead["declarer_position"]))}))
+			lines.append(texts.tr_key("godot-focus-next-lead-note"))
 		elif feedback.has("Consequences"):
 			if view["expected"] != null:
 				lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[view["expected"]]))

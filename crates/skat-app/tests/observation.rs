@@ -58,6 +58,11 @@ fn reference(id: &str) -> Vec<O> {
             with(&[c(Pik, Bube), c(Herz, Bube), c(Kreuz, Bube), c(Pik, Zehn)])
         }
         "partner-overtaking.transfer" => with(&[c(Karo, Zehn)]),
+        // The winner follows from the two cards on the table and the seat order.
+        "next-lead.intro" => vec![c(Karo, Ass), c(Karo, Sieben), O::SeatOrder],
+        "next-lead.changed" => vec![c(Pik, Zehn), c(Pik, Ass), O::SeatOrder],
+        "next-lead.boundary" => vec![c(Herz, Neun), c(Herz, Sieben), O::SeatOrder],
+        "next-lead.transfer" => vec![c(Karo, Zehn), c(Pik, Sieben), O::SeatOrder],
         // Counts of Trumpf; zero voids; Null without Trumpf; no overtake:
         // provenance names no observation, so the step is omitted. Pre-play
         // structure and value questions have no trick to observe.
