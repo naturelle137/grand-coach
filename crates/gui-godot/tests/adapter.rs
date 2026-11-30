@@ -2084,6 +2084,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::HandStructure,
         PracticeFamily::GameValue,
         PracticeFamily::NextLead,
+        PracticeFamily::NullOvertaking,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
