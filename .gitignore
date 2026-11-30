@@ -9,3 +9,4 @@ godot/.godot/
 
 __pycache__/
 *.pyc
+/native-render/

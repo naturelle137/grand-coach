@@ -105,9 +105,9 @@ Hooks use the same classifier; on classification errors they compile/test.
 `changes` emits exactly five boolean strings. `ci-ok` rejects missing/invalid
 or inconsistent routing, classification failure, and any mandatory failure,
 cancellation or unexpected skip. Only documented inactive jobs may skip.
-The `gui` output is always `false` since the egui screenshot gallery was
-removed (#524); the job in `ci.yml` and the `native-render-Windows` upload
-that still expect an egui render are listed in the delivery notes of #524.
+The `gui` selection is unchanged (`crates/gui-egui/` or `assets/`); only the
+CEO may change it. The `screenshots` job still runs the removed
+`gui-egui` example and fails until a workflow follow-up replaces it (#524).
 Protection and the required name `ci-ok` are unchanged.
 
 Nightly schedules and every manual dispatch ignore diffs and run complete
@@ -365,10 +365,17 @@ was removed with egui (#524). Frontend changes are checked in Godot:
   captures; they support the independent review and do not replace looking at
   the change in a real window.
 - `scripts/godot-measure-rendered.sh` measures a rendered Linux export.
+- `scripts/godot-export.sh` with `NATIVE_RENDER_DIR` set (the `native` job) runs
+  `scripts/godot-capture.sh`: the exported app starts non-headless in software
+  rendering (compatibility OpenGL on Xvfb and Mesa llvmpipe on Linux; the pinned Mesa llvmpipe of
+  `package-rc.yml`, kept out of the export, on Windows), draws the launch
+  scene and saves `$NATIVE_RENDER_DIR/launch.png`. `scripts/png-check.py` fails
+  a missing, wrong-sized (1152x648) or blank image; `scripts/ci/test_route.py`
+  tests these failures.
 - `implement-issue.yml` still embeds screenshots an agent wrote to its
   screenshot directory in the PR body (orphan branch `screenshots`,
   `issue-<n>/`); its fallback that rendered the egui scenarios no longer
-  produces any.
+  produces any (workflow follow-up needed).
 
 The old scenario names mentioned in the dialogue sections below
 (`guided-*`, `table-*`, `recording*`, `replay-*`, `review-*`, `open-display-*`)

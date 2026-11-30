@@ -8,7 +8,9 @@
 # the exported binary headless with `-- --smoke` (godot/smoke.gd: one game
 # played to its result, then exit 0) and writes smoke.txt with the numbers.
 # The numbers are proxy-host measurements (headless, no GPU, whatever machine
-# runs this), not target-machine results. GODOT=/path/to/godot uses your own
+# runs this), not target-machine results. With NATIVE_RENDER_DIR set it then
+# renders the launch scene non-headless in software and saves
+# $NATIVE_RENDER_DIR/launch.png (scripts/godot-capture.sh). GODOT=/path/to/godot uses your own
 # editor binary of the pinned version; templates are still downloaded.
 set -euo pipefail
 
@@ -137,3 +139,8 @@ fi
     grep '^SMOKE ok ' "$work/smoke.log"
 } >"$out/smoke.txt"
 cat "$out/smoke.txt"
+
+# Real launch image (non-headless, software rendering); only when requested.
+if [ -n "${NATIVE_RENDER_DIR:-}" ]; then
+    "$root/scripts/godot-capture.sh" "$out" "$root/$NATIVE_RENDER_DIR/launch.png"
+fi

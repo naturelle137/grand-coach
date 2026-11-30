@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -67,7 +68,7 @@ class Routing(unittest.TestCase):
 
     def test_representative_changes(self):
         for path in (
-            "crates/skat-core/src/lib.rs", "crates/gui-godot/src/lib.rs",
+            "crates/skat-core/src/lib.rs", "crates/gui-egui/src/lib.rs",
             "Cargo.toml", "Cargo.lock", "crates/skat-core/build.rs",
             ".cargo/config.toml", "rust-toolchain.toml", "assets/model.bin",
             "scripts/helper.py", ".githooks/pre-push", ".github/workflows/other.yml",
@@ -79,8 +80,8 @@ class Routing(unittest.TestCase):
                 self.git("commit", "-qm", path)
                 route = self.route()
                 self.assertEqual(route["code"], "true")
-                # The egui screenshot job is gone, so no change selects it.
-                self.assertEqual(route["gui"], "false")
+                if path.startswith(("crates/gui-egui/", "assets/")):
+                    self.assertEqual(route["gui"], "true")
                 self.base = self.git("rev-parse", "HEAD").strip()
 
     def test_deleted_and_renamed_paths(self):
@@ -170,6 +171,74 @@ class Routing(unittest.TestCase):
                 self.check("ci-ok", env={"CI_NEEDS": json.dumps(bad)}, ok=False)
                 self.base = self.git("rev-parse", "HEAD").strip()
                 # Start next route without previous code modifications.
+
+
+def png(width, height, pixel):
+    """A valid RGB PNG whose pixel (x, y) is pixel(x, y)."""
+    import zlib
+    rows = b"".join(b"\0" + b"".join(bytes(pixel(x, y)) for x in range(width)) for y in range(height))
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+class LaunchCapture(unittest.TestCase):
+    """scripts/godot-capture.sh: a launch run that succeeds without a real image must not pass."""
+
+    GOOD = (1152, 648, lambda x, y: (x % 251, y % 241, (x + y) % 256))
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        (self.dir / "export").mkdir()
+        (self.dir / "bin").mkdir()
+        # No display server in the test: the fake xvfb-run drops its options and runs the command.
+        fake = self.dir / "bin/xvfb-run"
+        fake.write_text('#!/bin/sh\nwhile [ "$1" != ./grand-coach.x86_64 ]; do shift; done\nexec "$@"\n')
+        fake.chmod(0o755)
+
+    def capture(self, body, image=None):
+        """Run the script against a fake executable; image is written to the requested path."""
+        exe = self.dir / "export/grand-coach.x86_64"
+        write = ""
+        if image is not None:
+            (self.dir / "image.png").write_bytes(image)
+            write = 'for a; do case $a in --capture=*) cp "$IMAGE" "${a#--capture=}";; esac; done\n'
+        exe.write_text("#!/bin/sh\n" + write + body)
+        exe.chmod(0o755)
+        out = self.dir / "out/launch.png"
+        result = subprocess.run(
+            ["bash", str(ROOT / "scripts/godot-capture.sh"), str(self.dir / "export"), str(out)],
+            text=True, capture_output=True,
+            env={**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "IMAGE": str(self.dir / "image.png")},
+        )
+        return result, out
+
+    @unittest.skipUnless(os.uname().sysname == "Linux", "Linux branch of the script")
+    def test_real_image_passes(self):
+        result, out = self.capture("echo 'CAPTURE ok 1152x648'\n", png(*self.GOOD))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(out.is_file())
+
+    @unittest.skipUnless(os.uname().sysname == "Linux", "Linux branch of the script")
+    def test_failures_do_not_pass(self):
+        ok = "echo 'CAPTURE ok 1152x648'\n"
+        cases = {
+            "success without an image": (ok, None),
+            "no capture report": ("", png(*self.GOOD)),
+            "run error": (ok + "exit 3\n", png(*self.GOOD)),
+            "script error": (ok + "echo 'SCRIPT ERROR: x'\n", png(*self.GOOD)),
+            "wrong size": (ok, png(640, 480, self.GOOD[2])),
+            "uniform image": (ok, png(1152, 648, lambda x, y: (30, 30, 30))),
+            "two colours": (ok, png(1152, 648, lambda x, y: (255, 255, 255) if x < 576 else (0, 0, 0))),
+            "not a PNG": (ok, b"not a png"),
+        }
+        for name, (body, image) in cases.items():
+            with self.subTest(name):
+                result, _ = self.capture(body, image)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,10 @@ func _ready() -> void:
 	table.deck = selected
 	table.faces.clear()
 	table._show()
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--capture="):
+			await _capture(argument.trim_prefix("--capture="))
+			return
 	if OS.get_environment("GRAND_COACH_SMOKE_SCENARIO") == "training":
 		_training()
 
@@ -39,6 +43,22 @@ func _training() -> void:
 	if table.app.learning_events() < 2:
 		return _fail("training events were not recorded")
 	print("SMOKE ok training events=", table.app.learning_events())
+	get_tree().quit(0)
+
+# Launch image (scripts/godot-capture.sh): the real launch scene, drawn by a
+# rendering device, saved from the root viewport after a few presented frames.
+# Skips the game; the run ends here.
+func _capture(path: String) -> void:
+	set_process(false)
+	if DisplayServer.get_name() == "headless":
+		return _fail("capture needs a rendering display server")
+	for _frame in range(30):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	if image == null or image.save_png(path) != OK:
+		return _fail("could not save " + path)
+	print("CAPTURE ok ", image.get_width(), "x", image.get_height())
 	get_tree().quit(0)
 
 func _fail(reason: String) -> void:
