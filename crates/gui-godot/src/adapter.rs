@@ -20,7 +20,7 @@ use skat_app::{
     REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError,
     ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session,
     SessionConfig, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
-    practice_catalogue::PracticeFamily,
+    practice_catalogue::{Observation, PracticeFamily},
 };
 
 /// Structured failure at the boundary, serialised as `{"error": ...}`.
@@ -160,6 +160,7 @@ struct Training {
 #[derive(Deserialize)]
 enum FocusWireCommand {
     Answer(FocusAnswer),
+    Observe(Observation),
     Help,
     Assistance(AssistanceLevel),
     Skip,
@@ -393,7 +394,8 @@ impl Adapter {
             &mut self.learning.history,
             reliable,
         )
-        .map_err(AdapterError::Learning)?;
+        .map_err(AdapterError::Learning)?
+        .with_observation_step();
         if let Err(error) = self.save_focus() {
             session.withhold_focus_credit(&mut self.learning.history);
             return Err(error);
@@ -425,6 +427,7 @@ impl Adapter {
             serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
         let command = match wire {
             FocusWireCommand::Answer(a) => FocusCommand::Answer(a),
+            FocusWireCommand::Observe(o) => FocusCommand::Observe(o),
             FocusWireCommand::Help => FocusCommand::Help,
             FocusWireCommand::Assistance(a) => FocusCommand::Assistance(a),
             FocusWireCommand::Skip => FocusCommand::Skip,
@@ -469,7 +472,8 @@ impl Adapter {
             serde_json::json!({"entry": view.entry, "position": view.position,
             "family": view.family, "number": view.number, "count": view.count,
             "expected": view.feedback.as_ref().and_then(skat_app::focus_expected),
-            "feedback": view.feedback, "settled": view.settled})
+            "feedback": view.feedback, "settled": view.settled,
+            "observation": view.observation})
             .to_string(),
         )
     }

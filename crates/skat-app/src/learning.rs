@@ -26,8 +26,9 @@
 //! and conservative persisted exposure. Format 5 adds reserved validation
 //! metadata and explicit unclear/stop outcomes. Format 6 adds separate explicit
 //! live Abstich observations; format 7 adds the classified moments of
-//! reviewed recordings ([`crate::StrategicReview`]); the next save writes
-//! version 7.
+//! reviewed recordings ([`crate::StrategicReview`]); format 8 adds the
+//! observation responses of catalogue sessions ([`crate::ObservationEntry`]),
+//! stored apart from the answers; the next save writes version 8.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -45,10 +46,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 7;
+pub const LEARNING_FORMAT: u32 = 8;
 
-/// Format versions this build reads: 1 through 6 (migrated), and 7.
-pub const LEARNING_FORMATS_READ: [u32; 7] = [1, 2, 3, 4, 5, 6, LEARNING_FORMAT];
+/// Format versions this build reads: 1 through 7 (migrated), and 8.
+pub const LEARNING_FORMATS_READ: [u32; 8] = [1, 2, 3, 4, 5, 6, 7, LEARNING_FORMAT];
 
 /// Most events one history holds. Further events are refused, never
 /// replacing older ones; [`LearningSummary::full`] reports it.
@@ -165,6 +166,8 @@ pub struct LearningHistory {
     pub(crate) live_abstich: Vec<crate::LiveAbstichEntry>,
     #[serde(default)]
     pub(crate) strategic: Vec<crate::StrategicReview>,
+    #[serde(default)]
+    pub(crate) observations: Vec<crate::training::ObservationEntry>,
     #[serde(skip)]
     pub(crate) live_keys: HashMap<(AttemptId, crate::LiveAbstichId), usize>,
     #[serde(default)]
@@ -276,6 +279,7 @@ impl LearningHistory {
             format: LEARNING_FORMAT,
             live_abstich: Vec::new(),
             strategic: Vec::new(),
+            observations: Vec::new(),
             live_keys: HashMap::new(),
             focus: Vec::new(),
             exposure_complete: true,
@@ -354,7 +358,11 @@ impl LearningHistory {
 
     /// Events, focus, live and strategic entries together (the shared cap).
     pub(crate) fn total_stored(&self) -> usize {
-        self.events.len() + self.focus.len() + self.live_abstich.len() + self.strategic.len()
+        self.events.len()
+            + self.focus.len()
+            + self.live_abstich.len()
+            + self.strategic.len()
+            + self.observations.len()
     }
 
     /// Deliberately forgets every attempt and event. The attempt counter is
@@ -363,6 +371,7 @@ impl LearningHistory {
         self.focus.clear();
         self.live_abstich.clear();
         self.strategic.clear();
+        self.observations.clear();
         self.live_keys.clear();
         self.exposure_complete = false;
         self.attempts.clear();
@@ -394,6 +403,9 @@ impl LearningHistory {
     /// [`LearningError::InvalidProvenance`]. Format 1 knows no training:
     /// training content in it is [`LearningError::InvalidContext`].
     pub(crate) fn validate(&mut self) -> Result<(), LearningError> {
+        if self.format < 8 && !self.observations.is_empty() {
+            return Err(LearningError::InvalidProvenance);
+        }
         if self.format < 7 && !self.strategic.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
@@ -438,7 +450,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5 | 6 => {
+            5..=7 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -473,6 +485,7 @@ impl LearningHistory {
         self.validate_focus()?;
         self.validate_live_abstich()?;
         self.validate_strategic()?;
+        self.validate_observations()?;
         self.keys = keys;
         self.lessons = lessons;
         self.refused = false;
@@ -580,6 +593,7 @@ impl LearningHistory {
             _ => Observations::Several,
         };
         LearningSummary {
+            observation_responses: self.observation_counts(),
             rows,
             totals,
             responses,
@@ -850,6 +864,9 @@ pub enum Observations {
 /// The overview of a history. Descriptive only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LearningSummary {
+    /// Observation responses of catalogue sessions (own row; counts only).
+    #[serde(default)]
+    pub observation_responses: crate::training::ObservationCounts,
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.

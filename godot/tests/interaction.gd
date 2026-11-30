@@ -1664,7 +1664,8 @@ func learning_flow(lang: String) -> void:
 		await process_frame
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "PartnerOvertaking", "HandStructure", "GameValue"]:
+	var observed_steps := 0
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "PartnerOvertaking"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1687,7 +1688,31 @@ func learning_flow(lang: String) -> void:
 		else:
 			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
-		assert(focus["settled"] and focus["entry"]["action"].has("Answer"))
+		var step = focus["observation"]
+		if step != null:
+			# The observation step: answer stored, feedback and answer hidden,
+			# typed options only, Retry/Next and a second answer closed.
+			assert(step["pending"] and not focus["settled"] and focus["feedback"] == null)
+			assert(focus["entry"]["action"] == "Presented")
+			var option_buttons: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children().filter(
+				func(b): return b.text == table._observation_label(step["options"][0]))
+			assert(option_buttons.size() == 1)
+			assert(table.get_node("TrainingWindow/Content/Controls/Next").disabled and table.get_node("TrainingWindow/Content/Controls/Answer").disabled)
+			assert(text.text.contains(table.texts.tr_key("godot-focus-observe-title")))
+			for option in step["options"]:
+				assert(table._observation_label(option) != "")
+			if family == "SideCardVulnerability" and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+				table.get_node("TrainingWindow").popup_centered()
+				await process_frame
+				table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
+				await RenderingServer.frame_post_draw
+				assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("observation-" + lang + ".png")) == OK)
+			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
+			focus = JSON.parse_string(table.app.focus_view())
+			assert(focus["observation"]["response"] != null and not focus["observation"]["pending"])
+			assert(text.text.contains(table.texts.tr_key("godot-focus-observed-supported" if focus["observation"]["matching"] else "godot-focus-observed-other")))
+			observed_steps += 1
+		assert(focus["settled"] and focus["entry"]["action"].has("Answer") and focus["feedback"] != null)
 		if family == "HandStructure" or family == "GameValue":
 			var given: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(given["given"] == given["expected"])
@@ -1704,6 +1729,19 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
+	assert(observed_steps == 3, "proven void, side card and partner overtaking offer the step; remaining Trumpf does not")
+	# Skip and Help belong to the step while it is open; the answer is untouched.
+	table.get_node("TrainingWindow/Content/Controls/Retry").pressed.emit()
+	table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
+	table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
+	var helped_step: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(helped_step["observation"]["pending"] and helped_step["feedback"] != null and not helped_step["settled"])
+	assert(helped_step["entry"]["action"] == "Presented" and not helped_step["entry"]["assisted"])
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	var skipped_step: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(skipped_step["settled"] and skipped_step["observation"]["response"] == "Skipped")
+	assert(skipped_step["entry"]["action"].has("Answer") and not skipped_step["entry"]["assisted"])
+	assert(text.text.contains(table.texts.tr_key("godot-focus-observation-skipped")))
 	table.get_node("TrainingWindow/Content/Close").pressed.emit()
 	assert(not table.training_active and table.app.training_view() == "")
 	assert(table.app.view() == game_before, "the running game is untouched")
@@ -1718,6 +1756,9 @@ func learning_flow(lang: String) -> void:
 	assert(summary.text.contains(table.texts.tr_key("learning-context-training")))
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-trumpf")))
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-voids")))
+	var observed: Dictionary = rows["observation_responses"]
+	assert(observed["responses"] == 4 and observed["chosen"] == 3 and observed["skipped"] == 1)
+	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 4, "chosen": 3, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
 	assert(summary.text.contains(table.texts.tr_key("learning-observed", {"count": int(rows["totals"]["opportunities"]), "attempts": int(rows["attempts"])})))
 	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 		await process_frame
