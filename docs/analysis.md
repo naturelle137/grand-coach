@@ -117,6 +117,19 @@ It reuses one `Analysis`; it runs no search of its own.
   for every set of places, the cards allowed only there fit (Hall's
   condition). Conditions are checked jointly; a Trumpf count or a void
   alone proves nothing for a seat.
+- `mechanism::null_overtake(view, card)` answers, for the Null declarer's
+  view only, whether a defender playing later can take the trick from the
+  declarer's currently winning card: in every (`Certain`), some
+  (`Possible`) or no (`Never`) consistent hidden distribution. By Null
+  order and forced following it holds if and only if a later defender
+  holds a card of the led suit above the card (Buben in their suit, Zehn
+  low); with none of the suit it must discard. It is the defenders'
+  ability, not their choice. Same exact Hall check over both later hands
+  and an unknown Skat, no sampling or evaluator. Refused (`None`): other
+  games or seats, no later defender (declarer last), a card that does not
+  win the trick so far, an inconsistent view. Ouvert is handled, as the
+  declarer's view hides the defenders' hands. `mechanisms` and `absence`
+  stay unchanged and empty in Null.
 - `preplay` (D-57) gives the bidder or declarer before card play exact
   observations, from the view and the rules only: per Farbspiel and
   Grand the own Buben, Trumpf and Spitzen (`Structure`), per game type

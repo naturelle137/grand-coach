@@ -20,7 +20,7 @@ use skat_analysis::lesson::{
     TRUMPF_VULNERABILITY, Unmet, catalogue, compare, gather,
 };
 use skat_analysis::mechanism::{
-    Abstich, Certainty, Mechanism, MechanismKind, Overtake, mechanisms,
+    Abstich, Certainty, Mechanism, MechanismKind, Overtake, Overtaking, mechanisms, null_overtake,
 };
 use skat_analysis::sampling::HiddenCards;
 use skat_analysis::{Budget, analyze};
@@ -1007,4 +1007,162 @@ fn mechanisms_match_an_exhaustive_reference_on_many_positions() {
     // something: possible and certain for both mechanisms.
     assert!(compared > 1000, "{compared}");
     assert!(found.iter().all(|&n| n > 0), "{found:?}");
+}
+
+// --- Null: can a later defender take the declarer's winning card? --------
+
+/// A seeded Null Hand game played to `cards` random cards, MH declarer.
+fn null_position(seed: u64, cards: usize, ouvert: bool) -> Option<Game> {
+    let mut g = Game::new(seed, RuleConfig::default());
+    let mut played = 0;
+    let mut step = seed;
+    while played < cards {
+        decline_kontra(&mut g);
+        let action = match g.phase() {
+            Phase::Reizen if g.bid() == 0 && g.legal_actions().contains(&Action::Bid(23)) => {
+                Action::Bid(23)
+            }
+            Phase::Reizen => Action::Pass,
+            Phase::SkatAufnahme => Action::Hand,
+            Phase::Ansage if ouvert => Action::Announce(Announcement {
+                ouvert: true,
+                ..Announcement::plain(GameType::Null)
+            }),
+            Phase::Ansage => announce(GameType::Null),
+            Phase::Spiel => {
+                let legal = g.legal_actions();
+                step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                played += 1;
+                legal[(step >> 33) as usize % legal.len()]
+            }
+            _ => return None,
+        };
+        g.apply(action)
+            .unwrap_or_else(|e| panic!("{action:?}: {e:?}"));
+    }
+    decline_kontra(&mut g);
+    (g.phase() == Phase::Spiel).then_some(g)
+}
+
+/// The specification in plain code: a later defender can take the trick if
+/// some legal card of its hand beats the declarer's card.
+fn null_reference(
+    view: &PlayerView,
+    card: Card,
+    worlds: &[skat_analysis::sampling::World],
+) -> Option<Overtaking> {
+    let game = GameType::Null;
+    let before: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+    let led = before.first().copied().unwrap_or(card);
+    let mut best = led;
+    for &b in &before {
+        if game.beats(b, best, led) {
+            best = b;
+        }
+    }
+    let leader = view.current_trick.leader.unwrap_or(view.seat);
+    let later: Vec<Seat> = (before.len() + 1..3)
+        .map(|i| Seat::from_index(leader.index() + i))
+        .collect();
+    if later.is_empty() || (!before.is_empty() && !game.beats(card, best, led)) {
+        return None;
+    }
+    let takes = |w: &skat_analysis::sampling::World| {
+        later.iter().any(|s| {
+            legal_cards(game, w.hands[s.index()], Some(led))
+                .iter()
+                .any(|c| game.beats(c, card, led))
+        })
+    };
+    let n = worlds.iter().filter(|w| takes(w)).count();
+    Some(match n {
+        0 => Overtaking::Never,
+        n if n == worlds.len() => Overtaking::Certain,
+        _ => Overtaking::Possible,
+    })
+}
+
+fn compare_null(seeds: std::ops::Range<u64>, ouvert: bool) -> [usize; 3] {
+    let mut found = [0usize; 3];
+    for seed in seeds {
+        for cards in [18, 19, 20, 21, 22, 23, 24, 25, 26, 27] {
+            let Some(g) = null_position(seed, cards, ouvert) else {
+                continue;
+            };
+            let view = to_move(&g);
+            let Ok(hidden) = HiddenCards::from_view(&view) else {
+                panic!("seed {seed}: inconsistent view");
+            };
+            let Some(worlds) = hidden.enumerate(20_000) else {
+                continue;
+            };
+            for &action in &view.legal_actions {
+                let Action::Play(card) = action else { continue };
+                let got = null_overtake(&view, card);
+                let expected = if view.declarer == Some(view.seat) {
+                    null_reference(&view, card, &worlds)
+                } else {
+                    None
+                };
+                assert_eq!(
+                    got.as_ref().map(|n| n.outcome),
+                    expected,
+                    "seed {seed}, {cards} cards, {card:?}"
+                );
+                if let Some(n) = got {
+                    found[n.outcome as usize] += 1;
+                    // The card sets agree with the enumeration too.
+                    let may: CardSet = n
+                        .higher_unseen
+                        .iter()
+                        .filter(|&h| {
+                            worlds
+                                .iter()
+                                .any(|w| n.later.iter().any(|s| w.hands[s.index()].contains(h)))
+                        })
+                        .collect();
+                    assert_eq!(n.higher_possible, may, "seed {seed}, {card:?}");
+                }
+                // Mechanisms stay empty in Null.
+                assert!(mechanisms(&view, action).is_empty());
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn null_overtake_matches_an_exhaustive_reference() {
+    let found = compare_null(0..400, false);
+    assert!(found.iter().all(|&n| n > 0), "{found:?}");
+}
+
+#[test]
+fn null_overtake_in_an_ouvert_game_matches_the_reference() {
+    let found = compare_null(0..100, true);
+    assert!(found.iter().sum::<usize>() > 0, "{found:?}");
+}
+
+#[test]
+fn null_overtake_is_refused_outside_its_position() {
+    // Defender views and non-Null games are refused.
+    let g = play(herz_deal(), &[Action::Hand, announce(HERZ)], &["SA"]);
+    let view = to_move(&g);
+    for &a in &view.legal_actions {
+        let Action::Play(card) = a else { continue };
+        assert_eq!(null_overtake(&view, card), None);
+    }
+    let g = null_position(3, 14, false).expect("position");
+    let view = to_move(&g);
+    if view.declarer != Some(view.seat) {
+        for &a in &view.legal_actions {
+            let Action::Play(card) = a else { continue };
+            assert_eq!(null_overtake(&view, card), None);
+        }
+    }
+    // A card that is not held.
+    let foreign = Card::new(Suit::Kreuz, Rank::Sieben);
+    if !view.hand.contains(foreign) {
+        assert_eq!(null_overtake(&view, foreign), None);
+    }
 }
