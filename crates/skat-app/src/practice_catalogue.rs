@@ -10,8 +10,10 @@ pub use reserved::{RESERVED_CASES, ValidationSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
-pub use skat_analysis::mechanism::{Certainty, Mechanism, MechanismKind, NextLead};
-use skat_analysis::mechanism::{absence, mechanisms, next_lead};
+pub use skat_analysis::mechanism::{
+    Certainty, Mechanism, MechanismKind, NextLead, NullOvertake, Overtaking,
+};
+use skat_analysis::mechanism::{absence, mechanisms, next_lead, null_overtake};
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
 use skat_core::{
@@ -19,7 +21,7 @@ use skat_core::{
     RuleConfig, Seat, Suit,
 };
 
-/// The seven bounded practice families. Independent of persisted training topics.
+/// The eight bounded practice families. Independent of persisted training topics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
@@ -37,6 +39,9 @@ pub enum PracticeFamily {
     /// Who leads the next trick after the last card of this one, and where
     /// the declarer then plays (seat order).
     NextLead,
+    /// Whether a later defender can still take the trick from the Null
+    /// declarer's winning card (possible, certain or absent).
+    NullOvertaking,
 }
 
 impl PracticeFamily {
@@ -80,8 +85,8 @@ const SIDE_CERTAIN: u8 = 20;
 /// are the Pik-Farbspiel transfer cases of three families; 26..=28 and
 /// 29..=31 are the pre-play hand-structure and game-value families; 32 and 33
 /// are the Pik-Farbspiel pair of the side-card family; 34..=37 are the
-/// next-lead family.
-pub const PRACTICE_CASES: [PracticeCase; 30] = [
+/// next-lead family; 38..=41 are the Null overtaking family.
+pub const PRACTICE_CASES: [PracticeCase; 34] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -114,6 +119,10 @@ pub const PRACTICE_CASES: [PracticeCase; 30] = [
     PracticeCase { index: 35 },
     PracticeCase { index: 36 },
     PracticeCase { index: 37 },
+    PracticeCase { index: 38 },
+    PracticeCase { index: 39 },
+    PracticeCase { index: 40 },
+    PracticeCase { index: 41 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -145,6 +154,13 @@ pub enum PracticeQuestion {
     /// played last in the trick, and at which position the declarer then
     /// plays. No preference over other legal cards.
     NextLead {
+        /// The hypothetical card.
+        action: Action,
+    },
+    /// Null declarer: can a defender playing later in this trick still take
+    /// it from this hypothetical winning card? Answered by ability only
+    /// (possible, certain or absent), never by a best card.
+    NullOvertake {
         /// The hypothetical card.
         action: Action,
     },
@@ -186,6 +202,9 @@ pub enum PracticeFeedback {
     /// The next leader and the declarer's position; None means the card is
     /// not a legal third card of a Farbspiel or Grand trick.
     NextLead(Option<NextLead>),
+    /// The later defenders' ability to take the trick; None means the card
+    /// is not a legal, so-far winning declarer card in Null with a later seat.
+    NullOvertake(Option<NullOvertake>),
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -256,6 +275,10 @@ impl PracticePosition {
             PracticeQuestion::NextLead { action } => {
                 PracticeFeedback::NextLead(next_lead(&self.view, action))
             }
+            PracticeQuestion::NullOvertake {
+                action: Action::Play(card),
+            } => PracticeFeedback::NullOvertake(null_overtake(&self.view, card)),
+            PracticeQuestion::NullOvertake { .. } => PracticeFeedback::NullOvertake(None),
             PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
                 preplay::commitment(&self.view)
                     .and_then(|bid| {
@@ -406,7 +429,24 @@ impl PracticePosition {
                     );
                 }
             }
-            PracticeQuestion::Consequence { .. }
+            PracticeQuestion::NullOvertake {
+                action: Action::Play(card),
+            } => {
+                // Exact from the led suit's cards on the table, the own hand
+                // (what is held is not unseen), voids shown by earlier play and
+                // who plays later. The named card is part of the question.
+                if null_overtake(v, card).is_some() {
+                    let class = game.follow(card);
+                    found.push(Observation::SeatOrder);
+                    if !(v.hand & game.cards_of(class)).is_empty() {
+                        found.push(Observation::OwnHand);
+                    }
+                    found.extend(cards_of(class));
+                    found.extend(self.void_evidence(class, [true; 3]));
+                }
+            }
+            PracticeQuestion::NullOvertake { .. }
+            | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
         }
@@ -468,6 +508,10 @@ impl PracticeCase {
                 "next-lead.changed",
                 "next-lead.boundary",
                 "next-lead.transfer",
+                "null-overtaking.intro",
+                "null-overtaking.changed",
+                "null-overtaking.boundary",
+                "null-overtaking.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -505,6 +549,7 @@ impl PracticeCase {
             29..=31 => return Some(GameValue),
             32 | 33 => return Some(SideCardVulnerability),
             34..=37 => return Some(NextLead),
+            38..=41 => return Some(NullOvertaking),
             _ => {}
         }
         if self.index >= 12 {
@@ -535,7 +580,7 @@ impl PracticeCase {
                 CaseRole::Changed,
                 CaseRole::Boundary,
                 CaseRole::Changed,
-            ][usize::from(self.index - 34)];
+            ][usize::from((self.index - 34) % 4)];
         }
         if self.index >= 32 {
             return CaseRole::Changed;
@@ -578,8 +623,9 @@ impl PracticeCase {
         if !phase_ok || view.legal_actions.is_empty() {
             return Err(CatalogueError::InvalidPosition);
         }
-        if let PracticeQuestion::Consequence { action, .. } | PracticeQuestion::NextLead { action } =
-            definition.question
+        if let PracticeQuestion::Consequence { action, .. }
+        | PracticeQuestion::NextLead { action }
+        | PracticeQuestion::NullOvertake { action } = definition.question
             && !view.legal_actions.contains(&action)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -821,6 +867,120 @@ impl PracticeCase {
         d.anchors[1].insert(middle);
         d.played = vec![led, middle];
         d.question = PracticeQuestion::NextLead {
+            action: Action::Play(card),
+        };
+        d
+    }
+
+    /// Null declarer positions: the declarer's card wins the trick so far and
+    /// the question is whether a later defender can still take it. Hands are
+    /// anchored for the acting declarer; the others come from the seed and
+    /// never enter the view. Reference answers are written by hand in
+    /// `docs/practice-catalogue.md`.
+    fn null_overtaking_definition(self, mut d: Definition) -> Definition {
+        use Rank::*;
+        use Seat::*;
+        use Suit::*;
+        let c = Card::new;
+        let set =
+            |cards: &[(Suit, Rank)]| -> CardSet { cards.iter().map(|&(s, r)| c(s, r)).collect() };
+        d.game = GameType::Null;
+        let card = match self.index {
+            // Declarer M plays second: V leads Karo 7, M plays Karo 9.
+            38 => {
+                d.declarer = Mittelhand;
+                d.anchors[1] = set(&[
+                    (Karo, Neun),
+                    (Karo, Dame),
+                    (Kreuz, Acht),
+                    (Kreuz, Zehn),
+                    (Pik, Sieben),
+                    (Pik, Neun),
+                    (Pik, Koenig),
+                    (Herz, Acht),
+                    (Herz, Neun),
+                    (Herz, Ass),
+                ]);
+                d.anchors[0].insert(c(Karo, Sieben));
+                d.played = vec![c(Karo, Sieben)];
+                c(Karo, Neun)
+            }
+            // Declarer V leads first: Pik 8 with six higher Pik unseen.
+            39 => {
+                d.declarer = Vorhand;
+                d.anchors[0] = set(&[
+                    (Pik, Sieben),
+                    (Pik, Acht),
+                    (Kreuz, Acht),
+                    (Kreuz, Neun),
+                    (Herz, Sieben),
+                    (Herz, Zehn),
+                    (Herz, Dame),
+                    (Karo, Acht),
+                    (Karo, Koenig),
+                    (Karo, Ass),
+                ]);
+                c(Pik, Acht)
+            }
+            // Declarer M plays second: V leads Herz 8, M plays the low Zehn
+            // holding Dame, König and Ass; only the Bube is higher.
+            40 => {
+                d.declarer = Mittelhand;
+                d.anchors[1] = set(&[
+                    (Herz, Zehn),
+                    (Herz, Dame),
+                    (Herz, Koenig),
+                    (Herz, Ass),
+                    (Kreuz, Sieben),
+                    (Kreuz, Neun),
+                    (Pik, Acht),
+                    (Pik, Zehn),
+                    (Karo, Sieben),
+                    (Karo, Koenig),
+                ]);
+                d.anchors[0].insert(c(Herz, Acht));
+                d.played = vec![c(Herz, Acht)];
+                c(Herz, Zehn)
+            }
+            // Declarer V leads Kreuz 7 and M discards Pik 9 (void in Kreuz);
+            // H wins with Kreuz 8 and leads Kreuz 9. V plays second.
+            _ => {
+                d.declarer = Vorhand;
+                d.anchors[0] = set(&[
+                    (Kreuz, Sieben),
+                    (Kreuz, Zehn),
+                    (Kreuz, Bube),
+                    (Pik, Sieben),
+                    (Pik, Acht),
+                    (Herz, Sieben),
+                    (Herz, Acht),
+                    (Karo, Sieben),
+                    (Karo, Acht),
+                    (Karo, Neun),
+                ]);
+                d.anchors[1] = set(&[
+                    (Pik, Neun),
+                    (Pik, Zehn),
+                    (Pik, Dame),
+                    (Herz, Neun),
+                    (Herz, Zehn),
+                    (Herz, Koenig),
+                    (Karo, Zehn),
+                    (Karo, Bube),
+                    (Karo, Dame),
+                    (Karo, Ass),
+                ]);
+                d.anchors[2] = set(&[(Kreuz, Acht), (Kreuz, Neun)]);
+                d.played = vec![
+                    c(Kreuz, Sieben),
+                    c(Pik, Neun),
+                    c(Kreuz, Acht),
+                    c(Kreuz, Neun),
+                ];
+                c(Kreuz, Bube)
+            }
+        };
+        d.question = PracticeQuestion::NullOvertake {
             action: Action::Play(card),
         };
         d
@@ -1242,6 +1402,7 @@ impl PracticeCase {
                 d.question = consequence(Karo, Ass, MechanismKind::Abstich);
             }
             34..=37 => return Ok(self.next_lead_definition(d)),
+            38..=41 => return Ok(self.null_overtaking_definition(d)),
             26..=31 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -1737,6 +1898,195 @@ mod tests {
         // A card that is not legal, or not a play, has no deduction.
         assert_eq!(lead(Card::new(Kreuz, Ass)), None);
         assert_eq!(next_lead(p.view(), Action::Pass), None);
+    }
+
+    // Independent reference (docs/practice-catalogue.md, Null overtaking
+    // family): the declarer's card wins the trick so far; can a later
+    // defender take it? The answers are written by hand and checked against
+    // an enumeration of every compatible placement of the led suit's unseen
+    // cards (the other unseen cards fill the remaining places freely).
+    #[test]
+    fn null_overtaking_cases_match_reference_and_enumeration() {
+        use Overtaking::{Certain as All, Never as None_, Possible as Some_};
+        // (index, id, declarer, card, hand-written answer, later seats,
+        // seats publicly void in the led suit)
+        let reference = [
+            (
+                38u8,
+                "null-overtaking.intro",
+                Mittelhand,
+                Card::new(Karo, Neun),
+                Some_,
+                vec![Hinterhand],
+                vec![],
+            ),
+            (
+                39,
+                "null-overtaking.changed",
+                Vorhand,
+                Card::new(Pik, Acht),
+                All,
+                vec![Mittelhand, Hinterhand],
+                vec![],
+            ),
+            (
+                40,
+                "null-overtaking.boundary",
+                Mittelhand,
+                Card::new(Herz, Zehn),
+                Some_,
+                vec![Hinterhand],
+                vec![],
+            ),
+            (
+                41,
+                "null-overtaking.transfer",
+                Vorhand,
+                Card::new(Kreuz, Bube),
+                None_,
+                vec![Mittelhand],
+                vec![Mittelhand],
+            ),
+        ];
+        let mut wires = Vec::new();
+        for (index, id, declarer, card, answer, later, void) in reference {
+            let case = PracticeCase { index };
+            let d = case.definition().unwrap();
+            assert_eq!(case.id(), id);
+            assert_eq!((case.seed(), case.version()), (500 + u64::from(index), 1));
+            assert_eq!(case.family(), Some(PracticeFamily::NullOvertaking));
+            assert_eq!(PracticeCase::find(id, 1), Some(case));
+            assert_eq!((d.game, d.declarer), (GameType::Null, declarer));
+            let action = Action::Play(card);
+            assert_eq!(d.question, PracticeQuestion::NullOvertake { action });
+            let p = case.position().unwrap();
+            let view = p.view();
+            assert_eq!(view.seat, declarer);
+            assert_eq!(view.own_skat, None, "Hand game: Skat stays unknown");
+            assert!(view.legal_actions.contains(&action) && view.legal_actions.len() > 1);
+            let PracticeFeedback::NullOvertake(Some(found)) = p.feedback() else {
+                panic!("{id}: supported")
+            };
+            assert_eq!((found.outcome, &found.later), (answer, &later), "{id}");
+
+            // Enumeration over the led suit's unseen cards.
+            let led = card.suit();
+            let seen: CardSet = view
+                .tricks
+                .iter()
+                .flat_map(|t| t.cards)
+                .chain(view.current_trick.cards.iter().flatten().copied())
+                .chain(view.hand.iter())
+                .collect();
+            let unseen: Vec<Card> = GameType::Null
+                .cards_of(GameType::Null.follow(card))
+                .iter()
+                .filter(|c| !seen.contains(*c) && c.suit() == led)
+                .collect();
+            let higher = |c: &Card| GameType::Null.beats(*c, card, card);
+            let others: Vec<Seat> = Seat::ALL.into_iter().filter(|&s| s != declarer).collect();
+            let mut cap = [0usize; 4];
+            for (i, s) in others.iter().enumerate() {
+                cap[i] = usize::from(view.hand_sizes[s.index()]);
+            }
+            cap[2] = 2; // the unseen Skat
+            let (mut some, mut every) = (false, true);
+            let mut count = 0u32;
+            for code in 0..3usize.pow(unseen.len() as u32) {
+                let mut left = cap;
+                let mut taken = false;
+                let mut ok = true;
+                for (i, c) in unseen.iter().enumerate() {
+                    let slot = code / 3usize.pow(i as u32) % 3; // 0,1: defenders; 2: Skat
+                    if slot < 2 && void.contains(&others[slot]) {
+                        ok = false;
+                    }
+                    if left[slot] == 0 {
+                        ok = false;
+                    } else {
+                        left[slot] -= 1;
+                    }
+                    taken |= slot < 2 && higher(c) && later.contains(&others[slot]);
+                }
+                if ok {
+                    count += 1;
+                    some |= taken;
+                    every &= taken;
+                }
+            }
+            assert!(count > 0);
+            let enumerated = match (some, every) {
+                (false, _) => None_,
+                (true, false) => Some_,
+                (true, true) => All,
+            };
+            assert_eq!(
+                enumerated, answer,
+                "{id}: enumeration of {count} placements"
+            );
+
+            // Alternate hidden deals with the same anchors: identical view,
+            // prompt and feedback; the real hands show the same ability.
+            let (mut wins, mut checked) = (0, 0);
+            for seed in 0..300 {
+                let Ok(deal) = d.deal(seed) else { continue };
+                let Ok(game_state) = d.replay_deal(deal) else {
+                    continue;
+                };
+                assert_eq!(game_state.view(declarer), *view);
+                let twin = PracticePosition {
+                    view: game_state.view(declarer),
+                    question: d.question,
+                };
+                assert_eq!(twin.feedback(), p.feedback());
+                assert_eq!(twin.accepted_observations(), p.accepted_observations());
+                let can = later
+                    .iter()
+                    .any(|&s| deal.hand(s).iter().any(|c| c.suit() == led && higher(&c)));
+                wins += usize::from(can);
+                checked += 1;
+            }
+            assert!(checked >= 100, "{id}: {checked}");
+            match answer {
+                All => assert_eq!(wins, checked, "{id}: certain in every deal"),
+                None_ => assert_eq!(wins, 0, "{id}: absent in every deal"),
+                Some_ => assert!(0 < wins && wins < checked, "{id}: {wins}/{checked}"),
+            }
+            wires.push(serde_json::to_value(&p).unwrap());
+        }
+        for i in 0..4 {
+            for j in i + 1..4 {
+                assert_ne!(wires[i], wires[j]);
+            }
+        }
+        // Exactly the three answers occur; the boundary Zehn is beaten only
+        // by the Bube of its suit; the proven void keeps the Bube safe.
+        let p = PracticeCase { index: 40 }.position().unwrap();
+        let PracticeFeedback::NullOvertake(Some(o)) = p.feedback() else {
+            panic!()
+        };
+        assert_eq!(
+            o.higher_unseen,
+            [Card::new(Herz, Bube)].into_iter().collect()
+        );
+        let p = PracticeCase { index: 41 }.position().unwrap();
+        let PracticeFeedback::NullOvertake(Some(o)) = p.feedback() else {
+            panic!()
+        };
+        assert!(!o.higher_unseen.is_empty() && o.higher_possible.is_empty());
+        // Not a legal card, or not a play, has no deduction.
+        let ask = |action| PracticePosition {
+            view: p.view.clone(),
+            question: PracticeQuestion::NullOvertake { action },
+        };
+        assert_eq!(
+            ask(Action::Play(Card::new(Karo, Neun))).feedback(),
+            PracticeFeedback::NullOvertake(None)
+        );
+        assert_eq!(
+            ask(Action::Pass).feedback(),
+            PracticeFeedback::NullOvertake(None)
+        );
     }
 
     #[test]
@@ -2318,7 +2668,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 28] = [
+            const DEALS_V1: [u64; 32] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -2347,6 +2697,10 @@ mod tests {
                 11379503425428640820,
                 8329141979056893392,
                 3901882471373919560,
+                12167156562505467320,
+                11929996127328579668,
+                1988096197202869804,
+                126169107942826800,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

@@ -16,7 +16,7 @@ use crate::practice_catalogue::{
     CaseRole, Certainty, HandFact, Mechanism, Observation, PRACTICE_CASES, PracticeCase,
     PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
-use skat_analysis::mechanism::NextLead;
+use skat_analysis::mechanism::{NextLead, Overtaking};
 use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -229,6 +229,11 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .min()
             .map(FocusAnswer::Value),
         PracticeFeedback::NextLead(lead) => lead.map(FocusAnswer::NextLead),
+        PracticeFeedback::NullOvertake(o) => o.as_ref().map(|o| match o.outcome {
+            Overtaking::Never => FocusAnswer::Absent,
+            Overtaking::Possible => FocusAnswer::Possible,
+            Overtaking::Certain => FocusAnswer::Certain,
+        }),
         PracticeFeedback::Consequences(ms) => {
             let certainty = |m: &Mechanism| match m {
                 Mechanism::Abstich(m) => m.certainty,
@@ -408,7 +413,7 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
         PracticeQuestion::NextLead { .. } => matches!(given, FocusAnswer::NextLead(_)),
-        PracticeQuestion::Consequence { .. } => !matches!(
+        PracticeQuestion::Consequence { .. } | PracticeQuestion::NullOvertake { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),
