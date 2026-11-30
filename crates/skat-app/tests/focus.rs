@@ -501,3 +501,55 @@ fn counting_and_mechanism_families_refuse_the_next_lead_answer() {
         assert!(s.execute_focus(C::Answer(lead), &mut h, true).is_err());
     }
 }
+
+// Hand-derived references: docs/practice-catalogue.md (Null overtaking family).
+#[test]
+fn null_overtaking_family_scores_hand_derived_answers_and_rejects_other_shapes() {
+    use skat_app::practice_catalogue::NextLead;
+    let answers = [R::Possible, R::Certain, R::Possible, R::Absent];
+    let wrong = [R::Absent, R::Possible, R::Certain, R::Possible];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::NullOvertaking, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::NullOvertake { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        assert_eq!(v.position.hand.len(), if i == 3 { 9 } else { 10 });
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(wrong[i]));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        let lead = R::NextLead(NextLead {
+            leader: skat_app::Seat::Vorhand,
+            declarer_position: 1,
+        });
+        for other in [R::Count(1), R::Value(1), lead] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
+
+#[test]
+fn next_lead_family_refuses_the_possibility_answers() {
+    let mut h = LearningHistory::new();
+    let mut s = start(F::NextLead, &mut h);
+    assert!(
+        s.execute_focus(C::Answer(R::Possible), &mut h, true)
+            .is_err()
+    );
+}

@@ -133,6 +133,36 @@ step is offered: the two table cards and the seat order name the winner; the
 own hand and Trumpf count do not. Stored answers and history formats are
 unchanged.
 
+An eighth family, Null overtaking, asks the Null declarer (seeds 538-541,
+revision 1, Hand games, so the Skat stays unknown) whether a defender playing
+later in the trick can still take it from the named legal card, which wins
+the trick so far: **possible** (some distributions of the hidden cards let a
+later defender hold a higher card of the led suit), **certain** (every one
+does) or **absent** (none does). In Null the suit order is 7 8 9 10 Bube Dame
+König Ass, the Bube belongs to its suit, and a defender who holds no card of
+the led suit must discard and cannot win. `skat_analysis::mechanism::null_overtake`
+computes it from the view alone; the answer reuses the shapes `Possible`,
+`Certain` and `Absent`, so stored answers need no migration. The feedback
+reports this ability only: not whether a defender will take the trick and not
+which card is best.
+
+| Stable ID | Seed | Role / position | Independent answer and reason |
+| --- | --- | --- | --- |
+| `null-overtaking.intro` | 538 | Introduction / declarer M, second seat | V leads Karo 7, M plays Karo 9 holding Karo Dame. Unseen higher Karo: 10, Bube, König, Ass. H may hold some (**possible**) but all four can sit with V (nine cards) or in the Skat, so not certain. |
+| `null-overtaking.changed` | 539 | Changed / declarer V, first seat | V leads Pik 8 holding Pik 7. Six higher Pik (9, 10, Bube, Dame, König, Ass) are unseen; the Skat holds at most two, so at least four lie with M and H: a later defender can take it in every distribution (**certain**). |
+| `null-overtaking.boundary` | 540 | Boundary / declarer M, second seat | V leads Herz 8, M plays the low Herz 10 holding Dame, König and Ass. Only the Bube is higher in Null; the Zehn is no top card. H may hold it or not (**possible**). |
+| `null-overtaking.transfer` | 541 | Changed / declarer V, second seat | Trick 1: V leads Kreuz 7, M discards Pik 9 (M is proven void in Kreuz), H wins with Kreuz 8 and leads Kreuz 9. V plays the Bube (or Zehn) second. Dame, König and Ass are unseen, but the only later defender is M, who cannot hold a Kreuz: **absent**. |
+
+The tests check the four answers by hand, enumerate every compatible placement
+of the led suit's unseen cards over both defenders and the Skat (respecting
+the published void and hand sizes) and require the enumeration to give the same
+answer, then replay 300 alternate hidden deals that complete the same anchors:
+the view, prompt, feedback and accepted observations are identical, and the
+real hands show a taker in every deal (certain), in no deal (absent) or in
+some (possible). The observation step is offered: the accepted set is the seat
+order, the led suit's table cards, the own hand and the void-proving cards,
+which is what bounds the unseen cards. No efficacy claim is made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -183,7 +213,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all seven families plus the original fixed
+The existing training entry offers all eight families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -244,6 +274,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Proven void (count above zero) | the led card and the non-following card of each void-proving trick |
 | Abstich / proven absence | own hand, Trumpf count, seat order, played cards of the card's suit or Trumpf, and void-proving cards of that suit |
 | Next lead | the two table cards and the seat order |
+| Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
 Where this names nothing, the step is omitted and never scored: remaining-Trumpf
@@ -280,7 +311,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play and next-lead families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead and Null overtaking families are Godot-only.
 
 The separate [reserved validation](validation54.md) uses eight additional
 identities outside `PRACTICE_CASES`. They never enter these public sequences.

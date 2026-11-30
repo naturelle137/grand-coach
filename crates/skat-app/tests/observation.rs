@@ -63,6 +63,19 @@ fn reference(id: &str) -> Vec<O> {
         "next-lead.changed" => vec![c(Pik, Zehn), c(Pik, Ass), O::SeatOrder],
         "next-lead.boundary" => vec![c(Herz, Neun), c(Herz, Sieben), O::SeatOrder],
         "next-lead.transfer" => vec![c(Karo, Zehn), c(Pik, Sieben), O::SeatOrder],
+        // Null overtaking: the led suit's table cards, the own cards of it,
+        // the seat order and, in the transfer case, the void-proving pair.
+        "null-overtaking.intro" => vec![c(Karo, Sieben), O::OwnHand, O::SeatOrder],
+        "null-overtaking.changed" => vec![O::OwnHand, O::SeatOrder],
+        "null-overtaking.boundary" => vec![c(Herz, Acht), O::OwnHand, O::SeatOrder],
+        "null-overtaking.transfer" => vec![
+            c(Kreuz, Sieben),
+            c(Pik, Neun),
+            c(Kreuz, Acht),
+            c(Kreuz, Neun),
+            O::OwnHand,
+            O::SeatOrder,
+        ],
         // Counts of Trumpf; zero voids; Null without Trumpf; no overtake:
         // provenance names no observation, so the step is omitted. Pre-play
         // structure and value questions have no trick to observe.
