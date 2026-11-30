@@ -238,7 +238,7 @@ fn live_help_skip_unanswered_duplicates_and_roundtrip_remain_separate() {
 
 #[test]
 fn live_empty_is_unsupported_never_absent_and_stale_commands_are_refused() {
-    for (which, card) in [(4, "SA"), (2, "HA"), (1, "SJ")] {
+    for (which, card) in [(1, "SJ"), (4, "CK")] {
         let mut s = fixture(which, false);
         let id = select(&mut s, card);
         assert!(s.live_abstich().unwrap().unsupported);
@@ -488,4 +488,192 @@ fn live_late_coach_results_stay_withheld() {
     assert!(s.live_abstich().unwrap().evidence.is_none());
     assert_eq!(s.export_current_recording_privileged().unwrap(), before);
     assert_eq!(answer(&mut s, id, A::Possible), R::Correct);
+}
+
+// Proven absence (version 2): fixture 4 discards C8 C7 and C9 was played, so
+// no Trumpf is unseen; nobody can trump SA.
+#[test]
+fn live_proven_absence_accepts_absent_and_scores_possible_and_certain_as_overstated_danger() {
+    for (given, response) in [
+        (A::Absent, R::Correct),
+        (A::Possible, R::FalsePresence),
+        (A::Certain, R::FalsePresence),
+    ] {
+        let mut s = fixture(4, false);
+        let id = select(&mut s, "SA");
+        assert_eq!((id.opponent, id.version), (Some(Seat::Mittelhand), 2));
+        let v = s.live_abstich().unwrap();
+        assert!(!v.unsupported && v.evidence.is_none() && v.absence.is_none());
+        assert_eq!(answer(&mut s, id, given), response);
+        let v = s.live_abstich().unwrap();
+        let a = v.absence.unwrap();
+        assert!(v.evidence.is_none() && a.trumpf_unseen.is_empty());
+        let mut h = LearningHistory::new();
+        let at = h.begin_attempt(AttemptKind::Series).unwrap();
+        persist(&mut h, at, &s);
+        let rows = reload(&h).live_abstich_summary();
+        assert_eq!(rows[0].1.scored, 1);
+        assert_eq!(rows[0].1.correct, u32::from(given == A::Absent));
+    }
+    // Counting proves absence without a Trumpf count of zero: MH must hold a
+    // Herz because HH cannot hold Trumpf and Karo cannot fill MH's hand.
+    let mut s = fixture(2, false);
+    let id = select(&mut s, "HA");
+    assert_eq!((id.opponent, id.version), (Some(Seat::Mittelhand), 2));
+    assert_eq!(answer(&mut s, id, A::Absent), R::Correct);
+    assert!(
+        !s.live_abstich()
+            .unwrap()
+            .absence
+            .unwrap()
+            .trumpf_unseen
+            .is_empty()
+    );
+    // Help reveals the facts and stays sticky.
+    let mut s = fixture(4, false);
+    let id = select(&mut s, "SA");
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.absence.is_some() && v.response.is_none());
+}
+
+// Near miss: one unseen Trumpf (C7) that MH may hold: Possible, never Absent.
+#[test]
+fn live_single_unseen_trumpf_is_a_near_miss_not_absence() {
+    let d = deal(
+        "CJ SJ HJ DJ CA CT CK CQ C8 SA",
+        "C9 HA HT HK HQ H9 DA DK DQ D7",
+        "ST SQ S9 S8 SK H8 H7 DT D9 D8",
+        "C7 S7",
+    );
+    let mut s = at_position(
+        d,
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Kreuz))),
+        ],
+        vec!["CJ", "C9", "D8"],
+    );
+    let id = select(&mut s, "SA");
+    assert_eq!((id.opponent, id.version), (Some(Seat::Mittelhand), 1));
+    assert_eq!(answer(&mut s, id, A::Absent), R::DeniedPossibility);
+    assert!(s.live_abstich().unwrap().absence.is_none());
+}
+
+// Exhaustive comparison with enumeration of every compatible hidden
+// distribution, Farbspiel and Grand, declarer and defender.
+#[test]
+fn live_absence_proof_matches_enumeration_of_all_compatible_distributions() {
+    use skat_analysis::mechanism::absence;
+    use skat_analysis::sampling::HiddenCards;
+    use skat_core::{Game, Phase, RuleConfig};
+    // [Farbe declarer, Farbe defender, Grand declarer, Grand defender] x [absent, present]
+    let mut seen = [[0usize; 2]; 4];
+    for seed in 0..300u64 {
+        let game_type = match seed % 3 {
+            0 => GameType::Grand,
+            1 => GameType::Farbe(Suit::ALL[(seed / 3 % 4) as usize]),
+            _ => GameType::Farbe(Suit::Herz),
+        };
+        for cards in [13, 16, 19, 22, 25, 28] {
+            let mut g = Game::new(seed, RuleConfig { kontra_re: false });
+            let (mut played, mut step) = (0, seed);
+            while played < cards && !g.legal_actions().is_empty() {
+                let legal = g.legal_actions();
+                let a = match g.phase() {
+                    Phase::Reizen if legal.contains(&Action::Bid(18)) && g.bid() == 0 => {
+                        Action::Bid(18)
+                    }
+                    Phase::Reizen => Action::Pass,
+                    Phase::SkatAufnahme => Action::Hand,
+                    Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+                    _ => {
+                        step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                        played += 1;
+                        legal[(step >> 33) as usize % legal.len()]
+                    }
+                };
+                g.apply(a).unwrap();
+            }
+            let Some(seat) = g.current_seat().filter(|_| g.phase() == Phase::Spiel) else {
+                continue;
+            };
+            let view = g.view(seat);
+            let Some(worlds) = HiddenCards::from_view(&view).unwrap().enumerate(20_000) else {
+                continue;
+            };
+            let game = view.contract.unwrap().game;
+            let declarer = view.declarer.unwrap();
+            let before: Vec<skat_core::Card> =
+                view.current_trick.cards.iter().flatten().copied().collect();
+            let leader = view.current_trick.leader.unwrap_or(seat);
+            for &act in &view.legal_actions {
+                let Action::Play(card) = act else { continue };
+                let led = before.first().copied().unwrap_or(card);
+                let mut best = led;
+                for &b in &before {
+                    if game.beats(b, best, led) {
+                        best = b;
+                    }
+                }
+                let wins = before.is_empty() || game.beats(card, best, led);
+                let later: Vec<Seat> = (before.len() + 1..3)
+                    .map(|i| Seat::from_index(leader.index() + i))
+                    .filter(|&x| seat == declarer || x == declarer)
+                    .collect();
+                let eligible = !game.is_trump(card)
+                    && matches!(card.rank(), skat_core::Rank::Ass | skat_core::Rank::Zehn)
+                    && game.follow(led) == game.follow(card)
+                    && wins
+                    && !later.is_empty();
+                let suit = game.cards_of(game.follow(card));
+                let none_can = worlds.iter().all(|w| {
+                    later.iter().all(|x| {
+                        let h = w.hands[x.index()];
+                        !((h & suit).is_empty() && !(h & game.trumps()).is_empty())
+                    })
+                });
+                let proof = absence(&view, card);
+                assert_eq!(
+                    proof.is_some(),
+                    eligible && none_can,
+                    "seed {seed} {card:?}"
+                );
+                if let Some(p) = proof {
+                    assert_eq!(p.seat, *later.iter().min_by_key(|s| s.index()).unwrap());
+                }
+                if eligible {
+                    let i = usize::from(matches!(game, GameType::Grand)) * 2
+                        + usize::from(seat != declarer);
+                    seen[i][usize::from(!none_can)] += 1;
+                }
+            }
+        }
+    }
+    assert!(seen.iter().all(|r| r[0] > 0 && r[1] > 0), "{seen:?}");
+}
+
+// Earlier unsupported (version 1) entries for a card that is now provably
+// absent still load unchanged; a version 2 entry cannot be tampered into one.
+#[test]
+fn live_old_unsupported_entry_for_provable_absence_loads_unchanged() {
+    let mut s = fixture(4, false);
+    let id = select(&mut s, "SA");
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    let value = serde_json::to_value(&h).unwrap();
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    let mut old = value.clone();
+    old["live_abstich"][0]["observation"]["id"]["version"] = serde_json::json!(1);
+    old["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::Value::Null;
+    let rows = load(&old).unwrap().live_abstich_summary();
+    assert_eq!((rows[0].1.unsupported, rows[0].1.scored), (1, 0));
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["version"] = serde_json::json!(1);
+    assert!(load(&bad).is_err());
+    assert_eq!(id.version, 2);
+    assert!(load(&value).is_ok());
 }
