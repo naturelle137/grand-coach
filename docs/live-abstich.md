@@ -91,6 +91,20 @@ The overview counts them per question kind
 without help, skipped), separate from the catalogue counts and from the
 answer categories. Counts only; no percentage, mastery or efficacy claim.
 
+## Practising from a settled question (#547)
+
+Once a question is settled (answer or skip recorded and, where offered, the
+observation step closed, so `LiveAbstichView::response` is shown) the Godot
+dialogue offers "Practise this theme" for the matching catalogue family: side-card
+vulnerability for the Abstich question, partner overtaking for the partner
+question (`LiveAbstichView::practice_family`). It is withheld before
+settlement, without a selection and for unsupported candidates. The button
+starts the same catalogue session as the menu (same entry, existing assistance
+choice and exposure record,
+[practice catalogue](practice-catalogue.md#starting-from-a-settled-live-question));
+no card, seat or evidence of the live position is passed. Closing returns to
+the unchanged game, recording, scores and question state. No efficacy claim.
+
 ## Durable observations
 
 History format 6 adds `live_abstich` entries to the existing single file; format 9

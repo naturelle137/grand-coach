@@ -313,6 +313,16 @@ catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
 learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead and Null overtaking families are Godot-only.
 
+## Starting from a settled live question
+
+After a settled live Abstich or partner-overtaking question
+([live-abstich](live-abstich.md#practising-from-a-settled-question-547)) the
+Godot dialogue offers the family `PracticeFamily::SideCardVulnerability` or
+`PartnerOvertaking`. It is the menu's entry (same view and exposure record,
+existing assistance choice); the live position is never an input and closing
+returns to the unchanged live game. Withheld before settlement and for
+unsupported candidates. No efficacy claim.
+
 The separate [reserved validation](validation54.md) uses eight additional
 identities outside `PRACTICE_CASES`. They never enter these public sequences.
 Format 5 retains their explicit protocol/build/exposure/timestamp and verbatim

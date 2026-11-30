@@ -37,6 +37,80 @@ use skat_core::{Action, Card, CardSet, Follow, GameType, Phase, PlayerView, Rank
 use crate::sampling::{Place, Slot, constraints};
 use crate::trick::TrickState;
 
+/// Proven Augen after a legal last-seat card completes the trick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct AugenBalance {
+    /// Augen in the completed trick.
+    pub trick_augen: u8,
+    /// Whether the declarer's side wins the trick.
+    pub declarer_wins: bool,
+    /// Proven declarer Augen, including the own known discard when available.
+    pub declarer_augen: u8,
+    /// Whether the declarer total excludes the unknown Skat.
+    pub declarer_lower_bound: bool,
+    /// Augen won by the defenders.
+    pub defenders_augen: u8,
+    /// Augen to 61 from the proven total; an upper bound if the Skat is unknown.
+    pub declarer_to_61: u8,
+    /// Augen still needed by the defenders to reach 60.
+    pub defenders_to_60: u8,
+    /// Augen still needed by the defenders to reach 31.
+    pub defenders_to_31: u8,
+}
+
+/// Count only the acting seat's known Augen after `card` completes a trick.
+/// No inference is made about the unknown Skat or the best move.
+pub fn augen_balance(view: &PlayerView, card: Card) -> Option<AugenBalance> {
+    let position = Position::of(view, card)?;
+    let contract = view.contract?;
+    if contract.ouvert
+        || view.current_seat != Some(view.seat)
+        || view.current_trick.cards[2].is_some()
+        || position.before.len() != 2
+        || Seat::from_index(position.leader.index() + 2) != view.seat
+    {
+        return None;
+    }
+    let state = TrickState::of(position.game, &view.current_trick);
+    let winner = if state.beaten_by(position.game, card) {
+        view.seat
+    } else {
+        state.best_seat?
+    };
+    let trick_augen = position.before.iter().map(|c| c.augen()).sum::<u8>() + card.augen();
+    let declarer_wins = winner == position.declarer;
+    let known_skat = if view.seat == position.declarer && !contract.hand {
+        view.own_skat
+    } else {
+        None
+    };
+    let mut declarer_augen = known_skat.map_or(0, CardSet::augen);
+    let mut defenders_augen = 0;
+    for trick in &view.tricks {
+        if trick.winner == position.declarer {
+            declarer_augen += trick.augen();
+        } else {
+            defenders_augen += trick.augen();
+        }
+    }
+    if declarer_wins {
+        declarer_augen += trick_augen;
+    } else {
+        defenders_augen += trick_augen;
+    }
+    Some(AugenBalance {
+        trick_augen,
+        declarer_wins,
+        declarer_augen,
+        declarer_lower_bound: known_skat.is_none(),
+        defenders_augen,
+        declarer_to_61: 61u8.saturating_sub(declarer_augen),
+        defenders_to_60: 60u8.saturating_sub(defenders_augen),
+        defenders_to_31: 31u8.saturating_sub(defenders_augen),
+    })
+}
+
 /// How sure a mechanism is, over the hidden distributions consistent with
 /// the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -609,3 +609,11 @@ A table master excludes higher cards outside own/played sets in its follow
 class only. It predicts neither the remaining declarer's reply nor the winner.
 The original #163 core witness covers every represented reply; the coach/app
 check complete permitted-view equality and actual observations separately.
+
+`mechanism::augen_balance(view, card)` counts the completed trick and each
+side's proven Augen for a legal last-seat card in non-Ouvert Farbspiel or
+Grand. The declarer's own known discard is included; an unknown Skat is
+excluded and the declarer total is marked as a lower bound. The result also
+reports the remaining Augen to 61 for the declarer and 60 and 31 for the
+defenders, without recommending a move. With an unknown Skat the declarer
+remainder is an upper bound, since the Skat could reduce it.

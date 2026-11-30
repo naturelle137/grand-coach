@@ -1166,3 +1166,171 @@ fn null_overtake_is_refused_outside_its_position() {
         assert_eq!(null_overtake(&view, foreign), None);
     }
 }
+
+#[test]
+fn augen_balance_matches_completed_tricks_in_seeded_games() {
+    use skat_analysis::mechanism::augen_balance;
+    let mut compared = 0;
+    for seed in 0..60 {
+        for played in (2..30).step_by(3) {
+            let Some(game) = random_position(seed, played) else {
+                continue;
+            };
+            let view = to_move(&game);
+            for &action in &view.legal_actions {
+                let Action::Play(card) = action else { continue };
+                let balance = augen_balance(&view, card).unwrap();
+                let mut after = game.clone();
+                after.apply(action).unwrap();
+                let completed = &after.view(view.seat).tricks;
+                let last = completed.last().unwrap();
+                let declarer = view.declarer.unwrap();
+                let declarer_points: u8 = completed
+                    .iter()
+                    .filter(|t| t.winner == declarer)
+                    .map(|t| t.augen())
+                    .sum();
+                let defender_points: u8 = completed
+                    .iter()
+                    .filter(|t| t.winner != declarer)
+                    .map(|t| t.augen())
+                    .sum();
+                assert_eq!(balance.trick_augen, last.augen());
+                assert_eq!(balance.declarer_wins, last.winner == declarer);
+                assert_eq!(balance.declarer_augen, declarer_points);
+                assert!(balance.declarer_lower_bound);
+                assert_eq!(balance.defenders_augen, defender_points);
+                assert_eq!(balance.declarer_to_61, 61u8.saturating_sub(declarer_points));
+                assert_eq!(
+                    balance.defenders_to_60,
+                    60u8.saturating_sub(defender_points)
+                );
+                assert_eq!(
+                    balance.defenders_to_31,
+                    31u8.saturating_sub(defender_points)
+                );
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > 1000, "{compared}");
+}
+
+#[test]
+fn augen_balance_known_skat_boundaries_and_refusals() {
+    use skat_analysis::mechanism::augen_balance;
+    let setup = [
+        Action::TakeSkat,
+        Action::Discard(cards("DA DT")),
+        announce(GameType::Grand),
+    ];
+    // MH wins with SA and leads HA, followed by HH; VH plays last.
+    let game = play(grand_deal(), &setup, &["S7", "SA", "S8", "HA", "H7"]);
+    let view = to_move(&game);
+    assert_eq!(view.seat, Seat::Vorhand);
+    let Action::Play(card) = view.legal_actions[0] else {
+        panic!()
+    };
+    let balance = augen_balance(&view, card).unwrap();
+    assert!(!balance.declarer_lower_bound);
+    let mut unknown = view.clone();
+    unknown.own_skat = None;
+    let lower = augen_balance(&unknown, card).unwrap();
+    assert!(lower.declarer_lower_bound);
+    assert_eq!(balance.declarer_augen, lower.declarer_augen + 21);
+    // Exercise threshold arithmetic against controlled, hand-written totals.
+    let mut v = view.clone();
+    v.tricks.clear();
+    let base = augen_balance(&v, card).unwrap();
+    for (target, declarer) in [
+        (60, true),
+        (61, true),
+        (30, false),
+        (31, false),
+        (60, false),
+    ] {
+        let mut v = v.clone();
+        let current = if declarer {
+            base.declarer_augen
+        } else {
+            base.defenders_augen
+        };
+        let winner = if declarer {
+            view.declarer.unwrap()
+        } else {
+            Seat::Mittelhand
+        };
+        let mut remaining = target - current;
+        while remaining > 0 {
+            let points = if remaining % 2 == 1 { 3 } else { 2 };
+            v.tricks.push(skat_core::CompletedTrick {
+                leader: winner,
+                winner,
+                cards: [
+                    if points == 3 { c("CQ") } else { c("CJ") },
+                    c("C7"),
+                    c("C8"),
+                ],
+            });
+            remaining -= points;
+        }
+        let got = augen_balance(&v, card).unwrap();
+        if declarer {
+            assert_eq!(got.declarer_to_61, 61 - target);
+        } else {
+            assert_eq!(got.defenders_to_31, 31u8.saturating_sub(target));
+            assert_eq!(got.defenders_to_60, 60u8.saturating_sub(target));
+        }
+    }
+    let defender = to_move(&play(
+        herz_deal(),
+        &[Action::Hand, announce(HERZ)],
+        &["SA", "SK"],
+    ));
+    let Action::Play(dc) = defender.legal_actions[0] else {
+        panic!()
+    };
+    assert!(augen_balance(&defender, dc).unwrap().declarer_lower_bound);
+    let hand_declarer = to_move(&play(
+        grand_deal(),
+        &[Action::Hand, announce(GameType::Grand)],
+        &["S7", "SA", "S8", "HA", "H7"],
+    ));
+    let Action::Play(hc) = hand_declarer.legal_actions[0] else {
+        panic!()
+    };
+    assert!(
+        augen_balance(&hand_declarer, hc)
+            .unwrap()
+            .declarer_lower_bound
+    );
+    let other = to_move(&play(herz_deal(), &[Action::Hand, announce(HERZ)], &["SA"]));
+    let Action::Play(oc) = other.legal_actions[0] else {
+        panic!()
+    };
+    assert_eq!(augen_balance(&other, oc), None);
+    let mut refused = view.clone();
+    refused.contract.as_mut().unwrap().ouvert = true;
+    assert_eq!(augen_balance(&refused, card), None);
+    refused.contract.as_mut().unwrap().ouvert = false;
+    refused.contract.as_mut().unwrap().game = GameType::Null;
+    assert_eq!(augen_balance(&refused, card), None);
+    refused.phase = Phase::Reizen;
+    assert_eq!(augen_balance(&refused, card), None);
+    assert_eq!(augen_balance(&view, c("DA")), None);
+}
+
+#[test]
+fn augen_balance_does_not_depend_on_hidden_deal() {
+    use skat_analysis::mechanism::augen_balance;
+    let setup = [Action::Hand, announce(KREUZ)];
+    let a = to_move(&play(kreuz_low(), &setup, &KREUZ_PLAY[..5]));
+    let b = to_move(&play(kreuz_low_swapped(), &setup, &KREUZ_PLAY[..5]));
+    assert_eq!(a, b);
+    for action in &a.legal_actions {
+        if let Action::Play(card) = *action {
+            assert!(augen_balance(&a, card).is_some());
+            assert_eq!(augen_balance(&a, card), augen_balance(&b, card));
+        }
+    }
+}
