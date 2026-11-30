@@ -39,6 +39,20 @@ fn reference(id: &str) -> Vec<O> {
         "side-card.trumpf-risk" | "side-card.trumpf-accounted" => {
             with(&[c(Kreuz, Zehn), c(Kreuz, Acht), c(Pik, Sieben)])
         }
+        // Karo 10 led and Karo 8 followed, M's Herz 7 proves the Karo void, and
+        // the six Trumpf shown (Kreuz J, Pik 7/8, Pik J, Pik 9/Q) bound the
+        // Trumpf still unseen.
+        "side-card.transfer-risk" | "side-card.transfer-accounted" => with(&[
+            c(Karo, Zehn),
+            c(Herz, Sieben),
+            c(Karo, Acht),
+            c(Kreuz, Bube),
+            c(Pik, Sieben),
+            c(Pik, Acht),
+            c(Pik, Bube),
+            c(Pik, Neun),
+            c(Pik, Dame),
+        ]),
         "partner-overtaking.intro" => with(&[c(Kreuz, Neun)]),
         "partner-overtaking.changed" => {
             with(&[c(Pik, Bube), c(Herz, Bube), c(Kreuz, Bube), c(Pik, Zehn)])

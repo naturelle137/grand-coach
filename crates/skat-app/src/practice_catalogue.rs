@@ -75,8 +75,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// All public revision-1 cases, in family then introduction/changed/boundary
 /// order. Later cases follow their family's original three; indices 23..=25
 /// are the Pik-Farbspiel transfer cases of three families; 26..=28 and
-/// 29..=31 are the pre-play hand-structure and game-value families.
-pub const PRACTICE_CASES: [PracticeCase; 24] = [
+/// 29..=31 are the pre-play hand-structure and game-value families; 32 and 33
+/// are the Pik-Farbspiel pair of the side-card family.
+pub const PRACTICE_CASES: [PracticeCase; 26] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -103,6 +104,8 @@ pub const PRACTICE_CASES: [PracticeCase; 24] = [
     PracticeCase { index: 29 },
     PracticeCase { index: 30 },
     PracticeCase { index: 31 },
+    PracticeCase { index: 32 },
+    PracticeCase { index: 33 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -411,6 +414,8 @@ impl PracticeCase {
                 "game-value.intro",
                 "game-value.changed",
                 "game-value.boundary",
+                "side-card.transfer-risk",
+                "side-card.transfer-accounted",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -446,6 +451,7 @@ impl PracticeCase {
             25 => return Some(PartnerOvertaking),
             26..=28 => return Some(HandStructure),
             29..=31 => return Some(GameValue),
+            32 | 33 => return Some(SideCardVulnerability),
             _ => {}
         }
         if self.index >= 12 {
@@ -470,6 +476,9 @@ impl PracticeCase {
 
     /// Intended role, never proof that a learner has not seen the position.
     pub fn role(self) -> CaseRole {
+        if self.index >= 32 {
+            return CaseRole::Changed;
+        }
         if self.index >= 26 {
             return [
                 CaseRole::Introduction,
@@ -997,6 +1006,72 @@ impl PracticeCase {
                 d.played = vec![c(Karo, Zehn)];
                 d.question = consequence(Karo, Sieben, MechanismKind::Overtake);
             }
+            32 | 33 => {
+                // Pik Farbspiel, declarer V leads Karo A at trick 4. Public:
+                // Karo 10 / Herz 7 (M void in Karo) / Karo 8, then two Trumpf
+                // tricks that show seven of V's Trumpf and four defender
+                // Trumpf. Only the Pik K decides: V's (case 33: all 11 Trumpf
+                // seen) or unseen (case 32: M, H or the Skat). All hands are
+                // anchored; the unseen Pik K / Kreuz K swap is the only change.
+                let accounted = self.index == 33;
+                d.game = GameType::Farbe(Pik);
+                d.anchors[0] = set(&[
+                    (Karo, Zehn),
+                    (Karo, Ass),
+                    (Kreuz, Ass),
+                    (Kreuz, Bube),
+                    (Pik, Bube),
+                    (Herz, Bube),
+                    (Karo, Bube),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                    if accounted {
+                        (Pik, Koenig)
+                    } else {
+                        (Kreuz, Koenig)
+                    },
+                ]);
+                d.anchors[1] = set(&[
+                    (Herz, Sieben),
+                    (Pik, Sieben),
+                    (Pik, Neun),
+                    (Herz, Acht),
+                    (Herz, Neun),
+                    (Herz, Zehn),
+                    (Kreuz, Sieben),
+                    (Kreuz, Acht),
+                    (Kreuz, Neun),
+                    if accounted {
+                        (Kreuz, Koenig)
+                    } else {
+                        (Pik, Koenig)
+                    },
+                ]);
+                d.anchors[2] = set(&[
+                    (Karo, Acht),
+                    (Pik, Acht),
+                    (Pik, Dame),
+                    (Karo, Sieben),
+                    (Karo, Neun),
+                    (Karo, Dame),
+                    (Karo, Koenig),
+                    (Herz, Dame),
+                    (Herz, Koenig),
+                    (Herz, Ass),
+                ]);
+                d.played = vec![
+                    c(Karo, Zehn),
+                    c(Herz, Sieben),
+                    c(Karo, Acht),
+                    c(Kreuz, Bube),
+                    c(Pik, Sieben),
+                    c(Pik, Acht),
+                    c(Pik, Bube),
+                    c(Pik, Neun),
+                    c(Pik, Dame),
+                ];
+                d.question = consequence(Karo, Ass, MechanismKind::Abstich);
+            }
             26..=31 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -1263,6 +1338,128 @@ mod tests {
                 assert!(!can_complete(negative, action, Mittelhand, false));
             }
         }
+    }
+
+    // Independent reference (docs/practice-catalogue.md, side-card transfer
+    // pair): Pik, V declares and leads Karo A at trick 4. V holds seven Trumpf
+    // (Kreuz/Pik/Herz/Karo J, Pik A/10 and, in 33 only, Pik K); the defenders
+    // showed four (Pik 7/8/9/Q): 11 seen in 33, 10 in 32. M is Karo-void.
+    #[test]
+    fn side_card_transfer_pair_matches_reference_in_every_compatible_distribution() {
+        let action = Action::Play(Card::new(Karo, Ass));
+        let mut wires = Vec::new();
+        for (index, id, seen_trumpf, answer_possible) in [
+            (32u8, "side-card.transfer-risk", 10, true),
+            (33, "side-card.transfer-accounted", 11, false),
+        ] {
+            let case = PracticeCase { index };
+            let d = case.definition().unwrap();
+            assert_eq!(case.id(), id);
+            assert_eq!((case.seed(), case.version()), (500 + u64::from(index), 1));
+            assert_eq!(case.family(), Some(PracticeFamily::SideCardVulnerability));
+            assert_eq!(case.role(), CaseRole::Changed);
+            assert_eq!(PracticeCase::find(id, 1), Some(case));
+            assert_eq!(d.game, GameType::Farbe(Pik));
+            let position = case.position().unwrap();
+            let view = position.view();
+            assert_eq!((view.seat, view.own_skat), (Vorhand, None));
+            assert_eq!(view.tricks.len(), 3);
+            assert!(view.current_trick.led().is_none(), "V leads trick 4");
+            assert!(view.proven_voids()[Mittelhand.index()].contains(Card::new(Karo, Ass)));
+            assert!(!view.proven_voids()[Hinterhand.index()].contains(Card::new(Karo, Ass)));
+            let unseen = unseen_of(view);
+            let trumps = d.game.trumps();
+            assert_eq!(unseen.len(), 16);
+            assert_eq!(11 - (unseen & trumps).len(), seen_trumpf);
+            let karo: Vec<Card> = unseen
+                .iter()
+                .filter(|c| d.game.follow(*c) == Follow::Farbe(Karo))
+                .collect();
+            assert_eq!(karo.len(), 4, "Karo 7/9/Q/K");
+            // The only difference between the pair: Pik K or Kreuz K is unseen.
+            let other = PracticeCase { index: 65 - index };
+            let theirs = other.definition().unwrap().anchors[0];
+            let diff = (d.anchors[0] - theirs) | (theirs - d.anchors[0]);
+            assert_eq!(
+                diff,
+                [Card::new(Pik, Koenig), Card::new(Kreuz, Koenig)]
+                    .into_iter()
+                    .collect::<CardSet>()
+            );
+            let PracticeFeedback::Consequences(found) = position.feedback() else {
+                panic!("mechanism")
+            };
+            if answer_possible {
+                let [Mechanism::Abstich(a)] = found.as_slice() else {
+                    panic!("only M can trump: H cannot be Karo-void")
+                };
+                assert_eq!((a.seat, a.certainty), (Mittelhand, Certainty::Possible));
+                assert_eq!(a.trumpf_unseen, CardSet::single(Card::new(Pik, Koenig)));
+            } else {
+                assert!(found.is_empty());
+                let proof = absence(view, Card::new(Karo, Ass)).expect("proven");
+                assert!(proof.trumpf_unseen.is_empty());
+            }
+            assert_eq!(
+                answer_possible,
+                absence(view, Card::new(Karo, Ass)).is_none()
+            );
+            // Enumerate every compatible hidden distribution: M holds no Karo
+            // (public void), 7 + 7 + 2 of the 16 unseen cards. Each replays
+            // through core to the identical view; core then decides whether M or
+            // H can trump the Ass.
+            let original = d.deal(case.seed()).unwrap();
+            let all = d.replay(case.seed()).unwrap().omniscient_view();
+            let cards: Vec<Card> = unseen.iter().collect();
+            let played = |seat: Seat| original.hand(seat) - unseen;
+            let (mut total, mut m_trumps, mut h_trumps) = (0u32, 0u32, 0u32);
+            let others: Vec<Card> = cards
+                .iter()
+                .copied()
+                .filter(|c| !karo.contains(c))
+                .collect();
+            assert_eq!(others.len(), 12);
+            for mask in 0u32..1 << 12 {
+                if mask.count_ones() != 7 {
+                    continue;
+                }
+                let m: CardSet = (0..12)
+                    .filter(|i| mask >> i & 1 == 1)
+                    .map(|i| others[i])
+                    .collect();
+                let rest: Vec<Card> = cards.iter().copied().filter(|c| !m.contains(*c)).collect();
+                for skat_mask in 0u32..1 << 9 {
+                    if skat_mask.count_ones() != 2 {
+                        continue;
+                    }
+                    let pick = |wanted: bool| -> CardSet {
+                        (0..9)
+                            .filter(|i| (skat_mask >> i & 1 == 1) == wanted)
+                            .map(|i| rest[i])
+                            .collect()
+                    };
+                    let mut hands = all.original_hands;
+                    hands[Mittelhand.index()] = m | played(Mittelhand);
+                    hands[Hinterhand.index()] = pick(false) | played(Hinterhand);
+                    let witness = d
+                        .replay_deal(Deal::new(hands, pick(true)).unwrap())
+                        .unwrap();
+                    assert_eq!(witness.view(Vorhand), *view);
+                    total += 1;
+                    m_trumps += u32::from(can_complete(witness.clone(), action, Mittelhand, false));
+                    h_trumps += u32::from(can_complete(witness, action, Hinterhand, false));
+                }
+            }
+            assert_eq!(total, 792 * 36);
+            if answer_possible {
+                assert!(m_trumps > 0 && m_trumps < total, "possible, not certain");
+                assert_eq!(h_trumps, 0, "H keeps a Karo in every distribution");
+            } else {
+                assert_eq!((m_trumps, h_trumps), (0, 0), "absent in every distribution");
+            }
+            wires.push(serde_json::to_value(&position).unwrap());
+        }
+        assert_ne!(wires[0], wires[1]);
     }
 
     #[test]
@@ -1844,7 +2041,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 22] = [
+            const DEALS_V1: [u64; 24] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -1867,6 +2064,8 @@ mod tests {
                 75446991763438196,
                 4723481773704721800,
                 3218066389371570160,
+                8445028597493012380,
+                2088377637572104772,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
