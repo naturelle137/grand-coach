@@ -1131,7 +1131,12 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
             )
             .unwrap();
             let settled = open(&adapter).unwrap();
-            assert!(settled.response.is_some() && settled.evidence.is_some());
+            assert!(
+                settled.response.is_some()
+                    && (settled.evidence.is_some()
+                        || settled.absence.is_some()
+                        || settled.overtake.is_some())
+            );
             answered = true;
             break;
         }

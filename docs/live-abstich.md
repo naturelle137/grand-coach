@@ -45,9 +45,31 @@ forced actions and final-seat/no-later-target candidates cannot earn scores.
 Unsupported modes show an explanation without creating scored observations;
 unsupported legal candidates in an eligible decision are recorded separately.
 
+## Partner overtaking (#536)
+
+The same flow asks a second question where the learner defends: at the
+second-seat decision after the declarer's lead, in an ordinary closed-display
+Farbspiel or Grand, any legal hypothetical card can be judged for "can the
+partner, playing last, possibly or certainly overtake the declarer's card?".
+The view's `kind` (`LiveKind::Overtake`) selects the wording; entry, selection,
+help, skip, return, stale-command refusal and privacy are exactly those above.
+Selection neither plays nor recommends a card. Evidence is the existing
+`skat_analysis::mechanism::Mechanism::Overtake` from the human's permitted view;
+Possible means some, Certain all compatible distributions. There is no absence
+proof for this kind: no mechanism (the card itself wins the trick, or the
+partner cannot beat the declarer's card in any distribution) is **unsupported**,
+never an expected Absent, and an Absent answer to supported evidence is
+DeniedPossibility. The target in the identity is the partner's seat.
+
 ## Durable observations
 
-History format 6 adds `live_abstich` entries to the existing single file. Formats
+History format 6 adds `live_abstich` entries to the existing single file; format 9
+adds the question `kind` (absent means Abstich) so partner-overtake observations
+persist in the same list with their own summary
+(`LearningHistory::live_overtake_summary`, version 1) and denominators, never
+mixed into the Abstich counts. Formats 6–8 cannot contain it and an overtake kind
+in them is refused; earlier unsupported Abstich selections at what is now an
+overtake position keep their meaning. Formats
 1–5 migrate losslessly with their event order and existing fields preserved.
 Each opportunity uses the store's nonreused `AttemptId`, session lineage,
 game/action boundary, chosen card, target (or unsupported), Abstich type and
@@ -94,6 +116,14 @@ a near miss with a single unseen Trumpf that stays Possible. Tests cover idempot
 unanswered observations, stale/invalid commands, modes, immutable provenance,
 roundtrip, old formats and reset identity. Existing history IO tests cover atomic
 writes and corrupt-file recovery.
+
+Partner overtaking is checked in the same file: a Mittelhand fixture
+(Kreuz Hand, SK led) with Certain evidence, answer/help/skip/return/stale commands, an
+unbeatable SA lead and the ineligible modes as unsupported, random legal Farbspiel and Grand
+positions against enumeration of every compatible distribution (Possible,
+Certain and unsupported all seen), and persistence with its own denominators,
+reopen, and format-8/legacy-file migration. `godot/tests/interaction.gd` also
+answers the overtake question in German and English.
 
 The real widget flow in `crates/gui-egui/tests/live_abstich.rs` covers both
 languages, candidates, answer/help/skip/unsupported/return, unchanged recording,

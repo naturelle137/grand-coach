@@ -28,7 +28,8 @@
 //! live Abstich observations; format 7 adds the classified moments of
 //! reviewed recordings ([`crate::StrategicReview`]); format 8 adds the
 //! observation responses of catalogue sessions ([`crate::ObservationEntry`]),
-//! stored apart from the answers; the next save writes version 8.
+//! stored apart from the answers; format 9 adds the partner-overtake kind of live
+//! observations; the next save writes version 9.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -46,10 +47,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 8;
+pub const LEARNING_FORMAT: u32 = 9;
 
-/// Format versions this build reads: 1 through 7 (migrated), and 8.
-pub const LEARNING_FORMATS_READ: [u32; 8] = [1, 2, 3, 4, 5, 6, 7, LEARNING_FORMAT];
+/// Format versions this build reads: 1 through 8 (migrated), and 9.
+pub const LEARNING_FORMATS_READ: [u32; 9] = [1, 2, 3, 4, 5, 6, 7, 8, LEARNING_FORMAT];
 
 /// Most events one history holds. Further events are refused, never
 /// replacing older ones; [`LearningSummary::full`] reports it.
@@ -403,6 +404,14 @@ impl LearningHistory {
     /// [`LearningError::InvalidProvenance`]. Format 1 knows no training:
     /// training content in it is [`LearningError::InvalidContext`].
     pub(crate) fn validate(&mut self) -> Result<(), LearningError> {
+        if self.format < 9
+            && self
+                .live_abstich
+                .iter()
+                .any(|e| e.observation.id.kind != crate::LiveKind::Abstich)
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
         if self.format < 8 && !self.observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
@@ -450,7 +459,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=7 => {
+            5..=8 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}

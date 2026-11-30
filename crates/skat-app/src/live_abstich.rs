@@ -3,12 +3,25 @@
 //! Deliberately entered hypothetical live questions, from a closed PlayerView.
 //! Absence only when proven (version 2); no strategic diagnosis or hidden-deal reconstruction.
 use serde::{Deserialize, Serialize};
-use skat_analysis::mechanism::{Absence, Abstich, Certainty, Mechanism, absence, mechanisms};
+use skat_analysis::mechanism::{
+    Absence, Abstich, Certainty, Mechanism, Overtake, absence, mechanisms,
+};
 
 use crate::{
     Action, AttemptId, AttemptKind, Card, FocusAnswer, LearningError, LearningHistory,
     MechanismCounts, MechanismResponse, Phase, PlayerView, Seat, Session,
 };
+
+/// The live question asked at a decision: which seat's hypothetical response
+/// is explored. Each kind has its own persisted observations and denominators.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LiveKind {
+    /// Can a later opponent trump the card (history formats 6 and later).
+    #[default]
+    Abstich,
+    /// Can the partner, playing last, overtake the declarer's lead (format 9).
+    Overtake,
+}
 
 /// Immutable live question identity inside a store-assigned attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -25,6 +38,9 @@ pub struct LiveAbstichId {
     pub opponent: Option<Seat>,
     /// Question and shared-evidence version: 1 Abstich, 2 proven absence.
     pub version: u32,
+    /// Question kind; absent in files before format 9, which means Abstich.
+    #[serde(default)]
+    pub kind: LiveKind,
 }
 
 /// Shared evidence of one question: a possible/certain Abstich, or (question
@@ -33,6 +49,7 @@ pub struct LiveAbstichId {
 pub(crate) enum Proof {
     Danger(Abstich),
     Absent(Absence),
+    Overtake(Overtake),
 }
 
 impl Proof {
@@ -40,6 +57,7 @@ impl Proof {
         match self {
             Proof::Danger(a) => a.seat,
             Proof::Absent(a) => a.seat,
+            Proof::Overtake(o) => o.partner,
         }
     }
 }
@@ -110,9 +128,11 @@ impl LiveAbstichObservation {
         {
             return Err(LearningError::InvalidProvenance);
         }
-        let evidence = deduction(v, self.id.card)
+        let evidence = deduction(v, self.id.card, self.id.kind)
             .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
-        if evidence.map(Proof::seat) != self.id.opponent
+        if (self.id.kind == LiveKind::Overtake
+            && (self.id.version != 1 || question_kind(v) != LiveKind::Overtake))
+            || evidence.map(Proof::seat) != self.id.opponent
             || (evidence.is_none() && (self.given.is_some() || self.assisted || self.skipped))
         {
             return Err(LearningError::InvalidProvenance);
@@ -165,9 +185,28 @@ fn eligible(v: &PlayerView) -> bool {
         && v.contract
             .is_some_and(|c| !c.ouvert && !matches!(c.game, crate::GameType::Null))
 }
+/// The question a new selection at this decision asks: the partner-overtake
+/// question for a defender answering the declarer's lead, otherwise Abstich.
+fn question_kind(v: &PlayerView) -> LiveKind {
+    if v.declarer.is_some_and(|d| d != v.seat)
+        && v.current_trick.len() == 1
+        && v.current_trick.leader == v.declarer
+    {
+        LiveKind::Overtake
+    } else {
+        LiveKind::Abstich
+    }
+}
 /// Possible/Certain first; only when no later opponent can trump is absence proven.
-fn deduction(v: &PlayerView, card: Card) -> Option<Proof> {
+/// Partner overtaking has no absence proof: an empty result stays unsupported.
+fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
     let found = mechanisms(v, Action::Play(card));
+    if kind == LiveKind::Overtake {
+        return found.iter().find_map(|m| match m {
+            Mechanism::Overtake(o) => Some(Proof::Overtake(*o)),
+            _ => None,
+        });
+    }
     Seat::ALL
         .into_iter()
         .find_map(|seat| {
@@ -185,12 +224,18 @@ fn expected(p: Proof) -> FocusAnswer {
             Certainty::Certain => FocusAnswer::Certain,
         },
         Proof::Absent(_) => FocusAnswer::Absent,
+        Proof::Overtake(o) => match o.certainty {
+            Certainty::Possible => FocusAnswer::Possible,
+            Certainty::Certain => FocusAnswer::Certain,
+        },
     }
 }
 
 /// Current screen; neither the selection nor the pending prompt exposes certainty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveAbstichView {
+    /// Question kind of the selected opportunity, else of this decision.
+    pub kind: LiveKind,
     /// Current decision token; selection commands must echo it.
     pub boundary: (u64, u32, usize),
     /// All legal candidates, in game order, without ranking.
@@ -203,6 +248,8 @@ pub struct LiveAbstichView {
     pub evidence: Option<Abstich>,
     /// Proven absence, revealed like `evidence`.
     pub absence: Option<Absence>,
+    /// Partner-overtake evidence, revealed like `evidence`.
+    pub overtake: Option<Overtake>,
     /// Descriptive settlement, only after explicit answer or skip.
     pub response: Option<MechanismResponse>,
     /// Sticky assistance.
@@ -235,6 +282,10 @@ impl Session {
             .selected
             .map(|i| &self.live_abstich.observations[i]);
         Some(LiveAbstichView {
+            kind: o.map_or_else(
+                || question_kind(&self.game.view(crate::PlayerId::HUMAN.seat(self.dealer))),
+                |o| o.id.kind,
+            ),
             boundary: self
                 .human_decision()
                 .map_or((0, 0, 0), |k| (k.lineage, k.number, k.actions)),
@@ -253,6 +304,12 @@ impl Session {
                     Some(Proof::Absent(a)) => Some(a),
                     _ => None,
                 }),
+            overtake: o.filter(|o| o.assisted || o.given.is_some()).and_then(|o| {
+                match o.evidence {
+                    Some(Proof::Overtake(e)) => Some(e),
+                    _ => None,
+                }
+            }),
             response: o
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -313,7 +370,8 @@ impl Session {
             self.live_abstich.selected = Some(i);
         } else {
             let provenance = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
-            let evidence = deduction(&provenance, card);
+            let kind = question_kind(&provenance);
+            let evidence = deduction(&provenance, card, kind);
             let id = LiveAbstichId {
                 lineage: key.lineage,
                 game: key.number,
@@ -325,6 +383,7 @@ impl Session {
                 } else {
                     1
                 },
+                kind,
             };
             self.live_abstich.selected = Some(self.live_abstich.observations.len());
             self.live_abstich.observations.push(LiveAbstichObservation {
@@ -499,11 +558,22 @@ impl LearningHistory {
     }
     /// Separate series/closed-view/schema-v1 rows split by sticky assistance.
     pub fn live_abstich_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::Abstich)
+    }
+    /// The partner-overtake observations with their own denominators.
+    pub fn live_overtake_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::Overtake)
+    }
+    fn live_summary(&self, kind: LiveKind) -> [(bool, MechanismCounts); 2] {
         let mut rows = [
             (false, MechanismCounts::default()),
             (true, MechanismCounts::default()),
         ];
-        for e in &self.live_abstich {
+        for e in self
+            .live_abstich
+            .iter()
+            .filter(|e| e.observation.id.kind == kind)
+        {
             let c = &mut rows[usize::from(e.observation.assisted)].1;
             if e.observation.evidence.is_none() {
                 c.presented += 1;
