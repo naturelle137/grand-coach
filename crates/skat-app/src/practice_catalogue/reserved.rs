@@ -62,6 +62,7 @@ pub(super) fn definition(index: u8) -> Result<Definition, CatalogueError> {
         declarer: Vorhand,
         game: GameType::Grand,
         played: Vec::new(),
+        preplay: None,
         question: PracticeQuestion::Count(QuestionKind::TrumpfOutside),
     };
     match index {

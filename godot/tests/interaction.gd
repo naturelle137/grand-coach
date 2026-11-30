@@ -1434,10 +1434,11 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	await check_moment_practice(table, tr)
 
 # Offer, entry, answer and return for every concept, from a review moment and
-# from the debriefing: only the four mapped concepts offer practice.
+# from the debriefing: every concept with a catalogue family offers practice.
 func check_moment_practice(table: Node, tr) -> void:
 	var families := {"ProvenVoid": "ProvenVoid", "RemainingTrumpf": "RemainingTrumpf",
-		"TrumpfVulnerability": "SideCardVulnerability", "PartnerOvertake": "PartnerOvertaking"}
+		"TrumpfVulnerability": "SideCardVulnerability", "PartnerOvertake": "PartnerOvertaking",
+		"HandStructure": "HandStructure", "GameValue": "GameValue"}
 	var box := VBoxContainer.new()
 	table.add_child(box)
 	for concept in table.CONCEPT_KEYS:
@@ -1479,7 +1480,7 @@ func check_moment_practice(table: Node, tr) -> void:
 		var button: Button = named.find_child("Practise" + concept, false, false)
 		assert(button.text == tr.tr_key("godot-practise-theme-named", {"theme": tr.tr_key(table.CONCEPT_KEYS[concept])}))
 	table._debriefing_practice({"Ready": [{"moment": {"concept": "GameValue"}}]})
-	assert(not named.visible)
+	assert(named.visible and named.get_child_count() == 1)
 	table._debriefing_practice(null)
 	assert(not named.visible and named.get_child_count() == 0)
 
@@ -1651,7 +1652,7 @@ func learning_flow(lang: String) -> void:
 		await process_frame
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "PartnerOvertaking"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "PartnerOvertaking", "HandStructure", "GameValue"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1666,18 +1667,31 @@ func learning_flow(lang: String) -> void:
 		table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
 		assert(int(focus["number"]) == 2 and focus["feedback"] == null)
-		if focus["entry"]["question"].has("Count"):
+		if not focus["entry"]["question"].has("Consequence"):
+			# Pre-play families: the hand-derived answers of the changed case.
+			if family == "HandStructure" or family == "GameValue":
+				table.get_node("TrainingWindow/Content/Controls/Value").value = 2 if family == "HandStructure" else 72
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		else:
 			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
 		assert(focus["settled"] and focus["entry"]["action"].has("Answer"))
+		if family == "HandStructure" or family == "GameValue":
+			var given: Dictionary = focus["entry"]["action"]["Answer"]
+			assert(given["given"] == given["expected"])
+			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-preplay-note")))
 		if family == "SideCardVulnerability" and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
+		if (family == "HandStructure" or family == "GameValue") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+			table.get_node("TrainingWindow").popup_centered()
+			await process_frame
+			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330
+			await RenderingServer.frame_post_draw
+			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
 	table.get_node("TrainingWindow/Content/Close").pressed.emit()
 	assert(not table.training_active and table.app.training_view() == "")
 	assert(table.app.view() == game_before, "the running game is untouched")

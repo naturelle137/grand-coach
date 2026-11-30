@@ -592,12 +592,14 @@ fn family_message(family: PracticeFamily) -> &'static str {
         PracticeFamily::ProvenVoid => "focus-void",
         PracticeFamily::SideCardVulnerability => "focus-side",
         PracticeFamily::PartnerOvertaking => "focus-partner",
+        PracticeFamily::HandStructure => "focus-hand-structure",
+        PracticeFamily::GameValue => "focus-game-value",
     }
 }
 
 fn answer_message(answer: FocusAnswer) -> &'static str {
     match answer {
-        FocusAnswer::Count(_) => "focus-count",
+        FocusAnswer::Count(_) | FocusAnswer::Value(_) => "focus-count",
         FocusAnswer::Possible => "focus-possible",
         FocusAnswer::Certain => "focus-certain",
         FocusAnswer::Absent => "focus-absent",
@@ -773,7 +775,10 @@ impl TrainingUi {
                         }
                     }
                 }
-                PracticeFeedback::Count(None) => {}
+                // Offered in Godot only; egui's menu lists the four play families.
+                PracticeFeedback::Count(None)
+                | PracticeFeedback::Structure { .. }
+                | PracticeFeedback::Value(_) => {}
                 PracticeFeedback::Consequences(ms) => {
                     for m in ms {
                         match m {

@@ -450,6 +450,10 @@ mod tests {
                     "bad",
                     "neutral",
                     "theme",
+                    "jacks",
+                    "others",
+                    "contract",
+                    "reach",
                 ] {
                     args.set(name, "x");
                 }

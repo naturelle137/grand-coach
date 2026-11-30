@@ -358,3 +358,74 @@ fn transfer_cases_follow_the_existing_ones_and_are_eligible_by_the_same_history_
         assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
     }
 }
+
+// Hand-derived references: docs/practice-catalogue.md (pre-play families).
+#[test]
+fn preplay_families_score_hand_derived_answers_and_reject_wrong_ones() {
+    for (family, answers, wrong) in [
+        (
+            F::HandStructure,
+            [R::Count(6), R::Count(2), R::Count(1)],
+            [R::Count(5), R::Count(3), R::Count(3)],
+        ),
+        (
+            F::GameValue,
+            [R::Value(36), R::Value(72), R::Value(59)],
+            [R::Value(18), R::Value(27), R::Value(35)],
+        ),
+    ] {
+        let mut h = LearningHistory::new();
+        let mut s = start(family, &mut h);
+        for (i, answer) in answers.into_iter().enumerate() {
+            let v = s.focus_view().unwrap();
+            assert_eq!((v.number, v.count), (i + 1, 3));
+            assert!(v.feedback.is_none() && !v.settled);
+            assert_eq!(v.entry.eligible, i == 1);
+            // Pre-play permitted view: no card played, own cards only.
+            assert!(v.position.tricks.is_empty() && v.position.own_skat.is_none());
+            assert_eq!(v.position.hand.len(), 10);
+            // A wrong answer is scored incorrect and still reveals feedback.
+            let mut wrong_h = h.clone();
+            let mut wrong_s = s.clone();
+            run(&mut wrong_s, &mut wrong_h, C::Answer(wrong[i]));
+            let w = wrong_s.focus_view().unwrap();
+            assert_eq!(w.entry.correct(), Some(false));
+            assert!(!w.entry.unseen_correct());
+            assert!(w.feedback.is_some());
+            // An answer of the wrong shape is refused without a transition.
+            let other = if matches!(answer, R::Count(_)) {
+                R::Value(1)
+            } else {
+                R::Count(1)
+            };
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+            assert!(
+                s.execute_focus(C::Answer(R::Possible), &mut h, true)
+                    .is_err()
+            );
+            run(&mut s, &mut h, C::Answer(answer));
+            let after = s.focus_view().unwrap();
+            assert_eq!(after.entry.correct(), Some(true));
+            assert_eq!(after.entry.unseen_correct(), i == 1, "unaided only");
+            run(&mut s, &mut h, C::Next);
+        }
+        assert_eq!(s.focus_view().unwrap().number, 1);
+        assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+    }
+}
+
+#[test]
+fn preplay_changed_case_is_not_unseen_after_help_or_skip() {
+    for family in [F::HandStructure, F::GameValue] {
+        let mut h = LearningHistory::new();
+        let mut s = start(family, &mut h);
+        run(&mut s, &mut h, C::Skip);
+        run(&mut s, &mut h, C::Next);
+        run(&mut s, &mut h, C::Help);
+        let expected = focus_expected(s.focus_view().unwrap().feedback.as_ref().unwrap()).unwrap();
+        run(&mut s, &mut h, C::Answer(expected));
+        let v = s.focus_view().unwrap();
+        assert_eq!(v.entry.correct(), Some(true));
+        assert!(v.entry.assisted && !v.entry.unseen_correct());
+    }
+}
