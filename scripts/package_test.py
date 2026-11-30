@@ -130,6 +130,58 @@ class PackageTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     package.verify(self.write(directory, self.with_manifest(files)))
 
+    def godot_files(self):
+        files = {**self.files, package.GODOT_NOTICE: (package.ROOT / package.GODOT_NOTICE).read_bytes(),
+                 "grand-coach.x86_64": b"godot executable"}
+        del files["grand-coach"]
+        self.manifest.update(frontend="godot", binary="grand-coach.x86_64")
+        self.manifest["files"] = {k: package.digest(v) for k, v in files.items()}
+        return files
+
+    def test_godot_package_roundtrips_and_requires_engine_and_gdext_notices(self):
+        files = self.godot_files()
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, self.with_manifest(files))
+            self.assertEqual(package.verify(path)[0]["frontend"], "godot")
+        broken = {k: v for k, v in files.items() if k != package.GODOT_NOTICE}
+        bad_text = {**files, package.GODOT_NOTICE: b"no licence here"}
+        for case in (broken, bad_text):
+            self.manifest["files"] = {k: package.digest(v) for k, v in case.items()}
+            with tempfile.TemporaryDirectory() as directory:
+                with self.assertRaises(ValueError):
+                    package.verify(self.write(directory, self.with_manifest(case)))
+
+    def test_godot_build_needs_export_and_egui_rejects_it(self):
+        for frontend, export in (("godot", None), ("egui", Path("export"))):
+            args = SimpleNamespace(frontend=frontend, godot_export=export)
+            with self.assertRaises(ValueError):
+                package.build(args)
+
+    def test_godot_archive_marks_only_executables(self):
+        files = {"grand-coach.x86_64": b"x", "LICENSE": b"y"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "p.tar.gz"
+            path.write_bytes(package.archive_bytes(files, False, 1, ("grand-coach.x86_64",)))
+            with package.tarfile.open(path) as archive:
+                self.assertEqual({i.name: i.mode for i in archive}, {"LICENSE": 0o644, "grand-coach.x86_64": 0o755})
+
+    def test_godot_smoke_requires_ok_marker(self):
+        manifest = {"binary": "grand-coach.x86_64", "commit": "c"}
+        for output, code, fails in (("SMOKE ok 1 game\n", 0, False), ("nothing\n", 0, True),
+                                    ("SMOKE ok x\nSCRIPT ERROR\n", 0, True), ("SMOKE ok x\n", 1, True)):
+            with self.subTest(output=output), tempfile.TemporaryDirectory() as directory:
+                archive = Path(directory) / "p.tar.gz"
+                archive.write_bytes(b"a")
+                args = SimpleNamespace(archive=archive, out=Path(directory) / "out")
+                done = SimpleNamespace(stdout=output, returncode=code)
+                with patch.object(package.subprocess, "run", return_value=done):
+                    if fails:
+                        with self.assertRaises(ValueError):
+                            package.godot_smoke(args, manifest, {"grand-coach.x86_64": b"x"})
+                    else:
+                        package.godot_smoke(args, manifest, {"grand-coach.x86_64": b"x"})
+                        self.assertTrue((args.out / "smoke.json").is_file())
+
     def test_changed_bytes_extra_files_and_unsafe_paths_fail(self):
         for name, content in (("grand-coach", b"tampered"), ("extra", b"unexpected"), ("../escape", b"bad")):
             files = {**self.files, name: content}
