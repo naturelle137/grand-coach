@@ -1665,7 +1665,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "PartnerOvertaking", "HandStructure", "GameValue"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "PartnerOvertaking"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1723,6 +1723,12 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
+		if (family == "HandStructure" or family == "GameValue") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+			table.get_node("TrainingWindow").popup_centered()
+			await process_frame
+			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330
+			await RenderingServer.frame_post_draw
+			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
 	assert(observed_steps == 3, "proven void, side card and partner overtaking offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
 	table.get_node("TrainingWindow/Content/Controls/Retry").pressed.emit()
@@ -1736,12 +1742,6 @@ func learning_flow(lang: String) -> void:
 	assert(skipped_step["settled"] and skipped_step["observation"]["response"] == "Skipped")
 	assert(skipped_step["entry"]["action"].has("Answer") and not skipped_step["entry"]["assisted"])
 	assert(text.text.contains(table.texts.tr_key("godot-focus-observation-skipped")))
-		if (family == "HandStructure" or family == "GameValue") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
-			table.get_node("TrainingWindow").popup_centered()
-			await process_frame
-			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330
-			await RenderingServer.frame_post_draw
-			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
 	table.get_node("TrainingWindow/Content/Close").pressed.emit()
 	assert(not table.training_active and table.app.training_view() == "")
 	assert(table.app.view() == game_before, "the running game is untouched")
