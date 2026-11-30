@@ -1,8 +1,9 @@
 # Release notes: 1.0.0
 
+Published release: [`v1.0.0`](https://github.com/naturelle137/grand-coach/releases/tag/v1.0.0), built from commit `b9493495cf446c4b7e6d75b90f4290e8cc0f090d`.
+
 The workspace version is 1.0.0. Historical candidate evidence below applies
-only to the commits named; the final release requires fresh checks on its
-exact integrated commit. See [packaging](packaging.md) for prerequisites.
+only to the commits named. See [packaging](packaging.md) for prerequisites.
 
 ## Scope
 
@@ -129,7 +130,7 @@ remain open beyond what the smoke and the `complete`/screenshot jobs cover.
 ## Zusammenfassung (DE)
 
 Diese Hinweise beschreiben Version 1.0.0. Frühere Testergebnisse gelten nur
-für den jeweils genannten Commit; die Veröffentlichung erfordert neue Prüfungen. Getestet sind Linux
+für den jeweils genannten Commit. Getestet sind Linux
 (Ubuntu 24.04 CI) und Windows (Server 2025 CI mit Software-OpenGL); andere
 Plattformen und echte Windows-11-Hardware gelten nicht als verifiziert.
 Installation, Datenort und Upgrade stehen in [packaging](packaging.md).
