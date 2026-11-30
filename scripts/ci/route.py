@@ -26,15 +26,16 @@ def classify(base, event, schedule, deep):
         raise ValueError("unsupported event")
     full = event in {"schedule", "workflow_dispatch"}
     run_deep = deep or (event == "schedule" and schedule == "23 3 * * 1")
+    gui = False
     if full:
-        code, gui = True, True
+        code = True
     else:
         try:
             mb = git("merge-base", base, "HEAD").decode().strip() if base else ""
         except subprocess.CalledProcessError:
             mb = ""  # Unknown base: complete FAST + native, never docs-only.
         if not mb:
-            code, gui = True, True
+            code = True
         else:
             # Disable rename detection: both the deleted and added paths count.
             # A failed diff is an error, never an empty docs-only diff.
@@ -43,9 +44,9 @@ def classify(base, event, schedule, deep):
             paths.discard(b"")
             names = [p.decode("utf-8", errors="strict") for p in paths]
             code = not names or any(not docs(p) for p in names)
-            gui = any(p.startswith(("crates/gui-egui/", "assets/")) for p in names)
     return {
         "code": str(code).lower(),
+        # The egui screenshot job no longer exists; the output stays for the CI contract.
         "gui": str(gui).lower(),
         "full": str(full).lower(),
         "regression": str(event == "push" and code).lower(),

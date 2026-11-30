@@ -29,7 +29,7 @@ Source audited at `63f0ce0bbfa90a52724798cc9f4265a482cd320d`:
   unsupported phases or failed evaluation fall back to Classic.
   [`Choice::Policy`](../crates/skat-nn/src/model.rs) is greedy with first
   legal-order tie breaking; it has no temperature or difficulty parameter.
-- The [new-series dialog](../crates/gui-egui/src/app.rs) edits a draft.
+- The new-series dialog of the frontend edits a draft.
   Start replaces the session and drops pending GUI work; Cancel leaves the
   live series intact. There is no live opponent-settings command.
 - [Recordings](../crates/skat-app/src/recording.rs) already exist (#12):

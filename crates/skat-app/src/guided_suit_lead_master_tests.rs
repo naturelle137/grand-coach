@@ -418,7 +418,7 @@ fn suit_lead_master_god_fixture_matches_session() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-lead-master-god.json"
+        "../tests/fixtures/guided/suit-lead-master-god.json"
     ))
     .unwrap();
     assert_eq!(
@@ -469,7 +469,7 @@ fn ouvert_declarer_open_display_keeps_the_lead_dialogue_permitted_and_manual() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-lead-master-ouvert.json"
+        "../tests/fixtures/guided/suit-lead-master-ouvert.json"
     ))
     .unwrap();
     assert_eq!(
@@ -527,7 +527,7 @@ fn ouvert_grand_declarer_lead_remains_manual_and_observes_replies() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/grand-lead-master-ouvert.json"
+        "../tests/fixtures/guided/grand-lead-master-ouvert.json"
     ))
     .unwrap();
     assert_eq!(
@@ -585,7 +585,7 @@ fn ouvert_grand_draw_trumpf_remains_manual_and_observes_replies() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/grand-ouvert-draw.json"
+        "../tests/fixtures/guided/grand-ouvert-draw.json"
     ))
     .unwrap();
     assert_eq!(
@@ -695,7 +695,7 @@ fn ouvert_defender_lead_uses_revealed_hand_and_keeps_all_choices() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-ouvert-defender-lead.json"
+        "../tests/fixtures/guided/suit-ouvert-defender-lead.json"
     ))
     .unwrap();
     assert_eq!(
@@ -799,7 +799,7 @@ fn grand_ouvert_defender_lead_uses_revealed_hand_and_keeps_all_choices() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/grand-ouvert-defender-lead.json"
+        "../tests/fixtures/guided/grand-ouvert-defender-lead.json"
     ))
     .unwrap();
     assert_eq!(

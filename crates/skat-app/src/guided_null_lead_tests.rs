@@ -483,7 +483,7 @@ fn null_lead_fixture_widget_models_match_checked_sessions() {
     } else {
         assert_eq!(
             value,
-            include_str!("../../gui-egui/tests/fixtures/null-lead.json")
+            include_str!("../tests/fixtures/guided/null-lead.json")
         );
     }
 }

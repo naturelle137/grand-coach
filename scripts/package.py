@@ -51,30 +51,6 @@ def runner_image(env):
     return {key: values.get(key.upper(), "") for key in ("ImageOS", "ImageVersion")}
 
 
-def resources(root):
-    """Require every known card face, portrait and both embedded languages."""
-    paths = [root / "assets/cards/back.svg"]
-    for face in ("french2", "french4", "german"):
-        # Every face contains all 32 cards in ordinary, God and Mephisto styles.
-        for style in ("", "god/", "mephisto/"):
-            directory = root / "assets/cards" / style / face
-            cards = sorted(directory.glob("*.svg"))
-            if len(cards) != 32:
-                raise ValueError(f"expected 32 cards: {directory}, got {len(cards)}")
-            paths.extend(cards)
-    # Special table backs are embedded too.
-    paths.extend((root / "assets/cards/god/back.svg", root / "assets/cards/mephisto/back.svg"))
-    portraits = sorted((root / "assets/portraits").glob("*.svg"))
-    if len(portraits) != 24:
-        raise ValueError("expected 24 opponent portraits")
-    paths.extend(portraits)
-    paths.extend(root / f"assets/i18n/{lang}.ftl" for lang in ("de", "en"))
-    for path in paths:
-        if not path.is_file() or not path.read_bytes():
-            raise ValueError(f"missing/empty resource: {path}")
-    return sorted(path.relative_to(root).as_posix() for path in paths)
-
-
 def models(root):
     """Require the model, its training manifest and card; the recorded hash must match."""
     data = {name: (root / name).read_bytes() for name in MODELS}
@@ -180,9 +156,10 @@ def verify(path, data=None):
     expected = manifest["files"]
     if {name: digest(data) for name, data in files.items()} != expected:
         raise ValueError("archive contents/hashes differ from manifest")
-    required = {*LEGAL, "INSTALL.md", "THIRD-PARTY.md", manifest["binary"], *manifest["embedded_resources"], *manifest["models"]}
-    if manifest.get("frontend") == "godot":
-        required.add(GODOT_NOTICE)
+    if manifest.get("frontend") != "godot":
+        raise ValueError("not a Godot package (the egui package is no longer supported)")
+    # The Godot export embeds cards, portraits and translations in its pack.
+    required = {*LEGAL, "INSTALL.md", "THIRD-PARTY.md", GODOT_NOTICE, manifest["binary"], *manifest["models"]}
     if not required <= files.keys() or not all(files[name] for name in required):
         raise ValueError("missing/empty required package files")
     with tempfile.TemporaryDirectory() as directory:
@@ -191,20 +168,15 @@ def verify(path, data=None):
             dest = root / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
-        # The Godot export embeds cards, portraits and translations in its pack.
-        if manifest.get("frontend") != "godot" and resources(root) != manifest["embedded_resources"]:
-            raise ValueError("incomplete resource inventory")
         if models(root) != manifest["models"]:
             raise ValueError("incomplete model inventory")
         notices(root)
-        if manifest.get("frontend") == "godot":
-            godot_notices(root, files)
+        godot_notices(root, files)
     return manifest, files
 
 
-def build_godot(args, windows, identity, target):
-    """Package an existing scripts/godot-export.sh output; the engine binary is built there."""
-    export = args.godot_export
+def build_godot(export, out, windows, identity, target):
+    """Package the output of scripts/godot-export.sh; the engine binary is built there."""
     names = ["grand-coach.exe", "grand-coach.console.exe"] if windows else ["grand-coach.x86_64"]
     exported = {}
     for name in names:
@@ -217,11 +189,13 @@ def build_godot(args, windows, identity, target):
     smoke = (export / "smoke.txt")
     if not smoke.is_file() or "SMOKE ok" not in smoke.read_text(encoding="utf-8"):
         raise ValueError("Godot export has no passing launch smoke (smoke.txt)")
+    shipped = models(ROOT)
+    notices(ROOT)
     sha = run("git", "rev-parse", "HEAD")
     epoch = int(run("git", "show", "-s", "--format=%ct", "HEAD"))
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
     files = dict(exported)
-    for name in (*LEGAL, GODOT_NOTICE, *models(ROOT)):
+    for name in (*LEGAL, GODOT_NOTICE, *shipped):
         files[name] = (ROOT / name).read_bytes()
     files["INSTALL.md"] = (ROOT / "docs/packaging.md").read_bytes().replace(
         b"(release-test-plan.md)",
@@ -233,13 +207,16 @@ def build_godot(args, windows, identity, target):
         "godot": GODOT_VERSION, "commit": sha, "source_date_epoch": epoch, "target": target,
         "binary": binary, "rustc": identity, "cargo": run("cargo", "-V"),
         "os": platform.platform(), "python": platform.python_version(),
-        "build_command": ["scripts/godot-export.sh"], "features": "default", "models": models(ROOT),
-        "runner_image": runner_image(os.environ), "embedded_resources": [],
+        "build_command": ["scripts/godot-export.sh"], "features": "default", "models": shipped,
+        "runner_image": runner_image(os.environ),
         "files": {name: digest(data) for name, data in sorted(files.items())},
     }
+    if not windows:
+        manifest["runtime_libraries"] = linux_libraries(export / binary)
     files["manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
-    args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"grand-coach-{version}-{sha[:12]}-godot-{target}{'.zip' if windows else '.tar.gz'}"
+    out.mkdir(parents=True, exist_ok=True)
+    build_probe(out, windows)
+    path = out / f"grand-coach-{version}-{sha[:12]}-{target}{'.zip' if windows else '.tar.gz'}"
     executables = tuple(name for name in files if name.endswith((".x86_64", ".exe", ".so")))
     data = archive_bytes(files, windows, epoch, executables)
     path.write_bytes(data)
@@ -251,11 +228,23 @@ def build_godot(args, windows, identity, target):
     print(path.resolve())
 
 
+def build_probe(out, windows):
+    """Link the RC test helper against the same `skat-app` build (never part of the archive)."""
+    compiled = subprocess.run(["cargo", "build", "--locked", "--offline", "--release", "-p", "skat-app",
+                               "--message-format=json-render-diagnostics"],
+                              cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    artifacts = [json.loads(line) for line in compiled.stdout.splitlines() if line.startswith("{")]
+    app_lib = next(Path(name) for a in artifacts if a.get("reason") == "compiler-artifact" and a["target"]["name"] == "skat_app" for name in a["filenames"] if name.endswith(".rlib"))
+    target_dir = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+    if not target_dir.is_absolute():
+        target_dir = ROOT / target_dir
+    subprocess.run(["rustc", "--edition=2024", "--crate-name", "package_persistence",
+                    str(ROOT / "scripts/package-persistence.rs"), "--extern", f"skat_app={app_lib}",
+                    "-L", f"dependency={app_lib.parent}", "-L", f"dependency={target_dir / 'release/deps'}",
+                    "-o", str(out / ("persistence-probe.exe" if windows else "persistence-probe"))], check=True, cwd=ROOT)
+
+
 def build(args):
-    if args.frontend == "godot" and args.godot_export is None:
-        raise ValueError("--frontend godot requires --godot-export DIR (output of scripts/godot-export.sh)")
-    if args.frontend != "godot" and args.godot_export is not None:
-        raise ValueError("--godot-export requires --frontend godot")
     if run("git", "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("build requires a clean committed worktree")
     identity = run("rustc", "-Vv")
@@ -265,60 +254,15 @@ def build(args):
     if target not in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"):
         raise ValueError(f"unsupported native target: {target}")
     windows = target.endswith("msvc")
-    if args.frontend == "godot":
-        return build_godot(args, windows, identity, target)
-    names = resources(ROOT)
-    shipped = models(ROOT)
-    notices(ROOT)
+    if args.godot_export is not None:
+        return build_godot(args.godot_export, args.out, windows, identity, target)
     sha = run("git", "rev-parse", "HEAD")
-    epoch = int(run("git", "show", "-s", "--format=%ct", "HEAD"))
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
-    command = ["cargo", "build", "--locked", "--offline", "--release", "-p", "gui-egui", "--bin", "grand-coach", "--target", target, "--message-format=json-render-diagnostics"]
-    env = dict(os.environ, SOURCE_DATE_EPOCH=str(epoch), CARGO_INCREMENTAL="0", GRAND_COACH_BUILD_COMMIT=sha)
-    compiled = subprocess.run(command, cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, text=True, encoding="utf-8")
-    artifacts = [json.loads(line) for line in compiled.stdout.splitlines() if line.startswith("{")]
-    app_lib = next(Path(name) for a in artifacts if a.get("reason") == "compiler-artifact" and a["target"]["name"] == "skat_app" for name in a["filenames"] if name.endswith(".rlib"))
-    binary = "grand-coach.exe" if windows else "grand-coach"
-    target_dir = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-    if not target_dir.is_absolute():
-        target_dir = ROOT / target_dir
-    files = {binary: (target_dir / target / "release" / binary).read_bytes()}
-    for name in (*LEGAL, *names, *shipped):
-        files[name] = (ROOT / name).read_bytes()
-    files["INSTALL.md"] = (ROOT / "docs/packaging.md").read_bytes().replace(
-        b"(release-test-plan.md)",
-        f"(https://github.com/naturelle137/grand-coach/blob/{sha}/docs/release-test-plan.md)".encode())
-    files["THIRD-PARTY.md"] = (ROOT / "docs/third-party.md").read_bytes()
-    manifest = {
-        "schema": 1, "channel": "release", "version": version,
-        "commit": sha, "source_date_epoch": epoch, "target": target,
-        "binary": binary, "rustc": identity, "cargo": run("cargo", "-V"),
-        "os": platform.platform(), "python": platform.python_version(),
-        "build_command": command, "features": "default", "models": shipped,
-        "build_environment": {k: env.get(k, "") for k in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CC", "CXX", "CARGO_INCREMENTAL", "SOURCE_DATE_EPOCH", "GRAND_COACH_BUILD_COMMIT")},
-        "runner_image": runner_image(env),
-        "embedded_resources": names,
-        "files": {name: digest(data) for name, data in sorted(files.items())},
-    }
-    if not windows:
-        manifest["runtime_libraries"] = linux_libraries(target_dir / target / "release" / binary)
-    files["manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
-    args.out.mkdir(parents=True, exist_ok=True)
-    probe = args.out / ("persistence-probe.exe" if windows else "persistence-probe")
-    subprocess.run(["rustc", "--edition=2024", "--crate-name", "package_persistence", "--target", target,
-                    str(ROOT / "scripts/package-persistence.rs"), "--extern", f"skat_app={app_lib}",
-                    "-L", f"dependency={app_lib.parent}",
-                    "-L", f"dependency={target_dir / 'release/deps'}", "-o", str(probe)], check=True, cwd=ROOT)
-    suffix = ".zip" if windows else ".tar.gz"
-    path = args.out / f"grand-coach-{version}-{sha[:12]}-{target}{suffix}"
-    data = archive_bytes(files, windows, epoch)
-    path.write_bytes(data)
-    if data != archive_bytes(files, windows, epoch):
-        raise ValueError("archive reproducibility check failed")
-    verify(path)
-    path.with_name(path.name + ".sha256").write_text(f"{digest(data)}  {path.name}\n", encoding="utf-8", newline="\n")
-    print(write_release_manifest(path).resolve())
-    print(path.resolve())
+    env = dict(os.environ, SOURCE_DATE_EPOCH=run("git", "show", "-s", "--format=%ct", "HEAD"),
+               CARGO_INCREMENTAL="0", GRAND_COACH_BUILD_COMMIT=sha)
+    with tempfile.TemporaryDirectory(prefix="grand-coach-export-") as directory:
+        export = Path(directory) / "export"
+        subprocess.run(["bash", str(ROOT / "scripts/godot-export.sh"), str(export)], cwd=ROOT, env=env, check=True)
+        build_godot(export, args.out, windows, identity, target)
 
 
 # Checks a package run can record, in manifest order. Absent ones are "not run".
@@ -365,11 +309,6 @@ def write_release_manifest(archive, smoke_path=None):
     return out
 
 
-# Packaged feature views, each launched in German and English.
-SCENARIOS = ("coach", "quiz-answer", "training", "series", "open", "replay", "review", "practice", "cards")
-PLAYED = ("coach", "quiz-answer", "training", "series", "open", "replay", "review", "practice")
-
-
 CANARY_URL = "https://github.com/"
 
 
@@ -405,185 +344,138 @@ def unblock_windows_network(names):
         subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={name}"], stdout=subprocess.DEVNULL)
 
 
-def smoke(args):
-    names = []
-    try:
-        smoke_run(args, names)
-    finally:
-        unblock_windows_network(names)
+def probe_run(probe, mode, *extra, cwd=None, env=None):
+    subprocess.run([str(probe), mode, *extra], cwd=cwd, env=env, check=True, timeout=90)
+
+
+def model_checks(install, root, manifest, probe):
+    """Learned engines through the package's own model files: load, missing, incompatible, corrupt."""
+    probe_env = dict(os.environ)
+    probe_env.pop("GRAND_COACH_MODELS", None)
+    for mode in ("neural", "hybrid"):
+        probe_run(probe, mode, cwd=root, env=probe_env)
+    model = install / manifest["models"][0]
+    model_manifest = install / manifest["models"][1]
+    original_model = model.read_bytes()
+    original_manifest = model_manifest.read_bytes()
+    model.unlink()
+    for mode in ("missing", "hybrid-missing"):
+        probe_run(probe, mode, cwd=root, env=probe_env)
+    model.write_bytes(original_model)
+    for mode, offset in (("format", 4), ("encoder", 6)):
+        incompatible = bytearray(original_model)
+        incompatible[offset:offset + 2] = b"\xff\xff"
+        model.write_bytes(incompatible)
+        metadata = json.loads(original_manifest)
+        metadata["model_sha256"] = digest(incompatible)
+        model_manifest.write_text(json.dumps(metadata), encoding="utf-8")
+        for probe_mode in (mode, "hybrid-" + mode):
+            probe_run(probe, probe_mode, cwd=root, env=probe_env)
+    model.write_bytes(original_model)
+    model_manifest.write_bytes(original_manifest)
 
 
 def godot_smoke(args, manifest, files):
-    """Extract the Godot package and play one game headless (`-- --smoke`, godot/smoke.gd)."""
+    """Extract the Godot package and run its lifecycle headless (`-- --smoke`, godot/smoke.gd).
+
+    Stages: install, restart, same-build upgrade, corrupt model, damaged history and a
+    legacy-history migration by a packaged counting training; the learned-engine and
+    history checks use the persistence probe linked against the same `skat-app`.
+    """
     args.out.mkdir(parents=True, exist_ok=True)
     windows = manifest["binary"].endswith(".exe")
-    with tempfile.TemporaryDirectory(prefix="grand-coach-godot-") as directory:
-        root = Path(directory).resolve()
-        install = root / "install"
-        for name, data in files.items():
-            (install / name).parent.mkdir(parents=True, exist_ok=True)
-            (install / name).write_bytes(data)
-        # Fresh user data, so the smoke never touches real settings or history.
-        env = dict(os.environ, HOME=str(root / "home"), XDG_DATA_HOME=str(root / "data"),
-                   XDG_CONFIG_HOME=str(root / "config"), XDG_CACHE_HOME=str(root / "cache"),
-                   GRAND_COACH_DATA=str(root / "user-data"))
-        if windows:
-            env.update(APPDATA=str(root / "data"), LOCALAPPDATA=str(root / "data"))
-        binary = install / ("grand-coach.console.exe" if windows else manifest["binary"])
-        binary.chmod(0o755)
-        log = subprocess.run([str(binary), "--headless", "--", "--smoke"], cwd=install, env=env, timeout=120,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        print(log.stdout[-8192:])
-        if log.returncode or "SCRIPT ERROR" in log.stdout or "SMOKE failed" in log.stdout or "SMOKE ok " not in log.stdout:
-            raise ValueError(f"Godot package smoke failed (exit {log.returncode})")
-    (args.out / "smoke.json").write_text(json.dumps({
-        "commit": manifest["commit"], "archive_sha256": digest(args.archive.read_bytes()),
-        "os": platform.platform(), "result": "passed", "network_isolation": "not verified by this smoke",
-        "checks": ["archive resources/hashes/notices incl. Godot MIT and godot-rust MPL-2.0",
-                   "extracted Godot executable launched headless with `-- --smoke`: one game played to its result"],
-        "limitations": "Headless Godot launch only: no GPU rendering, no GUI interaction, no packaged-model, history, "
-                       "upgrade or screenshot checks (the egui package smoke covers those); no clean OS or Windows 11 claim.",
-    }, indent=2) + "\n", encoding="utf-8", newline="\n")
-
-
-def smoke_run(args, rules):
-    manifest, files = verify(args.archive)
-    if manifest.get("frontend") == "godot":
-        return godot_smoke(args, manifest, files)
-    args.out.mkdir(parents=True, exist_ok=True)
-    runtime_dlls = {}
-    with tempfile.TemporaryDirectory(prefix="grand-coach-package-") as directory:
-        root = Path(directory).resolve()
-        install = root / "install"
-        install.mkdir()
-        # Only the executable is required at runtime: resources are embedded.
-        binary = install / manifest["binary"]
-        binary.write_bytes(files[manifest["binary"]])
-        binary.chmod(0o755)
-        if args.windows_mesa:
-            if platform.system() != "Windows":
-                raise ValueError("--windows-mesa is a Windows-only test prerequisite")
-            for name in ("opengl32.dll", "libgallium_wgl.dll"):
-                payload = (args.windows_mesa / name).read_bytes()
-                (install / name).write_bytes(payload)
-                runtime_dlls[name] = digest(payload)
-        for name in manifest["models"]:
-            (install / name).parent.mkdir(parents=True, exist_ok=True)
-            (install / name).write_bytes(files[name])
-        data = root / "user-data"
-        data.mkdir()
-        history = data / "learning-history.json"
-        probe = (args.archive.parent / ("persistence-probe.exe" if manifest["binary"].endswith(".exe") else "persistence-probe")).resolve()
-        installed_probe = install / probe.name
-        shutil.copy2(probe, installed_probe)
-        if args.block_network:
-            block_windows_network(install, [binary, installed_probe], rules)
-        subprocess.run([str(installed_probe), "create", str(history)], check=True)
-        probe_env = dict(os.environ)
-        probe_env.pop("GRAND_COACH_MODELS", None)
-        subprocess.run([str(installed_probe), "neural"], cwd=root, env=probe_env, check=True, timeout=90)
-        subprocess.run([str(installed_probe), "hybrid"], cwd=root, env=probe_env, check=True, timeout=90)
-        model = install / manifest["models"][0]
-        model_manifest = install / manifest["models"][1]
-        original_model = model.read_bytes()
-        original_manifest = model_manifest.read_bytes()
-        model.unlink()
-        subprocess.run([str(installed_probe), "missing"], cwd=root, env=probe_env, check=True, timeout=90)
-        subprocess.run([str(installed_probe), "hybrid-missing"], cwd=root, env=probe_env, check=True, timeout=90)
-        model.write_bytes(original_model)
-        for mode, offset in (("format", 4), ("encoder", 6)):
-            incompatible = bytearray(original_model)
-            incompatible[offset:offset + 2] = b"\xff\xff"
-            model.write_bytes(incompatible)
-            metadata = json.loads(original_manifest)
-            metadata["model_sha256"] = digest(incompatible)
-            model_manifest.write_text(json.dumps(metadata), encoding="utf-8")
-            for probe_mode in (mode, "hybrid-" + mode):
-                subprocess.run([str(installed_probe), probe_mode], cwd=root, env=probe_env, check=True, timeout=90)
-        model.write_bytes(original_model)
-        model_manifest.write_bytes(original_manifest)
-        preserved = history_valid = history.read_bytes()
-        valid_history_hash = digest(preserved)
-        stages = [(s, None, None) for s in ("install", "restart", "upgrade", "corrupt-model", "damaged-history")]
-        shots = {}
-        for stage, scenario, language in stages + [
-            (f"{scenario}-{language}", scenario, language)
-            for scenario in SCENARIOS for language in ("de", "en")
-        ] + [("legacy-training", "training", "de")]:
-            if scenario:
-                # Valid history again; feature views must neither modify nor depend on damaged data.
-                preserved = history_valid
-            if stage == "corrupt-model":
-                model = install / manifest["models"][0]
-                model.write_bytes(b"corrupt" + model.read_bytes()[7:])
-                for probe_mode in ("fallback", "hybrid-fallback"):
-                    subprocess.run([str(installed_probe), probe_mode], cwd=root, env=probe_env, check=True, timeout=90)
-            if stage == "upgrade":
-                binary.unlink()
-                binary.write_bytes(files[manifest["binary"]])
-                binary.chmod(0o755)
-            if stage == "damaged-history":
-                preserved = b"packaging smoke: preserve damaged history\n"
-                history.write_bytes(preserved)
-            if scenario:
-                history.write_bytes(json.dumps(LEGACY_HISTORY).encode() if stage == "legacy-training" else history_valid)
-            screenshot = (args.out / f"{stage}.ppm").resolve()
-            screenshot.unlink(missing_ok=True)
-            env = dict(os.environ, GRAND_COACH_DATA=str(data), GRAND_COACH_SEED="13", GRAND_COACH_SCREENSHOT=str(screenshot), GRAND_COACH_PACKAGE_NEURAL="1")
+    rules = []
+    try:
+        with tempfile.TemporaryDirectory(prefix="grand-coach-godot-") as directory:
+            root = Path(directory).resolve()
+            install = root / "install"
+            for name, data in files.items():
+                (install / name).parent.mkdir(parents=True, exist_ok=True)
+                (install / name).write_bytes(data)
+            data_dir = root / "user-data"
+            data_dir.mkdir()
+            history = data_dir / "learning-history.json"
+            probe_name = "persistence-probe.exe" if windows else "persistence-probe"
+            probe = (args.archive.parent / probe_name).resolve()
+            installed_probe = install / probe_name
+            shutil.copy2(probe, installed_probe)
+            installed_probe.chmod(0o755)
+            binary = install / ("grand-coach.console.exe" if windows else manifest["binary"])
+            binary.chmod(0o755)
+            if args.block_network:
+                block_windows_network(install, [binary, installed_probe], rules)
+            subprocess.run([str(installed_probe), "create", str(history)], check=True)
+            model_checks(install, root, manifest, installed_probe)
+            valid = history.read_bytes()
+            # Fresh user data, so the smoke never touches real settings or history.
+            env = dict(os.environ, HOME=str(root / "home"), XDG_DATA_HOME=str(root / "data"),
+                       XDG_CONFIG_HOME=str(root / "config"), XDG_CACHE_HOME=str(root / "cache"),
+                       GRAND_COACH_DATA=str(data_dir), GRAND_COACH_SEED="13")
             env.pop("GRAND_COACH_MODELS", None)
             env.pop("GRAND_COACH_VALIDATION", None)
-            if scenario:
-                env.update(GRAND_COACH_SMOKE_SCENARIO=scenario, GRAND_COACH_LANGUAGE=language)
-                env.pop("GRAND_COACH_PACKAGE_NEURAL")
-            # cwd has no checkout/assets; models come only from the install directory.
-            log_path = args.out / f"{stage}.log"
-            with log_path.open("w") as log:
-                try:
-                    subprocess.run([str(binary)], cwd=root, env=env, stdout=log, stderr=log, check=True, timeout=960)
-                except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                    log.flush()
-                    print(log_path.read_text(encoding="utf-8", errors="replace")[-8192:])
-                    raise
-            image = screenshot.read_bytes()
-            if not image.startswith(b"P6\n") or len(image) < 100000:
-                raise ValueError("native packaged launch did not produce a screenshot")
-            shots[stage] = digest(image)
-            # Played scenarios may legitimately record learning observations; the
-            # probe below still requires the history to stay valid.
-            if scenario in PLAYED:
-                preserved = history.read_bytes()
-                if scenario in ("training", "quiz-answer") and preserved == history_valid:
-                    raise ValueError(f"packaged {scenario} did not persist its learning events")
-                if scenario == "quiz-answer":
-                    previous = json.loads(history_valid)["events"]
-                    current = json.loads(preserved)["events"]
-                    if not any(entry not in previous and
-                               entry["event"]["action"].get("Answer", {}).get("given") == 0
-                               for entry in current if isinstance(entry["event"]["action"], dict)):
-                        raise ValueError("packaged quiz did not persist its answer")
-            elif history.read_bytes() != preserved:
-                raise ValueError("packaged launch changed user history")
-            if stage == "legacy-training":
-                migrated = json.loads(history.read_bytes())
-                if (migrated["format"] <= 1 or migrated["attempts"][:1] != LEGACY_HISTORY["attempts"]
-                        or migrated["events"][:2] != LEGACY_HISTORY["events"] or len(migrated["events"]) <= 2):
-                    raise ValueError("packaged training failed to preserve and extend legacy history")
-            if stage != "damaged-history":
-                subprocess.run([str(installed_probe), "check", str(history)], check=True)
-        if len(set(shots[f"{c}-{l}"] for c in SCENARIOS for l in ("de", "en"))) != 2 * len(SCENARIOS):
-            raise ValueError("feature DE/EN smoke screenshots are not all distinct views")
-        shutil.rmtree(install)
-        if history.read_bytes() != preserved:
-            raise ValueError("uninstall removed user data")
+            if windows:
+                env.update(APPDATA=str(root / "data"), LOCALAPPDATA=str(root / "data"))
+            stages = ("install", "restart", "upgrade", "corrupt-model", "damaged-history", "legacy-training")
+            preserved = valid
+            shots = {}
+            for stage in stages:
+                scenario = "training" if stage == "legacy-training" else ""
+                if stage == "upgrade":
+                    binary.unlink()
+                    binary.write_bytes(files[binary.name])
+                    binary.chmod(0o755)
+                if stage == "corrupt-model":
+                    model = install / manifest["models"][0]
+                    model.write_bytes(b"corrupt" + model.read_bytes()[7:])
+                    for mode in ("fallback", "hybrid-fallback"):
+                        probe_run(installed_probe, mode, cwd=root)
+                if stage == "damaged-history":
+                    preserved = b"packaging smoke: preserve damaged history\n"
+                    history.write_bytes(preserved)
+                if stage == "legacy-training":
+                    history.write_bytes(json.dumps(LEGACY_HISTORY).encode())
+                run_env = dict(env, GRAND_COACH_SMOKE_SCENARIO=scenario) if scenario else env
+                log = subprocess.run([str(binary), "--headless", "--", "--smoke"], cwd=install, env=run_env, timeout=120,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+                (args.out / f"{stage}.log").write_text(log.stdout, encoding="utf-8", newline="\n")
+                print(log.stdout[-8192:])
+                if log.returncode or "SCRIPT ERROR" in log.stdout or "SMOKE failed" in log.stdout or "SMOKE ok " not in log.stdout:
+                    raise ValueError(f"Godot package smoke failed in stage {stage} (exit {log.returncode})")
+                shots[stage] = digest(log.stdout.encode())
+                if scenario:
+                    migrated = json.loads(history.read_bytes())
+                    if (migrated["format"] <= 1 or migrated["attempts"][:1] != LEGACY_HISTORY["attempts"]
+                            or migrated["events"][:2] != LEGACY_HISTORY["events"] or len(migrated["events"]) <= 2):
+                        raise ValueError("packaged training failed to preserve and extend legacy history")
+                elif history.read_bytes() != preserved:
+                    raise ValueError(f"packaged launch changed user history in stage {stage}")
+                if stage not in ("damaged-history", "legacy-training"):
+                    subprocess.run([str(installed_probe), "check", str(history)], check=True)
+            shutil.rmtree(install)
+            if not history.read_bytes():
+                raise ValueError("uninstall removed user data")
+    finally:
+        unblock_windows_network(rules)
     (args.out / "smoke.json").write_text(json.dumps({
         "commit": manifest["commit"], "archive_sha256": digest(args.archive.read_bytes()),
-        "os": platform.platform(), "result": "passed", "network_isolation": ("program-scoped outbound Windows Firewall block on the installed application and probe, verified by a curl canary that reached the network before and failed after" if args.block_network else "not verified by this smoke"),
-        "valid_history_sha256": valid_history_hash, "probe_sha256": digest(probe.read_bytes()),
-        "test_runtime_dlls": runtime_dlls,
-        "checks": ["archive resources/hashes/notices", "native launch without loose application resources", "actual app API training history creation/reopen", "valid-history restart", "same-build replacement upgrade", "damaged-history preservation", "same-build app API exercises Neural and Hybrid card play, and missing, corrupt and incompatible format/encoder model fallback with valid history", "packaged coach+counting aid+quiz question and quiz-answer feedback, and focused counting training, in German and English; the quiz command and training controller record valid history", "packaged complete 36-game series (first legal actions to the series result), open-table game (all hands shown, mid-game) and recording viewer (first game saved, reopened and navigated backward and forward through trick boundaries, selected a decision and changed perspective without changing the recording or live series), its post-game review (requested and finished with a summary), an isolated practice attempt, retry and return to the unchanged live view from the reopened recording, and a window with all 32 faces of all three card decks from the embedded images, each in German and English, from the same extracted executable", "format-1 fixture migrated and extended by packaged training", "uninstall retains data"],
-        "screenshot_sha256": shots,
-        "limitations": "History and Neural decisions use a linked app API probe, not GUI interaction. Coach/quiz/training scenarios open the real packaged views via smoke-only environment variables and a first-legal-action driver; training answer, assisted retry, skip and next use the training controller, not button clicks; quiz-answer submits through the app command; widget clicks remain widget-test coverage. The series, open-table and recording scenarios use the same driver: the series uses first legal actions and is not an interactive session; replay navigation, decision selection, perspective changes and the review are requested by the driver, not button clicks; the card-face window shows the embedded images, inspected only by screenshot; practice starts, retries and returns through the app API, not button clicks. The migration uses a format-1 fixture, not an executable from the earlier build; no clean OS or Windows 11 claim.",
+        "os": platform.platform(), "result": "passed",
+        "network_isolation": ("program-scoped outbound Windows Firewall block on the installed application and probe, verified by a curl canary that reached the network before and failed after" if args.block_network else "not verified by this smoke"),
+        "valid_history_sha256": digest(valid), "probe_sha256": digest(probe.read_bytes()),
+        "stage_log_sha256": shots,
+        "checks": ["archive resources/hashes/notices incl. Godot MIT and godot-rust MPL-2.0",
+                   "extracted Godot executable launched headless with `-- --smoke`: one game played to its result",
+                   "valid-history restart, same-build replacement upgrade and damaged-history preservation",
+                   "same-build app API exercises Neural and Hybrid card play, and missing, corrupt and incompatible format/encoder model fallback with valid history",
+                   "format-1 history migrated and extended by a packaged counting training", "uninstall retains data"],
+        "limitations": "Headless Godot launch only: no GPU rendering, screenshots or GUI interaction (godot/tests/interaction.gd "
+                       "covers the interaction flows); model and history checks use a linked app API probe; the migration uses "
+                       "a format-1 fixture, not an executable from the earlier build; no clean OS or Windows 11 claim.",
     }, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def smoke(args):
+    manifest, files = verify(args.archive)
+    godot_smoke(args, manifest, files)
 
 
 def main():
@@ -592,8 +484,7 @@ def main():
     b = sub.add_parser("build")
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--rust-version", default="1.95.0")
-    b.add_argument("--frontend", choices=("egui", "godot"), default="egui")
-    b.add_argument("--godot-export", type=Path, help="scripts/godot-export.sh output directory (with --frontend godot)")
+    b.add_argument("--godot-export", type=Path, help="existing scripts/godot-export.sh output directory; without it the export is made first")
     v = sub.add_parser("verify")
     v.add_argument("archive", type=Path)
     m = sub.add_parser("manifest")
@@ -602,7 +493,7 @@ def main():
     s = sub.add_parser("smoke")
     s.add_argument("archive", type=Path)
     s.add_argument("--out", type=Path, required=True)
-    s.add_argument("--windows-mesa", type=Path, help="test-only Mesa x64 DLL directory, never added to the application archive")
+    s.add_argument("--windows-mesa", type=Path, help="accepted for compatibility with the RC workflow; the headless Godot smoke needs no software OpenGL")
     s.add_argument("--block-network", action="store_true", help="Windows only: block outbound traffic of the installed programs and verify it with a canary")
     args = parser.parse_args()
     if args.action == "build":

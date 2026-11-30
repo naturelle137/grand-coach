@@ -723,10 +723,10 @@ tricks (94 immediate Null losses); `skat-coach --test guided_null_lead` and
 app tests matching `null_lead` cover full non-absent lessons/dialogues, both
 hidden substitutions including God Mode, legal alternatives, actual two replies,
 individual winner, consent, stale/reentry/replay/reset and original estimates.
-Run `cargo test -p gui-egui --test null_lead -- --include-ignored --nocapture`
-in skat-dev for ordinary widgets and labelled component fixtures in both
-languages/sizes. `SKAT_NULL_LEAD_WIDGET_FIXTURES_OUT` intentionally regenerates
-the component JSON from checked app sessions; ordinary renders never inject it.
+The egui widget suite that rendered ordinary widgets and labelled component
+fixtures (`SKAT_NULL_LEAD_WIDGET_FIXTURES_OUT`) was removed with egui (#524); the
+`skat-app` tests above and the fixtures in `crates/skat-app/tests/fixtures/guided/`
+keep the checked sessions.
 Source-derived `null-lead-inventory.json` joins the existing both-OS gallery.
 Push gate and the configured workspace non-GPU/include-ignored suite remain
 required, including nn-train and vulkan-search. Terminal owns review and final
@@ -776,6 +776,9 @@ possible interruption. The short fixed pauses and pinned single-core experiment
 are synthetic; a single run per cell does not support general speed ratios.
 No cache or changed scheduler was measured, and CPU/RSS are not before/after
 an optimization.
+
+The egui tests named from here on (`app::tests::*`, `debrief_paced_gui_worker_probe`)
+were removed with egui (#524); their measurements below are historical records.
 
 For the real egui coach path, the ignored headless test
 `app::tests::debrief_headless_frame_timing` starts a queued debrief through the

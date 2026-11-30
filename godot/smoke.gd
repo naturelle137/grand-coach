@@ -24,12 +24,30 @@ func _ready() -> void:
 	table.deck = selected
 	table.faces.clear()
 	table._show()
+	if OS.get_environment("GRAND_COACH_SMOKE_SCENARIO") == "training":
+		_training()
+
+# Package lifecycle scenario: one counting training whose events reach the
+# shared learning history (the migration check of scripts/package.py).
+func _training() -> void:
+	table._training_open()
+	table._training_start("TrumpfOutside")
+	for command in ["Help", "Skip", "Retry", "Skip"]:
+		var result: String = table.app.training_command(JSON.stringify(command))
+		if result != "":
+			return _fail("training command " + command + ": " + result)
+	if table.app.learning_events() < 2:
+		return _fail("training events were not recorded")
+	print("SMOKE ok training events=", table.app.learning_events())
+	get_tree().quit(0)
 
 func _fail(reason: String) -> void:
 	printerr("SMOKE failed: ", reason)
 	get_tree().quit(1)
 
 func _process(delta: float) -> void:
+	if OS.get_environment("GRAND_COACH_SMOKE_SCENARIO") != "":
+		return
 	frames.append(delta * 1000.0)
 	if table.failed:
 		return _fail(table.get_node("Layout/Status").text)

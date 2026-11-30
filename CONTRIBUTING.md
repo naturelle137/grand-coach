@@ -33,11 +33,13 @@ On Windows 11, install Rust with rustup and the Visual Studio C++ Build
 Tools (MSVC linker); the Windows build is checked in CI but has not yet
 been tried interactively (see [docs/testing.md](docs/testing.md#platform-verification-m2)).
 
-Start the game (binary `grand-coach` of `crates/gui-egui`, verified on
-Linux):
+Start the game (Godot 4.5.1 with the `gui-godot` extension, verified on
+Linux; `scripts/godot-headless.sh` downloads the pinned editor):
 
 ```sh
-cargo run --locked --release -p gui-egui
+cargo build --locked --release -p gui-godot
+godot --headless --editor --path godot --import --quit   # first use only
+godot --path godot
 ```
 
 With "Settings → Show seed" the status line shows the series seed;
@@ -120,13 +122,12 @@ The coach latency per human decision is measured by hand through
 cargo run --locked --release -p skat-app --example coach_latency
 ```
 
-Screenshots of the frontend are rendered headlessly into a directory
-(needs a wgpu adapter, e.g. `mesa-vulkan-drivers`; see
-[docs/testing.md](docs/testing.md#screenshots-of-the-frontend)):
-
-```sh
-cargo run --locked -p gui-egui --example screenshots -- screenshots
-```
+The Godot checks run `scripts/godot-headless.sh` (bilingual interaction
+flows, `godot/tests/interaction.gd`; rendered captures with
+`GODOT_DIALOGUE_SCREENSHOTS=DIR`, `GODOT_LEARNING_SCREENSHOTS=DIR`, see
+[docs/testing.md](docs/testing.md#screenshots-of-the-frontend)), then
+`scripts/godot-export.sh` (native export and launch smoke) and
+`python3 scripts/package_test.py` for the portable package.
 
 New Rust
 dependencies must have an [allowed licence](#allowed-third-party-licences)

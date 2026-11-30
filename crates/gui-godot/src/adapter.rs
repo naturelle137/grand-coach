@@ -16,11 +16,12 @@ use serde::{Deserialize, Serialize};
 use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, CoachResult,
     Command, ComparisonRow, FocusAnswer, FocusCommand, GameRecording, LearningFileError,
-    LearningHistory, OpponentMove, PlayerId, PracticeComparison, REPLAY_COACH_TIME_LIMIT,
-    REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError,
-    ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session,
-    SessionConfig, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
-    practice_catalogue::PracticeFamily,
+    LearningHistory, OpponentMove, PlayerId, PracticeComparison, PriorExposure,
+    REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd,
+    RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult,
+    RetrievalEvent, Session, SessionConfig, TrainingCommand, TrainingFixture, TrainingSession,
+    TrainingTopic, ValidationEvidence, ValidationResponse,
+    practice_catalogue::{PracticeFamily, ValidationSet},
 };
 
 /// Structured failure at the boundary, serialised as `{"error": ...}`.
@@ -165,6 +166,46 @@ enum FocusWireCommand {
     Skip,
     Retry,
     Next,
+    /// Reserved learner validation (#54): the response and the learner's own
+    /// report; the submission time is taken here, never sent by the script.
+    SubmitValidation {
+        response: ValidationWire,
+        exposure: PriorExposure,
+        own_words: String,
+        clarity: String,
+    },
+}
+
+/// Wire form of [`ValidationResponse`], which has no serde form itself.
+#[derive(Deserialize)]
+enum ValidationWire {
+    Answer(FocusAnswer),
+    Skip,
+    Unclear,
+    Stop,
+    UnexpectedAid,
+}
+
+impl From<ValidationWire> for ValidationResponse {
+    fn from(wire: ValidationWire) -> Self {
+        match wire {
+            ValidationWire::Answer(a) => Self::Answer(a),
+            ValidationWire::Skip => Self::Skip,
+            ValidationWire::Unclear => Self::Unclear,
+            ValidationWire::Stop => Self::Stop,
+            ValidationWire::UnexpectedAid => Self::UnexpectedAid,
+        }
+    }
+}
+
+/// Executable source identity recorded before a validation position is shown
+/// (set by `build.rs`).
+pub const BUILD_COMMIT: &str = env!("GRAND_COACH_BUILD_COMMIT");
+
+fn unix_time() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 struct Practice {
@@ -187,6 +228,11 @@ struct Learning {
 }
 
 impl Learning {
+    /// Whether results are being written to a file that was read cleanly.
+    fn reliable(&self) -> bool {
+        self.path.is_some() && !self.damaged && !self.save_failed
+    }
+
     /// Stores the retrieval events among `events`, starting the series
     /// attempt on the first one.
     fn record(&mut self, events: &[AppEvent], kind: AttemptKind) {
@@ -419,6 +465,37 @@ impl Adapter {
         Ok(())
     }
 
+    /// Deliberately starts a reserved validation session (`ValidationSet`
+    /// JSON). It needs a durably saved history: an unreliable file refuses it
+    /// and a failed write withdraws the position before it is shown.
+    pub fn start_validation(&mut self, set_json: &str) -> Result<(), AdapterError> {
+        let set: ValidationSet =
+            serde_json::from_str(set_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let previous = self.learning.history.clone();
+        let evidence = ValidationEvidence::new(set, BUILD_COMMIT.into(), unix_time());
+        let reliable = self.learning.reliable();
+        let mut session =
+            TrainingSession::validation(evidence, &mut self.learning.history, reliable)
+                .map_err(AdapterError::Learning)?;
+        let saved = self.save_focus();
+        if saved.is_err() || !self.learning.reliable() {
+            session.withhold_focus_credit(&mut self.learning.history);
+            self.learning.history = previous;
+            return Err(saved.err().unwrap_or(AdapterError::NoTraining));
+        }
+        self.training = Some(Training {
+            session,
+            attempt: None,
+            presented: None,
+        });
+        Ok(())
+    }
+
+    /// The build identity shown on the validation confirmation.
+    pub fn build_commit() -> &'static str {
+        BUILD_COMMIT
+    }
+
     /// Executes one catalogue transition using the shared learning history.
     pub fn focus_command_json(&mut self, json: &str) -> Result<(), AdapterError> {
         let wire: FocusWireCommand =
@@ -430,29 +507,50 @@ impl Adapter {
             FocusWireCommand::Skip => FocusCommand::Skip,
             FocusWireCommand::Retry => FocusCommand::Retry,
             FocusWireCommand::Next => FocusCommand::Next,
+            FocusWireCommand::SubmitValidation {
+                response,
+                exposure,
+                own_words,
+                clarity,
+            } => FocusCommand::SubmitValidation {
+                response: response.into(),
+                exposure,
+                own_words,
+                clarity,
+                submitted_at: unix_time(),
+            },
         };
+        let reliable = self.learning.reliable();
         let training = self.training.as_mut().ok_or(AdapterError::NoTraining)?;
         let previous = training.session.clone();
-        let prior = training
+        let view = training
             .session
             .focus_view()
-            .ok_or(AdapterError::NoTraining)?
-            .entry
-            .attempt;
-        let reliable =
-            self.learning.path.is_some() && !self.learning.damaged && !self.learning.save_failed;
+            .ok_or(AdapterError::NoTraining)?;
+        let prior = view.entry.attempt;
+        let validation = view.entry.validation.is_some();
+        if validation && !reliable {
+            return Err(AdapterError::NoTraining);
+        }
+        let previous_history = validation.then(|| self.learning.history.clone());
         training
             .session
             .execute_focus(command, &mut self.learning.history, reliable)
             .map_err(AdapterError::Learning)?;
         if let Err(error) = self.save_focus() {
             let training = self.training.as_mut().expect("training exists");
-            if training
-                .session
-                .focus_view()
-                .is_some_and(|v| v.entry.attempt != prior)
+            // Never expose a new position after a failed durable write: the
+            // old file could label it unseen after a restart.
+            if validation
+                || training
+                    .session
+                    .focus_view()
+                    .is_some_and(|v| v.entry.attempt != prior)
             {
                 training.session = previous;
+                if let Some(history) = previous_history {
+                    self.learning.history = history;
+                }
             }
             training
                 .session

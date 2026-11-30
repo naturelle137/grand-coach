@@ -536,6 +536,75 @@ fn damaged_learning_file_is_left_unchanged() {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
+#[test]
+fn validation_needs_a_clean_history_and_every_response_is_saved() {
+    use skat_app::LearningHistory;
+    // No history file or a damaged one: refused, nothing shown, nothing written.
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    assert!(adapter.start_validation(r#""Initial""#).is_err());
+    assert!(adapter.focus_view_json().is_none());
+    let damaged = temp_file("validation-damaged");
+    std::fs::write(&damaged, "not json").unwrap();
+    adapter.use_learning_file(damaged.clone());
+    assert!(adapter.start_validation(r#""Initial""#).is_err());
+    assert!(adapter.focus_view_json().is_none());
+    assert_eq!(std::fs::read_to_string(&damaged).unwrap(), "not json");
+    std::fs::remove_dir_all(damaged.parent().unwrap()).unwrap();
+    assert!(adapter.start_validation("\"Other\"").is_err());
+
+    let path = temp_file("validation");
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    adapter.start_validation(r#""Initial""#).unwrap();
+    // The presentation is on disk before the position is shown, with the build.
+    let history = LearningHistory::open_local(&path).unwrap();
+    let entries = history.focus_entries();
+    assert_eq!(entries.len(), 1);
+    let evidence = entries[0].validation.as_ref().unwrap();
+    assert_eq!(evidence.build, Adapter::build_commit());
+    assert!(evidence.submitted_at.is_none());
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_eq!(view["number"], 1);
+    assert_eq!(view["entry"]["validation"]["set"], "Initial");
+
+    let submit = |response: &str, exposure: &str| {
+        format!(
+            r#"{{"SubmitValidation":{{"response":{response},"exposure":"{exposure}","own_words":"mine","clarity":"clear"}}}}"#
+        )
+    };
+    adapter
+        .focus_command_json(&submit(r#""Unclear""#, "None"))
+        .unwrap();
+    let stored = LearningHistory::open_local(&path).unwrap();
+    let last = stored.focus_entries().last().unwrap();
+    let evidence = last.validation.as_ref().unwrap();
+    assert!(evidence.submitted_at.is_some());
+    assert_eq!(evidence.own_words, "mine");
+    assert_eq!(evidence.clarity, "clear");
+    assert_eq!(format!("{:?}", evidence.prior_exposure), "None");
+    // A malformed submission changes nothing.
+    assert!(
+        adapter
+            .focus_command_json(r#"{"SubmitValidation":{}}"#)
+            .is_err()
+    );
+    adapter.focus_command_json(r#""Next""#).unwrap();
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_eq!(view["number"], 2);
+    // An unsettled task is stopped, never answered.
+    adapter
+        .focus_command_json(&submit(r#""Stop""#, "Unknown"))
+        .unwrap();
+    let stored = LearningHistory::open_local(&path).unwrap();
+    assert!(matches!(
+        stored.focus_entries().last().unwrap().action,
+        skat_app::FocusAction::Stopped
+    ));
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
 fn coach(level: CoachLevel, warnings: bool) -> Command {
     Command::SetCoach(CoachSettings {
         level,

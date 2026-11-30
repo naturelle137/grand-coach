@@ -20,6 +20,7 @@ func run() -> void:
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
 		await learning_flow(lang)
+		await validation_flow(lang)
 		await shared_data_flow(lang)
 		await coach_flow(lang)
 		await coach_text_flow(lang)
@@ -1591,6 +1592,89 @@ func check_recording(table: Node, lang: String) -> void:
 
 # History, statistics and focused training: the views are skat-app's; the
 # test compares the shown text with the adapter's own data.
+# Reserved learner validation (#54): deliberate entry, four tasks, the learner's
+# own report, stop on leaving and on an unreliable save; never an invented answer.
+func validation_flow(lang: String) -> void:
+	var history := "user://interaction-validation-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-validation-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var window: Window = table.get_node("TrainingWindow")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	var form: Control = window.get_node("Content/ValidationForm")
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	await process_frame
+	# Nothing reserved is shown before the learner chooses a session.
+	assert(window.get_node("Content/ValidationEntry").visible and not form.visible)
+	assert(table.app.focus_view() == "")
+	window.get_node("Content/ValidationEntry").pressed.emit()
+	assert(window.get_node("Content/ValidationChooser").visible and table.app.focus_view() == "")
+	assert(text.text.contains(table.texts.tr_key("validation-intro")))
+	assert(text.text.contains(table.texts.tr_key("validation-build", {"build": table.app.build_commit()})))
+	assert(window.get_node("Content/ValidationChooser/Initial").text == table.texts.tr_key("validation-initial"))
+	window.get_node("Content/ValidationChooser/Initial").pressed.emit()
+	var seen: Array[String] = []
+	for number in range(1, 5):
+		var view: Dictionary = JSON.parse_string(table.app.focus_view())
+		var entry: Dictionary = view["entry"]
+		assert(int(view["number"]) == number and entry["validation"] != null and view["feedback"] == null)
+		assert(entry["validation"]["set"] == "Initial" and entry["validation"]["build"] == table.app.build_commit())
+		seen.append(entry["task"]["id"])
+		assert(text.text.contains(table.texts.tr_key("validation-position", {"number": number, "count": int(view["count"])})))
+		assert(text.text.contains(table.texts.tr_key("validation-exposure-note")))
+		assert(form.visible and not window.get_node("Content/ChooseTopic").visible)
+		assert(form.get_node("Prior").selected == 2 and form.get_node("OwnWords").text == "")
+		form.get_node("Prior").select(0)
+		form.get_node("OwnWords").text = "own " + str(number)
+		form.get_node("Clarity").text = "clear " + str(number)
+		if number == 3:
+			form.get_node("Unclear").pressed.emit()
+			view = JSON.parse_string(table.app.focus_view())
+			assert(view["settled"] and view["entry"]["action"] == "Unclear")
+			assert(text.text.contains(table.texts.tr_key("validation-unclear-result")))
+			assert(not form.visible)
+		elif entry["question"].has("Count"):
+			window.get_node("Content/Controls/Value").value = 1
+			window.get_node("Content/Controls/Answer").pressed.emit()
+		else:
+			window.get_node("Content/FocusControls").get_child(0).pressed.emit()
+		view = JSON.parse_string(table.app.focus_view())
+		assert(view["settled"] and view["entry"]["validation"]["submitted_at"] != null)
+		assert(view["entry"]["validation"]["prior_exposure"] == "None")
+		assert(view["entry"]["validation"]["own_words"] == "own " + str(number))
+		assert(view["entry"]["validation"]["clarity"] == "clear " + str(number))
+		var next: Button = window.get_node("Content/Controls/Next")
+		if number < 4:
+			assert(not next.disabled)
+			next.pressed.emit()
+		else:
+			assert(next.disabled and text.text.contains(table.texts.tr_key("validation-complete")))
+	assert(seen.size() == 4)
+	# Leaving a settled session records nothing more; the history reads back.
+	window.get_node("Content/Close").pressed.emit()
+	assert(not table.training_active and table.app.focus_view() == "")
+	var saved := FileAccess.get_file_as_string(history)
+	assert(saved.contains("\"Initial\"") and saved.contains("own 4") and saved.contains("clear 3"))
+	# Leaving an unsettled reserved task records a stop and no answer.
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	window.get_node("Content/ValidationEntry").pressed.emit()
+	window.get_node("Content/ValidationChooser/Delayed").pressed.emit()
+	var delayed: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(delayed["entry"]["validation"]["set"] == "Delayed" and not seen.has(delayed["entry"]["task"]["id"]))
+	window.get_node("Content/Close").pressed.emit()
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	window.get_node("Content/ValidationEntry").pressed.emit()
+	assert(window.get_node("Content/ValidationChooser").visible)
+	window.get_node("Content/Close").pressed.emit()
+	var reread := FileAccess.get_file_as_string(history)
+	assert(reread.contains("Stopped") and reread.contains("Unclear"))
+	table.queue_free()
+	await process_frame
+
 func learning_flow(lang: String) -> void:
 	var history := "user://interaction-learning-" + lang + ".json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))

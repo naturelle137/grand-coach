@@ -94,23 +94,15 @@ def one_run(probe, env, cwd):
     return run
 
 
-GUI_ENV = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DRI_PRIME")
+def gui_run(binary, env, cwd, delay):
+    """One Godot process (headless launch smoke: one game, closes itself); RSS polled every 0.25 s.
 
-
-def gui_run(binary, neural, env, cwd, delay):
-    """One GUI process (screenshot smoke, closes itself); RSS polled every 0.25 s.
-
-    Classic: new-series screen, Classic opponents. Neural: GRAND_COACH_PACKAGE_NEURAL
-    plays the package smoke's learned opponent. Needs a display (xvfb-run is fine).
+    `delay` only extends the time allowed for the run. No display is needed.
     """
-    shot = Path(cwd) / "gui.ppm"
-    gui_env = dict(env, GRAND_COACH_DATA=str(Path(cwd) / "data"), GRAND_COACH_SEED="13",
-                   GRAND_COACH_SCREENSHOT=str(shot), GRAND_COACH_SCREENSHOT_DELAY=str(delay),
-                   **{k: v for k, v in os.environ.items() if k in GUI_ENV})
-    if neural:
-        gui_env["GRAND_COACH_PACKAGE_NEURAL"] = "1"
-    proc = subprocess.Popen([str(binary)], cwd=cwd, env=gui_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    samples, drm, load_before = [], {}, loadavg()
+    gui_env = dict(env, GRAND_COACH_DATA=str(Path(cwd) / "data"), GRAND_COACH_SEED="13")
+    proc = subprocess.Popen([str(binary), "--headless", "--", "--smoke"], cwd=cwd, env=gui_env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    samples, load_before = [], loadavg()
     deadline = time.monotonic() + delay + 60
     try:
         while proc.poll() is None:
@@ -120,18 +112,15 @@ def gui_run(binary, neural, env, cwd, delay):
                 samples.append(rss_kib(proc.pid))
             except ValueError:
                 break
-            for device, ns in drm_use(proc.pid).items():
-                drm[device] = max(ns, drm.get(device, 0))
             time.sleep(0.25)
-        if proc.wait(timeout=60) != 0 or not shot.is_file() or not samples:
+        if proc.wait(timeout=60) != 0 or not samples:
             raise ValueError("GUI run failed; pair invalid")
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait()
-    shot.unlink()
-    return {"neural": neural, "samples_kib": samples, "last_kib": samples[-1], "max_sampled_kib": max(samples),
-            "drm_render_ns_by_pdev": drm, "loadavg": {"before": load_before, "after": loadavg()}}
+    return {"samples_kib": samples, "last_kib": samples[-1], "max_sampled_kib": max(samples),
+            "loadavg": {"before": load_before, "after": loadavg()}}
 
 
 def dist(values):
@@ -148,7 +137,7 @@ def main():
     parser.add_argument("--classification", choices=("target", "proxy"), required=True)
     parser.add_argument("--machine", required=True, help="machine identity; for proxy, say so")
     parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--gui-delay", type=float, default=0, help="also run the GUI process (Classic and Neural) per run, closing after this many seconds (e.g. 20); needs a display")
+    parser.add_argument("--gui-delay", type=float, default=0, help="also run the headless Godot launch smoke per run, allowing this many extra seconds (e.g. 20)")
     args = parser.parse_args()
     if args.runs < 1 or not math.isfinite(args.gui_delay) or args.gui_delay < 0:
         parser.error("--runs must be positive and --gui-delay must be finite and non-negative")
@@ -189,19 +178,17 @@ def main():
         }
         runs = [one_run(probe, env, directory) for _ in range(args.runs)]
         hybrid = [hybrid_run(probe, env, directory) for _ in range(args.runs)]
-        guis = [gui_run(install / manifest["binary"], neural, env, directory, args.gui_delay)
-                for _ in range(args.runs) if args.gui_delay for neural in (False, True)]
+        guis = [gui_run(install / manifest["binary"], env, directory, args.gui_delay)
+                for _ in range(args.runs) if args.gui_delay]
     (args.out / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in runs), encoding="utf-8")
     (args.out / "hybrid.jsonl").write_text("".join(json.dumps(r) + "\n" for r in hybrid), encoding="utf-8")
     if guis:
         (args.out / "gui.jsonl").write_text("".join(json.dumps(g) + "\n" for g in guis), encoding="utf-8")
-        record["gui_rss"] = {name: {"last_kib": dist([g["last_kib"] for g in guis if g["neural"] == flag]),
-                                    "max_sampled_kib": dist([g["max_sampled_kib"] for g in guis if g["neural"] == flag])}
-                             for name, flag in (("classic", False), ("neural", True))}
-        record["gui_method"] = ("grand-coach process with GRAND_COACH_SCREENSHOT smoke, closing after --gui-delay s; ps -o rss= every 0.25 s; "
-                                "classic = new-series screen with Classic opponents, neural = GRAND_COACH_PACKAGE_NEURAL=1 (as the package smoke); "
-                                "last = final sample before exit; sampled maximum is not the kernel peak; each GUI process is fresh")
-        record["limitations"][0] = "RSS of the probe is not the GUI's; GUI RSS above comes from separate fresh GUI processes in the screenshot smoke, not an interactive session or a played game"
+        record["gui_rss"] = {"last_kib": dist([g["last_kib"] for g in guis]),
+                             "max_sampled_kib": dist([g["max_sampled_kib"] for g in guis])}
+        record["gui_method"] = ("Godot process of the package, headless launch smoke (one Classic game played to its result), allowed --gui-delay s extra; "
+                                "ps -o rss= every 0.25 s; last = final sample before exit; sampled maximum is not the kernel peak; each process is fresh")
+        record["limitations"][0] = "RSS of the probe is not the GUI's; GUI RSS above comes from separate fresh headless Godot processes, not a rendered or interactive session"
     record["summary"] = {
         "cold_start_ms": dist([r["cold_start_ms"] for r in runs]),
         "warm_decision_ms": dist([v for r in runs for v in r["warm_decision_ms"]]),

@@ -42,6 +42,13 @@ var replay_total := 0
 var recording_save := false
 var training_active := false
 var focus_active := false
+# Reserved learner validation (#54), a deliberate catalogue session.
+var validation_chooser := false
+var validation_active := false  # the shown focus task belongs to a validation
+var validation_open := false  # ... and is not settled yet
+var validation_failed := false
+var validation_attempt: Variant = null
+const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
 const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner"}
 var discard_selection: Array[int] = []
@@ -229,6 +236,14 @@ func _ready() -> void:
 	$TrainingWindow.close_requested.connect(_training_close)
 	$TrainingWindow/Content/Close.pressed.connect(_training_close)
 	$TrainingWindow/Content/ChooseTopic.pressed.connect(_training_choose)
+	$TrainingWindow/Content/ValidationEntry.pressed.connect(_validation_choose)
+	$TrainingWindow/Content/ValidationChooser/Initial.pressed.connect(_validation_start.bind("Initial"))
+	$TrainingWindow/Content/ValidationChooser/Delayed.pressed.connect(_validation_start.bind("Delayed"))
+	var form := $TrainingWindow/Content/ValidationForm
+	form.get_node("UnexpectedAid").pressed.connect(_validation_respond.bind("UnexpectedAid"))
+	form.get_node("Unclear").pressed.connect(_validation_respond.bind("Unclear"))
+	for exposure in 3:
+		form.get_node("Prior").add_item("")
 	$TrainingWindow/Content/Topics/Trumpf.pressed.connect(_training_start.bind("TrumpfOutside"))
 	$TrainingWindow/Content/Topics/Voids.pressed.connect(_training_start.bind("ProvenVoids"))
 	$TrainingWindow/Content/Controls/Answer.pressed.connect(_training_answer)
@@ -250,6 +265,11 @@ func _ready() -> void:
 	$Layout/AugenReveal.button_up.connect(_augen_up)
 	$Layout/AugenReveal.focus_exited.connect(_augen_up)
 	_start_series()
+	if OS.get_environment("GRAND_COACH_VALIDATION") == "1":
+		# The prepared launcher opens the confirmation only; no reserved
+		# position is presented before the learner chooses a session.
+		validation_chooser = true
+		_training_open()
 	if "--smoke" in OS.get_cmdline_user_args():
 		add_child(preload("res://smoke.gd").new())
 
@@ -257,6 +277,9 @@ func _ready() -> void:
 # seen from one seat. The running game waits unchanged.
 func _training_open() -> void:
 	focus_active = false
+	validation_active = false
+	validation_open = false
+	validation_failed = false
 	training_active = true
 	app.stop_training()
 	_training_show()
@@ -266,9 +289,20 @@ func _training_open() -> void:
 func _training_choose() -> void:
 	app.stop_training()
 	focus_active = false
+	validation_chooser = false
+	validation_active = false
+	validation_open = false
+	validation_failed = false
 	_training_show()
 
 func _training_close() -> void:
+	if validation_open and not validation_failed:
+		# Leaving an unsettled reserved task is recorded as a stop, never as an answer.
+		app.focus_command(JSON.stringify(_validation_response("Stop")))
+	validation_active = false
+	validation_open = false
+	validation_failed = false
+	validation_chooser = false
 	training_active = false
 	app.stop_training()
 	$TrainingWindow.hide()
@@ -294,13 +328,38 @@ func _training_start(topic: String) -> void:
 		_training_show()
 
 func _training_command(command: Variant) -> void:
+	if validation_active and ((command is Dictionary and command.has("Answer")) or (command is String and command == "Skip")):
+		command = _validation_response({"Answer": command["Answer"]} if command is Dictionary else "Skip")
 	var result: String = app.focus_command(JSON.stringify(command)) if focus_active else app.training_command(JSON.stringify(command))
-	_training_error(result)
+	if _training_error(result) and validation_active:
+		validation_failed = true
 	_training_show()
 
 func _training_answer() -> void:
 	var value := int($TrainingWindow/Content/Controls/Value.value)
 	_training_command({"Answer": {"Count": value}} if focus_active else {"Answer": value})
+
+# The reserved submission carries the learner's own report; the adapter adds the time.
+func _validation_response(response: Variant) -> Dictionary:
+	var form := $TrainingWindow/Content/ValidationForm
+	return {"SubmitValidation": {"response": response, "exposure": EXPOSURES[form.get_node("Prior").selected],
+		"own_words": form.get_node("OwnWords").text, "clarity": form.get_node("Clarity").text}}
+
+func _validation_respond(response: String) -> void:
+	_training_command(_validation_response(response))
+
+func _validation_choose() -> void:
+	validation_chooser = true
+	_training_show()
+
+func _validation_start(set_name: String) -> void:
+	validation_failed = _training_error(app.start_validation(JSON.stringify(set_name)))
+	if validation_failed:
+		validation_active = true
+	else:
+		focus_active = true
+	validation_chooser = false
+	_training_show()
 
 func _training_show() -> void:
 	var window := $TrainingWindow
@@ -309,10 +368,25 @@ func _training_show() -> void:
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
 	var choosing := not focus_active and app.training_view() == ""
-	window.get_node("Content/Topics").visible = choosing
-	window.get_node("Content/Families").visible = choosing
-	window.get_node("Content/ChooseTopic").visible = not choosing
+	var validating := choosing and validation_chooser
+	var failed := validation_failed and validation_active
+	window.get_node("Content/Topics").visible = choosing and not validating and not failed
+	window.get_node("Content/Families").visible = choosing and not validating and not failed
+	window.get_node("Content/ValidationEntry").visible = choosing and not validating and not failed
+	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
+	window.get_node("Content/ValidationChooser").visible = validating
+	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
+	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
+	window.get_node("Content/ChooseTopic").visible = (not choosing and not validation_active) or validating
 	window.get_node("Content/ChooseTopic").text = texts.tr_key("focus-topics")
+	window.get_node("Content/ValidationForm").visible = false
+	if failed:
+		# A reserved task that cannot be saved durably is never shown or replaced.
+		window.get_node("Content/Controls").visible = false
+		window.get_node("Content/FocusControls").visible = false
+		window.get_node("Content/Error").text = texts.tr_key("validation-save-stop")
+		window.get_node("Content/Scroll/Text").text = texts.tr_key("validation-save-stop")
+		return
 	var controls := window.get_node("Content/Controls")
 	controls.get_node("Answer").text = texts.tr_key("quiz-submit")
 	controls.get_node("Help").text = texts.tr_key("retrieval-help")
@@ -322,6 +396,11 @@ func _training_show() -> void:
 	for family in FOCUS_FAMILIES:
 		window.get_node("Content/Families/" + family).text = texts.tr_key(FOCUS_FAMILIES[family])
 	window.get_node("Content/FocusControls").visible = focus_active
+	if validating:
+		window.get_node("Content/Controls").visible = false
+		window.get_node("Content/Scroll/Text").text = "\n".join([texts.tr_key("validation-title"), texts.tr_key("validation-intro"),
+			texts.tr_key("validation-build", {"build": app.build_commit()})])
+		return
 	if focus_active:
 		_focus_show()
 		return
@@ -436,8 +515,12 @@ func _focus_show() -> void:
 	var pos: Dictionary = view["position"]
 	var question: Dictionary = entry["question"]
 	var settled: bool = view["settled"]
+	var validation = entry.get("validation")
+	validation_active = validation != null
+	validation_open = validation_active and not settled
+	var stopped: bool = validation_active and entry["action"] is String and entry["action"] == "Stopped"
 	var controls := $TrainingWindow/Content/Controls
-	controls.visible = true
+	controls.visible = not stopped
 	controls.get_node("Value").visible = question.has("Count")
 	controls.get_node("Answer").visible = question.has("Count")
 	controls.get_node("Value").editable = not settled
@@ -457,10 +540,21 @@ func _focus_show() -> void:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		for level in [["retrieval-visible", "VisibleAid"], ["retrieval-request", "RevealOnRequest"], ["retrieval-answer", "AnswerBeforeReveal"]]:
 			_focus_button(extra, level[0], {"Assistance": level[1]})
+	_validation_form_show(entry, validation, settled and not stopped, view)
 	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
-		texts.tr_key("focus-position", {"number": int(view["number"]), "count": int(view["count"])}),
-		texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
-		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
+		texts.tr_key("validation-position" if validation_active else "focus-position", {"number": int(view["number"]), "count": int(view["count"])})]
+	if validation_active:
+		lines.append_array([texts.tr_key("validation-title"), "%s@%d" % [entry["task"]["id"], int(entry["task"]["version"])],
+			texts.tr_key("validation-build", {"build": validation["build"]}), texts.tr_key("validation-exposure-note")])
+		lines.append(texts.tr_key("validation-first" if entry["eligible"] and not entry["assisted"] else "focus-practice"))
+		if stopped:
+			lines.append(texts.tr_key("validation-stopped"))
+			$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+			return
+		lines.append(texts.tr_key("training-isolation"))
+	else:
+		lines.append_array([texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
+			texts.tr_key("focus-limits"), texts.tr_key("training-isolation")])
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
 	var seat := _seat_name(pos["seat"])
 	var declarer := _seat_name(pos["declarer"])
@@ -492,6 +586,8 @@ func _focus_show() -> void:
 			if action is Dictionary and action.has("Answer"):
 				var answer: Dictionary = action["Answer"]
 				lines.append(texts.tr_key("focus-unscored" if answer["expected"] == null else ("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
+			elif action is String and action == "Unclear":
+				lines.append(texts.tr_key("validation-unclear-result"))
 			else:
 				lines.append(texts.tr_key("focus-skipped"))
 		if feedback.has("Count") and feedback["Count"] != null:
@@ -515,9 +611,40 @@ func _focus_show() -> void:
 					var o: Dictionary = mechanism["Overtake"]
 					lines.append(texts.tr_key("focus-overtake-evidence", {"seat": _seat_name(o["partner"]), "cards": _card_count(o["higher"]), "trumping": texts.tr_key("focus-trumping-possible" if o["trumping"] else "focus-no-trumping")}))
 			lines.append(texts.tr_key("focus-boundary-note"))
+	if feedback == null and entry["action"] is String and entry["action"] == "Unclear":
+		lines.append(texts.tr_key("validation-unclear-result"))
 	if entry["assisted"]:
 		lines.append(texts.tr_key("training-was-assisted"))
+	if validation_active and settled and int(view["number"]) == 4:
+		lines.append(texts.tr_key("validation-complete"))
 	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+
+# The shared learner form of a reserved task: prior exposure, own words,
+# clarity, unexpected aid and "task unclear"; reset for every new attempt.
+func _validation_form_show(entry: Dictionary, validation: Variant, settled: bool, view: Dictionary) -> void:
+	var form := $TrainingWindow/Content/ValidationForm
+	var open: bool = validation != null and not settled and not (entry["action"] is String and entry["action"] == "Stopped")
+	form.visible = open
+	if validation == null:
+		validation_attempt = null
+		return
+	$TrainingWindow/Content/Controls/Next.disabled = not settled or int(view["number"]) >= 4
+	$TrainingWindow/Content/ChooseTopic.visible = false  # a reserved session is left only through the return button
+	if validation_attempt != entry["attempt"]:
+		validation_attempt = entry["attempt"]
+		form.get_node("Prior").select(2)
+		form.get_node("OwnWords").text = ""
+		form.get_node("Clarity").text = ""
+	form.get_node("UnexpectedAid").text = texts.tr_key("validation-unexpected-aid")
+	form.get_node("Unclear").text = texts.tr_key("validation-unclear")
+	form.get_node("PriorLabel").text = texts.tr_key("validation-prior")
+	for index in 3:
+		form.get_node("Prior").set_item_text(index, texts.tr_key(["validation-none", "validation-seen", "validation-unknown"][index]))
+	form.get_node("Prior").accessibility_name = texts.tr_key("validation-prior")
+	form.get_node("OwnWordsLabel").text = texts.tr_key("validation-own-words")
+	form.get_node("OwnWords").accessibility_name = texts.tr_key("validation-own-words")
+	form.get_node("ClarityLabel").text = texts.tr_key("validation-clarity")
+	form.get_node("Clarity").accessibility_name = texts.tr_key("validation-clarity")
 
 func _practice() -> void:
 	_augen_up()

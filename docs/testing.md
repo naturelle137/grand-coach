@@ -81,7 +81,8 @@ training is verified by hand (`nn-train smoke vulkan`).
   scoring, permitted-view and coach/app regressions run before merge.
 - `native`: `cargo check --workspace --all-targets --all-features` and
   per-feature-package `cargo check --all-targets` without features, then
-  selected CPU tests and a required headless `launch` render. No Windows
+  selected CPU tests. The Windows Godot export and launch smoke
+  (`scripts/godot-export.sh`) run next to it in the `native` job. No Windows
   clippy or duplicate full portable suite in a default PR.
 - `regression`: complete workspace tests including ignored tests, without
   repeating clippy. Every main code push owns this broader Ubuntu regression
@@ -104,9 +105,9 @@ Hooks use the same classifier; on classification errors they compile/test.
 `changes` emits exactly five boolean strings. `ci-ok` rejects missing/invalid
 or inconsistent routing, classification failure, and any mandatory failure,
 cancellation or unexpected skip. Only documented inactive jobs may skip.
-Windows render runs for every code change inside mandatory `native`; a
-missing/empty PNG fails it. The informational full gallery is limited to
-frontend/assets changes or unknown-base/full runs.
+The `gui` output is always `false` since the egui screenshot gallery was
+removed (#524); the job in `ci.yml` and the `native-render-Windows` upload
+that still expect an egui render are listed in the delivery notes of #524.
 Protection and the required name `ci-ok` are unchanged.
 
 Nightly schedules and every manual dispatch ignore diffs and run complete
@@ -134,16 +135,14 @@ Native Windows executes all non-ignored `skat-nn --test model` and
 `skat-ai --test trained_model` cases (disk manifest/hash, legal decisions,
 permitted views and fallback); `nn-train --test data` exact cases
 `the_cache_returns_exactly_the_loaded_data` and
-`cache_files_keep_wide_features` (temp-file roundtrips); `gui-egui --test gui`
-exact cases `launch_shows_the_new_series_settings`, `every_card_face_renders`,
-`language_and_faces_switch_without_touching_the_game` and
-`free_play_ends_on_request`. The screenshots example renders `launch` using
-WARP on Windows and validates a nonempty PNG; `native-render-Windows` retains
-it. These GUI harness and backend checks do not certify a real native window.
+`cache_files_keep_wide_features` (temp-file roundtrips). The Windows Godot
+export and launch smoke (`scripts/godot-export.sh`) run in the same job; they
+do not certify a real native window.
 App recording IO tests cover real temporary-directory save/reopen, capped growing
 readers, malformed/unsupported/illegal/oversized files, missing/unwritable paths
-and no-overwrite byte preservation. Bilingual egui recording tests exercise
-file dialogs, navigation, recovery and live-session isolation. Full platform suites retain all remaining tests.
+and no-overwrite byte preservation. `gui-godot` adapter tests cover recording and
+history interoperability, navigation, recovery and live-session isolation.
+Full platform suites retain all remaining tests.
 
 ### Timing evidence
 
@@ -204,6 +203,13 @@ The checker proves local target existence, not network availability or semantic
 correctness. No maintained Markdown file is excluded to suppress a failure.
 
 ## Test coverage
+
+Widget tests, walkthroughs and the screenshot gallery of the removed egui
+frontend (`crates/gui-egui`, #524) are named below as the evidence they once
+gave; they no longer exist. Their behaviour is covered by the `skat-app`
+route, fixture and dialogue tests (`crates/skat-app/tests/fixtures/guided/`),
+the `gui-godot` adapter tests and the bilingual Godot flows
+(`godot/tests/interaction.gd`), see [godot-parity.md](godot-parity.md).
 
 Fixed deals and seeded random games check legal play, settlement, replay
 and seat isolation. Analysis fixtures compare against hand-computed results
@@ -345,127 +351,29 @@ history with training rows, a narrow view and the return to the live table.
 
 ## Screenshots of the frontend
 
-`cargo run --locked -p gui-egui --example screenshots -- OUT_DIR
-[SCENARIO...]` renders named scenarios (bidding, trick, complete trick,
-result, …) to `OUT_DIR/<name>.png` without a display (D-45). It needs a
-wgpu adapter and prefers software ones: lavapipe on Linux (Fedora/Ubuntu
-`mesa-vulkan-drivers`), WARP on Windows.
+The egui screenshot gallery (`cargo run -p gui-egui --example screenshots`, D-45)
+was removed with egui (#524). Frontend changes are checked in Godot:
 
-The `coach-jump-context` and `coach-jump-context-en` scenarios reproduce
-seed 1020, game 2, the human call 20 followed by a jump to 35. The shared
-`qa146` widget regression checks that the lesson labels the historical
-pre-decision floor 22 in both languages while the actual bid/action is 35.
+- `scripts/godot-headless.sh` runs the bilingual interaction flows of
+  `godot/tests/interaction.gd` (table, bidding, dialogues, coach, replay,
+  training, learner validation, settings) on the pinned Godot; a failed assert
+  fails the script.
+- With a display (or `xvfb-run -a` and lavapipe), the same flows write rendered
+  captures: `GODOT_DIALOGUE_SCREENSHOTS=DIR` (dialogues),
+  `GODOT_LEARNING_SCREENSHOTS=DIR` (training, catalogue, history) run through
+  `godot --path godot --script res://tests/interaction.gd`. Agents inspect the
+  captures; they support the independent review and do not replace looking at
+  the change in a real window.
+- `scripts/godot-measure-rendered.sh` measures a rendered Linux export.
+- `implement-issue.yml` still embeds screenshots an agent wrote to its
+  screenshot directory in the PR body (orphan branch `screenshots`,
+  `issue-<n>/`); its fallback that rendered the egui scenarios no longer
+  produces any.
 
-- CI job `screenshots` (Linux and Windows) runs all scenarios in a release
-  build (identical PNGs, about seven times faster than debug; 60-minute
-  timeout) when
-  `crates/gui-egui/` or `assets/` changed and keeps the PNGs as run
-  artifacts `screenshots-Linux` and `screenshots-Windows`. It is
-  informational, not part of `ci-ok`.
-- `implement-issue.yml` embeds screenshots in the PR body of every
-  frontend change: the agent's own (skill step "Screenshots"), otherwise
-  all built-in scenarios. They live on the orphan branch `screenshots`
-  under `issue-<n>/`.
-- `recording`, `recording-en`, `recording-narrow`, `recording-error` and
-  `recording-error-en` exercise actual menu save/reopen before rendering the
-  detached viewer or a recoverable corrupt-file error with the prior viewer
-  retained. The temporary files belong to each scenario. These headless runs
-  do not establish real-window Linux/Windows file-dialog usability.
-- `practice`, `practice-play`, `practice-play-en`, `practice-finished`,
-  `practice-return` and `practice-return-en` start a practice attempt from
-  that viewer, play other legal cards than the original, finish it or return
-  early to the unchanged live series.
-- `replay-before`, `replay-historical(-en)`, `replay-hindsight(-en)` and
-  `replay-none(-en)` show a selected recorded decision before any request,
-  its historical and labelled hindsight comments, and an early file without
-  a recorded own decision (its review reported unavailable).
-- `review-running`, `review-cancelled(-en)`, `review-moments(-en)`,
-  `review-moments-narrow` and `review-navigate(-en)` request the recording
-  review of the reopened game, cancel it (partial scope), let it finish with
-  its moments and open a moment's decision with its historical comment.
-- `table-*` show the modern table of #134 (D-72) with series seed 1116,
-  whose figures carry the longest names of both pools: the human bids,
-  discards from twelve cards, announces, plays tricks, sees the result and
-  the series end. Suffix `-1600` renders at 1600 × 1000, `-960` at
-  960 × 640, the rest at 1280 × 820; `table-augen(-960)` holds the reveal
-  button down, `table-large-text(-en)-960` enlarges every text style by
-  30 %, `table-zoom-1280` uses egui zoom 125 %, and `table-en-960`,
-  `table-german-deck-960`, `table-french2-en`, `table-mephisto-960`,
-  `table-goldfish-960`, `table-god-960`, `table-open-960`,
-  `table-neural-960` and `table-coach-off-960` cover languages, faces and
-  every table mode. Real widget tests for the concealed Augen, the figures
-  and the language switch are in `crates/gui-egui/tests/table.rs`.
-- `open-display-new-series(-en)`, `open-display(-en)`, `open-display-trick`
-  and `open-display-coach` choose the open display in the new-series dialog
-  and show every hand and the Skat on the ordinary table during bidding and
-  card play, with the display and the closed-view coach labelled apart.
-- `open-display-proven-void(-en)` reopen an open-display recording at the open
-  live table and show the historical comment on the human's trick-4 card with
-  its proven-void lesson (only the trick-3 evidence).
-- They support the independent agent review of a frontend change; they do not
-  replace looking at the change in a real window.
-
-The guided-dialogue scenarios `guided-orient`, `guided-act`, `guided-memory`,
-`guided-observe`, `guided-complete` and `guided-figures` (plus English variants
-and `guided-orient-narrow`) use seed 21, free play and two Easy opponents without
-Kontra/Re. They enter through real widgets. The ignored bilingual `guided`
-widget test also opens/closes a real recording, cancels the old dialogue and
-re-enters with a fresh identity. The Reizen scenarios `guided-bid-orient`,
-`guided-bid-threshold`, `guided-bid-act` (plus `-en` variants and
-`guided-bid-act-narrow`) enter the human's first bidding decision with the same
-seed through real widgets; the ignored bilingual `guided` Reizen widget test
-covers wrong/retry, reveal, a free alternative call and skip/re-entry.
-The scenarios `guided-pickup-orient`, `guided-pickup-threshold`,
-`guided-pickup-act`, `guided-discard-threshold`, `guided-discard-act` (plus
-`-en` variants and `guided-discard-act-narrow`) reach the human's Skataufnahme
-and Drücken by holding/bidding with the same seed; the ignored bilingual
-`guided` pre-play widget test covers hidden answers, skip/re-entry, retry,
-reveal and a free alternative Hand/pickup.
-The Ansage scenarios `guided-ann-orient`, `guided-ann-threshold` (a wrong
-value attempt), `guided-ann-act`, `guided-ann-alternative` (Grand announced
-instead of Easy's Kreuz), the `-en` variants and `guided-ann-act-narrow` use
-seed 7: the human holds/bids to 36 and plays Hand; `guided-ann-pickup-act(-en)`
-use seed 21 with a pickup. The ignored bilingual `guided` Ansage widget test
-covers both seeds: hidden answers, skip/re-entry, wrong/retry, correct attempt
-or reveal, rendered value comparison and candidate, and a free alternative
-announcement actually applied.
-The Kontra/Re scenarios switch Kontra/Re on: `guided-kontra-orient`,
-`guided-kontra-threshold`, `guided-kontra-act` (correct attempt) and
-`guided-kontra-declined` (the human plays a card, Easy said Kontra) use seed
-18, `guided-kontra-reply` seed 0 (the human says Kontra after a reveal, the
-declarer replies), `guided-re-orient`, `guided-re-threshold`, `guided-re-act`
-(reveal) and `guided-re-resumed` (the human says Re, play resumes) seed 1,
-each with `-en` variants, plus `guided-kontra-act-narrow` and
-`guided-re-act-narrow`. Grand and Null (#155): `guided-kontra-grand-threshold`,
-`guided-kontra-grand-act` (correct "no") and `guided-kontra-grand-reply` (the
-human says Kontra, the declarer replies) use seed 848, first game;
-`guided-kontra-null-threshold`, `guided-kontra-null-act` (correct "does not
-apply") and `guided-kontra-null-declined` (the human plays a card) seed 1282,
-first game; each with `-en` variants and `-act-narrow`. The Null ouvert round
-exclusion `guided-kontra-fallback(-en)` uses seed 848, second game. The ignored
-bilingual `guided` Kontra, Re and Grand/Null widget tests drive the same seeds
-through real widgets. No automatic opponent says Kontra in a non-Ouvert Grand
-or Null, so the human's Grand/Null Re reply is covered by core-replayed app
-fixtures only, not by an ordinary-app walkthrough or screenshot.
-Grand card play (#157, Kontra/Re off): `guided-grand-orient`,
-`guided-grand-act` (correct non-Easy winner, worked answer CT) and
-`guided-grand-observed` (the losing C8 and the actual trick) use seed 19,
-second game, with the human defending last; each has an `-en` variant, plus
-`guided-grand-act-narrow` and the honest fallback `guided-grand-fallback(-en)`
-at a later decision of that game. `guided-grand-declarer-act(-en)` (seed 2,
-first game) reveals Easy's HA for the human declarer. The ignored bilingual
-`guided` Grand widget test drives the same paths.
-Grand `UnderPartner` (#159): `guided-grand-under-orient`,
-`guided-grand-under-act` (worked answer H7 revealed) and
-`guided-grand-under-observed` (the non-Easy H9 and the declarer's actual HQ)
-use seed 119, third game, sixth trick, with the human defending in Mittelhand;
-each has an `-en` variant, plus `guided-grand-under-act-narrow` and
-`guided-grand-under-observed-narrow` at 960x640. The route comes from the
-bounded skat-app seed search (`guided-dialogue.md`). The shared widget and
-screenshot route helper distinguishes the public feeding orientation from
-`UnderPartner`, passing earlier supported `FeedPartner` decisions without
-revealing a rule answer. The sixth-trick H8/H7/H9/HQ witness stays fixed.
-These are technical checks, not learner UAT.
+The old scenario names mentioned in the dialogue sections below
+(`guided-*`, `table-*`, `recording*`, `replay-*`, `review-*`, `open-display-*`)
+belong to that removed gallery; their routes survive as `skat-app` fixtures
+(`crates/skat-app/tests/fixtures/guided/`) and Godot flows.
 
 ## Platform verification (M2)
 
@@ -556,15 +464,11 @@ expectations: ten case/role combinations, 16 named winners, 58 legal completion
 witnesses, equal permitted-view pairs, extra unseen substitutions and
 exclusions. `skat-app` tests named `grand_win_early` cover consent, hidden
 pairs/God Mode, free play, actual replies and lifecycle boundaries.
-`gui-egui/tests/win_early.rs` is an ignored bilingual ordinary-widget test;
-run it explicitly with `cargo test --locked -p gui-egui --test win_early --
---include-ignored --nocapture` in the development container.
+The ignored bilingual egui widget test `win_early` was removed with egui (#524).
 
-`gui-egui/tests/grand_ouvert_walkthrough.rs` exercises a real seed-0
-Grand Ouvert Hand game in German and English through the actual widgets,
-including reveal, an alternative legal card and the observed winner. Run
-`cargo test --locked -p gui-egui --test grand_ouvert_walkthrough -- --ignored`;
-set `OUVERT_WALKTHROUGH` to an existing directory to render screenshots.
+The egui widget walkthrough of a seed-0 Grand Ouvert Hand game was removed with
+egui (#524); the `skat-app` route tests keep the reveal, alternative legal card
+and observed winner.
 
 Screenshot scenarios `guided-grand-early-{orient,act,observed}` each have an
 `-en` variant. Action and observation also have `-narrow` and `-en-narrow`
@@ -579,11 +483,9 @@ technical checks. Optional human research supplies no results until observed.
 `skat-coach --test guided_null_last` ports the independently frozen #165
 oracle and separately labelled addendum. App tests matching `null_last`
 exercise actual new lessons, every legal fixture/ordinary completion,
-privacy, consent, return and stale/reset boundaries. Run the ignored GUI
-suite explicitly with `cargo test --locked -p gui-egui --test null_last --
---include-ignored --nocapture` in `skat-dev` (lavapipe). It covers both
-languages/sizes and every legal card on the ordinary seed6 route, plus
-explicit fixture components.
+privacy, consent, return and stale/reset boundaries. The ignored egui GUI suite
+(`null_last`) was removed with egui (#524); the app tests keep every legal
+fixture/ordinary completion.
 
 The screenshots example includes forty `guided-null-last-*` ordinary views
 and thirty-two `guided-null-fixture-*` component views. Names and evidence
@@ -602,19 +504,9 @@ corrected legal oracle; `guided_null_middle` (skat-coach) checks scope,
 whole non-absent lessons and privacy. App `null_middle` tests replay every
 admitted candidate/continuation, full hidden-substitution dialogue models,
 ordinary seeded recording reconstruction and actual individual winners.
-The ignored `gui-egui --test null_middle` tests exercise ordinary widgets,
-all legal alternatives, both languages and 1440×1000 / 960×640.
-
-The existing all-scenarios screenshot example includes all new ordinary
-stages and explicitly labelled boundary components on each OS. Its
-`null-middle-inventory.json` is generated from the same source that selects
-views, with name, stage, kind, language and exact dimensions. Names beginning
-`guided-null-middle-` are new; existing #165 scenarios are retained without
-duplication. App-emitted component models live in
-`crates/gui-egui/tests/fixtures/null-middle.json` and are compared byte for
-byte with checked session output; they are neither an ordinary route nor
-the independent oracle. Personal PNG inspection and final two-OS archive
-verification are separate evidence, never inferred from a passing renderer.
+The ignored egui widget tests for these stages and the screenshot gallery were
+removed with egui (#524); the app-emitted component model survives as
+`crates/skat-app/tests/fixtures/guided/null-middle.json` only where an app test reads it, and is neither an ordinary route nor the independent oracle.
 
 ### Grand lead dialogue (#171)
 
@@ -626,15 +518,8 @@ App tests matching `lead_master` check all legal completions, whole dialogs
 including God Mode, ordinary seed3 commands, consent, stale identities,
 memory, actual replies/winners and original-decision estimates.
 
-Run the ignored GUI suite in skat-dev with `cargo test --locked -p gui-egui
---test lead_master -- --include-ignored --nocapture`. It exercises every new
-ordinary stage and labelled fixture in both languages/sizes and every legal
-ordinary card. The screenshots example retains the old inventory and adds
-`guided-lead-master-*` plus `lead-master-inventory.json`, using the same source
-for names and rendering. `lead_master_fixture_widget_models_match_checked_sessions`
-checks committed component JSON; set `SKAT_LEAD_MASTER_WIDGET_FIXTURES_OUT`
-to its absolute destination when intentionally regenerating those models.
-Full push and configured non-GPU/include-ignored regression remain required;
+The ignored egui GUI suite (`lead_master`) and the screenshots example,
+with their component JSON, were removed with egui (#524). Full push and configured non-GPU/include-ignored regression remain required;
 local rendering does not establish both-OS archive/hash/visual acceptance.
 
 ## Null opening lead (#176)
@@ -651,10 +536,10 @@ tricks (94 immediate Null losses); `skat-coach --test guided_null_lead` and
 app tests matching `null_lead` cover full non-absent lessons/dialogues, both
 hidden substitutions including God Mode, legal alternatives, actual two replies,
 individual winner, consent, stale/reentry/replay/reset and original estimates.
-Run `cargo test -p gui-egui --test null_lead -- --include-ignored --nocapture`
-in skat-dev for ordinary widgets and labelled component fixtures in both
-languages/sizes. `SKAT_NULL_LEAD_WIDGET_FIXTURES_OUT` intentionally regenerates
-the component JSON from checked app sessions; ordinary renders never inject it.
+The egui widget suite that rendered ordinary widgets and labelled component
+fixtures (`SKAT_NULL_LEAD_WIDGET_FIXTURES_OUT`) was removed with egui (#524); the
+`skat-app` tests above and the fixtures in `crates/skat-app/tests/fixtures/guided/`
+keep the checked sessions.
 Source-derived `null-lead-inventory.json` joins the existing both-OS gallery.
 Push gate and the configured workspace non-GPU/include-ignored suite remain
 required, including nn-train and vulkan-search. Terminal owns review and final
@@ -764,9 +649,6 @@ regressions in `gui-egui`, both-lane off/reset/practice lifecycle checks, and
 Existing coach cancellation/retry, new-game, stale-result, open-display,
 God-Mode and hidden-deal tests retain their evidence requirements.
 
-For manual paired headless timing, run
-`cargo test --locked -p gui-egui --lib app::tests::debrief_paced_gui_worker_probe -- --ignored --nocapture --test-threads=1`
-with `SKAT_COACH_POLICY=cancel|fair`, `SKAT_COACH_NODES=100000000`,
-`SKAT_COACH_DELAY=0|5` and `SKAT_COACH_ROUNDS=2`. Compare the same seeds and
-[measurement limits](coach.md#bounded-fair-review-control-72). The old driver
-exists only under `cfg(test)`; it is not a product setting.
+The old paired headless egui driver (`debrief_paced_gui_worker_probe`) was
+removed with egui (#524). The paired timing now uses the `skat-app` examples
+`coach_latency` (see [measurement limits](coach.md#bounded-fair-review-control-72)).

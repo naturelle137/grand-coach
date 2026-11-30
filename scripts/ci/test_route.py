@@ -67,7 +67,7 @@ class Routing(unittest.TestCase):
 
     def test_representative_changes(self):
         for path in (
-            "crates/skat-core/src/lib.rs", "crates/gui-egui/src/lib.rs",
+            "crates/skat-core/src/lib.rs", "crates/gui-godot/src/lib.rs",
             "Cargo.toml", "Cargo.lock", "crates/skat-core/build.rs",
             ".cargo/config.toml", "rust-toolchain.toml", "assets/model.bin",
             "scripts/helper.py", ".githooks/pre-push", ".github/workflows/other.yml",
@@ -79,8 +79,8 @@ class Routing(unittest.TestCase):
                 self.git("commit", "-qm", path)
                 route = self.route()
                 self.assertEqual(route["code"], "true")
-                if path.startswith(("crates/gui-egui/", "assets/")):
-                    self.assertEqual(route["gui"], "true")
+                # The egui screenshot job is gone, so no change selects it.
+                self.assertEqual(route["gui"], "false")
                 self.base = self.git("rev-parse", "HEAD").strip()
 
     def test_deleted_and_renamed_paths(self):
@@ -118,7 +118,7 @@ class Routing(unittest.TestCase):
         self.write("crates/skat-core/src/lib.rs")
         self.assertEqual(self.route(event="push")["regression"], "true")
 
-    def test_deep_entrypoint_and_native_render_failure(self):
+    def test_deep_entrypoint_and_cargo_failures(self):
         self.write("fake-bin/cargo", '#!/bin/sh\nprintf "%s|%s|%s\\n" "$SKAT_RANDOM_GAMES" "$SKAT_MEPHISTO_GAMES" "$*" >> "$CI_CALLS"\n')
         (self.repo / "fake-bin/cargo").chmod(0o755)
         calls = self.repo / "calls"
@@ -128,8 +128,6 @@ class Routing(unittest.TestCase):
         commands = calls.read_text().splitlines()
         self.assertEqual(len(commands), 2)
         self.assertTrue(all(c.startswith("1000000|100|") and "--release" in c for c in commands))
-        # A cargo process that returns success without rendering must not pass native.
-        self.check("native", env=env, ok=False)
         self.write("fake-bin/cargo", "#!/bin/sh\nexit 42\n")
         self.check("pr", env=env, ok=False)
         self.check("complete", env=env, ok=False)

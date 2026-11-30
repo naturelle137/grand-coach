@@ -155,7 +155,7 @@ migration or session resume.
 
 The Game menu saves the current or a selected completed game and opens a
 local JSON file through a simple full-path dialog. Export requires explicit
-concealed-information consent. A separate egui recording window starts at
+concealed-information consent. A separate recording window starts at
 the final recorded position, labels incomplete/all-pass/finished records and
 shows bidding, contract/result, completed and partial tricks. Concealed hands,
 Skat and original deal require deliberate reveal and carry a full-information
@@ -264,7 +264,7 @@ holds (open display or God Mode); `coach_known_deal` gives the live coach an
 `OmniscientView` only for `CoachBasis::RealDeal`, which is God Mode alone.
 `OpenCards` is accepted by no analysis, so the display path cannot feed the
 coach or an opponent. `TableView::coach_basis` tells frontends which basis
-applies; the egui status bar and coach panel label "open display: all cards"
+applies; the frontend's status line and coach panel label "open display: all cards"
 apart from "coach: your cards only" (or "all cards (God Mode)").
 
 With equal seeds, deals and human actions a closed and an open series produce
@@ -417,7 +417,7 @@ skips stored keys, so re-sent batches, reloads and replays never count
 twice. Browsing recordings and replay comments emit no retrieval events.
 Original recordings, score sheets and live jobs are not touched.
 
-File: `learning-history.json` in the data directory (`skat_app::data_dir`, shared by egui and Godot): `GRAND_COACH_DATA` if
+File: `learning-history.json` in the data directory (`skat_app::data_dir`, shared with files written by the former egui frontend): `GRAND_COACH_DATA` if
 set, on Windows `%APPDATA%\Grand-Coach`, otherwise
 `$XDG_DATA_HOME/grand-coach` or `~/.local/share/grand-coach`; without one
 the history stays in memory and the window says it is not saved. The GUI

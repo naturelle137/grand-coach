@@ -79,7 +79,7 @@ unanswered observations, stale/invalid commands, modes, immutable provenance,
 roundtrip, old formats and reset identity. Existing history IO tests cover atomic
 writes and corrupt-file recovery.
 
-The real widget flow in `crates/gui-egui/tests/live_abstich.rs` covers both
+The former egui widget flow (removed in #524) covered both
 languages, candidates, answer/help/skip/unsupported/return, unchanged recording,
 persisted restart and minimum window size. `screenshots` includes the
 `live-abstich-{entry,candidate,answer,help,skip,unsupported,return,overview}-{de,en}`

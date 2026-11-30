@@ -42,9 +42,9 @@ implementation details belong in code/PRs. Keep documents short.
 
 ## Tech stack
 
-Rust (Cargo workspace), migrating the GUI to Godot via godot-rust/gdext
-(D-11). Godot is the intended sole frontend; keep egui working until the
-existing product's functional and accessibility parity is verified.
+Rust (Cargo workspace) with the GUI in Godot via godot-rust/gdext (D-11,
+D-79). Godot is the sole frontend; the accepted screen-reader limitation is
+recorded in `docs/godot-parity.md`.
 
 ## Architecture (crates)
 
@@ -55,7 +55,6 @@ crates/skat-analysis  card counter, opponent model, option evaluation (Monte Car
 crates/skat-ai        opponent AI with strength levels, AI-vs-AI calibration (docs/ai.md)
 crates/skat-coach     structured explanations (text keys + parameters), no texts
 crates/skat-app       application interface: session, commands, events, view models
-crates/gui-egui       egui frontend
 crates/gui-godot      Godot/gdext frontend adapter (docs/godot-parity.md)
 tools/cardgen         generates card SVGs into assets/cards/
 tools/portraitgen     generates opponent caricature SVGs into assets/portraits/
@@ -63,7 +62,7 @@ tools/notices         generates THIRD-PARTY-NOTICES from Cargo.lock (D-43)
 tools/nn-train        trains the skat-nn networks outside the app (CPU, GPU via Vulkan; D-11)
 ```
 
-Dependencies only point downwards: core ← nn ← analysis ← ai/coach ← app ← gui
+Dependencies only point downwards: core ← nn ← analysis ← ai/coach ← app ← gui-godot
 (`skat-nn` needs only `skat-core`; AI and coach may use it directly).
 Translations live in `assets/i18n/`.
 
@@ -75,7 +74,7 @@ Translations live in `assets/i18n/`.
 - **Separate information sets.** AI and coach get one player's view, never the
   full state. Mephisto takes the full game explicitly. God Mode's table and coach use
   privileged views.
-- **Frontends use `skat-app` only.** No egui or Godot types below `gui-*`.
+- **Frontends use `skat-app` only.** No Godot types below `gui-godot`.
   API types are plain data (serde-capable) so Godot can attach later without
   core changes.
 - **No user-facing text in logic.** German/English texts live in translation
@@ -127,6 +126,11 @@ For the verified fair-worker control, run
 `cargo run --locked --release -p skat-app --example coach_latency -- --review-play fair 5 6 100000000`.
 See [the paired scheduling protocol](docs/coach.md#bounded-fair-review-control-72)
 for baseline, repetition and contention controls.
+
+The Godot checks are `scripts/godot-headless.sh` (bilingual interaction run) and
+`python3 scripts/package_test.py` (portable package contract and lifecycle
+smoke fixtures); the Godot package is the default portable package
+(`python3 scripts/package.py build --out dist`, `docs/packaging.md`).
 
 For local setup, running the app, generated assets and licence notices, see
 [CONTRIBUTING.md](CONTRIBUTING.md#development-setup). For training and

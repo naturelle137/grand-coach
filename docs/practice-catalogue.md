@@ -136,7 +136,7 @@ game value have no family, so no practice is offered. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry only.
+learning efficacy is claimed. Godot offers both the menu entry and the moment entry.
 
 The separate [reserved validation](validation54.md) uses eight additional
 identities outside `PRACTICE_CASES`. They never enter these public sequences.

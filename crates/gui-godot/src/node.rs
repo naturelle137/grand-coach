@@ -242,6 +242,26 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Deliberately starts a reserved validation session (`ValidationSet`
+    /// JSON). Returns `""` on success, else an error JSON.
+    #[func]
+    fn start_validation(&mut self, set: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_validation(&set.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// The executable source identity of this build.
+    #[func]
+    fn build_commit(&self) -> GString {
+        GString::from(Adapter::build_commit())
+    }
+
     /// The `PracticeFamily` JSON a moment's concept (`Concept` JSON) can
     /// practise; `""` when none, so no practice is offered.
     #[func]

@@ -9,7 +9,7 @@ fn ordinary() -> Session {
         ..SessionConfig::default()
     });
     let route: Vec<Command> = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/early-feed-route.json"
+        "../tests/fixtures/guided/early-feed-route.json"
     ))
     .unwrap();
     for cmd in route {
@@ -154,7 +154,7 @@ fn grand_ouvert_early_feed_keeps_choices_and_observes_actual_reply() {
     guided["id"]["generation"] = 0.into();
     let value = serde_json::json!({"table": original.view(), "guided": guided});
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/grand-ouvert-early-feed.json"
+        "../tests/fixtures/guided/grand-ouvert-early-feed.json"
     ))
     .unwrap();
     assert_eq!(value, expected);
