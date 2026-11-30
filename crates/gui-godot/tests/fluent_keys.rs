@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+//! Every Fluent key the Godot scripts or the adapter name must exist in both
+//! `assets/i18n/` languages (docs/godot-parity.md, texts row).
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Message ids (`id = ...` at line start) of one language file.
+fn messages(language: &str) -> BTreeSet<String> {
+    let text = fs::read_to_string(root().join("assets/i18n").join(language)).unwrap();
+    text.lines()
+        .filter_map(|line| line.split_once(" = "))
+        .map(|(id, _)| id.trim().to_owned())
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .collect()
+}
+
+/// Double-quoted literals shaped like a Fluent id (`word-word`) or a family
+/// prefix (`word-`), outside `user://`, `res://` and node paths.
+fn literals(path: &Path) -> BTreeSet<String> {
+    let text = fs::read_to_string(path).unwrap();
+    text.split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|s| {
+            s.contains('-')
+                && !s.starts_with('-')
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Kebab-case literals in the scripts that are not message ids.
+const NOT_KEYS: &[&str] = &["kontra-re", "open-display", "unknown-key"];
+
+fn sources() -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for dir in ["godot", "crates/gui-godot/src"] {
+        for entry in fs::read_dir(root().join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            if matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "rs")) {
+                files.push(path);
+            }
+        }
+    }
+    assert!(files.len() >= 5, "scripts and adapter sources not found");
+    files
+}
+
+#[test]
+fn every_key_named_by_godot_exists_in_both_languages() {
+    let de = messages("de.ftl");
+    let en = messages("en.ftl");
+    assert!(
+        de.len() > 100 && de == en,
+        "languages must define the same ids"
+    );
+    let mut missing = Vec::new();
+    let mut checked = 0;
+    for path in sources() {
+        for literal in literals(&path) {
+            if NOT_KEYS.contains(&literal.as_str()) {
+                continue;
+            }
+            checked += 1;
+            for (name, set) in [("de", &de), ("en", &en)] {
+                let found = if literal.ends_with('-') {
+                    set.iter().any(|id| id.starts_with(&literal))
+                } else {
+                    // Whole ids, or the tail of an id the script completes
+                    // with a prefix (`"coach-reason-" + "bid-limit"`).
+                    let tail = format!("-{literal}");
+                    set.contains(&literal) || set.iter().any(|id| id.ends_with(&tail))
+                };
+                if !found {
+                    missing.push(format!("{}: {literal} ({name})", path.display()));
+                }
+            }
+        }
+    }
+    assert!(checked > 100, "only {checked} keys found; scanner broken");
+    assert!(
+        missing.is_empty(),
+        "missing Fluent keys:\n{}",
+        missing.join("\n")
+    );
+}
