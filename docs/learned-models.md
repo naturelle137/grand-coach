@@ -59,6 +59,12 @@ No further training or arenas are authorised by this outcome. Original data,
 run logs and checkpoints remain outside git. Unresolved history, option-quality
 and learning-efficacy evidence remains open in #75/#93 and the neural epic.
 
+## Series objective (#92)
+
+Series-aware engines target the probability of finishing first, with a
+permitted public series context; see [series objective](series-objective.md).
+No series-aware model exists yet.
+
 ## History and void evidence (#93)
 
 Encoder v2 keeps the 294 v1 inputs as a prefix and adds chronological play

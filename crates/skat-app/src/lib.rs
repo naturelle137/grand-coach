@@ -52,6 +52,7 @@ mod recording_io;
 mod replay_coach;
 mod replay_review;
 mod series;
+mod series_context;
 mod session;
 mod sort;
 mod strategic;
@@ -108,6 +109,7 @@ pub use replay_review::{
     ReviewEnd, ReviewMoment, ReviewStatus, ReviewSummary, ReviewUnavailable,
 };
 pub use series::{GameRecord, ScoreSheet, SeriesResult};
+pub use series_context::{DistributionError, Outcome, SeriesContext, first_place_probability};
 pub use session::{
     AppError, AppEvent, Command, InvalidEngineConfig, OpponentEngine, OpponentJob, OpponentMove,
     Opponents, PlayerId, SeriesLength, Session, SessionConfig, TableDisplay,
