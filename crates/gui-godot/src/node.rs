@@ -253,6 +253,30 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The `PracticeFamily` JSON offered after a settled live question; `""`
+    /// when none.
+    #[func]
+    fn live_practice_family(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .and_then(Adapter::live_practice_family_json)
+            .map(|f| GString::from(f.as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Starts the catalogue family offered by the settled live question.
+    #[func]
+    fn start_focus_from_live(&mut self) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_focus_from_live()
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
     /// Starts the catalogue family of a moment's concept (`Concept` JSON).
     #[func]
     fn start_focus_from_moment(&mut self, concept: GString) -> GString {
