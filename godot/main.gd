@@ -430,19 +430,26 @@ func _focus_cards(mask: int) -> String:
 			cards.append(_card(index))
 	return ", ".join(cards)
 
+func _observation_label(option: Variant) -> String:
+	if option is Dictionary:
+		return texts.tr_key("focus-observe-card", {"card": _card(int(option["Card"]))})
+	return texts.tr_key({"OwnHand": "focus-observe-hand", "TrumpfCount": "focus-observe-trumpf", "SeatOrder": "focus-observe-seats"}[option])
+
 func _focus_show() -> void:
 	var view: Dictionary = JSON.parse_string(app.focus_view())
 	var entry: Dictionary = view["entry"]
 	var pos: Dictionary = view["position"]
 	var question: Dictionary = entry["question"]
 	var settled: bool = view["settled"]
+	var step = view.get("observation")
+	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
 	controls.get_node("Value").visible = question.has("Count")
 	controls.get_node("Answer").visible = question.has("Count")
-	controls.get_node("Value").editable = not settled
+	controls.get_node("Value").editable = not settled and not observing
 	controls.get_node("Value").max_value = 32
-	controls.get_node("Answer").disabled = settled
+	controls.get_node("Answer").disabled = settled or observing
 	controls.get_node("Help").disabled = settled or view["feedback"] != null
 	controls.get_node("Skip").disabled = settled
 	controls.get_node("Retry").disabled = not settled
@@ -451,7 +458,13 @@ func _focus_show() -> void:
 	for child in extra.get_children():
 		extra.remove_child(child)
 		child.queue_free()
-	if not settled:
+	if observing:
+		for option in step["options"]:
+			var button := Button.new()
+			button.text = _observation_label(option)
+			button.pressed.connect(_training_command.bind({"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}))
+			extra.add_child(button)
+	if not settled and not observing:
 		if question.has("Consequence"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
@@ -484,6 +497,14 @@ func _focus_show() -> void:
 		var q: Dictionary = question["Consequence"]
 		lines.append(texts.tr_key("focus-question-abstich" if q["kind"] == "Abstich" else "focus-question-overtake", {"card": _card(int(q["action"]["Play"]))}))
 		lines.append(texts.tr_key("focus-judgement-note"))
+	if observing:
+		lines.append(texts.tr_key("focus-observe-title"))
+		lines.append(texts.tr_key("focus-observe-note"))
+	elif step != null and step["response"] is Dictionary:
+		lines.append(texts.tr_key("focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
+		lines.append(texts.tr_key("focus-observed-supported" if step["matching"] else "focus-observed-other"))
+	elif step != null:
+		lines.append(texts.tr_key("focus-observation-skipped"))
 	var feedback = view["feedback"]
 	if feedback != null:
 		lines.append(texts.tr_key("training-result" if settled else "retrieval-help"))
@@ -605,6 +626,9 @@ func _history() -> void:
 	for row in summary["rows"]:
 		var c: Dictionary = row["counts"]
 		lines.append("%s | %s | %s | %s (%s) | %s (%s) | %s | %s" % [texts.tr_key("learning-topic-" + topics[row["topic"]]), texts.tr_key("learning-context-" + contexts[row["context"]]), int(c["opportunities"]), int(c["answers"]), int(c["correct"]), int(c["unaided_answers"]), int(c["unaided_correct"]), int(c["help"]), int(c["skips"])])
+	var observed: Dictionary = summary["observation_responses"]
+	if observed["responses"] > 0:
+		lines.append(texts.tr_key("learning-observations", {"responses": int(observed["responses"]), "chosen": int(observed["chosen"]), "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": int(observed["skipped"])}))
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))

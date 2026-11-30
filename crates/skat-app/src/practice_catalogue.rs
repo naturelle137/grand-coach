@@ -10,8 +10,8 @@ pub use reserved::{RESERVED_CASES, ValidationSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
-use skat_analysis::mechanism::mechanisms;
 pub use skat_analysis::mechanism::{Certainty, Mechanism, MechanismKind};
+use skat_analysis::mechanism::{absence, mechanisms};
 pub use skat_coach::Concept;
 use skat_core::{
     Action, Announcement, Card, CardSet, Deal, Follow, Game, GameType, Phase, PlayerView, Rank,
@@ -122,6 +122,20 @@ pub enum PracticeFeedback {
     Consequences(Vec<Mechanism>),
 }
 
+/// One observation the learner can name as what mattered. Plain typed choices,
+/// never texts; none reveals an answer or a hidden card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Observation {
+    /// A card of an earlier or the current trick (public).
+    Card(Card),
+    /// The own hand as a whole.
+    OwnHand,
+    /// The count of Trumpf not yet seen.
+    TrumpfCount,
+    /// Who plays after whom in the trick.
+    SeatOrder,
+}
+
 /// A defective or unsupported catalogue identity/position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CatalogueError {
@@ -155,6 +169,141 @@ impl PracticePosition {
                     .collect(),
             ),
         }
+    }
+}
+
+impl PracticePosition {
+    /// Every card of an earlier or the current trick, in play order.
+    fn table_cards(&self) -> Vec<Card> {
+        let v = &self.view;
+        v.tricks
+            .iter()
+            .flat_map(|t| t.cards)
+            .chain(v.current_trick.cards.iter().flatten().copied())
+            .collect()
+    }
+
+    /// The led card and the card that failed to follow it, in every trick led
+    /// in `class`, for the seats flagged in `seats` (public voids only).
+    fn void_evidence(&self, class: Follow, seats: [bool; 3]) -> Vec<Observation> {
+        let v = &self.view;
+        let Some(game) = v.contract.map(|c| c.game) else {
+            return Vec::new();
+        };
+        let current: Vec<Card> = v.current_trick.cards.iter().flatten().copied().collect();
+        let tricks = v
+            .tricks
+            .iter()
+            .map(|t| (t.leader, t.cards.to_vec()))
+            .chain(v.current_trick.leader.map(|l| (l, current)));
+        let mut out = Vec::new();
+        for (leader, cards) in tricks {
+            if cards.first().is_none_or(|led| game.follow(*led) != class) {
+                continue;
+            }
+            for (i, card) in cards.iter().enumerate().skip(1) {
+                if seats[Seat::from_index(leader.index() + i).index()]
+                    && game.follow(*card) != class
+                {
+                    out.push(Observation::Card(cards[0]));
+                    out.push(Observation::Card(*card));
+                }
+            }
+        }
+        out
+    }
+
+    /// The typed options of the observation step: all public table cards, the
+    /// own hand, the Trumpf count (no Trumpf in Null) and the seat order. They
+    /// depend only on the permitted view, never on the answer.
+    pub fn observation_options(&self) -> Vec<Observation> {
+        let mut options: Vec<Observation> = self
+            .table_cards()
+            .into_iter()
+            .map(Observation::Card)
+            .collect();
+        options.push(Observation::OwnHand);
+        if self.view.contract.is_some_and(|c| c.game != GameType::Null) {
+            options.push(Observation::TrumpfCount);
+        }
+        options.push(Observation::SeatOrder);
+        options
+    }
+
+    /// Observations that support the answer, read from the structured
+    /// provenance of `counting::derive` / `mechanism::mechanisms` (and
+    /// `mechanism::absence` for a proven absence). Several may be valid.
+    /// Empty where provenance names none: the step is then omitted, never scored.
+    pub fn accepted_observations(&self) -> Vec<Observation> {
+        let v = &self.view;
+        let Some(game) = v.contract.map(|c| c.game) else {
+            return Vec::new();
+        };
+        let table = self.table_cards();
+        let mut found: Vec<Observation> = Vec::new();
+        let cards_of = |class: Follow| {
+            table
+                .iter()
+                .copied()
+                .filter(move |c| game.follow(*c) == class)
+                .map(Observation::Card)
+                .collect::<Vec<_>>()
+        };
+        match self.question {
+            PracticeQuestion::Count(QuestionKind::ProvenVoids { class }) => {
+                let Some(Derivation::ProvenVoids { seats, .. }) = derive(
+                    &Knowledge::from_view(v),
+                    QuestionKind::ProvenVoids { class },
+                ) else {
+                    return Vec::new();
+                };
+                found.extend(self.void_evidence(class, seats));
+            }
+            PracticeQuestion::Count(_) => {}
+            PracticeQuestion::Consequence {
+                action: Action::Play(card),
+                kind,
+            } => {
+                let list: Vec<Mechanism> = mechanisms(v, Action::Play(card))
+                    .into_iter()
+                    .filter(|m| m.kind() == kind)
+                    .collect();
+                let proven =
+                    kind == MechanismKind::Abstich && list.is_empty() && absence(v, card).is_some();
+                if proven || list.iter().any(|m| matches!(m, Mechanism::Abstich(_))) {
+                    // The deciding seat's card, the Trumpf not seen and who
+                    // plays later bound the possible trumping.
+                    found.extend([Observation::OwnHand, Observation::TrumpfCount]);
+                    found.push(Observation::SeatOrder);
+                    found.extend(cards_of(game.follow(card)));
+                    found.extend(cards_of(Follow::Trumpf));
+                    found.extend(self.void_evidence(game.follow(card), [true; 3]));
+                }
+                for m in &list {
+                    if let Mechanism::Overtake(o) = m {
+                        found.push(Observation::SeatOrder);
+                        if !(v.hand & game.cards_of(o.led)).is_empty() {
+                            found.push(Observation::OwnHand);
+                        }
+                        found.extend(cards_of(o.led));
+                        found.extend(self.void_evidence(o.led, [true; 3]));
+                        if o.trumping || o.led == Follow::Trumpf {
+                            found.push(Observation::TrumpfCount);
+                            found.extend(cards_of(Follow::Trumpf));
+                        }
+                    }
+                }
+            }
+            PracticeQuestion::Consequence { .. } => {}
+        }
+        let options = self.observation_options();
+        let mut out: Vec<Observation> = Vec::new();
+        for o in options {
+            if found.contains(&o) && !out.contains(&o) {
+                out.push(o);
+            }
+        }
+        out
     }
 }
 

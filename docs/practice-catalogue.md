@@ -113,7 +113,7 @@ Retry requires settlement and repeats as practice; next cycles all cases in the 
 Topic choice and exit retain unanswered exposure and leave the live session,
 recording and series untouched.
 
-The one `LearningHistory` writes format 5. Its `focus` transitions carry an
+The one `LearningHistory` writes format 8 (the format-5 `focus` transitions below are unchanged). Its `focus` transitions carry an
 allocated attempt, immutable task ID/version, question, selected support,
 sticky assistance, pre-presentation eligibility and presented/help/answer/skip.
 Answer and skip transitions retain shared-analysis provenance; answers also
@@ -122,7 +122,7 @@ numeric deviation categories. The overview lists these observed responses
 separately within the same history window. Bounds, atomic replacement,
 recovery, deduplication and the attempt counter are shared with the old events.
 Formats 1/2/3/4 keep all supported attempts/events/counters in order and acquire no
-fabricated prior exposure; their next save writes 5. Older builds preserve the
+fabricated prior exposure; their next save writes 8. Older builds preserve the
 unsupported format instead of dropping catalogue events.
 
 Eligibility is evaluated before the current exposure is recorded and saved.
@@ -136,6 +136,44 @@ reset history and keeps the attempt counter, but cannot prove never-seen learnin
 The app cannot know exposure in another file, an older installation, screenshots
 or outside the app. Concurrent app writers are not coordinated (last save wins).
 These local observations certify neither efficacy nor human transfer.
+
+## Observation step (#534)
+
+In the Godot frontend a catalogue session may ask, after a mechanism or
+proven-void answer and before feedback, which observation supported it
+(`TrainingSession::with_observation_step`; egui and reserved validation never
+show it). The answer is stored and scored first, unchanged. Feedback, the
+expected answer and the scored entry stay hidden until the step is settled.
+
+Typed options (`Observation`): every card of an earlier or the current trick,
+the own hand, the count of Trumpf not yet seen (not in Null) and the seat
+order. They come from the permitted view only: no hidden card, no answer. Skip
+and help stay available; during the step Skip records an explicit skip and Help
+reveals the feedback and marks the response assisted. Assistance is sticky
+(help before the answer carries over).
+
+`PracticePosition::accepted_observations` derives the accepted set from the
+structured provenance of `counting::derive` / `mechanism::mechanisms` (and
+`mechanism::absence` for a proven absence); several may be valid:
+
+| Question | Accepted |
+| --- | --- |
+| Proven void (count above zero) | the led card and the non-following card of each void-proving trick |
+| Abstich / proven absence | own hand, Trumpf count, seat order, played cards of the card's suit or Trumpf, and void-proving cards of that suit |
+| Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
+
+Where this names nothing, the step is omitted and never scored: remaining-Trumpf
+counts, a zero void count, Null, and an empty overtaking result. Tests compare
+every catalogue case with a hand-written reference.
+
+The response is a separate `observations` list of the history (format 8:
+attempt, task, choice or skip, whether it matched, assistance, sticky
+assistance). It never changes the answer's score, eligibility or the mechanism
+responses. Validation recomputes the accepted set; an entry needs a stored
+answer and an offered step. Formats 1-7 migrate without loss and gain no
+response. The Godot history overview lists the responses in their own line,
+counts only (recorded, named, named by the analysis, without help, skipped),
+without percentages, mastery or efficacy claims.
 
 ## Starting from a review or debriefing moment
 

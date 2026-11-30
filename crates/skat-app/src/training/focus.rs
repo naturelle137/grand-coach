@@ -5,13 +5,16 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{PriorExposure, TrainingMode, TrainingSession, ValidationEvidence, ValidationResponse};
+use super::{
+    ObservationEntry, ObservationResponse, ObservationView, PriorExposure, TrainingMode,
+    TrainingSession, ValidationEvidence, ValidationResponse,
+};
 use crate::AssistanceLevel;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
-    CaseRole, Certainty, Mechanism, PRACTICE_CASES, PracticeCase, PracticeFamily, PracticeFeedback,
-    PracticePosition, PracticeQuestion,
+    CaseRole, Certainty, Mechanism, Observation, PRACTICE_CASES, PracticeCase, PracticeFamily,
+    PracticeFeedback, PracticePosition, PracticeQuestion,
 };
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -158,6 +161,9 @@ pub enum FocusCommand {
     Retry,
     /// Next task, cycling through intro/changed/boundary.
     Next,
+    /// Name the observation that supported the answer. Only in the open
+    /// observation step; Help and Skip then apply to that step.
+    Observe(Observation),
 }
 
 /// The task model contains only the permitted view until explicit feedback.
@@ -175,8 +181,11 @@ pub struct FocusView {
     pub count: usize,
     /// Feedback is inaccessible until answer/help/skip.
     pub feedback: Option<PracticeFeedback>,
-    /// A response or skip has settled this presentation.
+    /// A response or skip has settled this presentation, including an open
+    /// observation step.
     pub settled: bool,
+    /// The observation step, when this session offers it for the answer.
+    pub observation: Option<ObservationView>,
 }
 
 #[derive(Clone, Debug)]
@@ -187,6 +196,13 @@ pub(super) struct FocusSession {
     position: PracticePosition,
     revealed: bool,
     settled: bool,
+    /// This session offers the observation step (#534).
+    observation: bool,
+    /// The step is open: answered, feedback withheld.
+    observing: bool,
+    /// Help was used during the step.
+    observation_help: bool,
+    observed: Option<(ObservationResponse, bool)>,
 }
 
 /// Shared scoring over the exact bounded catalogue question, not a card ranking.
@@ -381,6 +397,7 @@ impl FocusSession {
         history: &mut LearningHistory,
         reliable: bool,
         validation: Option<ValidationEvidence>,
+        observation: bool,
     ) -> Result<Self, LearningError> {
         let case = if let Some(evidence) = &validation {
             *evidence
@@ -427,6 +444,10 @@ impl FocusSession {
             entry,
             position,
             settled: false,
+            observation,
+            observing: false,
+            observation_help: false,
+            observed: None,
         })
     }
 }
@@ -449,6 +470,7 @@ impl TrainingSession {
             history,
             reliable,
             Some(evidence),
+            false,
         )?;
         Ok(Self {
             mode: TrainingMode::Catalogue(focus),
@@ -463,10 +485,19 @@ impl TrainingSession {
         history: &mut LearningHistory,
         reliable: bool,
     ) -> Result<Self, LearningError> {
-        let focus = FocusSession::present(family, 0, assistance, history, reliable, None)?;
+        let focus = FocusSession::present(family, 0, assistance, history, reliable, None, false)?;
         Ok(Self {
             mode: TrainingMode::Catalogue(focus),
         })
+    }
+
+    /// Offer the observation step after mechanism and proven-void answers of
+    /// this catalogue session (not of reserved validation). Off by default.
+    pub fn with_observation_step(mut self) -> Self {
+        if let TrainingMode::Catalogue(s) = &mut self.mode {
+            s.observation = s.entry.validation.is_none();
+        }
+        self
     }
 
     /// Catalogue view, or None for a legacy four-fixture training.
@@ -474,8 +505,27 @@ impl TrainingSession {
         let TrainingMode::Catalogue(s) = &self.mode else {
             return None;
         };
+        let mut entry = s.entry.clone();
+        let observation = if s.observing {
+            // The answer and its analysis stay hidden until the step is settled.
+            entry.action = FocusAction::Presented;
+            Some(ObservationView {
+                options: s.position.observation_options(),
+                pending: true,
+                response: None,
+                matching: false,
+            })
+        } else {
+            s.observed.map(|(response, matching)| ObservationView {
+                options: Vec::new(),
+                pending: false,
+                response: Some(response),
+                matching,
+            })
+        };
         Some(FocusView {
-            entry: s.entry.clone(),
+            entry,
+            observation,
             position: s.position.view().clone(),
             family: s
                 .entry
@@ -486,7 +536,7 @@ impl TrainingSession {
             number: s.index + 1,
             count: family_len(s.family),
             feedback: s.revealed.then(|| s.position.feedback()),
-            settled: s.settled,
+            settled: s.settled && !s.observing,
         })
     }
 
@@ -569,7 +619,11 @@ impl TrainingSession {
             }
             command
         };
+        if s.observing {
+            return s.observe(command, history);
+        }
         match command {
+            FocusCommand::Observe(_) => return Err(LearningError::InvalidContext),
             FocusCommand::Retry | FocusCommand::Next => {
                 if !s.settled
                     || (s.entry.validation.is_some()
@@ -597,6 +651,7 @@ impl TrainingSession {
                     history,
                     reliable,
                     validation,
+                    s.observation,
                 )?;
                 return Ok(());
             }
@@ -641,9 +696,59 @@ impl TrainingSession {
             _ => unreachable!(),
         }
         history.record_focus(&entry)?;
-        s.revealed = true;
+        let offer = s.observation
+            && matches!(entry.action, FocusAction::Answer { .. })
+            && !s.position.accepted_observations().is_empty();
+        s.revealed |= !offer;
+        s.observing = offer;
+        s.observation_help = false;
+        s.observed = None;
         s.settled = !matches!(entry.action, FocusAction::Help);
         s.entry = entry;
+        Ok(())
+    }
+}
+
+impl FocusSession {
+    /// A command during the open observation step. The answer is already
+    /// recorded; nothing here touches it.
+    fn observe(
+        &mut self,
+        command: FocusCommand,
+        history: &mut LearningHistory,
+    ) -> Result<(), LearningError> {
+        let response = match command {
+            FocusCommand::Observe(o) => {
+                if !self.position.observation_options().contains(&o) {
+                    return Err(LearningError::InvalidProvenance);
+                }
+                ObservationResponse::Chosen(o)
+            }
+            FocusCommand::Skip => ObservationResponse::Skipped,
+            FocusCommand::Help | FocusCommand::Assistance(AssistanceLevel::VisibleAid) => {
+                self.revealed = true;
+                self.observation_help = true;
+                return Ok(());
+            }
+            FocusCommand::Assistance(level) => {
+                self.entry.assistance = level;
+                return Ok(());
+            }
+            _ => return Err(LearningError::InvalidContext),
+        };
+        let matching = matches!(response, ObservationResponse::Chosen(o)
+            if self.position.accepted_observations().contains(&o));
+        history.record_observation(&ObservationEntry {
+            attempt: self.entry.attempt,
+            task: self.entry.task.clone(),
+            response,
+            matching,
+            assistance: self.entry.assistance,
+            assisted: self.entry.assisted || self.observation_help,
+        })?;
+        self.observing = false;
+        self.revealed = true;
+        self.observed = Some((response, matching));
         Ok(())
     }
 }

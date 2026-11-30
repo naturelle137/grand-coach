@@ -1995,7 +1995,8 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
             &mut history,
             true,
         )
-        .unwrap();
+        .unwrap()
+        .with_observation_step();
         for (wire, command) in [
             (r#""Help""#, FocusCommand::Help),
             (r#""Skip""#, FocusCommand::Skip),
@@ -2020,7 +2021,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
                 serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
             assert_eq!(
                 actual,
-                serde_json::json!({"entry":view.entry,"position":view.position,"family":view.family,"number":view.number,"count":view.count,"expected":view.feedback.as_ref().and_then(skat_app::focus_expected),"feedback":view.feedback,"settled":view.settled})
+                serde_json::json!({"entry":view.entry,"position":view.position,"family":view.family,"number":view.number,"count":view.count,"expected":view.feedback.as_ref().and_then(skat_app::focus_expected),"feedback":view.feedback,"settled":view.settled,"observation":view.observation})
             );
             adapter.focus_command_json(wire).unwrap();
             direct.execute_focus(command, &mut history, true).unwrap();
@@ -2028,6 +2029,49 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
     }
     assert_eq!(adapter.view_json(), before);
     assert_eq!(LearningHistory::open_local(&path).unwrap(), history);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn observation_step_hides_the_answer_and_persists_separately() {
+    let path = temp_file("observation");
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    adapter.start_focus(r#""SideCardVulnerability""#).unwrap();
+    adapter.focus_command_json(r#""Skip""#).unwrap();
+    adapter.focus_command_json(r#""Next""#).unwrap();
+    adapter
+        .focus_command_json(r#"{"Answer":"Possible"}"#)
+        .unwrap();
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_eq!(view["settled"], false);
+    assert_eq!(view["feedback"], serde_json::Value::Null);
+    assert_eq!(view["expected"], serde_json::Value::Null);
+    assert_eq!(view["entry"]["action"], "Presented");
+    assert_eq!(view["observation"]["pending"], true);
+    let options = view["observation"]["options"].as_array().unwrap().clone();
+    assert!(options.contains(&serde_json::json!("OwnHand")));
+    // No hidden card: only table cards, never an answer-derived option.
+    assert!(adapter.focus_command_json(r#"{"Next":null}"#).is_err());
+    assert!(adapter.focus_command_json(r#""Next""#).is_err());
+    assert!(
+        adapter
+            .focus_command_json(r#"{"Observe":{"Card":31}}"#)
+            .is_err()
+    );
+    let choice = serde_json::json!({ "Observe": options[0] });
+    adapter.focus_command_json(&choice.to_string()).unwrap();
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_eq!(view["settled"], true);
+    assert!(view["feedback"].is_object());
+    assert!(view["observation"]["response"].is_object());
+    let saved = skat_app::LearningHistory::open_local(&path).unwrap();
+    assert_eq!(saved.observation_entries().len(), 1);
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["observation_responses"]["responses"], 1);
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 

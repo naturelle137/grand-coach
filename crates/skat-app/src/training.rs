@@ -19,7 +19,9 @@
 mod validation;
 pub use validation::*;
 mod focus;
+mod observation;
 pub use focus::*;
+pub use observation::*;
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;

@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+//! The observation step (#534): accepted sets against a hand-written
+//! reference, separation from the answer, sticky assistance, migration.
+use skat_app::practice_catalogue::{Observation as O, PRACTICE_CASES, PracticeFamily as F};
+use skat_app::{
+    AssistanceLevel as A, Card, FocusAction, FocusAnswer as R, FocusCommand as C, LearningError,
+    LearningHistory, ObservationResponse, Rank::*, Suit::*, TrainingSession,
+};
+
+fn c(suit: skat_app::Suit, rank: skat_app::Rank) -> O {
+    O::Card(Card::new(suit, rank))
+}
+fn roundtrip(h: &LearningHistory) -> LearningHistory {
+    LearningHistory::read_local(serde_json::to_vec(h).unwrap().as_slice()).unwrap()
+}
+
+/// Independent reference per stable ID, from `docs/practice-catalogue.md`:
+/// the table cards that account for the unseen sets or prove a void, plus own
+/// hand, Trumpf count and seat order where the mechanism rests on them.
+fn reference(id: &str) -> Vec<O> {
+    let three = [O::OwnHand, O::TrumpfCount, O::SeatOrder];
+    let with = |cards: &[O]| [cards, &three].concat();
+    match id {
+        "proven-void.intro" => vec![c(Kreuz, Ass), c(Kreuz, Bube)],
+        "proven-void.changed" => vec![c(Kreuz, Bube), c(Herz, Ass)],
+        "proven-void.transfer" => vec![c(Karo, Ass), c(Pik, Acht)],
+        "side-card.intro" => three.to_vec(),
+        "side-card.changed" => with(&[c(Pik, Sieben)]),
+        "side-card.certain" => with(&[
+            c(Kreuz, Zehn),
+            c(Kreuz, Acht),
+            c(Kreuz, Sieben),
+            c(Kreuz, Koenig),
+            c(Kreuz, Dame),
+            c(Kreuz, Neun),
+        ]),
+        // M's Pik 7 discard on Kreuz proves a void.
+        "side-card.trumpf-risk" | "side-card.trumpf-accounted" => {
+            with(&[c(Kreuz, Zehn), c(Kreuz, Acht), c(Pik, Sieben)])
+        }
+        "partner-overtaking.intro" => with(&[c(Kreuz, Neun)]),
+        "partner-overtaking.changed" => {
+            with(&[c(Pik, Bube), c(Herz, Bube), c(Kreuz, Bube), c(Pik, Zehn)])
+        }
+        "partner-overtaking.transfer" => with(&[c(Karo, Zehn)]),
+        // Counts of Trumpf; zero voids; Null without Trumpf; no overtake:
+        // provenance names no observation, so the step is omitted.
+        "remaining-trumpf.intro"
+        | "remaining-trumpf.changed"
+        | "remaining-trumpf.boundary"
+        | "remaining-trumpf.transfer"
+        | "proven-void.boundary"
+        | "side-card.boundary"
+        | "partner-overtaking.boundary" => vec![],
+        other => panic!("no reference for {other}"),
+    }
+}
+
+#[test]
+fn every_catalogue_case_accepts_its_hand_written_set() {
+    for case in PRACTICE_CASES {
+        let position = case.position().unwrap();
+        let accepted = position.accepted_observations();
+        let expected = reference(case.id());
+        assert_eq!(accepted.len(), expected.len(), "{}", case.id());
+        assert!(
+            expected.iter().all(|o| accepted.contains(o)),
+            "{}",
+            case.id()
+        );
+        let options = position.observation_options();
+        assert!(accepted.iter().all(|o| options.contains(o)));
+        // Options are public table cards and fixed kinds, never the hand.
+        let view = position.view();
+        let table: Vec<_> = view
+            .tricks
+            .iter()
+            .flat_map(|t| t.cards)
+            .chain(view.current_trick.cards.iter().flatten().copied())
+            .collect();
+        for o in &options {
+            if let O::Card(card) = o {
+                assert!(table.contains(card), "{}", case.id());
+            }
+        }
+        assert_eq!(
+            options.iter().filter(|o| matches!(o, O::Card(_))).count(),
+            table.len()
+        );
+    }
+}
+
+fn goto(family: F, id: &str, h: &mut LearningHistory) -> TrainingSession {
+    let mut s = TrainingSession::catalogue(family, A::AnswerBeforeReveal, h, true)
+        .unwrap()
+        .with_observation_step();
+    while s.focus_view().unwrap().entry.task.id != id {
+        s.execute_focus(C::Skip, h, true).unwrap();
+        s.execute_focus(C::Next, h, true).unwrap();
+    }
+    s
+}
+
+#[test]
+fn step_withholds_feedback_and_keeps_answer_separate() {
+    let mut h = LearningHistory::new();
+    let mut s = goto(F::SideCardVulnerability, "side-card.changed", &mut h);
+    let before = h.observation_entries().len();
+    s.execute_focus(C::Answer(R::Possible), &mut h, true)
+        .unwrap();
+    let v = s.focus_view().unwrap();
+    assert!(!v.settled && v.feedback.is_none());
+    assert_eq!(v.entry.action, FocusAction::Presented, "answer hidden");
+    let step = v.observation.unwrap();
+    assert!(step.pending && step.options.contains(&c(Pik, Sieben)));
+    // Answer is already stored and scored; Retry/Next/Answer are closed.
+    let answer = h.focus_entries().last().unwrap().clone();
+    assert_eq!(answer.correct(), Some(true));
+    assert!(s.execute_focus(C::Next, &mut h, true).is_err());
+    assert!(s.execute_focus(C::Retry, &mut h, true).is_err());
+    assert!(s.execute_focus(C::Answer(R::Absent), &mut h, true).is_err());
+    // An option that is not offered is refused.
+    assert!(
+        s.execute_focus(C::Observe(c(Herz, Ass)), &mut h, true)
+            .is_err()
+    );
+    assert_eq!(h.observation_entries().len(), before);
+    s.execute_focus(C::Observe(c(Pik, Sieben)), &mut h, true)
+        .unwrap();
+    let v = s.focus_view().unwrap();
+    assert!(v.settled && v.feedback.is_some());
+    assert_eq!(v.entry.correct(), Some(true));
+    assert!(v.entry.unseen_correct(), "eligibility untouched");
+    let e = h.observation_entries().last().unwrap();
+    assert_eq!(e.response, ObservationResponse::Chosen(c(Pik, Sieben)));
+    assert!(e.matching && !e.assisted);
+    assert_eq!(h.focus_entries().last().unwrap(), &answer);
+    assert!(
+        s.execute_focus(C::Observe(O::OwnHand), &mut h, true)
+            .is_err()
+    );
+    s.execute_focus(C::Next, &mut h, true).unwrap();
+}
+
+#[test]
+fn step_is_off_by_default_and_omitted_without_provenance() {
+    let mut h = LearningHistory::new();
+    let mut s =
+        TrainingSession::catalogue(F::ProvenVoid, A::AnswerBeforeReveal, &mut h, true).unwrap();
+    s.execute_focus(C::Answer(R::Count(1)), &mut h, true)
+        .unwrap();
+    assert!(s.focus_view().unwrap().settled);
+    assert!(s.focus_view().unwrap().observation.is_none());
+    for (family, id, answer) in [
+        (F::RemainingTrumpf, "remaining-trumpf.intro", R::Count(5)),
+        (F::ProvenVoid, "proven-void.boundary", R::Count(0)),
+        (F::SideCardVulnerability, "side-card.boundary", R::Absent),
+        (
+            F::PartnerOvertaking,
+            "partner-overtaking.boundary",
+            R::Absent,
+        ),
+    ] {
+        let mut s = goto(family, id, &mut h);
+        s.execute_focus(C::Answer(answer), &mut h, true).unwrap();
+        let v = s.focus_view().unwrap();
+        assert!(
+            v.settled && v.feedback.is_some() && v.observation.is_none(),
+            "{id}"
+        );
+    }
+    assert!(h.observation_entries().is_empty());
+}
+
+#[test]
+fn skip_help_and_a_nonmatching_choice_are_recorded_with_sticky_assistance() {
+    let mut h = LearningHistory::new();
+    // Skip: no choice, feedback revealed, answer unaided.
+    let mut s = goto(F::ProvenVoid, "proven-void.intro", &mut h);
+    s.execute_focus(C::Answer(R::Count(1)), &mut h, true)
+        .unwrap();
+    s.execute_focus(C::Skip, &mut h, true).unwrap();
+    let e = h.observation_entries().last().unwrap().clone();
+    assert_eq!(e.response, ObservationResponse::Skipped);
+    assert!(!e.matching && !e.assisted);
+    assert!(s.focus_view().unwrap().feedback.is_some());
+    assert!(matches!(
+        h.focus_entries().last().unwrap().action,
+        FocusAction::Answer { .. }
+    ));
+    // Help during the step reveals feedback and marks only the observation.
+    s.execute_focus(C::Retry, &mut h, true).unwrap();
+    s.execute_focus(C::Answer(R::Count(1)), &mut h, true)
+        .unwrap();
+    s.execute_focus(C::Help, &mut h, true).unwrap();
+    let v = s.focus_view().unwrap();
+    assert!(v.feedback.is_some() && !v.settled && v.observation.unwrap().pending);
+    s.execute_focus(C::Observe(O::OwnHand), &mut h, true)
+        .unwrap();
+    let e = h.observation_entries().last().unwrap();
+    assert!(e.assisted && !e.matching, "own hand does not prove a void");
+    let answer = h.focus_entries().last().unwrap();
+    assert!(!answer.assisted, "the answer stays unaided");
+    // Help before the answer: sticky into the observation.
+    s.execute_focus(C::Retry, &mut h, true).unwrap();
+    s.execute_focus(C::Help, &mut h, true).unwrap();
+    s.execute_focus(C::Answer(R::Count(1)), &mut h, true)
+        .unwrap();
+    s.execute_focus(C::Observe(c(Kreuz, Ass)), &mut h, true)
+        .unwrap();
+    let e = h.observation_entries().last().unwrap();
+    assert!(e.assisted && e.matching);
+    let counts = h.observation_counts();
+    assert_eq!(
+        (
+            counts.responses,
+            counts.chosen,
+            counts.matching,
+            counts.skipped
+        ),
+        (3, 2, 1, 1)
+    );
+    assert_eq!((counts.unaided_chosen, counts.unaided_matching), (0, 0));
+    assert_eq!(h.summary().observation_responses, counts);
+}
+
+#[test]
+fn reopen_keeps_responses_and_old_formats_gain_none() {
+    let mut h = LearningHistory::new();
+    let mut s = goto(F::SideCardVulnerability, "side-card.changed", &mut h);
+    s.execute_focus(C::Answer(R::Possible), &mut h, true)
+        .unwrap();
+    s.execute_focus(C::Observe(O::SeatOrder), &mut h, true)
+        .unwrap();
+    let again = roundtrip(&h);
+    assert_eq!(again, h);
+    assert_eq!(again.observation_entries().len(), 1);
+    let mut json: serde_json::Value = serde_json::to_value(&h).unwrap();
+    assert_eq!(json["format"], skat_app::LEARNING_FORMAT);
+    // A format 7 file has no observations: it migrates losslessly, invents none.
+    let obs = json
+        .as_object_mut()
+        .unwrap()
+        .remove("observations")
+        .unwrap();
+    json["format"] = 7.into();
+    let old = LearningHistory::read_local(json.to_string().as_bytes()).unwrap();
+    assert!(old.observation_entries().is_empty());
+    assert_eq!(old.focus_entries(), h.focus_entries());
+    assert_eq!(old.attempts(), h.attempts());
+    assert_eq!(old.observation_counts(), Default::default());
+    // Format 7 cannot hold observations.
+    json["observations"] = obs.clone();
+    assert!(LearningHistory::read_local(json.to_string().as_bytes()).is_err());
+    // Tampered, orphaned or unsupported entries are refused.
+    json["format"] = skat_app::LEARNING_FORMAT.into();
+    json["observations"][0]["matching"] = false.into();
+    assert!(LearningHistory::read_local(json.to_string().as_bytes()).is_err());
+    json["observations"] = obs.clone();
+    json["observations"][0]["attempt"] = 9999.into();
+    assert!(LearningHistory::read_local(json.to_string().as_bytes()).is_err());
+    json["observations"] = obs.clone();
+    json["observations"][0]["response"] = serde_json::json!({"Chosen": {"Card": 0}});
+    assert!(LearningHistory::read_local(json.to_string().as_bytes()).is_err());
+    json["observations"] = serde_json::json!([obs[0], obs[0]]);
+    assert!(LearningHistory::read_local(json.to_string().as_bytes()).is_err());
+    // Reset forgets them with everything else.
+    h.reset();
+    assert!(h.observation_entries().is_empty());
+}
+
+#[test]
+fn a_response_needs_a_stored_answer_and_an_offered_step() {
+    let mut h = LearningHistory::new();
+    let mut s = goto(F::ProvenVoid, "proven-void.boundary", &mut h);
+    s.execute_focus(C::Answer(R::Count(0)), &mut h, true)
+        .unwrap();
+    let mut entry = skat_app::ObservationEntry {
+        attempt: h.focus_entries().last().unwrap().attempt,
+        task: h.focus_entries().last().unwrap().task.clone(),
+        response: ObservationResponse::Skipped,
+        matching: false,
+        assistance: A::AnswerBeforeReveal,
+        assisted: false,
+    };
+    assert_eq!(
+        h.record_observation(&entry),
+        Err(LearningError::InvalidProvenance),
+        "no accepted set: step omitted"
+    );
+    entry.task.id = "nope".into();
+    assert!(h.record_observation(&entry).is_err());
+    assert!(h.observation_entries().is_empty());
+}
