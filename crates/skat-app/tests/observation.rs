@@ -45,14 +45,21 @@ fn reference(id: &str) -> Vec<O> {
         }
         "partner-overtaking.transfer" => with(&[c(Karo, Zehn)]),
         // Counts of Trumpf; zero voids; Null without Trumpf; no overtake:
-        // provenance names no observation, so the step is omitted.
+        // provenance names no observation, so the step is omitted. Pre-play
+        // structure and value questions have no trick to observe.
         "remaining-trumpf.intro"
         | "remaining-trumpf.changed"
         | "remaining-trumpf.boundary"
         | "remaining-trumpf.transfer"
         | "proven-void.boundary"
         | "side-card.boundary"
-        | "partner-overtaking.boundary" => vec![],
+        | "partner-overtaking.boundary"
+        | "hand-structure.intro"
+        | "hand-structure.changed"
+        | "hand-structure.boundary"
+        | "game-value.intro"
+        | "game-value.changed"
+        | "game-value.boundary" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

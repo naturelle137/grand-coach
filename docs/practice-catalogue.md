@@ -55,6 +55,34 @@ are unchanged.
 | `proven-void.transfer` | 524 | Defender H, Pik, declarer M: V leads Karo A, M plays Pik 8 (Trumpf) and so cannot serve Karo: 1 proven Karo-void. V led and cannot be inferred void. |
 | `partner-overtaking.transfer` | 525 | Defender M, Pik: V leads Karo 10; own Karo 7 (with 8/9/K/Q) is under it. Partner H may hold the unseen Karo A, or hold no Karo and a Trumpf: possible, not certain. |
 
+Two pre-play families follow, each with intro, changed and boundary cases
+(seeds 526-531, revision 1). Positions are the permitted pre-play view of one
+seat: no card is played, only its ten cards are known, the Skat stays unknown.
+No bid or game is recommended. Hand structure asks the exact own Trumpf count or
+Spitzen count of a named game, the latter from the top of its Trumpf order:
+"mit" counts the unbroken run held, "ohne" the unbroken run missing, and a later
+Bube never counts after a gap (ISkO 2.4). Game value asks the lowest value of a
+Hand contract of a named game (Hand, or Hand Ouvert with Schneider and Schwarz
+announced) that reaches the declarer's bid with every Skat, i.e. the lowest
+range minimum of the contracts that reach it. Values follow ISkO 5.1: base
+value (Karo 9, Grand 24) times (Spitzen + 1 + Hand 1 [+ Schneider 2, Schwarz 2,
+Ouvert 1 for Hand Ouvert]); Null is fixed at 35 (Hand) and 59 (Hand Ouvert).
+Schneider and Schwarz made during play are not included.
+
+| Stable ID | Seed | Seat / position | Independent answer and reason |
+| --- | --- | --- | --- |
+| `hand-structure.intro` | 526 | M, bidding open | Trumpf in Herz: 6. Kreuz Bube, Herz Bube, Herz A/10/K/7 (the other four cards are Kreuz A/10, Pik 9, Karo 8). |
+| `hand-structure.changed` | 527 | V, answering M's 18 | Spitzen in Karo: mit 2. Kreuz and Pik Bube held, Herz Bube missing ends the run. |
+| `hand-structure.boundary` | 528 | H, M passed | Spitzen in Grand: ohne 1. Pik, Herz and Karo Bube held, but Kreuz Bube missing: the run missing is 1, later Buben do not count as "mit 3". |
+| `game-value.intro` | 529 | V declarer, Karo Hand, bid 18 | 36: mit 2, Karo 9 × (2 + 1 + 1). Hand Ouvert 81 also reaches, but is not the lowest. |
+| `game-value.changed` | 530 | M declarer, Karo Hand, bid 30 | 72: mit 1; Hand 9 × (1 + 2) = 27 is below 30 and an unseen Pik Bube raises it only with some Skats (not reached for every Skat); Hand Ouvert 9 × (1 + 7) = 72. |
+| `game-value.boundary` | 531 | H declarer, Null Hand, bid 36 | 59: Null Hand is fixed at 35 whatever the cards, below 36; Null Hand Ouvert 59. |
+
+Existing families and their IDs, seeds, revisions and persisted histories are
+unchanged. These cases follow the existing ones in the catalogue order. The
+answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
+count); an old build refuses it rather than misreading it.
+
 Each family has an introductory worked candidate, a changed surface/seat
 candidate and a boundary/counterexample; `side-card.certain` extends the side
 card family; the two Grand cases extend it to six cases and is the one catalogue case whose supported answer is
@@ -100,7 +128,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all four families plus the original fixed
+The existing training entry offers all six families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its three later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -180,12 +208,12 @@ without percentages, mastery or efficacy claims.
 The Godot frontend offers "Practise this theme" on a review or debriefing
 moment whose coach concept names a family (`PracticeFamily::for_concept`):
 remaining Trumpf, proven void, Trumpf vulnerability (side-card
-vulnerability) and partner overtake (partner overtaking). Hand structure and
-game value have no family, so no practice is offered. The lookup evaluates
+vulnerability), partner overtake (partner overtaking), hand structure and
+game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play families are Godot-only.
 
 The separate [reserved validation](validation54.md) uses eight additional
 identities outside `PRACTICE_CASES`. They never enter these public sequences.

@@ -455,6 +455,10 @@ mod tests {
                     "chosen",
                     "matching",
                     "unaided_matching",
+                    "jacks",
+                    "others",
+                    "contract",
+                    "reach",
                 ] {
                     args.set(name, "x");
                 }

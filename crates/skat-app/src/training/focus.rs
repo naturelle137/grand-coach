@@ -13,9 +13,10 @@ use crate::AssistanceLevel;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
-    CaseRole, Certainty, Mechanism, Observation, PRACTICE_CASES, PracticeCase, PracticeFamily,
-    PracticeFeedback, PracticePosition, PracticeQuestion,
+    CaseRole, Certainty, HandFact, Mechanism, Observation, PRACTICE_CASES, PracticeCase,
+    PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
+use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -45,6 +46,8 @@ impl FocusTask {
 pub enum FocusAnswer {
     /// Exact integer count.
     Count(u8),
+    /// Exact game value (can exceed a count's range).
+    Value(u16),
     /// At least one permitted hidden distribution, but not every one.
     Possible,
     /// Every permitted hidden distribution has this narrow mechanism.
@@ -210,6 +213,18 @@ pub(super) struct FocusSession {
 pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
     match feedback {
         PracticeFeedback::Count(d) => d.map(|d| FocusAnswer::Count(d.expected())),
+        PracticeFeedback::Structure { fact, structure } => structure.map(|s| {
+            FocusAnswer::Count(match fact {
+                HandFact::Trumpf => s.trumpf.len() as u8,
+                HandFact::Spitzen => s.spitzen.count,
+            })
+        }),
+        PracticeFeedback::Value(contracts) => contracts
+            .iter()
+            .filter(|c| c.reach == Reach::Reached)
+            .map(|c| c.range.low)
+            .min()
+            .map(FocusAnswer::Value),
         PracticeFeedback::Consequences(ms) => {
             let certainty = |m: &Mechanism| match m {
                 Mechanism::Abstich(m) => m.certainty,
@@ -311,8 +326,7 @@ impl LearningHistory {
                 expected,
                 feedback,
             } => {
-                matches!(entry.question, PracticeQuestion::Count(_))
-                    == matches!(given, FocusAnswer::Count(_))
+                answer_fits(&entry.question, *given)
                     && *feedback == position.feedback()
                     && *expected == focus_expected(feedback)
             }
@@ -379,6 +393,19 @@ impl LearningHistory {
             }
         }
         Ok(())
+    }
+}
+
+/// Whether a response has the shape the question asks for.
+fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
+    match question {
+        PracticeQuestion::Count(_) | PracticeQuestion::Structure { .. } => {
+            matches!(given, FocusAnswer::Count(_))
+        }
+        PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
+        PracticeQuestion::Consequence { .. } => {
+            !matches!(given, FocusAnswer::Count(_) | FocusAnswer::Value(_))
+        }
     }
 }
 
@@ -677,9 +704,7 @@ impl TrainingSession {
                 entry.action = FocusAction::Help;
             }
             FocusCommand::Answer(given) => {
-                if matches!(entry.question, PracticeQuestion::Count(_))
-                    != matches!(given, FocusAnswer::Count(_))
-                {
+                if !answer_fits(&entry.question, given) {
                     return Err(LearningError::InvalidProvenance);
                 }
                 let feedback = s.position.feedback();

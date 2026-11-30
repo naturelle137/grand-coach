@@ -12,13 +12,14 @@ use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
 pub use skat_analysis::mechanism::{Certainty, Mechanism, MechanismKind};
 use skat_analysis::mechanism::{absence, mechanisms};
+use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
 use skat_core::{
     Action, Announcement, Card, CardSet, Deal, Follow, Game, GameType, Phase, PlayerView, Rank,
     RuleConfig, Seat, Suit,
 };
 
-/// The four bounded practice families. Independent of persisted training topics.
+/// The six bounded practice families. Independent of persisted training topics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
@@ -29,6 +30,10 @@ pub enum PracticeFamily {
     SideCardVulnerability,
     /// Conditional possibility of a later partner beating the declarer's lead.
     PartnerOvertaking,
+    /// Own Trumpf and Spitzen before card play (pre-play view).
+    HandStructure,
+    /// Lowest game value that reaches a bid before card play (pre-play view).
+    GameValue,
 }
 
 impl PracticeFamily {
@@ -41,7 +46,8 @@ impl PracticeFamily {
             Concept::ProvenVoid => Some(PracticeFamily::ProvenVoid),
             Concept::TrumpfVulnerability => Some(PracticeFamily::SideCardVulnerability),
             Concept::PartnerOvertake => Some(PracticeFamily::PartnerOvertaking),
-            Concept::HandStructure | Concept::GameValue => None,
+            Concept::HandStructure => Some(PracticeFamily::HandStructure),
+            Concept::GameValue => Some(PracticeFamily::GameValue),
         }
     }
 }
@@ -68,8 +74,9 @@ const SIDE_CERTAIN: u8 = 20;
 
 /// All public revision-1 cases, in family then introduction/changed/boundary
 /// order. Later cases follow their family's original three; indices 23..=25
-/// are the Pik-Farbspiel transfer cases of three families.
-pub const PRACTICE_CASES: [PracticeCase; 18] = [
+/// are the Pik-Farbspiel transfer cases of three families; 26..=28 and
+/// 29..=31 are the pre-play hand-structure and game-value families.
+pub const PRACTICE_CASES: [PracticeCase; 24] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -90,6 +97,12 @@ pub const PRACTICE_CASES: [PracticeCase; 18] = [
     PracticeCase { index: 23 },
     PracticeCase { index: 24 },
     PracticeCase { index: 25 },
+    PracticeCase { index: 26 },
+    PracticeCase { index: 27 },
+    PracticeCase { index: 28 },
+    PracticeCase { index: 29 },
+    PracticeCase { index: 30 },
+    PracticeCase { index: 31 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -104,6 +117,28 @@ pub enum PracticeQuestion {
         /// The consequence being checked.
         kind: MechanismKind,
     },
+    /// Own Trumpf or Spitzen of a candidate game, from the pre-play view.
+    Structure {
+        /// The candidate game (Farbspiel or Grand).
+        game: GameType,
+        /// What is counted.
+        fact: HandFact,
+    },
+    /// The lowest value of a Hand contract of `game` that reaches the bid
+    /// whatever the Skat is. No bid or game recommendation.
+    LowestValue {
+        /// The game type, Null included.
+        game: GameType,
+    },
+}
+
+/// The own-hand fact a [`PracticeQuestion::Structure`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HandFact {
+    /// Trumpf of the game in the own ten cards (Buben included).
+    Trumpf,
+    /// Spitzen ("mit"/"ohne" count) of the own ten cards.
+    Spitzen,
 }
 
 /// Only the historical permitted view and the question; no answer or seed.
@@ -120,6 +155,16 @@ pub enum PracticeFeedback {
     Count(Option<Derivation>),
     /// Exact feasibility deductions, not a recommendation or model comparison.
     Consequences(Vec<Mechanism>),
+    /// Own structure of the asked game with the counted fact; None means
+    /// the view is no pre-play decision.
+    Structure {
+        /// What was counted.
+        fact: HandFact,
+        /// The full shared structure (Skat ranges included).
+        structure: Option<Structure>,
+    },
+    /// Each contract of the asked game against the bid, with its value range.
+    Value(Vec<ContractValue>),
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -167,6 +212,22 @@ impl PracticePosition {
                     .into_iter()
                     .filter(|m| m.kind() == kind)
                     .collect(),
+            ),
+            PracticeQuestion::Structure { game, fact } => PracticeFeedback::Structure {
+                fact,
+                structure: preplay::structures(&self.view)
+                    .into_iter()
+                    .find(|s| s.game == game),
+            },
+            PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
+                preplay::commitment(&self.view)
+                    .and_then(|bid| {
+                        preplay::game_values(&self.view)
+                            .into_iter()
+                            .find(|v| v.game == game)
+                            .map(|v| v.against(bid))
+                    })
+                    .unwrap_or_default(),
             ),
         }
     }
@@ -294,7 +355,9 @@ impl PracticePosition {
                     }
                 }
             }
-            PracticeQuestion::Consequence { .. } => {}
+            PracticeQuestion::Consequence { .. }
+            | PracticeQuestion::Structure { .. }
+            | PracticeQuestion::LowestValue { .. } => {}
         }
         let options = self.observation_options();
         let mut out: Vec<Observation> = Vec::new();
@@ -342,6 +405,12 @@ impl PracticeCase {
                 "remaining-trumpf.transfer",
                 "proven-void.transfer",
                 "partner-overtaking.transfer",
+                "hand-structure.intro",
+                "hand-structure.changed",
+                "hand-structure.boundary",
+                "game-value.intro",
+                "game-value.changed",
+                "game-value.boundary",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -375,6 +444,8 @@ impl PracticeCase {
             23 => return Some(RemainingTrumpf),
             24 => return Some(ProvenVoid),
             25 => return Some(PartnerOvertaking),
+            26..=28 => return Some(HandStructure),
+            29..=31 => return Some(GameValue),
             _ => {}
         }
         if self.index >= 12 {
@@ -399,6 +470,13 @@ impl PracticeCase {
 
     /// Intended role, never proof that a learner has not seen the position.
     pub fn role(self) -> CaseRole {
+        if self.index >= 26 {
+            return [
+                CaseRole::Introduction,
+                CaseRole::Changed,
+                CaseRole::Boundary,
+            ][usize::from((self.index - 26) % 3)];
+        }
         if self.index >= 23 {
             return CaseRole::Changed;
         }
@@ -420,7 +498,14 @@ impl PracticeCase {
         let definition = self.definition()?;
         let game = definition.replay(self.seed())?;
         let view = game.view(game.current_seat().ok_or(CatalogueError::InvalidPosition)?);
-        if view.phase != Phase::Spiel || view.legal_actions.is_empty() {
+        // Pre-play positions (hand structure, game value) are the bidder's or
+        // declarer's decision before card play; all others are card play.
+        let phase_ok = if definition.preplay.is_some() {
+            !preplay::structures(&view).is_empty()
+        } else {
+            view.phase == Phase::Spiel
+        };
+        if !phase_ok || view.legal_actions.is_empty() {
             return Err(CatalogueError::InvalidPosition);
         }
         if let PracticeQuestion::Consequence { action, .. } = definition.question
@@ -432,6 +517,135 @@ impl PracticeCase {
             view,
             question: definition.question,
         })
+    }
+
+    /// Hand-structure and game-value positions: only the acting seat's ten
+    /// cards are anchored; Skat and other hands come from the seed and are
+    /// never part of the view. Facts are derived by hand in
+    /// `docs/practice-catalogue.md`.
+    fn preplay_definition(self, mut d: Definition) -> Result<Definition, CatalogueError> {
+        use Action::{Bid, Hand, Pass};
+        use GameType::{Farbe, Grand, Null};
+        use Rank::*;
+        use Seat::*;
+        use Suit::*;
+        let set = |cards: &[(Suit, Rank)]| cards.iter().map(|&(s, r)| Card::new(s, r)).collect();
+        let structure = |game, fact| PracticeQuestion::Structure { game, fact };
+        let value = |game| PracticeQuestion::LowestValue { game };
+        let (seat, actions, hand, question) = match self.index {
+            // Mittelhand asks first: 6 Herz-Trumpf (2 Buben, A/10/K/7).
+            26 => (
+                Mittelhand,
+                vec![],
+                set(&[
+                    (Kreuz, Bube),
+                    (Herz, Bube),
+                    (Herz, Ass),
+                    (Herz, Zehn),
+                    (Herz, Koenig),
+                    (Herz, Sieben),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Pik, Neun),
+                    (Karo, Acht),
+                ]),
+                structure(Farbe(Herz), HandFact::Trumpf),
+            ),
+            // Vorhand answers M's 18: Kreuz and Pik Bube, no Herz Bube: mit 2.
+            27 => (
+                Vorhand,
+                vec![Bid(18)],
+                set(&[
+                    (Kreuz, Bube),
+                    (Pik, Bube),
+                    (Karo, Ass),
+                    (Karo, Zehn),
+                    (Karo, Sieben),
+                    (Kreuz, Ass),
+                    (Kreuz, Koenig),
+                    (Pik, Ass),
+                    (Herz, Neun),
+                    (Herz, Acht),
+                ]),
+                structure(Farbe(Karo), HandFact::Spitzen),
+            ),
+            // Hinterhand, M passed: Pik/Herz/Karo Bube without Kreuz Bube: ohne 1.
+            28 => (
+                Hinterhand,
+                vec![Pass],
+                set(&[
+                    (Pik, Bube),
+                    (Herz, Bube),
+                    (Karo, Bube),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Pik, Ass),
+                    (Pik, Koenig),
+                    (Herz, Ass),
+                    (Karo, Ass),
+                    (Karo, Neun),
+                ]),
+                structure(Grand, HandFact::Spitzen),
+            ),
+            // Vorhand plays Karo Hand at 18, mit 2.
+            29 => (
+                Vorhand,
+                vec![Pass, Pass, Bid(18), Hand],
+                set(&[
+                    (Kreuz, Bube),
+                    (Pik, Bube),
+                    (Karo, Ass),
+                    (Karo, Zehn),
+                    (Karo, Koenig),
+                    (Karo, Acht),
+                    (Kreuz, Ass),
+                    (Pik, Ass),
+                    (Herz, Ass),
+                    (Herz, Sieben),
+                ]),
+                value(Farbe(Karo)),
+            ),
+            // Mittelhand plays Karo Hand at 30, mit 1.
+            30 => (
+                Mittelhand,
+                vec![Bid(30), Pass, Pass, Hand],
+                set(&[
+                    (Kreuz, Bube),
+                    (Karo, Ass),
+                    (Karo, Zehn),
+                    (Karo, Koenig),
+                    (Karo, Neun),
+                    (Karo, Sieben),
+                    (Kreuz, Ass),
+                    (Pik, Ass),
+                    (Herz, Ass),
+                    (Herz, Zehn),
+                ]),
+                value(Farbe(Karo)),
+            ),
+            // Hinterhand plays Null Hand at 36.
+            _ => (
+                Hinterhand,
+                vec![Pass, Bid(36), Pass, Hand],
+                set(&[
+                    (Kreuz, Sieben),
+                    (Kreuz, Neun),
+                    (Pik, Sieben),
+                    (Pik, Acht),
+                    (Pik, Zehn),
+                    (Herz, Sieben),
+                    (Herz, Neun),
+                    (Karo, Sieben),
+                    (Karo, Acht),
+                    (Karo, Dame),
+                ]),
+                value(Null),
+            ),
+        };
+        d.anchors[seat.index()] = hand;
+        d.preplay = Some(actions);
+        d.question = question;
+        Ok(d)
     }
 
     fn definition(self) -> Result<Definition, CatalogueError> {
@@ -453,6 +667,7 @@ impl PracticeCase {
             declarer: Vorhand,
             game: GameType::Farbe(Herz),
             played: Vec::new(),
+            preplay: None,
             question: count(QuestionKind::TrumpfOutside),
         };
         match self.index {
@@ -782,6 +997,7 @@ impl PracticeCase {
                 d.played = vec![c(Karo, Zehn)];
                 d.question = consequence(Karo, Sieben, MechanismKind::Overtake);
             }
+            26..=31 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
         Ok(d)
@@ -795,6 +1011,9 @@ struct Definition {
     declarer: Seat,
     game: GameType,
     played: Vec<Card>,
+    /// Pre-play position: exactly these actions replace the closed-Hand
+    /// bidding, announcement and play prefix.
+    preplay: Option<Vec<Action>>,
     question: PracticeQuestion,
 }
 
@@ -824,6 +1043,9 @@ impl Definition {
     }
 
     fn actions(&self) -> Vec<Action> {
+        if let Some(actions) = &self.preplay {
+            return actions.clone();
+        }
         let mut actions = match self.declarer {
             Seat::Vorhand => vec![Action::Pass, Action::Pass, Action::Bid(18)],
             Seat::Mittelhand => vec![Action::Bid(18), Action::Pass, Action::Pass],
@@ -862,8 +1084,8 @@ mod tests {
     #[test]
     fn every_concept_maps_to_at_most_one_family() {
         let expected = [
-            (Concept::HandStructure, None),
-            (Concept::GameValue, None),
+            (Concept::HandStructure, Some(PracticeFamily::HandStructure)),
+            (Concept::GameValue, Some(PracticeFamily::GameValue)),
             (Concept::ProvenVoid, Some(PracticeFamily::ProvenVoid)),
             (
                 Concept::RemainingTrumpf,
@@ -1073,6 +1295,58 @@ mod tests {
         ));
         d.anchors[1] |= d.anchors[0]; // Duplicate card / overfull hand.
         assert_eq!(d.deal(case.seed()), Err(CatalogueError::InvalidPosition));
+    }
+
+    // Hand-derived in docs/practice-catalogue.md; Spitzen, base and Null
+    // values come from core, the multipliers from ISkO 5.1 by hand.
+    #[test]
+    fn preplay_cases_match_hand_derived_references_and_core_valuation() {
+        use crate::FocusAnswer as R;
+        use crate::focus_expected;
+        let expected = [
+            (Mittelhand, R::Count(6)),
+            (Vorhand, R::Count(2)),
+            (Hinterhand, R::Count(1)),
+            (Vorhand, R::Value(36)),
+            (Mittelhand, R::Value(72)),
+            (Hinterhand, R::Value(59)),
+        ];
+        for (case, (seat, answer)) in PRACTICE_CASES[18..].iter().zip(expected) {
+            let p = case.position().unwrap();
+            let view = p.view();
+            assert_eq!(view.seat, seat, "{}", case.id());
+            assert_eq!(view.own_skat, None);
+            assert!(view.tricks.is_empty() && view.current_trick.cards.iter().all(Option::is_none));
+            assert_eq!(view.hand.len(), 10);
+            assert_eq!(focus_expected(&p.feedback()), Some(answer), "{}", case.id());
+            match p.question() {
+                PracticeQuestion::Structure { game, fact } => {
+                    let own = skat_core::spitzen(game, view.hand).unwrap();
+                    let counted = match fact {
+                        HandFact::Trumpf => (view.hand & game.trumps()).len() as u8,
+                        HandFact::Spitzen => own.count,
+                    };
+                    assert_eq!(R::Count(counted), answer);
+                }
+                PracticeQuestion::LowestValue { game } => {
+                    assert!(skat_core::is_reizwert(view.bid));
+                    let count =
+                        skat_core::spitzen(game, view.hand).map_or(0, |s| u16::from(s.count));
+                    let (hand, hand_ouvert) = match game.base_value() {
+                        // Hand adds 1; Hand Ouvert Hand 1 + Schneider/Schwarz
+                        // twice each + Ouvert 1 (ISkO 5.1, 5.2.6).
+                        Some(base) => (base * (count + 2), base * (count + 7)),
+                        None => (35, 59),
+                    };
+                    let reached = [hand, hand_ouvert].into_iter().find(|&v| v >= view.bid);
+                    assert_eq!(reached.map(R::Value), Some(answer), "{}", case.id());
+                }
+                _ => panic!("pre-play question"),
+            }
+        }
+        // The Null case is independent of the own cards; the bid is what
+        // moves the answer (35 < 36 only reaches with Ouvert).
+        assert_eq!(PRACTICE_CASES[23].position().unwrap().view().bid, 36);
     }
 
     fn swapped(deal: Deal, a: Card, b: Card) -> Deal {
@@ -1419,6 +1693,7 @@ mod tests {
             declarer: d.declarer,
             game: d.game,
             played: d.played.clone(),
+            preplay: None,
             question: d.question,
         };
         possible.anchors[0].remove(Card::new(Pik, Sieben));
@@ -1461,6 +1736,7 @@ mod tests {
             declarer: d.declarer,
             game: d.game,
             played: d.played.clone(),
+            preplay: None,
             question: d.question,
         };
         absent.question = PracticeQuestion::Consequence {
@@ -1473,7 +1749,7 @@ mod tests {
     // Independent references: docs/practice-catalogue.md, transfer cases.
     #[test]
     fn transfer_cases_match_independent_references_and_use_new_trump_suits() {
-        let transfer = &PRACTICE_CASES[15..];
+        let transfer = &PRACTICE_CASES[15..18];
         let seeds = [523, 524, 525];
         let ids = [
             "remaining-trumpf.transfer",
@@ -1568,7 +1844,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 16] = [
+            const DEALS_V1: [u64; 22] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -1585,6 +1861,12 @@ mod tests {
                 8587975216072257764,
                 17763660288294635208,
                 7508464864975190920,
+                6545105168857630164,
+                850203783715016540,
+                9759007995529230336,
+                75446991763438196,
+                4723481773704721800,
+                3218066389371570160,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
