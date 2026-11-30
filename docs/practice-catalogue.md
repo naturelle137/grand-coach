@@ -55,6 +55,33 @@ are unchanged.
 | `proven-void.transfer` | 524 | Defender H, Pik, declarer M: V leads Karo A, M plays Pik 8 (Trumpf) and so cannot serve Karo: 1 proven Karo-void. V led and cannot be inferred void. |
 | `partner-overtaking.transfer` | 525 | Defender M, Pik: V leads Karo 10; own Karo 7 (with 8/9/K/Q) is under it. Partner H may hold the unseen Karo A, or hold no Karo and a Trumpf: possible, not certain. |
 
+A Pik-Farbspiel pair completes the side-Ass practice transfer: the Grand pair
+above, now with another trump suit. Both are changed-role cases (seeds 532-533,
+revision 1), appended after the earlier side-card cases. Declarer V leads the
+Karo Ass at trick 4. The public tricks are identical: V Karo 10 / M Herz 7 / H
+Karo 8 (M is proven Karo-void); V Kreuz J / M Pik 7 / H Pik 8; V Pik J / M Pik 9
+/ H Pik Q. V's seven remaining cards are Karo A, Kreuz A, Herz J, Karo J, Pik A,
+Pik 10 and one last card. Of the 11 Trumpf, four defender Trumpf (Pik 7/8/9/Q)
+are on the table, as are V's two led Buben; V holds Herz J, Karo J, Pik A and
+Pik 10 besides.
+
+| Stable ID | Seed | Independent reference |
+| --- | --- | --- |
+| `side-card.transfer-risk` | 532 | V's last card is Kreuz K, so Pik K is the one unseen Trumpf (V holds 6 of the 11 Trumpf, 4 defender Trumpf were played: 10 seen). It may be in M's hand (M holds no Karo, so M could trump the Karo Ass), in H's or in the Skat. Abstich is **possible** for M, not certain. H cannot trump: H would need no Karo, but four Karo (7/9/Q/K) are unseen, M cannot hold them and the Skat takes only two. |
+| `side-card.transfer-accounted` | 533 | V's last card is Pik K, so all 11 Trumpf are seen (V 7 including Pik K, defenders 4); the unknown Skat cannot hold one. No opposing Abstich is possible: **absent**, proven by `mechanism::absence` (empty mechanism list plus proof), never by the empty list alone. |
+
+The only difference between the two deals is V's Pik K / Kreuz K. The tests
+enumerate every compatible hidden distribution (M without Karo; 792 x 36 splits
+of the 16 unseen cards between M, H and the Skat). Each replays through core to
+the identical view of V, so prompt and feedback cannot differ between them, and
+core's legal continuations give Abstich in some but not all distributions
+(`transfer-risk`) or in none (`transfer-accounted`).
+The observation step is offered for both: Karo 10, Karo 8 and Herz 7 (the void
+proof), the six Trumpf on the table, own hand, Trumpf count and seat order. They
+follow from the same derivation for the possible and the proven absence, so the
+step is not omitted; stored answers keep their meaning and the history format is
+unchanged.
+
 Two pre-play families follow, each with intro, changed and boundary cases
 (seeds 526-531, revision 1). Positions are the permitted pre-play view of one
 seat: no card is played, only its ten cards are known, the Skat stays unknown.
@@ -130,7 +157,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 The existing training entry offers all six families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
-in order; the side-card family continues with its three later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
+in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
 `PracticePosition::feedback`; no preferred move or strategic optimality is scored.
 Counts require an exact integer. Mechanism responses distinguish possible,

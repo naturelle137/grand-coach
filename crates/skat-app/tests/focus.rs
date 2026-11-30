@@ -274,20 +274,23 @@ fn side_card_family_ends_with_a_certain_case_without_disturbing_stable_ids_or_el
         R::Certain,
         R::Possible,
         R::Absent,
+        R::Possible,
+        R::Absent,
     ]
     .into_iter()
     .enumerate()
     {
         let v = s.focus_view().unwrap();
-        assert_eq!((v.number, v.count), (i + 1, 6));
+        assert_eq!((v.number, v.count), (i + 1, 8));
         assert!(v.feedback.is_none(), "answer before feedback");
         ids.push(v.entry.task.id.clone());
-        // Both changed cases are unseen; intro and boundary never are.
-        assert_eq!(v.entry.eligible, i == 1 || i == 3);
+        // The changed cases (certain and the Pik transfer pair) are unseen;
+        // intro and boundary never are.
+        assert_eq!(v.entry.eligible, matches!(i, 1 | 3 | 6 | 7));
         run(&mut s, &mut h, C::Answer(answer));
         let after = s.focus_view().unwrap();
         assert_eq!(after.entry.correct(), Some(true));
-        assert_eq!(after.entry.unseen_correct(), i == 1 || i == 3);
+        assert_eq!(after.entry.unseen_correct(), matches!(i, 1 | 3 | 6 | 7));
         run(&mut s, &mut h, C::Next);
     }
     assert_eq!(
@@ -298,7 +301,9 @@ fn side_card_family_ends_with_a_certain_case_without_disturbing_stable_ids_or_el
             "side-card.boundary",
             "side-card.certain",
             "side-card.trumpf-risk",
-            "side-card.trumpf-accounted"
+            "side-card.trumpf-accounted",
+            "side-card.transfer-risk",
+            "side-card.transfer-accounted"
         ]
     );
     // The cycle wraps to the original first case; ids/versions are unchanged.
