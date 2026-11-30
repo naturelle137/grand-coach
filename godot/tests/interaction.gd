@@ -1734,7 +1734,7 @@ func learning_flow(lang: String) -> void:
 			# Nine typed choices (then the three assistance buttons) (leader x declarer position); Mittelhand, third.
 			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
 			assert(choices.size() == 12 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
-			assert(text.text.contains(table.texts.tr_key("focus-next-lead-prompt-note")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-next-lead-prompt-note")))
 			choices[5].pressed.emit()
 		elif not focus["entry"]["question"].has("Consequence"):
 			# Pre-play families: the hand-derived answers of the changed case.
@@ -1772,7 +1772,7 @@ func learning_flow(lang: String) -> void:
 		if family == "NextLead":
 			var lead: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(lead["given"] == lead["expected"] and focus["feedback"]["NextLead"]["leader"] == "Mittelhand")
-			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("focus-next-lead-note")))
+			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-next-lead-note")))
 			assert(not text.text.contains(table.texts.tr_key("focus-possible")))
 		if family == "HandStructure" or family == "GameValue":
 			var given: Dictionary = focus["entry"]["action"]["Answer"]

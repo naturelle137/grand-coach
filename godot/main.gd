@@ -427,7 +427,7 @@ func _focus_button(container: Control, label: String, command: Variant) -> void:
 	container.add_child(button)
 
 func _next_lead_position(position: int) -> String:
-	return texts.tr_key(["focus-next-lead-first", "focus-next-lead-second", "focus-next-lead-third"][position - 1])
+	return texts.tr_key(["godot-focus-next-lead-first", "godot-focus-next-lead-second", "godot-focus-next-lead-third"][position - 1])
 
 func _focus_cards(mask: int) -> String:
 	var cards: Array[String] = []
@@ -478,7 +478,7 @@ func _focus_show() -> void:
 			for leader in ["Vorhand", "Mittelhand", "Hinterhand"]:
 				for position in [1, 2, 3]:
 					var choice := Button.new()
-					choice.text = texts.tr_key("focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)})
+					choice.text = texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)})
 					choice.pressed.connect(_training_command.bind({"Answer": {"NextLead": {"leader": leader, "declarer_position": position}}}))
 					extra.add_child(choice)
 		if question.has("Consequence"):
@@ -513,8 +513,8 @@ func _focus_show() -> void:
 	if question.has("Count"):
 		lines.append(_question_text(question["Count"]))
 	elif question.has("NextLead"):
-		lines.append(texts.tr_key("focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
-		lines.append(texts.tr_key("focus-next-lead-prompt-note"))
+		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
 	else:
 		var q: Dictionary = question["Consequence"]
 		lines.append(texts.tr_key("focus-question-abstich" if q["kind"] == "Abstich" else "focus-question-overtake", {"card": _card(int(q["action"]["Play"]))}))
@@ -550,8 +550,8 @@ func _focus_show() -> void:
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:
-				lines.append(texts.tr_key("focus-next-lead-result", {"seat": _seat_name(lead["leader"]), "declarer": declarer, "position": _next_lead_position(int(lead["declarer_position"]))}))
-			lines.append(texts.tr_key("focus-next-lead-note"))
+				lines.append(texts.tr_key("godot-focus-next-lead-result", {"seat": _seat_name(lead["leader"]), "declarer": declarer, "position": _next_lead_position(int(lead["declarer_position"]))}))
+			lines.append(texts.tr_key("godot-focus-next-lead-note"))
 		elif feedback.has("Consequences"):
 			if view["expected"] != null:
 				lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[view["expected"]]))
