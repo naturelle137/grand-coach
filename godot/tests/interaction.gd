@@ -566,6 +566,20 @@ func dialogue_buttons(table: Node) -> Array:
 	return table.get_node("Layout/Dialogue/Buttons").get_children().filter(
 		func(button): return not button.is_queued_for_deletion())
 
+# A face strip shows exactly `cards` (null = concealed) with the selected deck.
+func check_faces(table: Node, box: Node, cards: Array) -> void:
+	var shown := box.get_children().filter(func(face): return not face.is_queued_for_deletion())
+	var expected := cards.filter(func(card): return card != null)
+	assert(box.visible == (not cards.is_empty()))
+	assert(shown.size() == expected.size())
+	for i in range(shown.size()):
+		assert(shown[i] is TextureRect and shown[i].texture == table._face(int(expected[i])))
+		assert(shown[i].accessibility_name == table._card(int(expected[i])))
+
+func faces_under(node: Node) -> Array:
+	return node.find_children("Faces*", "HFlowContainer", true, false).filter(
+		func(box): return not box.is_queued_for_deletion() and box.get_child_count() > 0)
+
 func press(table: Node, text: String) -> void:
 	for button in dialogue_buttons(table):
 		if button.text == text:
@@ -661,6 +675,8 @@ func dialogue_flow(lang: String) -> void:
 		for node in table.get_node("Layout/Hand").get_children():
 			assert(node.disabled)
 		for candidate in abstich["candidates"]:
+			var candidate_buttons := dialogue_buttons(table).filter(func(b): return b.text == table._card(int(candidate)))
+			assert(candidate_buttons.size() == 1 and candidate_buttons[0].icon == table._face(int(candidate)))
 			press(table, table._card(int(candidate)))
 			abstich = JSON.parse_string(table.app.live_abstich())
 			assert(abstich["evidence"] == null and abstich["response"] == null)
@@ -972,6 +988,7 @@ func play_series(lang: String) -> void:
 	var saw_next := false
 	var saw_card_click := false
 	var saw_deck_trick := false
+	var saw_own_skat_faces := false
 	var checked_faces := {}
 	var saw_discard := false
 	var saw_announce := false
@@ -1036,6 +1053,10 @@ func play_series(lang: String) -> void:
 		var trick_nodes = table.get_node("Layout/TableArea/Trick").get_children().filter(
 			func(node): return not node.is_queued_for_deletion())
 		assert(hand_nodes.size() == view["hand"].size() and trick_nodes.size() == view["current_trick"].size())
+		var last = view["last_trick"]["cards"].map(func(p): return p["card"]) if view["last_trick"] != null else []
+		check_faces(table, table.get_node("Layout/OwnSkat"), view["own_skat"] if view["own_skat"] is Array else [])
+		saw_last_trick = saw_last_trick or not last.is_empty()
+		saw_own_skat_faces = saw_own_skat_faces or view["own_skat"] is Array
 		for node in hand_nodes + trick_nodes:
 			var card := int(node.name.trim_prefix("Card"))
 			assert(node.texture_normal != null and node.texture_normal == table._face(card))
@@ -1091,7 +1112,7 @@ func play_series(lang: String) -> void:
 		if view["series_finished"]:
 			await check_recording(table, lang)
 			check_sheet(table, view)
-			assert(saw_deck_trick and saw_last_trick)
+			assert(saw_deck_trick and saw_last_trick and saw_own_skat_faces)
 			assert(saw_augen and saw_bid and saw_play and saw_next and saw_card_click and saw_discard and saw_announce and saw_skat and actions.is_empty())
 			if OS.has_environment("GODOT_SHEET_SCREENSHOTS"):
 				table.texts.load_language(lang)
@@ -1511,6 +1532,10 @@ func check_recording(table: Node, lang: String) -> void:
 	for index in range(1, total + 1):
 		table.get_node("Replay/Content/Navigation/Next").pressed.emit()
 		assert(table.replay_index == index)
+		var strip := table.get_node("Replay/Content/Faces")
+		assert(strip.get_child_count() > 0)
+		for face in strip.get_children():
+			assert(face.texture == table._face(int(face.name.trim_prefix("Face"))))
 	for index in range(total - 1, -1, -1):
 		table.get_node("Replay/Content/Navigation/Previous").pressed.emit()
 		assert(table.replay_index == index)
@@ -1529,6 +1554,11 @@ func check_recording(table: Node, lang: String) -> void:
 	table.get_node("Layout/PracticeControls/Compare").pressed.emit()
 	assert(table.get_node("Comparison").visible)
 	assert(table.get_node("Comparison").title == table.texts.tr_key("compare-title"))
+	var compared := faces_under(table.get_node("Comparison"))
+	assert(not compared.is_empty())
+	for box in compared:
+		for face in box.get_children():
+			assert(face.texture == table._face(int(face.name.trim_prefix("Face"))) and face.accessibility_name == table._card(int(face.name.trim_prefix("Face"))))
 	var close: Button = table.get_node("Comparison/Close")
 	assert(close.text == table.texts.tr_key("learning-close"))
 	assert(close.focus_mode == Control.FOCUS_ALL)
@@ -1584,6 +1614,11 @@ func learning_flow(lang: String) -> void:
 		assert(view["topic"] == ("TrumpfOutside" if topic == "Trumpf" else "ProvenVoids") and view["feedback"] == null)
 		assert(text.text.contains(table._question_text(view["question"])))
 		assert(text.text.contains(table.texts.tr_key("training-isolation")))
+		var training_hand: Array = view["hand"].duplicate()
+		if view["own_skat"] != null:
+			training_hand.append_array(view["own_skat"])
+		training_hand.append_array(view["current_trick"].map(func(e): return e[1]))
+		check_faces(table, table.get_node("TrainingWindow/Content/Faces"), training_hand)
 		assert(table.get_node("TrainingWindow/Content/Controls/Retry").disabled)
 	table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
 	var helped: Dictionary = JSON.parse_string(table.app.training_view())
