@@ -61,6 +61,28 @@ partner cannot beat the declarer's card in any distribution) is **unsupported**,
 never an expected Absent, and an Absent answer to supported evidence is
 DeniedPossibility. The target in the identity is the partner's seat.
 
+## Who leads next (#556)
+
+A third question (`LiveKind::NextLead`) is asked where the learner defends and
+plays **last** in the trick, in an ordinary closed-display Farbspiel or Grand:
+any legal hypothetical card can be judged for "which seat leads the next
+trick, and at which position does the declarer then play?". Entry, selection,
+help, skip, return, stale-command refusal, privacy and the observation step
+are exactly those above. The answer is `FocusAnswer::NextLead` (one seat and
+one position 1-3); the three conditional answers are refused for this kind and
+vice versa. The exact result is `skat_analysis::mechanism::next_lead` on the
+human's permitted view: it follows from the two cards on the table, the card
+and the seat order alone, never from a hidden card, so there is no Possible or
+Certain. The identity's target is the declarer's seat, never the answer.
+Feedback states seats only: the winner and the declarer's position, no card
+recommendation and no claim whether taking or giving up the lead is better.
+A different answer is `MechanismResponse::Incorrect`; it carries no mismatch
+taxonomy. The last trick (one legal card), the declarer's own seat, Null,
+Ouvert and every other mode are unsupported. The practice offer after
+settlement is the `NextLead` family; the observation options are those of the
+catalogue position (seat order and the cards on the table). egui does not ask
+this question (it shows the candidate but offers no answer buttons).
+
 ## Observation step (#546)
 
 In the Godot frontend (`Session::offer_live_observation_step`; egui and
@@ -80,14 +102,15 @@ reveals the feedback and marks only the response assisted (the answer stays
 unaided). Return preserves the open step, and advancing the decision
 invalidates its commands like every other live command.
 
-Each response is a `live_observations` entry of the history (format 10:
+Each response is a `live_observations` entry of the history (format 10, also
+for the next-lead kind since format 11:
 attempt, question identity, choice or skip, whether it matched, assisted).
 Loading recomputes the accepted set from the stored provenance and rejects a
 response without its stored unaided answer or with a mismatching flag.
 Formats up to 9 migrate unchanged and hold no responses; reset clears them.
 The overview counts them per question kind
 (`LearningSummary::live_observation_responses` and
-`overtake_observation_responses`: recorded, named, named by the analysis,
+`overtake_observation_responses` and `next_lead_observation_responses`: recorded, named, named by the analysis,
 without help, skipped), separate from the catalogue counts and from the
 answer categories. Counts only; no percentage, mastery or efficacy claim.
 
@@ -106,6 +129,14 @@ no card, seat or evidence of the live position is passed. Closing returns to
 the unchanged game, recording, scores and question state. No efficacy claim.
 
 ## Durable observations
+
+History format 11 adds the next-lead `kind` and its answer: its observations
+persist in the same list with their own summary
+(`LearningHistory::live_next_lead_summary`, version 1; `LearningSummary::live_next_lead`,
+unaided then assisted, with `MechanismCounts::incorrect`) and denominators,
+never mixed into the other kinds. Older files migrate unchanged and cannot
+contain the kind; stored Abstich entries at what is now a next-lead position
+keep their meaning. Godot shows one overview line per row without percentages.
 
 History format 6 adds `live_abstich` entries to the existing single file; format 9
 adds the question `kind` (absent means Abstich) so partner-overtake observations
@@ -145,6 +176,14 @@ expected absence and false presence have explicit limitations. No percentage,
 trend, window, strategic error classification or learning-effect claim is made.
 
 ## Verification
+
+Who leads next is checked in `live_abstich_tests.rs`: a Hinterhand fixture
+(Kreuz Hand, SK led, D7 played) with exact seats and positions, answer/help/skip/return/stale
+commands, ineligible modes and the last trick as unsupported, 150 seeded
+random Farbspiel and Grand positions against the trick winner computed by
+core's `beats`, and persistence, own denominators, tampering and format
+migration. `crates/gui-godot/tests/adapter.rs` sends the wire answer and checks
+the hidden seats; `godot/tests/interaction.gd` answers it in German and English.
 
 `crates/skat-app/src/live_abstich_tests.rs` extends the independent legal fixtures
 in `crates/skat-analysis/tests/mechanisms.rs` through actual Session commands:

@@ -1280,3 +1280,8 @@ guided-forced-early-attempt = Jede legale Karte übersticht den Ausspielenden, a
 guided-rule-forced-early = Jede legale Karte übersticht die aktuelle Ausspielkarte und keine ist ein Trumpf oder eine höchste Karte der angespielten Farbe; Easy hat also keinen frühen Stich zu bevorzugen. Easy wählt unter allen legalen Karten: zuerst Nichttrumpf, dann weniger Augen und niedrigerer Rang; bei genau gleichem Wert die erste. Das garantiert weder den Stich noch das Spiel und sagt nichts über ungesehene Karten; jede legale Karte bleibt spielbar.
 
 godot-display-scale = Darstellung
+godot-next-lead-start = Bedenken, wer als Nächster ausspielt
+godot-next-lead-title = Live-Frage: Wer spielt als Nächster aus
+godot-live-response-incorrect = Andere Plätze, als der Stich ergibt
+godot-learning-next-lead = Live-Frage, wer als Nächster ausspielt ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zum Stich, { $incorrect } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-learning-next-lead-observations = Beobachtungsantworten (Live-Frage, wer als Nächster ausspielt): { $responses } erfasst, { $chosen } genannt ({ $matching } von der Analyse genannt), { $unaided } ohne Hilfe genannt ({ $unaided_matching } von der Analyse genannt), { $skipped } übersprungen. Nur Anzahlen; die Antworten oben bleiben unberührt.

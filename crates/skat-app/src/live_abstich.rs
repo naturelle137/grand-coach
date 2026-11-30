@@ -4,7 +4,7 @@
 //! Absence only when proven (version 2); no strategic diagnosis or hidden-deal reconstruction.
 use serde::{Deserialize, Serialize};
 use skat_analysis::mechanism::{
-    Absence, Abstich, Certainty, Mechanism, Overtake, absence, mechanisms,
+    Absence, Abstich, Certainty, Mechanism, NextLead, Overtake, absence, mechanisms, next_lead,
 };
 
 use skat_analysis::mechanism::MechanismKind;
@@ -25,6 +25,9 @@ pub enum LiveKind {
     Abstich,
     /// Can the partner, playing last, overtake the declarer's lead (format 9).
     Overtake,
+    /// Which seat leads next and where the declarer plays, for a defender
+    /// playing last in the trick (format 11).
+    NextLead,
 }
 
 /// Immutable live question identity inside a store-assigned attempt.
@@ -54,6 +57,9 @@ pub(crate) enum Proof {
     Danger(Abstich),
     Absent(Absence),
     Overtake(Overtake),
+    /// The exact next leader and the declarer's position; the seat is the
+    /// declarer, never part of the answer.
+    NextLead(NextLead, Seat),
 }
 
 impl Proof {
@@ -62,6 +68,7 @@ impl Proof {
             Proof::Danger(a) => a.seat,
             Proof::Absent(a) => a.seat,
             Proof::Overtake(o) => o.partner,
+            Proof::NextLead(_, declarer) => declarer,
         }
     }
 }
@@ -107,6 +114,9 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
     let kind = match o.id.kind {
         LiveKind::Abstich => MechanismKind::Abstich,
         LiveKind::Overtake => MechanismKind::Overtake,
+        LiveKind::NextLead => {
+            return PracticePosition::live_next_lead(o.provenance.clone(), o.id.card);
+        }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
 }
@@ -140,7 +150,15 @@ impl LiveAbstichObservation {
             return MechanismResponse::Skipped;
         }
         self.given.map_or(MechanismResponse::Unanswered, |given| {
-            MechanismResponse::classify(given, self.evidence.map(expected))
+            match (given, self.evidence) {
+                (FocusAnswer::NextLead(g), Some(Proof::NextLead(e, _))) if g == e => {
+                    MechanismResponse::Correct
+                }
+                (FocusAnswer::NextLead(_), Some(Proof::NextLead(..))) => {
+                    MechanismResponse::Incorrect
+                }
+                _ => MechanismResponse::classify(given, self.evidence.map(expected)),
+            }
         })
     }
     fn validate(&mut self) -> Result<(), LearningError> {
@@ -156,20 +174,15 @@ impl LiveAbstichObservation {
             || !valid_provenance(v)
             || !eligible(v)
             || !v.legal_actions.contains(&Action::Play(self.id.card))
-            || self.given.is_some_and(|g| {
-                !matches!(
-                    g,
-                    FocusAnswer::Possible | FocusAnswer::Certain | FocusAnswer::Absent
-                )
-            })
+            || self.given.is_some_and(|g| !answer_allowed(self.id.kind, g))
             || (self.skipped && self.given.is_some())
         {
             return Err(LearningError::InvalidProvenance);
         }
         let evidence = deduction(v, self.id.card, self.id.kind)
             .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
-        if (self.id.kind == LiveKind::Overtake
-            && (self.id.version != 1 || question_kind(v) != LiveKind::Overtake))
+        if (self.id.kind != LiveKind::Abstich
+            && (self.id.version != 1 || question_kind(v) != self.id.kind))
             || evidence.map(Proof::seat) != self.id.opponent
             || (evidence.is_none() && (self.given.is_some() || self.assisted || self.skipped))
         {
@@ -177,6 +190,19 @@ impl LiveAbstichObservation {
         }
         self.evidence = evidence;
         Ok(())
+    }
+}
+
+/// The answers a question kind accepts: the three conditional answers, or for
+/// the next-lead question one seat and one declarer position.
+fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
+    match (kind, answer) {
+        (LiveKind::NextLead, FocusAnswer::NextLead(a)) => (1..=3).contains(&a.declarer_position),
+        (LiveKind::NextLead, _) | (_, FocusAnswer::NextLead(_)) => false,
+        (_, g) => matches!(
+            g,
+            FocusAnswer::Possible | FocusAnswer::Certain | FocusAnswer::Absent
+        ),
     }
 }
 
@@ -224,13 +250,14 @@ fn eligible(v: &PlayerView) -> bool {
             .is_some_and(|c| !c.ouvert && !matches!(c.game, crate::GameType::Null))
 }
 /// The question a new selection at this decision asks: the partner-overtake
-/// question for a defender answering the declarer's lead, otherwise Abstich.
+/// question for a defender answering the declarer's lead, the next-lead
+/// question for a defender playing last, otherwise Abstich.
 fn question_kind(v: &PlayerView) -> LiveKind {
-    if v.declarer.is_some_and(|d| d != v.seat)
-        && v.current_trick.len() == 1
-        && v.current_trick.leader == v.declarer
-    {
+    let defender = v.declarer.is_some_and(|d| d != v.seat);
+    if defender && v.current_trick.len() == 1 && v.current_trick.leader == v.declarer {
         LiveKind::Overtake
+    } else if defender && v.current_trick.len() == 2 {
+        LiveKind::NextLead
     } else {
         LiveKind::Abstich
     }
@@ -238,6 +265,11 @@ fn question_kind(v: &PlayerView) -> LiveKind {
 /// Possible/Certain first; only when no later opponent can trump is absence proven.
 /// Partner overtaking has no absence proof: an empty result stays unsupported.
 fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
+    if kind == LiveKind::NextLead {
+        return next_lead(v, Action::Play(card))
+            .zip(v.declarer)
+            .map(|(n, d)| Proof::NextLead(n, d));
+    }
     let found = mechanisms(v, Action::Play(card));
     if kind == LiveKind::Overtake {
         return found.iter().find_map(|m| match m {
@@ -266,6 +298,7 @@ fn expected(p: Proof) -> FocusAnswer {
             Certainty::Possible => FocusAnswer::Possible,
             Certainty::Certain => FocusAnswer::Certain,
         },
+        Proof::NextLead(n, _) => FocusAnswer::NextLead(n),
     }
 }
 
@@ -282,6 +315,7 @@ impl LiveAbstichView {
         Some(match self.kind {
             LiveKind::Abstich => PracticeFamily::SideCardVulnerability,
             LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
+            LiveKind::NextLead => PracticeFamily::NextLead,
         })
     }
 }
@@ -305,6 +339,8 @@ pub struct LiveAbstichView {
     pub absence: Option<Absence>,
     /// Partner-overtake evidence, revealed like `evidence`.
     pub overtake: Option<Overtake>,
+    /// Exact next leader and the declarer's position, revealed like `evidence`.
+    pub next_lead: Option<NextLead>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -374,6 +410,12 @@ impl Session {
                 .filter(|o| o.assisted || o.given.is_some())
                 .and_then(|o| match o.evidence {
                     Some(Proof::Overtake(e)) => Some(e),
+                    _ => None,
+                }),
+            next_lead: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .and_then(|o| match o.evidence {
+                    Some(Proof::NextLead(n, _)) => Some(n),
                     _ => None,
                 }),
             response: o_shown
@@ -527,12 +569,7 @@ impl Session {
             match action {
                 LiveAbstichAction::Help => o.assisted = true,
                 LiveAbstichAction::Skip => o.skipped = true,
-                LiveAbstichAction::Answer(g)
-                    if matches!(
-                        g,
-                        FocusAnswer::Possible | FocusAnswer::Certain | FocusAnswer::Absent
-                    ) =>
-                {
+                LiveAbstichAction::Answer(g) if answer_allowed(o.id.kind, g) => {
                     o.given = Some(g);
                     if offer && !o.assisted {
                         let accepted = live_position(o).accepted_observations();
@@ -613,12 +650,8 @@ impl LearningHistory {
                 if old.assisted {
                     o.assisted = true;
                 }
-                if o.given.is_some_and(|g| {
-                    !matches!(
-                        g,
-                        FocusAnswer::Possible | FocusAnswer::Certain | FocusAnswer::Absent
-                    )
-                }) || (o.given.is_some() && o.skipped)
+                if o.given.is_some_and(|g| !answer_allowed(o.id.kind, g))
+                    || (o.given.is_some() && o.skipped)
                     || (o.evidence.is_none() && (o.given.is_some() || o.skipped || o.assisted))
                 {
                     return Err(LearningError::InvalidProvenance);
@@ -772,6 +805,10 @@ impl LearningHistory {
     pub fn live_overtake_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::Overtake)
     }
+    /// The next-lead observations with their own denominators.
+    pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::NextLead)
+    }
     fn live_summary(&self, kind: LiveKind) -> [(bool, MechanismCounts); 2] {
         let mut rows = [
             (false, MechanismCounts::default()),
@@ -819,6 +856,7 @@ mod practice_offer_tests {
             evidence: None,
             absence: None,
             overtake: None,
+            next_lead: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,
@@ -842,6 +880,7 @@ mod practice_offer_tests {
         let mut view = settled(LiveKind::Abstich);
         view.unsupported = true;
         assert_eq!(view.practice_family(), None);
+        assert_eq!(family(LiveKind::NextLead), Some(PracticeFamily::NextLead));
         let mut view = settled(LiveKind::Overtake);
         view.id = None;
         assert_eq!(view.practice_family(), None);
