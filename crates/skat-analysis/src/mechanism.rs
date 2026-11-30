@@ -14,6 +14,10 @@
 //!   declarer's card: with a higher card of the led class, or, holding no
 //!   card of a led side suit, with a Trumpf. Farbspiel and Grand.
 //!
+//! Null has its own exact question, [`null_overtake`]: whether a later
+//! defender can take the trick from the declarer's winning card. It is not a
+//! [`Mechanism`] and leaves [`mechanisms`] and [`absence`] unchanged.
+//!
 //! "Possible" means at least one distribution of the hidden cards that
 //! satisfies every hard constraint of the view (sizes, seen cards, proven
 //! voids; [`crate::sampling`]) meets the condition, "certain" means every
@@ -201,6 +205,111 @@ pub fn absence(view: &PlayerView, card: Card) -> Option<Absence> {
             .iter()
             .filter(|&c| places.feasible(seat, CardSet::EMPTY, Some(CardSet::single(c))))
             .collect(),
+    })
+}
+
+/// How far a later defender's chance to take the trick reaches over the
+/// hidden distributions ([`NullOvertake`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Overtaking {
+    /// No consistent distribution lets a later defender take the trick.
+    Never,
+    /// Some consistent distributions do, not all.
+    Possible,
+    /// Every consistent distribution does.
+    Certain,
+}
+
+/// Whether a later defender can take the trick from the Null declarer's
+/// winning card ([`null_overtake`]). This is the defenders' ability to win
+/// the trick with a legal play, not their choice to do so.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct NullOvertake {
+    /// The declarer's card, winning the trick so far.
+    pub card: Card,
+    /// The defenders who play after it, in seat order (one or two).
+    pub later: Vec<Seat>,
+    /// The result over every consistent distribution.
+    pub outcome: Overtaking,
+    /// Unseen cards of the led suit that beat `card` in Null order.
+    pub higher_unseen: CardSet,
+    /// Those a later defender may hold in some consistent distribution.
+    pub higher_possible: CardSet,
+}
+
+/// For the Null declarer's view, whether a defender playing later in this
+/// trick can take it from `card`, which wins the trick so far, in every,
+/// some or no hidden distribution consistent with the view.
+///
+/// Null order (7 to Ass, Buben between Zehn and Dame, in their suit) and
+/// forced following decide it: a later defender can take the trick if and
+/// only if it holds a card of the led suit above `card`; with none of the
+/// suit it must discard and cannot win. The question is exact (Hall's
+/// condition over both later hands and an unknown Skat), without sampling
+/// or evaluation.
+///
+/// `None` (refused): other game types, other seats' views (a defender's
+/// Ouvert view included), actions that are not legal plays, a card that
+/// does not win the trick so far, no later defender (declarer last), or an
+/// inconsistent view. Ouvert is otherwise handled: the declarer's own view
+/// does not show the defenders' hands.
+pub fn null_overtake(view: &PlayerView, card: Card) -> Option<NullOvertake> {
+    let game = view.contract.map(|c| c.game)?;
+    if game != GameType::Null
+        || view.phase != Phase::Spiel
+        || view.declarer != Some(view.seat)
+        || !view.hand.contains(card)
+        || !view.legal_actions.contains(&Action::Play(card))
+    {
+        return None;
+    }
+    let before = view.current_trick.cards.iter().flatten().count();
+    let leader = if before == 0 {
+        view.seat
+    } else {
+        view.current_trick.leader?
+    };
+    let later: Vec<Seat> = (before + 1..3)
+        .map(|i| Seat::from_index(leader.index() + i))
+        .collect();
+    if later.is_empty() || !TrickState::of(game, &view.current_trick).beaten_by(game, card) {
+        return None;
+    }
+    let places = Places::of(view)?;
+    let led = view
+        .current_trick
+        .cards
+        .iter()
+        .flatten()
+        .next()
+        .copied()
+        .unwrap_or(card);
+    let class = game.cards_of(game.follow(led));
+    let beats: CardSet = class.iter().filter(|&c| game.beats(c, card, led)).collect();
+    let higher_unseen = beats & places.unseen;
+    let higher_possible: CardSet = higher_unseen
+        .iter()
+        .filter(|&c| {
+            later
+                .iter()
+                .any(|&s| places.feasible(s, CardSet::EMPTY, Some(CardSet::single(c))))
+        })
+        .collect();
+    let outcome = if higher_possible.is_empty() {
+        Overtaking::Never
+    } else if places.feasible_without(&later, beats) {
+        Overtaking::Possible
+    } else {
+        Overtaking::Certain
+    };
+    Some(NullOvertake {
+        card,
+        later,
+        outcome,
+        higher_unseen,
+        higher_possible,
     })
 }
 
@@ -399,6 +508,26 @@ impl Places {
                     })
             }
         }
+    }
+}
+
+impl Places {
+    /// Whether some consistent distribution gives none of `seats` a card of
+    /// `forbid`.
+    fn feasible_without(&self, seats: &[Seat], forbid: CardSet) -> bool {
+        if seats
+            .iter()
+            .any(|s| !(self.known[s.index()] & forbid).is_empty())
+        {
+            return false;
+        }
+        let mut slots = self.slots.clone();
+        for slot in &mut slots {
+            if matches!(slot.place, Place::Seat(s) if seats.contains(&s)) {
+                slot.allowed -= forbid;
+            }
+        }
+        hall(&slots, self.unseen)
     }
 }
 
