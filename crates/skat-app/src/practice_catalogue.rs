@@ -10,8 +10,8 @@ pub use reserved::{RESERVED_CASES, ValidationSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
-pub use skat_analysis::mechanism::{Certainty, Mechanism, MechanismKind};
-use skat_analysis::mechanism::{absence, mechanisms};
+pub use skat_analysis::mechanism::{Certainty, Mechanism, MechanismKind, NextLead};
+use skat_analysis::mechanism::{absence, mechanisms, next_lead};
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
 use skat_core::{
@@ -19,7 +19,7 @@ use skat_core::{
     RuleConfig, Seat, Suit,
 };
 
-/// The six bounded practice families. Independent of persisted training topics.
+/// The seven bounded practice families. Independent of persisted training topics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
@@ -34,6 +34,9 @@ pub enum PracticeFamily {
     HandStructure,
     /// Lowest game value that reaches a bid before card play (pre-play view).
     GameValue,
+    /// Who leads the next trick after the last card of this one, and where
+    /// the declarer then plays (seat order).
+    NextLead,
 }
 
 impl PracticeFamily {
@@ -76,8 +79,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// order. Later cases follow their family's original three; indices 23..=25
 /// are the Pik-Farbspiel transfer cases of three families; 26..=28 and
 /// 29..=31 are the pre-play hand-structure and game-value families; 32 and 33
-/// are the Pik-Farbspiel pair of the side-card family.
-pub const PRACTICE_CASES: [PracticeCase; 26] = [
+/// are the Pik-Farbspiel pair of the side-card family; 34..=37 are the
+/// next-lead family.
+pub const PRACTICE_CASES: [PracticeCase; 30] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -106,6 +110,10 @@ pub const PRACTICE_CASES: [PracticeCase; 26] = [
     PracticeCase { index: 31 },
     PracticeCase { index: 32 },
     PracticeCase { index: 33 },
+    PracticeCase { index: 34 },
+    PracticeCase { index: 35 },
+    PracticeCase { index: 36 },
+    PracticeCase { index: 37 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -132,6 +140,13 @@ pub enum PracticeQuestion {
     LowestValue {
         /// The game type, Null included.
         game: GameType,
+    },
+    /// Which seat leads the next trick if this hypothetical legal card is
+    /// played last in the trick, and at which position the declarer then
+    /// plays. No preference over other legal cards.
+    NextLead {
+        /// The hypothetical card.
+        action: Action,
     },
 }
 
@@ -168,6 +183,9 @@ pub enum PracticeFeedback {
     },
     /// Each contract of the asked game against the bid, with its value range.
     Value(Vec<ContractValue>),
+    /// The next leader and the declarer's position; None means the card is
+    /// not a legal third card of a Farbspiel or Grand trick.
+    NextLead(Option<NextLead>),
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -222,6 +240,9 @@ impl PracticePosition {
                     .into_iter()
                     .find(|s| s.game == game),
             },
+            PracticeQuestion::NextLead { action } => {
+                PracticeFeedback::NextLead(next_lead(&self.view, action))
+            }
             PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
                 preplay::commitment(&self.view)
                     .and_then(|bid| {
@@ -358,6 +379,20 @@ impl PracticePosition {
                     }
                 }
             }
+            PracticeQuestion::NextLead { action } => {
+                // The winner follows from the two cards already on the table
+                // and the seat order; the named card is part of the question.
+                if next_lead(v, action).is_some() {
+                    found.push(Observation::SeatOrder);
+                    found.extend(
+                        v.current_trick
+                            .cards
+                            .iter()
+                            .flatten()
+                            .map(|c| Observation::Card(*c)),
+                    );
+                }
+            }
             PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -416,6 +451,10 @@ impl PracticeCase {
                 "game-value.boundary",
                 "side-card.transfer-risk",
                 "side-card.transfer-accounted",
+                "next-lead.intro",
+                "next-lead.changed",
+                "next-lead.boundary",
+                "next-lead.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -452,6 +491,7 @@ impl PracticeCase {
             26..=28 => return Some(HandStructure),
             29..=31 => return Some(GameValue),
             32 | 33 => return Some(SideCardVulnerability),
+            34..=37 => return Some(NextLead),
             _ => {}
         }
         if self.index >= 12 {
@@ -476,6 +516,14 @@ impl PracticeCase {
 
     /// Intended role, never proof that a learner has not seen the position.
     pub fn role(self) -> CaseRole {
+        if self.index >= 34 {
+            return [
+                CaseRole::Introduction,
+                CaseRole::Changed,
+                CaseRole::Boundary,
+                CaseRole::Changed,
+            ][usize::from(self.index - 34)];
+        }
         if self.index >= 32 {
             return CaseRole::Changed;
         }
@@ -517,7 +565,8 @@ impl PracticeCase {
         if !phase_ok || view.legal_actions.is_empty() {
             return Err(CatalogueError::InvalidPosition);
         }
-        if let PracticeQuestion::Consequence { action, .. } = definition.question
+        if let PracticeQuestion::Consequence { action, .. } | PracticeQuestion::NextLead { action } =
+            definition.question
             && !view.legal_actions.contains(&action)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -655,6 +704,113 @@ impl PracticeCase {
         d.preplay = Some(actions);
         d.question = question;
         Ok(d)
+    }
+
+    /// Next-lead positions: trick 1, Hinterhand plays last. Every played card
+    /// follows the led class, so it is legal whatever the unanchored hands
+    /// hold; the own hand is anchored. Reference answers are written by hand
+    /// in `docs/practice-catalogue.md`.
+    fn next_lead_definition(self, mut d: Definition) -> Definition {
+        use Rank::*;
+        use Seat::*;
+        use Suit::*;
+        let c = Card::new;
+        let set =
+            |cards: &[(Suit, Rank)]| -> CardSet { cards.iter().map(|&(s, r)| c(s, r)).collect() };
+        let (led, middle, card) = match self.index {
+            // Herz, declarer M. V (partner) leads Karo A, M Karo 7: V wins.
+            34 => {
+                d.declarer = Mittelhand;
+                d.anchors[2] = set(&[
+                    (Karo, Acht),
+                    (Karo, Neun),
+                    (Karo, Dame),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Pik, Koenig),
+                    (Pik, Neun),
+                    (Herz, Sieben),
+                    (Herz, Dame),
+                    (Kreuz, Bube),
+                ]);
+                (c(Karo, Ass), c(Karo, Sieben), c(Karo, Neun))
+            }
+            // Grand, declarer V. V leads Pik 10, partner M Pik A: M wins.
+            35 => {
+                d.game = GameType::Grand;
+                d.declarer = Vorhand;
+                d.anchors[2] = set(&[
+                    (Pik, Sieben),
+                    (Pik, Acht),
+                    (Kreuz, Ass),
+                    (Kreuz, Koenig),
+                    (Herz, Ass),
+                    (Herz, Neun),
+                    (Karo, Zehn),
+                    (Karo, Acht),
+                    (Herz, Bube),
+                    (Karo, Dame),
+                ]);
+                (c(Pik, Zehn), c(Pik, Ass), c(Pik, Acht))
+            }
+            // Grand, declarer M. V (partner) leads Herz 9, M Herz 7; Herz 10
+            // beats both, so this card cannot give up the lead.
+            36 => {
+                d.game = GameType::Grand;
+                d.declarer = Mittelhand;
+                d.anchors[2] = set(&[
+                    (Herz, Zehn),
+                    (Herz, Acht),
+                    (Kreuz, Ass),
+                    (Kreuz, Dame),
+                    (Pik, Ass),
+                    (Pik, Neun),
+                    (Karo, Zehn),
+                    (Karo, Sieben),
+                    (Karo, Bube),
+                    (Kreuz, Sieben),
+                ]);
+                (c(Herz, Neun), c(Herz, Sieben), c(Herz, Zehn))
+            }
+            // Pik, declarer M, void in Karo (all ten anchored). V (partner)
+            // leads Karo 10, M trumps with Pik 7: M wins.
+            _ => {
+                d.game = GameType::Farbe(Pik);
+                d.declarer = Mittelhand;
+                d.anchors[1] = set(&[
+                    (Pik, Sieben),
+                    (Pik, Neun),
+                    (Pik, Ass),
+                    (Kreuz, Bube),
+                    (Herz, Bube),
+                    (Kreuz, Ass),
+                    (Kreuz, Neun),
+                    (Herz, Ass),
+                    (Herz, Sieben),
+                    (Herz, Acht),
+                ]);
+                d.anchors[2] = set(&[
+                    (Karo, Acht),
+                    (Karo, Neun),
+                    (Karo, Dame),
+                    (Kreuz, Zehn),
+                    (Kreuz, Koenig),
+                    (Kreuz, Sieben),
+                    (Herz, Dame),
+                    (Herz, Neun),
+                    (Pik, Acht),
+                    (Pik, Dame),
+                ]);
+                (c(Karo, Zehn), c(Pik, Sieben), c(Karo, Acht))
+            }
+        };
+        d.anchors[0].insert(led);
+        d.anchors[1].insert(middle);
+        d.played = vec![led, middle];
+        d.question = PracticeQuestion::NextLead {
+            action: Action::Play(card),
+        };
+        d
     }
 
     fn definition(self) -> Result<Definition, CatalogueError> {
@@ -1072,6 +1228,7 @@ impl PracticeCase {
                 ];
                 d.question = consequence(Karo, Ass, MechanismKind::Abstich);
             }
+            34..=37 => return Ok(self.next_lead_definition(d)),
             26..=31 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -1460,6 +1617,113 @@ mod tests {
             wires.push(serde_json::to_value(&position).unwrap());
         }
         assert_ne!(wires[0], wires[1]);
+    }
+
+    // Independent reference (docs/practice-catalogue.md, next-lead family):
+    // Hinterhand plays last in trick 1, V leading. Winner and the declarer's
+    // position are worked out by hand from the three cards and seat order.
+    #[test]
+    fn next_lead_cases_match_reference_in_alternate_hidden_deals() {
+        // (index, id, game, declarer, card, leader next, declarer position)
+        let reference = [
+            (
+                34u8,
+                "next-lead.intro",
+                GameType::Farbe(Herz),
+                Mittelhand,
+                Card::new(Karo, Neun),
+                Vorhand,
+                2u8,
+            ),
+            (
+                35,
+                "next-lead.changed",
+                GameType::Grand,
+                Vorhand,
+                Card::new(Pik, Acht),
+                Mittelhand,
+                3,
+            ),
+            (
+                36,
+                "next-lead.boundary",
+                GameType::Grand,
+                Mittelhand,
+                Card::new(Herz, Zehn),
+                Hinterhand,
+                3,
+            ),
+            (
+                37,
+                "next-lead.transfer",
+                GameType::Farbe(Pik),
+                Mittelhand,
+                Card::new(Karo, Acht),
+                Mittelhand,
+                1,
+            ),
+        ];
+        let mut wires = Vec::new();
+        for (index, id, game, declarer, card, leader, position) in reference {
+            let case = PracticeCase { index };
+            let d = case.definition().unwrap();
+            assert_eq!(case.id(), id);
+            assert_eq!((case.seed(), case.version()), (500 + u64::from(index), 1));
+            assert_eq!(case.family(), Some(PracticeFamily::NextLead));
+            assert_eq!(PracticeCase::find(id, 1), Some(case));
+            assert_eq!((d.game, d.declarer), (game, declarer));
+            let action = Action::Play(card);
+            assert_eq!(d.question, PracticeQuestion::NextLead { action });
+            let p = case.position().unwrap();
+            let view = p.view();
+            assert_eq!(view.seat, Hinterhand);
+            assert_eq!(view.declarer, Some(declarer));
+            assert!(view.tricks.is_empty());
+            assert_eq!(view.current_trick.leader, Some(Vorhand));
+            assert_eq!(view.current_trick.len(), 2);
+            assert!(view.legal_actions.contains(&action));
+            let expected = NextLead {
+                leader,
+                declarer_position: position,
+            };
+            assert_eq!(p.feedback(), PracticeFeedback::NextLead(Some(expected)));
+            // Every deal that completes the anchors replays to the identical
+            // view; core itself then decides who leads next.
+            let mut checked = 0;
+            for seed in 0..300 {
+                let Ok(game_state) = d.deal(seed).and_then(|deal| d.replay_deal(deal)) else {
+                    continue;
+                };
+                assert_eq!(game_state.view(Hinterhand), *view);
+                let mut played = game_state.clone();
+                played.apply(action).unwrap();
+                assert_eq!(played.current_seat(), Some(leader));
+                assert_eq!(
+                    played.view(leader).tricks[0].winner,
+                    leader,
+                    "{id}: core's trick winner"
+                );
+                checked += 1;
+            }
+            assert!(checked >= 100, "{id}: {checked}");
+            // The card named is one of several legal cards.
+            assert!(view.legal_actions.len() > 1);
+            wires.push(serde_json::to_value(&p).unwrap());
+        }
+        for i in 0..4 {
+            for j in i + 1..4 {
+                assert_ne!(wires[i], wires[j]);
+            }
+        }
+        // The boundary card wins whatever it is played against; its lower
+        // legal sibling gives the lead up in the same position.
+        let p = PracticeCase { index: 36 }.position().unwrap();
+        let lead = |card| next_lead(p.view(), Action::Play(card));
+        assert_eq!(lead(Card::new(Herz, Zehn)).unwrap().leader, Hinterhand);
+        assert_eq!(lead(Card::new(Herz, Acht)).unwrap().leader, Vorhand);
+        // A card that is not legal, or not a play, has no deduction.
+        assert_eq!(lead(Card::new(Kreuz, Ass)), None);
+        assert_eq!(next_lead(p.view(), Action::Pass), None);
     }
 
     #[test]
@@ -2041,7 +2305,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 24] = [
+            const DEALS_V1: [u64; 28] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -2066,6 +2330,10 @@ mod tests {
                 3218066389371570160,
                 8445028597493012380,
                 2088377637572104772,
+                3711660488386854276,
+                11379503425428640820,
+                8329141979056893392,
+                3901882471373919560,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

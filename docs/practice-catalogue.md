@@ -105,6 +105,34 @@ Schneider and Schwarz made during play are not included.
 | `game-value.changed` | 530 | M declarer, Karo Hand, bid 30 | 72: mit 1; Hand 9 × (1 + 2) = 27 is below 30 and an unseen Pik Bube raises it only with some Skats (not reached for every Skat); Hand Ouvert 9 × (1 + 7) = 72. |
 | `game-value.boundary` | 531 | H declarer, Null Hand, bid 36 | 59: Null Hand is fixed at 35 whatever the cards, below 36; Null Hand Ouvert 59. |
 
+A seventh family, next lead, asks the seat order of a defender who plays the
+last card of a trick (seeds 534-537, revision 1). All four cases are trick 1,
+V leading, H acting as defender; every played card follows the led class, so it
+is legal whatever the unanchored hands hold. For a named legal hypothetical
+card the learner names which seat leads the next trick and at which position
+(first, second, third) the declarer then plays. Both follow exactly from the
+two table cards, that card and the seat order (the winner leads; the declarer's
+position counts from the winner). `skat_analysis::mechanism::next_lead` computes
+it from the view alone; the typed answer is `FocusAnswer::NextLead` (leader seat
+and position 1-3), a separate shape an old build refuses.
+
+| Stable ID | Seed | Role / game / position | Independent answer and reason |
+| --- | --- | --- | --- |
+| `next-lead.intro` | 534 | Introduction / Herz / declarer M | V (partner) leads Karo A, M Karo 7, own Karo 9: V wins and leads; order V, M, H, so the declarer M plays **second**: the partner leads through the declarer. |
+| `next-lead.changed` | 535 | Changed / Grand / declarer V | V leads Pik 10, partner M Pik A, own Pik 8: M wins and leads; order M, H, V, so the declarer V plays **third**. Same seat H, but the partner no longer leads through the declarer. |
+| `next-lead.boundary` | 536 | Boundary / Grand / declarer M | V leads Herz 9, M Herz 7, own Herz 10 beats both: H keeps the lead and cannot give it up with this card (Herz 8 would give it to V); order H, V, M, so the declarer M plays **third**. |
+| `next-lead.transfer` | 537 | Changed / Pik / declarer M | V leads Karo 10, M (anchored Karo-void) trumps with Pik 7, own Karo 8: M wins and leads, so the declarer plays **first**. |
+
+The feedback states these seats only; it does not call giving up or taking
+the lead better, and every legal card stays valid. The tests check the four
+references by hand, replay 300 alternate deals that complete the same anchors
+through core (identical view of H; core's own trick winner leads next) and
+require different positions for all four cases. The hidden hands cannot change
+the answer because the trick is complete after the named card. The observation
+step is offered: the two table cards and the seat order name the winner; the
+own hand and Trumpf count do not. Stored answers and history formats are
+unchanged.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -155,7 +183,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all six families plus the original fixed
+The existing training entry offers all seven families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -215,6 +243,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | --- | --- |
 | Proven void (count above zero) | the led card and the non-following card of each void-proving trick |
 | Abstich / proven absence | own hand, Trumpf count, seat order, played cards of the card's suit or Trumpf, and void-proving cards of that suit |
+| Next lead | the two table cards and the seat order |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
 Where this names nothing, the step is omitted and never scored: remaining-Trumpf
@@ -240,7 +269,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play and next-lead families are Godot-only.
 
 The separate [reserved validation](validation54.md) uses eight additional
 identities outside `PRACTICE_CASES`. They never enter these public sequences.

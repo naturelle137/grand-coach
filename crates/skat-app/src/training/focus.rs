@@ -16,6 +16,7 @@ use crate::practice_catalogue::{
     CaseRole, Certainty, HandFact, Mechanism, Observation, PRACTICE_CASES, PracticeCase,
     PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
+use skat_analysis::mechanism::NextLead;
 use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -48,6 +49,8 @@ pub enum FocusAnswer {
     Count(u8),
     /// Exact game value (can exceed a count's range).
     Value(u16),
+    /// Next leader and the declarer's position in the following trick.
+    NextLead(NextLead),
     /// At least one permitted hidden distribution, but not every one.
     Possible,
     /// Every permitted hidden distribution has this narrow mechanism.
@@ -225,6 +228,7 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .map(|c| c.range.low)
             .min()
             .map(FocusAnswer::Value),
+        PracticeFeedback::NextLead(lead) => lead.map(FocusAnswer::NextLead),
         PracticeFeedback::Consequences(ms) => {
             let certainty = |m: &Mechanism| match m {
                 Mechanism::Abstich(m) => m.certainty,
@@ -403,9 +407,11 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
-        PracticeQuestion::Consequence { .. } => {
-            !matches!(given, FocusAnswer::Count(_) | FocusAnswer::Value(_))
-        }
+        PracticeQuestion::NextLead { .. } => matches!(given, FocusAnswer::NextLead(_)),
+        PracticeQuestion::Consequence { .. } => !matches!(
+            given,
+            FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
+        ),
     }
 }
 
