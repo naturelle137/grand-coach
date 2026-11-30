@@ -72,6 +72,24 @@ pub struct Abstich {
     pub trumpf_unseen: CardSet,
 }
 
+/// Proof that no later opponent can trump the seat's side card: the
+/// complement of [`Abstich`], see [`absence`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Absence {
+    /// The first later opponent in seat order; every later opponent is
+    /// proven unable to trump.
+    pub seat: Seat,
+    /// The deciding seat's card.
+    pub card: Card,
+    /// Cards of the led side suit the deciding seat has not seen.
+    pub suit_unseen: CardSet,
+    /// Trumpf the deciding seat has not seen (empty: all accounted for).
+    pub trumpf_unseen: CardSet,
+    /// Unseen cards `seat` may hold in some consistent distribution.
+    pub possible: CardSet,
+}
+
 /// The partner, playing last, can beat the declarer's card
 /// ([`Mechanism::Overtake`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -150,6 +168,40 @@ pub fn mechanisms(view: &PlayerView, action: Action) -> Vec<Mechanism> {
         );
     }
     out
+}
+
+/// Whether `view.seat` playing `card` is a full side card that wins the
+/// trick so far and **no** later opponent can trump it in any distribution
+/// consistent with the view. Anything not proven (other positions, an
+/// inconsistent view, any opponent that can trump) is `None`; an empty
+/// [`mechanisms`] list alone proves nothing. The unknown Skat is a hidden
+/// place, never assumed to hold a Trumpf.
+pub fn absence(view: &PlayerView, card: Card) -> Option<Absence> {
+    let position = Position::of(view, card)?;
+    let seat = position
+        .abstich_seats(view)
+        .into_iter()
+        .min_by_key(|s| s.index())?;
+    let places = Places::of(view)?;
+    let candidates = position.abstich_seats(view);
+    if candidates
+        .into_iter()
+        .any(|s| position.abstich(&places, s).is_some())
+    {
+        return None;
+    }
+    let suit = position.game.cards_of(position.game.follow(card));
+    Some(Absence {
+        seat,
+        card,
+        suit_unseen: suit & places.unseen,
+        trumpf_unseen: position.game.trumps() & places.unseen,
+        possible: places
+            .unseen
+            .iter()
+            .filter(|&c| places.feasible(seat, CardSet::EMPTY, Some(CardSet::single(c))))
+            .collect(),
+    })
 }
 
 /// The trick in progress and the card about to be played.

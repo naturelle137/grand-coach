@@ -3211,7 +3211,7 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 	if response != null:
 		lines.append(texts.tr_key({"Correct": "live-response-correct",
 			"OverstatedCertainty": "live-response-overstated", "DeniedPossibility": "live-response-denied",
-			"UnderstatedCertainty": "live-response-understated",
+			"UnderstatedCertainty": "live-response-understated", "FalsePresence": "live-response-false-presence",
 			"Skipped": "live-response-skipped"}.get(str(response), "live-response-unsupported")))
 	var evidence = abstich["evidence"]
 	if evidence != null:
@@ -3219,6 +3219,14 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("focus-abstich-evidence", {"seat": _seat_name(evidence["seat"]),
 			"suit": _suit_name(int(evidence["card"]) / 8), "cards": _card_count(evidence["suit_unseen"]),
 			"trumps": _card_count(evidence["trumpf_unseen"])}))
+		lines.append(texts.tr_key("focus-boundary-note"))
+	var absence = abstich["absence"]
+	if absence != null:
+		lines.append(texts.tr_key("focus-absent"))
+		var holdable := _card_count(int(absence["trumpf_unseen"]) & int(absence["possible"]))
+		lines.append(texts.tr_key("godot-abstich-absent-accounted" if _card_count(absence["trumpf_unseen"]) == 0 else "godot-abstich-absent-evidence",
+			{"seat": _seat_name(absence["seat"]), "card": _card(int(absence["card"])), "suit": _suit_name(int(absence["card"]) / 8),
+			"trumps": _card_count(absence["trumpf_unseen"]), "count": holdable}))
 		lines.append(texts.tr_key("focus-boundary-note"))
 	if abstich["assisted"]:
 		lines.append(texts.tr_key("live-abstich-assisted"))

@@ -13,6 +13,7 @@ pub(crate) fn response_key(r: MechanismResponse) -> &'static str {
         MechanismResponse::Correct => "live-response-correct",
         MechanismResponse::OverstatedCertainty => "live-response-overstated",
         MechanismResponse::DeniedPossibility => "live-response-denied",
+        MechanismResponse::FalsePresence => "live-response-false-presence",
         MechanismResponse::UnderstatedCertainty => "live-response-understated",
         MechanismResponse::Skipped => "live-response-skipped",
         _ => "live-response-unsupported",
