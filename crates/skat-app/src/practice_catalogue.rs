@@ -67,8 +67,9 @@ pub struct PracticeCase {
 const SIDE_CERTAIN: u8 = 20;
 
 /// All public revision-1 cases, in family then introduction/changed/boundary
-/// order. The certain side-card case follows its family's original three.
-pub const PRACTICE_CASES: [PracticeCase; 15] = [
+/// order. Later cases follow their family's original three; indices 23..=25
+/// are the Pik-Farbspiel transfer cases of three families.
+pub const PRACTICE_CASES: [PracticeCase; 18] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -86,6 +87,9 @@ pub const PRACTICE_CASES: [PracticeCase; 15] = [
     },
     PracticeCase { index: 21 },
     PracticeCase { index: 22 },
+    PracticeCase { index: 23 },
+    PracticeCase { index: 24 },
+    PracticeCase { index: 25 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -183,10 +187,16 @@ impl PracticeCase {
             return "side-card.certain";
         }
         if self.index >= 21 {
-            return ["side-card.trumpf-risk", "side-card.trumpf-accounted"]
-                .get(usize::from(self.index - 21))
-                .copied()
-                .unwrap_or("unknown");
+            return [
+                "side-card.trumpf-risk",
+                "side-card.trumpf-accounted",
+                "remaining-trumpf.transfer",
+                "proven-void.transfer",
+                "partner-overtaking.transfer",
+            ]
+            .get(usize::from(self.index - 21))
+            .copied()
+            .unwrap_or("unknown");
         }
         if self.index >= 12 {
             return reserved::id(self.index);
@@ -203,7 +213,7 @@ impl PracticeCase {
 
     /// Deterministic completion seed for the anchored deal (not an answer source).
     pub fn seed(self) -> u64 {
-        501 + u64::from(self.index) - u64::from((21..=22).contains(&self.index))
+        501 + u64::from(self.index) - u64::from(self.index >= 21)
     }
 
     /// Family, or None for an invalid catalogue index.
@@ -211,6 +221,12 @@ impl PracticeCase {
         use PracticeFamily::*;
         if (20..=22).contains(&self.index) {
             return Some(SideCardVulnerability);
+        }
+        match self.index {
+            23 => return Some(RemainingTrumpf),
+            24 => return Some(ProvenVoid),
+            25 => return Some(PartnerOvertaking),
+            _ => {}
         }
         if self.index >= 12 {
             return [
@@ -234,6 +250,9 @@ impl PracticeCase {
 
     /// Intended role, never proof that a learner has not seen the position.
     pub fn role(self) -> CaseRole {
+        if self.index >= 23 {
+            return CaseRole::Changed;
+        }
         if self.index >= 21 {
             return CaseRole::Boundary;
         }
@@ -550,6 +569,69 @@ impl PracticeCase {
                 d.anchors[2] = set(&[(Kreuz, Acht)]);
                 d.played = vec![c(Kreuz, Zehn), c(Pik, Sieben), c(Kreuz, Acht)];
                 d.question = consequence(Kreuz, Ass, MechanismKind::Abstich);
+            }
+            23 => {
+                // Defender H in Pik: V leads Pik 10, M plays Kreuz J (Trumpf).
+                d.game = GameType::Farbe(Pik);
+                d.anchors[0] = set(&[(Pik, Zehn)]);
+                d.anchors[1] = set(&[(Kreuz, Bube)]);
+                d.anchors[2] = set(&[
+                    (Herz, Bube),
+                    (Pik, Sieben),
+                    (Pik, Acht),
+                    (Karo, Ass),
+                    (Karo, Zehn),
+                    (Karo, Koenig),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Kreuz, Sieben),
+                    (Herz, Sieben),
+                ]);
+                d.played = vec![c(Pik, Zehn), c(Kreuz, Bube)];
+            }
+            24 => {
+                // Defender H in Pik, declarer M: V leads Karo A, M (no Karo) trumps.
+                d.game = GameType::Farbe(Pik);
+                d.declarer = Mittelhand;
+                d.anchors[0] = set(&[(Karo, Ass)]);
+                d.anchors[1] = set(&[
+                    (Pik, Acht),
+                    (Pik, Neun),
+                    (Pik, Zehn),
+                    (Kreuz, Bube),
+                    (Herz, Bube),
+                    (Kreuz, Sieben),
+                    (Kreuz, Acht),
+                    (Herz, Sieben),
+                    (Herz, Acht),
+                    (Herz, Neun),
+                ]);
+                d.anchors[2] = set(&[(Karo, Sieben), (Karo, Acht)]);
+                d.played = vec![c(Karo, Ass), c(Pik, Acht)];
+                d.question = count(QuestionKind::ProvenVoids {
+                    class: Follow::Farbe(Karo),
+                });
+            }
+            25 => {
+                // Defender M in Pik: declarer V leads Karo 10; own Karo 7 is
+                // under it. H may hold Karo A or be void with a Trumpf.
+                d.game = GameType::Farbe(Pik);
+                d.anchors[0] = set(&[(Karo, Zehn)]);
+                d.anchors[1] = set(&[
+                    (Karo, Sieben),
+                    (Karo, Acht),
+                    (Karo, Neun),
+                    (Karo, Koenig),
+                    (Karo, Dame),
+                    (Pik, Sieben),
+                    (Pik, Acht),
+                    (Pik, Neun),
+                    (Pik, Koenig),
+                    (Pik, Dame),
+                ]);
+                d.anchors[2] = set(&[(Karo, Ass)]);
+                d.played = vec![c(Karo, Zehn)];
+                d.question = consequence(Karo, Sieben, MechanismKind::Overtake);
             }
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -1009,6 +1091,7 @@ mod tests {
             (7, vec![Hinterhand]),
             (9, vec![Hinterhand]),
             (10, vec![Mittelhand]),
+            (25, vec![Hinterhand]),
             (14, vec![Mittelhand, Hinterhand]),
             (15, vec![Hinterhand]),
         ] {
@@ -1238,9 +1321,83 @@ mod tests {
         assert!(feedback(&absent).is_empty());
     }
 
+    // Independent references: docs/practice-catalogue.md, transfer cases.
+    #[test]
+    fn transfer_cases_match_independent_references_and_use_new_trump_suits() {
+        let transfer = &PRACTICE_CASES[15..];
+        let seeds = [523, 524, 525];
+        let ids = [
+            "remaining-trumpf.transfer",
+            "proven-void.transfer",
+            "partner-overtaking.transfer",
+        ];
+        let families = [
+            PracticeFamily::RemainingTrumpf,
+            PracticeFamily::ProvenVoid,
+            PracticeFamily::PartnerOvertaking,
+        ];
+        for (i, case) in transfer.iter().enumerate() {
+            assert_eq!(case.id(), ids[i]);
+            assert_eq!((case.seed(), case.version()), (seeds[i], 1));
+            assert_eq!(case.family(), Some(families[i]));
+            assert_eq!(case.role(), CaseRole::Changed);
+            // A Farbspiel whose trump suit no other case of the family uses.
+            let GameType::Farbe(trump) = case.definition().unwrap().game else {
+                panic!("Farbspiel")
+            };
+            for other in PRACTICE_CASES {
+                if other != *case && other.family() == case.family() {
+                    assert_ne!(
+                        other.definition().unwrap().game,
+                        GameType::Farbe(trump),
+                        "{} vs {}",
+                        case.id(),
+                        other.id()
+                    );
+                }
+            }
+            assert_eq!(case.position().unwrap().view().own_skat, None);
+        }
+        // 11 Pik-Trumpf: 3 own (Herz J, Pik 7/8), 2 played (Pik 10, Kreuz J).
+        let p = transfer[0].position().unwrap();
+        assert_eq!(p.view().seat, Hinterhand);
+        let PracticeFeedback::Count(Some(d)) = p.feedback() else {
+            panic!("count")
+        };
+        assert_eq!(d.expected(), 11 - 3 - 2);
+        // Only M failed to follow the led Karo A (Pik 8 is Trumpf, not Karo).
+        let p = transfer[1].position().unwrap();
+        assert_eq!(p.view().seat, Hinterhand);
+        let PracticeFeedback::Count(Some(d)) = p.feedback() else {
+            panic!("count")
+        };
+        assert_eq!(d.expected(), 1);
+        let Derivation::ProvenVoids { seats, .. } = d else {
+            panic!("voids")
+        };
+        assert_eq!(seats, [false, true, false]);
+        // Own Karo 7 under V's Karo 10: H may hold the Karo A or trump.
+        let p = transfer[2].position().unwrap();
+        assert_eq!(p.view().seat, Mittelhand);
+        let PracticeFeedback::Consequences(found) = p.feedback() else {
+            panic!("mechanism")
+        };
+        let [Mechanism::Overtake(o)] = found.as_slice() else {
+            panic!("one partner")
+        };
+        assert_eq!((o.partner, o.declarer), (Hinterhand, Vorhand));
+        assert_eq!(o.certainty, Certainty::Possible);
+        assert_eq!(o.higher, CardSet::single(Card::new(Karo, Ass)));
+        assert!(o.trumping);
+    }
+
     #[test]
     fn identities_versions_and_seed_reconstruction_are_deterministic() {
-        for case in PRACTICE_CASES.into_iter().take(13) {
+        for case in PRACTICE_CASES
+            .into_iter()
+            .take(13)
+            .chain(PRACTICE_CASES[15..].iter().copied())
+        {
             assert_eq!(PracticeCase::find(case.id(), 1), Some(case));
             assert_eq!(PracticeCase::find(case.id(), 2), None);
             assert_eq!(case.position(), case.position());
@@ -1262,7 +1419,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 13] = [
+            const DEALS_V1: [u64; 16] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -1276,9 +1433,14 @@ mod tests {
                 14760203069699986548,
                 16154748840130836108,
                 4482179650366931656,
+                8587975216072257764,
+                17763660288294635208,
+                7508464864975190920,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
+            } else if case.index >= 23 {
+                usize::from(case.index) - 10
             } else {
                 usize::from(case.index)
             };

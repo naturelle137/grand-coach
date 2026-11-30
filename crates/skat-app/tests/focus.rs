@@ -322,3 +322,39 @@ fn side_card_family_ends_with_a_certain_case_without_disturbing_stable_ids_or_el
     assert_eq!((row.counts.understated, row.counts.scored), (1, 1));
     assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
 }
+
+#[test]
+fn transfer_cases_follow_the_existing_ones_and_are_eligible_by_the_same_history_rule() {
+    for (family, answers, transfer) in [
+        (
+            F::RemainingTrumpf,
+            [R::Count(5), R::Count(1), R::Count(0), R::Count(6)],
+            "remaining-trumpf.transfer",
+        ),
+        (
+            F::ProvenVoid,
+            [R::Count(1), R::Count(1), R::Count(0), R::Count(1)],
+            "proven-void.transfer",
+        ),
+        (
+            F::PartnerOvertaking,
+            [R::Possible, R::Possible, R::Absent, R::Possible],
+            "partner-overtaking.transfer",
+        ),
+    ] {
+        let mut h = LearningHistory::new();
+        let mut s = start(family, &mut h);
+        for (i, answer) in answers.into_iter().enumerate() {
+            let v = s.focus_view().unwrap();
+            assert_eq!((v.number, v.count), (i + 1, 4));
+            assert_eq!(v.entry.eligible, i == 1 || i == 3);
+            assert_eq!(i == 3, v.entry.task.id == transfer);
+            run(&mut s, &mut h, C::Answer(answer));
+            assert_eq!(s.focus_view().unwrap().entry.correct(), Some(true));
+            run(&mut s, &mut h, C::Next);
+        }
+        // Wraps to the unchanged first case; the transfer case is now seen.
+        assert_eq!(s.focus_view().unwrap().number, 1);
+        assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+    }
+}
