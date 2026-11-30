@@ -44,6 +44,17 @@ Two additional side-card positions follow the original three without changing th
 
 Both deals replay through core. The question concerns the hypothetical Kreuz A, not a recommended or guaranteed move; all legal alternatives remain available. The unknown Bube in the first case is not assigned to a holder by the learner view.
 
+Three transfer cases follow the existing ones of their families. Each is a
+changed-role case in a Pik Farbspiel; no other case of its family uses Pik as
+trump. Seeds 523-525, revision 1; existing IDs, seeds, revisions and answers
+are unchanged.
+
+| Stable ID | Seed | Independent reference |
+| --- | --- | --- |
+| `remaining-trumpf.transfer` | 523 | Defender H, Pik: V leads Pik 10, M plays Kreuz J (Trumpf). 11 Trumpf (7 Pik, 4 Buben) minus own Herz J and Pik 7/8 (3) minus the two played (2) = 6 outside; the unknown Skat is included, no holder assigned. |
+| `proven-void.transfer` | 524 | Defender H, Pik, declarer M: V leads Karo A, M plays Pik 8 (Trumpf) and so cannot serve Karo: 1 proven Karo-void. V led and cannot be inferred void. |
+| `partner-overtaking.transfer` | 525 | Defender M, Pik: V leads Karo 10; own Karo 7 (with 8/9/K/Q) is under it. Partner H may hold the unseen Karo A, or hold no Karo and a Trumpf: possible, not certain. |
+
 Each family has an introductory worked candidate, a changed surface/seat
 candidate and a boundary/counterexample; `side-card.certain` extends the side
 card family; the two Grand cases extend it to six cases and is the one catalogue case whose supported answer is
@@ -91,7 +102,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 The existing training entry offers all four families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
-in order; the side-card family continues with the two paired cases; no preview shows a changed case. Tasks contain only the acting
+in order; the side-card family continues with its three later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
 `PracticePosition::feedback`; no preferred move or strategic optimality is scored.
 Counts require an exact integer. Mechanism responses distinguish possible,
