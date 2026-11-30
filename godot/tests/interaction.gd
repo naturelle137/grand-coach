@@ -1694,13 +1694,13 @@ func learning_flow(lang: String) -> void:
 				func(b): return b.text == table._observation_label(step["options"][0]))
 			assert(option_buttons.size() == 1)
 			assert(table.get_node("TrainingWindow/Content/Controls/Next").disabled and table.get_node("TrainingWindow/Content/Controls/Answer").disabled)
-			assert(text.text.contains(table.texts.tr_key("focus-observe-title")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-observe-title")))
 			for option in step["options"]:
 				assert(table._observation_label(option) != "")
 			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
 			focus = JSON.parse_string(table.app.focus_view())
 			assert(focus["observation"]["response"] != null and not focus["observation"]["pending"])
-			assert(text.text.contains(table.texts.tr_key("focus-observed-supported" if focus["observation"]["matching"] else "focus-observed-other")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-observed-supported" if focus["observation"]["matching"] else "godot-focus-observed-other")))
 			observed_steps += 1
 		assert(focus["settled"] and focus["entry"]["action"].has("Answer") and focus["feedback"] != null)
 		if family == "SideCardVulnerability" and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
@@ -1721,7 +1721,7 @@ func learning_flow(lang: String) -> void:
 	var skipped_step: Dictionary = JSON.parse_string(table.app.focus_view())
 	assert(skipped_step["settled"] and skipped_step["observation"]["response"] == "Skipped")
 	assert(skipped_step["entry"]["action"].has("Answer") and not skipped_step["entry"]["assisted"])
-	assert(text.text.contains(table.texts.tr_key("focus-observation-skipped")))
+	assert(text.text.contains(table.texts.tr_key("godot-focus-observation-skipped")))
 	table.get_node("TrainingWindow/Content/Close").pressed.emit()
 	assert(not table.training_active and table.app.training_view() == "")
 	assert(table.app.view() == game_before, "the running game is untouched")
@@ -1738,7 +1738,7 @@ func learning_flow(lang: String) -> void:
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-voids")))
 	var observed: Dictionary = rows["observation_responses"]
 	assert(observed["responses"] == 4 and observed["chosen"] == 3 and observed["skipped"] == 1)
-	assert(summary.text.contains(table.texts.tr_key("learning-observations", {"responses": 4, "chosen": 3, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
+	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 4, "chosen": 3, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
 	assert(summary.text.contains(table.texts.tr_key("learning-observed", {"count": int(rows["totals"]["opportunities"]), "attempts": int(rows["attempts"])})))
 	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 		await process_frame

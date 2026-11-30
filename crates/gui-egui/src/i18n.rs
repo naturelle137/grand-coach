@@ -450,6 +450,11 @@ mod tests {
                     "bad",
                     "neutral",
                     "theme",
+                    "choice",
+                    "responses",
+                    "chosen",
+                    "matching",
+                    "unaided_matching",
                 ] {
                     args.set(name, "x");
                 }

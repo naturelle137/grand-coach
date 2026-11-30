@@ -432,8 +432,8 @@ func _focus_cards(mask: int) -> String:
 
 func _observation_label(option: Variant) -> String:
 	if option is Dictionary:
-		return texts.tr_key("focus-observe-card", {"card": _card(int(option["Card"]))})
-	return texts.tr_key({"OwnHand": "focus-observe-hand", "TrumpfCount": "focus-observe-trumpf", "SeatOrder": "focus-observe-seats"}[option])
+		return texts.tr_key("godot-focus-observe-card", {"card": _card(int(option["Card"]))})
+	return texts.tr_key({"OwnHand": "godot-focus-observe-hand", "TrumpfCount": "godot-focus-observe-trumpf", "SeatOrder": "godot-focus-observe-seats"}[option])
 
 func _focus_show() -> void:
 	var view: Dictionary = JSON.parse_string(app.focus_view())
@@ -498,13 +498,13 @@ func _focus_show() -> void:
 		lines.append(texts.tr_key("focus-question-abstich" if q["kind"] == "Abstich" else "focus-question-overtake", {"card": _card(int(q["action"]["Play"]))}))
 		lines.append(texts.tr_key("focus-judgement-note"))
 	if observing:
-		lines.append(texts.tr_key("focus-observe-title"))
-		lines.append(texts.tr_key("focus-observe-note"))
+		lines.append(texts.tr_key("godot-focus-observe-title"))
+		lines.append(texts.tr_key("godot-focus-observe-note"))
 	elif step != null and step["response"] is Dictionary:
-		lines.append(texts.tr_key("focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
-		lines.append(texts.tr_key("focus-observed-supported" if step["matching"] else "focus-observed-other"))
+		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
+		lines.append(texts.tr_key("godot-focus-observed-supported" if step["matching"] else "godot-focus-observed-other"))
 	elif step != null:
-		lines.append(texts.tr_key("focus-observation-skipped"))
+		lines.append(texts.tr_key("godot-focus-observation-skipped"))
 	var feedback = view["feedback"]
 	if feedback != null:
 		lines.append(texts.tr_key("training-result" if settled else "retrieval-help"))
@@ -628,7 +628,7 @@ func _history() -> void:
 		lines.append("%s | %s | %s | %s (%s) | %s (%s) | %s | %s" % [texts.tr_key("learning-topic-" + topics[row["topic"]]), texts.tr_key("learning-context-" + contexts[row["context"]]), int(c["opportunities"]), int(c["answers"]), int(c["correct"]), int(c["unaided_answers"]), int(c["unaided_correct"]), int(c["help"]), int(c["skips"])])
 	var observed: Dictionary = summary["observation_responses"]
 	if observed["responses"] > 0:
-		lines.append(texts.tr_key("learning-observations", {"responses": int(observed["responses"]), "chosen": int(observed["chosen"]), "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": int(observed["skipped"])}))
+		lines.append(texts.tr_key("godot-learning-observations", {"responses": int(observed["responses"]), "chosen": int(observed["chosen"]), "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": int(observed["skipped"])}))
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))
