@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 //! Deliberately entered hypothetical live questions, from a closed PlayerView.
-//! No absence oracle, strategic diagnosis or hidden-deal reconstruction.
+//! Absence only when proven (version 2); no strategic diagnosis or hidden-deal reconstruction.
 use serde::{Deserialize, Serialize};
-use skat_analysis::mechanism::{Abstich, Certainty, Mechanism, mechanisms};
+use skat_analysis::mechanism::{Absence, Abstich, Certainty, Mechanism, absence, mechanisms};
 
 use crate::{
     Action, AttemptId, AttemptKind, Card, FocusAnswer, LearningError, LearningHistory,
@@ -23,8 +23,25 @@ pub struct LiveAbstichId {
     pub card: Card,
     /// First positive opponent in stable seat order; absent for unsupported selections.
     pub opponent: Option<Seat>,
-    /// Question and shared-evidence schema version (Abstich only).
+    /// Question and shared-evidence version: 1 Abstich, 2 proven absence.
     pub version: u32,
+}
+
+/// Shared evidence of one question: a possible/certain Abstich, or (question
+/// version 2) a proven absence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Proof {
+    Danger(Abstich),
+    Absent(Absence),
+}
+
+impl Proof {
+    fn seat(self) -> Seat {
+        match self {
+            Proof::Danger(a) => a.seat,
+            Proof::Absent(a) => a.seat,
+        }
+    }
 }
 
 /// Explicit transitions; none plays the candidate.
@@ -50,7 +67,7 @@ pub struct LiveAbstichObservation {
     pub(crate) assisted: bool,
     pub(crate) skipped: bool,
     #[serde(skip)]
-    pub(crate) evidence: Option<Abstich>,
+    pub(crate) evidence: Option<Proof>,
 }
 
 impl LiveAbstichObservation {
@@ -72,7 +89,7 @@ impl LiveAbstichObservation {
     }
     fn validate(&mut self) -> Result<(), LearningError> {
         let v = &self.provenance;
-        if self.id.version != 1
+        if !matches!(self.id.version, 1 | 2)
             || self.id.game == 0
             || self.id.actions > crate::MAX_RECORDING_ACTIONS
             || v.tricks.len() > 10
@@ -93,8 +110,9 @@ impl LiveAbstichObservation {
         {
             return Err(LearningError::InvalidProvenance);
         }
-        let evidence = deduction(v, self.id.card);
-        if evidence.map(|e| e.seat) != self.id.opponent
+        let evidence = deduction(v, self.id.card)
+            .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
+        if evidence.map(Proof::seat) != self.id.opponent
             || (evidence.is_none() && (self.given.is_some() || self.assisted || self.skipped))
         {
             return Err(LearningError::InvalidProvenance);
@@ -147,19 +165,26 @@ fn eligible(v: &PlayerView) -> bool {
         && v.contract
             .is_some_and(|c| !c.ouvert && !matches!(c.game, crate::GameType::Null))
 }
-fn deduction(v: &PlayerView, card: Card) -> Option<Abstich> {
+/// Possible/Certain first; only when no later opponent can trump is absence proven.
+fn deduction(v: &PlayerView, card: Card) -> Option<Proof> {
     let found = mechanisms(v, Action::Play(card));
-    Seat::ALL.into_iter().find_map(|seat| {
-        found.iter().find_map(|m| match m {
-            Mechanism::Abstich(a) if a.seat == seat => Some(*a),
-            _ => None,
+    Seat::ALL
+        .into_iter()
+        .find_map(|seat| {
+            found.iter().find_map(|m| match m {
+                Mechanism::Abstich(a) if a.seat == seat => Some(Proof::Danger(*a)),
+                _ => None,
+            })
         })
-    })
+        .or_else(|| absence(v, card).map(Proof::Absent))
 }
-fn expected(a: Abstich) -> FocusAnswer {
-    match a.certainty {
-        Certainty::Possible => FocusAnswer::Possible,
-        Certainty::Certain => FocusAnswer::Certain,
+fn expected(p: Proof) -> FocusAnswer {
+    match p {
+        Proof::Danger(a) => match a.certainty {
+            Certainty::Possible => FocusAnswer::Possible,
+            Certainty::Certain => FocusAnswer::Certain,
+        },
+        Proof::Absent(_) => FocusAnswer::Absent,
     }
 }
 
@@ -176,6 +201,8 @@ pub struct LiveAbstichView {
     pub unsupported: bool,
     /// Revealed only after explicit answer or help.
     pub evidence: Option<Abstich>,
+    /// Proven absence, revealed like `evidence`.
+    pub absence: Option<Absence>,
     /// Descriptive settlement, only after explicit answer or skip.
     pub response: Option<MechanismResponse>,
     /// Sticky assistance.
@@ -214,9 +241,18 @@ impl Session {
             candidates: self.view_candidates(),
             id: o.map(|o| o.id),
             unsupported: !self.live_abstich_eligible() || o.is_some_and(|o| o.evidence.is_none()),
-            evidence: o
+            evidence: o.filter(|o| o.assisted || o.given.is_some()).and_then(|o| {
+                match o.evidence {
+                    Some(Proof::Danger(a)) => Some(a),
+                    _ => None,
+                }
+            }),
+            absence: o
                 .filter(|o| o.assisted || o.given.is_some())
-                .and_then(|o| o.evidence),
+                .and_then(|o| match o.evidence {
+                    Some(Proof::Absent(a)) => Some(a),
+                    _ => None,
+                }),
             response: o
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -283,8 +319,12 @@ impl Session {
                 game: key.number,
                 actions: key.actions,
                 card,
-                opponent: evidence.map(|e| e.seat),
-                version: 1,
+                opponent: evidence.map(Proof::seat),
+                version: if matches!(evidence, Some(Proof::Absent(_))) {
+                    2
+                } else {
+                    1
+                },
             };
             self.live_abstich.selected = Some(self.live_abstich.observations.len());
             self.live_abstich.observations.push(LiveAbstichObservation {

@@ -688,11 +688,23 @@ func dialogue_flow(lang: String) -> void:
 			if abstich["id"] != null and abstich["id"]["opponent"] != null:
 				assert(dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
 				break
+		for key in ["live-response-false-presence", "godot-abstich-absent-accounted", "godot-abstich-absent-evidence"]:
+			var args := {"seat": "x", "card": "x", "suit": "x", "trumps": 1, "count": 1}
+			assert(texts.tr_key(key, args) != key, "missing text " + key + " in " + lang)
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
 			press(table, texts.tr_key("focus-possible"))
 			abstich = JSON.parse_string(table.app.live_abstich())
-			assert(abstich["response"] != null and abstich["evidence"] != null)
+			assert(abstich["response"] != null and (abstich["evidence"] != null or abstich["absence"] != null))
 			var text: String = dialogue.get_node("Text").text
+			if abstich["absence"] != null:
+				# A proven absence scores Possible as overstated danger, in both languages.
+				assert(abstich["response"] == "FalsePresence")
+				for other in ["de", "en"]:
+					texts.load_language(other)
+					table._show()
+					assert(dialogue.get_node("Text").text.contains(texts.tr_key("live-response-false-presence")))
+				texts.load_language(lang)
+				table._show()
 			assert(text.contains(texts.tr_key("focus-boundary-note")))
 			for other in ["de", "en", lang]:
 				texts.load_language(other)
