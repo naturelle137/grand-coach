@@ -1170,6 +1170,8 @@ opponent-engine = Gegner-Engine:
 engine-classic = Classic
 
 live-abstich-start = Hypothetischen Abstich bedenken
+godot-overtake-start = Hypothetisches Übernehmen des Partners bedenken
+godot-overtake-title = Live-Frage zum Übernehmen des Partners
 live-abstich-title = Live-Abstich-Frage
 live-abstich-note = Bewusst gewählte Beobachtung deiner ausdrücklichen Antwort. Die Auswahl spielt und empfiehlt keine Karte. Verschiedene Kandidaten sind getrennte hypothetische Fragen derselben Entscheidung, keine zusätzlichen Spielentscheidungen.
 live-abstich-select = Wähle einen beliebigen legalen Kandidaten:
