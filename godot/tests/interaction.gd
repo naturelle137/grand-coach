@@ -5,6 +5,10 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
+	# Flows without an explicit history file must not touch the real data directory.
+	var base := ProjectSettings.globalize_path("user://interaction-data")
+	DirAccess.make_dir_recursive_absolute(base)
+	OS.set_environment("GRAND_COACH_DATA", base)
 	OS.set_environment("GRAND_COACH_SEED", "1")
 	localization()
 	await settings_persistence()
@@ -16,6 +20,7 @@ func run() -> void:
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
 		await learning_flow(lang)
+		await shared_data_flow(lang)
 		await coach_flow(lang)
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
@@ -1706,6 +1711,54 @@ func learning_flow(lang: String) -> void:
 	await process_frame
 	for file in [history, "user://interaction-learning-settings.cfg"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+# The default history is the file in the data directory shared with egui
+# (GRAND_COACH_DATA here), found, extended and read back unchanged (#508).
+func shared_data_flow(lang: String) -> void:
+	var dir := ProjectSettings.globalize_path("user://interaction-shared-" + lang)
+	DirAccess.make_dir_recursive_absolute(dir)
+	OS.set_environment("GRAND_COACH_DATA", dir)
+	var file := dir.path_join("learning-history.json")
+	DirAccess.remove_absolute(file)
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-shared-settings.cfg"
+	table.legacy_learning_path = "user://interaction-no-legacy-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	await process_frame
+	assert(table.app.shared_learning_file() == file)
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	table.get_node("TrainingWindow/Content/Topics/Trumpf").pressed.emit()
+	await process_frame
+	table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
+	var helped: Dictionary = JSON.parse_string(table.app.training_view())
+	table.get_node("TrainingWindow/Content/Controls/Value").value = table._expected(helped["help"])
+	table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	await process_frame
+	var recorded: int = table.app.learning_events()
+	assert(recorded > 0 and FileAccess.file_exists(file), "history written to the shared directory")
+	var bytes := FileAccess.get_file_as_bytes(file)
+	table.queue_free()
+	await process_frame
+	table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-shared-settings.cfg"
+	table.legacy_learning_path = "user://interaction-no-legacy-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	await process_frame
+	assert(table.app.learning_events() == recorded)
+	assert(FileAccess.get_file_as_bytes(file) == bytes, "reading leaves the file unchanged")
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	await process_frame
+	assert(table.get_node("History/Scroll/Summary").text.contains(table.texts.tr_key("learning-descriptive")))
+	table.queue_free()
+	await process_frame
+	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://interaction-data"))
+	for f in [file, "user://interaction-shared-settings.cfg"]:
+		DirAccess.remove_absolute(f)
+
 # Reizen dialogue: orientation, attempt, worked rule; the legal bids stay on
 # the table and nothing is bid by the dialogue.
 func reizen_dialogue_flow(lang: String) -> void:

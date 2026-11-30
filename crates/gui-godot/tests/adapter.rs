@@ -2043,6 +2043,134 @@ fn catalogue_refuses_to_show_an_exposure_that_cannot_be_saved() {
     std::fs::remove_file(path.parent().unwrap()).unwrap();
 }
 
+// Interoperability with the files the egui frontend writes (#508): both
+// frontends use the same `skat-app` readers and writers, so no conversion.
+
+fn finished_direct_session(seed: u64) -> Session {
+    let mut session = Session::new(config(seed));
+    for _ in 0..4000 {
+        session.run_opponents();
+        let v = session.view();
+        if v.can_next_game || v.series_finished {
+            return session;
+        }
+        let action = *v.legal_actions.first().expect("action");
+        session.execute(Command::Act(action)).unwrap();
+    }
+    panic!("game did not finish");
+}
+
+#[test]
+fn recording_written_by_skat_app_opens_in_the_adapter_and_back() {
+    let direct = finished_direct_session(21);
+    let egui_file = temp_file("egui-recording").with_file_name("egui.json");
+    let recording = direct
+        .export_current_recording_privileged()
+        .expect("finished game");
+    recording.save_local_new(&egui_file).unwrap();
+    let bytes = std::fs::read(&egui_file).unwrap();
+
+    let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+    adapter.open_recording(&egui_file).unwrap();
+    assert_eq!(std::fs::read(&egui_file).unwrap(), bytes, "file untouched");
+    let opened = skat_app::GameRecording::open_local(&egui_file).unwrap();
+    assert_eq!(opened, recording);
+    for index in 0..=opened.actions.len() {
+        let wire: serde_json::Value =
+            serde_json::from_str(&adapter.replay_json(index).unwrap()).unwrap();
+        let state = opened.reconstruct_privileged(index).unwrap().state;
+        let seat = &state.seats[skat_app::PlayerId::HUMAN
+            .seat(opened.context.dealer)
+            .index()];
+        assert_eq!(wire["view"], serde_json::to_value(seat).unwrap());
+    }
+
+    // Godot -> egui: a recording saved by the adapter reads back with the
+    // `skat-app` reader and equals the exporting session's recording.
+    let mut godot = Adapter::new(&json(&config(21))).unwrap();
+    loop {
+        let v = view(&godot);
+        if v.can_next_game || v.series_finished {
+            break;
+        }
+        if v.opponent_to_move {
+            assert!(godot.start_opponent());
+            finish_opponent(&mut godot).unwrap();
+        } else {
+            let action = *v.legal_actions.first().unwrap();
+            godot.execute_json(&command(Command::Act(action))).unwrap();
+        }
+    }
+    let godot_file = egui_file.with_file_name("godot.json");
+    godot.save_recording(&godot_file).unwrap();
+    assert_eq!(
+        skat_app::GameRecording::open_local(&godot_file).unwrap(),
+        recording
+    );
+    std::fs::remove_dir_all(egui_file.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn learning_history_is_shared_in_both_directions_without_conversion() {
+    use skat_app::{AppEvent, AttemptKind, LearningHistory};
+    let path = temp_file("shared-history");
+    // egui side: a direct session records a skipped question with the shared writer.
+    let mut direct = Session::new(config(3));
+    direct
+        .execute(Command::SetAssist(AssistSettings {
+            counting_aid: true,
+            quiz: true,
+            ..AssistSettings::default()
+        }))
+        .unwrap();
+    let mut history = LearningHistory::default();
+    for _ in 0..2000 {
+        direct.run_opponents();
+        let v = direct.view();
+        if v.assist.quiz.question.is_some() {
+            let events = direct.execute(Command::SkipQuiz).unwrap();
+            let retrieval: Vec<_> = events
+                .iter()
+                .filter_map(|e| match e {
+                    AppEvent::Retrieval(r) => Some(*r),
+                    _ => None,
+                })
+                .collect();
+            let id = history.begin_attempt(AttemptKind::Series).unwrap();
+            history.record(id, &retrieval).unwrap();
+            break;
+        }
+        let action = *v.legal_actions.first().expect("action");
+        direct.execute(Command::Act(action)).unwrap();
+    }
+    assert!(!history.events().is_empty());
+    history.save_local(&path).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+
+    // Godot reads the egui file with identical content and leaves it alone.
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    assert_eq!(adapter.learning_events(), history.events().len());
+    let summary: skat_app::LearningSummary =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary, history.summary());
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+
+    // Godot writes; the shared reader (egui) sees the additional events.
+    assist_on(&mut adapter);
+    until_question(&mut adapter);
+    adapter.execute_json(&command(Command::SkipQuiz)).unwrap();
+    let reread = LearningHistory::open_local(&path).unwrap();
+    assert_eq!(reread.events().len(), adapter.learning_events());
+    assert!(reread.events().len() > history.events().len());
+    assert_eq!(
+        serde_json::to_value(&reread.events()[..history.events().len()]).unwrap(),
+        serde_json::to_value(history.events()).unwrap(),
+        "earlier egui events are preserved unchanged"
+    );
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn moment_entry_equals_the_catalogue_session_and_leaks_nothing() {
     use skat_app::practice_catalogue::PracticeFamily;

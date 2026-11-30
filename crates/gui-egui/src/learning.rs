@@ -20,27 +20,7 @@ use skat_app::{
 
 use crate::i18n::I18n;
 
-/// File name of the learning history inside the data directory.
-pub const HISTORY_FILE: &str = "learning-history.json";
-
-/// The default data directory: `GRAND_COACH_DATA` if set; on Windows
-/// `%APPDATA%\Grand-Coach`; elsewhere `$XDG_DATA_HOME/grand-coach` or
-/// `~/.local/share/grand-coach`. `None` if none can be determined; the
-/// history then stays in memory.
-pub fn data_dir() -> Option<PathBuf> {
-    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
-    if let Some(dir) = var("GRAND_COACH_DATA") {
-        return Some(dir.into());
-    }
-    if cfg!(windows) {
-        return var("APPDATA").map(|d| PathBuf::from(d).join("Grand-Coach"));
-    }
-    var("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|d| d.is_absolute())
-        .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
-        .map(|d| d.join("grand-coach"))
-}
+pub use skat_app::{HISTORY_FILE, data_dir};
 
 /// The history, its file and what happened to it.
 #[derive(Default)]

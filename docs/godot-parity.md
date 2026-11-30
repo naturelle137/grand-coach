@@ -21,9 +21,16 @@ Godot flow exists **and** its verification is recorded in the last column.
   older generation is discarded and a result for a changed position is
   refused by `Session::finish_opponent`.
 - Data contract: reuse the existing `skat-app` recording and learning-history
-  formats and file helpers. The corresponding Godot flows and existing-data
-  interoperability remain open in the checklist; do not convert user files
-  or claim compatibility before verification.
+  formats and file helpers; user files are never converted. Both frontends
+  use `skat_app::data_dir()` for `learning-history.json` (`GRAND_COACH_DATA`,
+  else `%APPDATA%\Grand-Coach` on Windows, else `$XDG_DATA_HOME/grand-coach`
+  or `~/.local/share/grand-coach`), so Godot finds the egui history and the
+  reverse. A history that an earlier Godot build kept in `user://` stays in
+  use until the shared file exists. Recordings have no default folder: the
+  player picks the path in both frontends. Verified by
+  `recording_written_by_skat_app_opens_in_the_adapter_and_back` and
+  `learning_history_is_shared_in_both_directions_without_conversion`
+  (adapter tests) and `interaction.gd` `shared_data_flow` (German, English).
 - No change to `skat-core`, `skat-analysis`, `skat-ai` or `skat-coach`.
 - Translations use `fluent-bundle` in the Godot adapter, with the shared
   resources embedded in the extension. The GDScript wrapper passes typed

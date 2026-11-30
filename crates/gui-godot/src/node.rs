@@ -139,6 +139,15 @@ impl SkatApp {
         }
     }
 
+    /// The history file in the data directory shared with the egui frontend
+    /// (`skat_app::data_dir`); empty if no directory can be determined.
+    #[func]
+    fn shared_learning_file(&self) -> GString {
+        skat_app::data_dir()
+            .map(|d| GString::from(d.join(skat_app::HISTORY_FILE).to_string_lossy().as_ref()))
+            .unwrap_or_default()
+    }
+
     /// Number of recorded learning events of this history.
     #[func]
     fn learning_events(&self) -> i64 {
