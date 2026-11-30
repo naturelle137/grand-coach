@@ -2171,6 +2171,59 @@ fn learning_history_is_shared_in_both_directions_without_conversion() {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
+#[test]
+fn moment_entry_equals_the_catalogue_session_and_leaks_nothing() {
+    use skat_app::practice_catalogue::PracticeFamily;
+    let cases = [
+        ("HandStructure", None),
+        ("GameValue", None),
+        ("ProvenVoid", Some(PracticeFamily::ProvenVoid)),
+        ("RemainingTrumpf", Some(PracticeFamily::RemainingTrumpf)),
+        (
+            "TrumpfVulnerability",
+            Some(PracticeFamily::SideCardVulnerability),
+        ),
+        ("PartnerOvertake", Some(PracticeFamily::PartnerOvertaking)),
+    ];
+    for (concept, family) in cases {
+        let wire = format!("\"{concept}\"");
+        assert_eq!(
+            Adapter::moment_family_json(&wire).unwrap(),
+            family.map(|f| serde_json::to_string(&f).unwrap())
+        );
+        let (pa, pb) = (temp_file("moment-a"), temp_file("moment-b"));
+        let mut direct = Adapter::new(&json(&config(3))).unwrap();
+        let mut moment = Adapter::new(&json(&config(4))).unwrap();
+        direct.use_learning_file(pa.clone());
+        moment.use_learning_file(pb.clone());
+        let before = moment.view_json();
+        let Some(family) = family else {
+            assert!(moment.start_focus_from_moment(&wire).is_err());
+            assert!(moment.focus_view_json().is_none());
+            assert_eq!(moment.view_json(), before);
+            continue;
+        };
+        direct
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        moment.start_focus_from_moment(&wire).unwrap();
+        let (a, b) = (
+            direct.focus_view_json().unwrap(),
+            moment.focus_view_json().unwrap(),
+        );
+        assert_eq!(a, b);
+        // The view is the catalogue's own permitted position, independent of
+        // the recording: the other game's seed changes nothing in it.
+        assert_eq!(moment.view_json(), before);
+        assert_eq!(
+            skat_app::LearningHistory::open_local(&pa).unwrap(),
+            skat_app::LearningHistory::open_local(&pb).unwrap()
+        );
+        std::fs::remove_dir_all(pa.parent().unwrap()).unwrap();
+        std::fs::remove_dir_all(pb.parent().unwrap()).unwrap();
+    }
+}
+
 /// The Godot table sends free play and a seed wider than a GDScript integer
 /// as JSON text; both reach the session unchanged.
 #[test]
