@@ -494,8 +494,8 @@ func _focus_show() -> void:
 					choice.pressed.connect(_training_command.bind({"Answer": {"NextLead": {"leader": leader, "declarer_position": position}}}))
 					extra.add_child(choice)
 		if question.has("NullOvertake"):
-			for choice in ["possible", "certain", "absent"]:
-				_focus_button(extra, "godot-focus-null-overtake-" + choice, {"Answer": choice.capitalize()})
+			for choice in [["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		if question.has("Consequence"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
@@ -573,8 +573,8 @@ func _focus_show() -> void:
 		elif feedback.has("NullOvertake"):
 			var overtake = feedback["NullOvertake"]
 			if overtake != null:
-				lines.append(texts.tr_key("godot-focus-null-overtake-" + {"Never": "absent", "Possible": "possible", "Certain": "certain"}[overtake["outcome"]]))
-				lines.append(texts.tr_key("godot-focus-null-overtake-evidence", {"unseen": _card_count(overtake["higher_unseen"]), "possible": _card_count(overtake["higher_possible"])}))
+				lines.append(texts.tr_key({"Never": "godot-focus-null-overtake-absent", "Possible": "godot-focus-null-overtake-possible", "Certain": "godot-focus-null-overtake-certain"}[overtake["outcome"]]))
+				lines.append(texts.tr_key("godot-focus-null-overtake-evidence", {"unseen": _card_count(overtake["higher_unseen"]), "cards": _card_count(overtake["higher_possible"])}))
 			lines.append(texts.tr_key("godot-focus-null-overtake-note"))
 		elif feedback.has("Consequences"):
 			if view["expected"] != null:
