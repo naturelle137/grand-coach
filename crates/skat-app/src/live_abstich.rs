@@ -269,6 +269,23 @@ fn expected(p: Proof) -> FocusAnswer {
     }
 }
 
+impl LiveAbstichView {
+    /// The catalogue family matching a settled, supported question: a
+    /// descriptive offer, never a judgement of the answer. `None` before
+    /// settlement (an open observation step withholds `response`), for
+    /// unsupported candidates and without a selection.
+    pub fn practice_family(&self) -> Option<crate::practice_catalogue::PracticeFamily> {
+        use crate::practice_catalogue::PracticeFamily;
+        if self.unsupported || self.id.is_none() || self.response.is_none() {
+            return None;
+        }
+        Some(match self.kind {
+            LiveKind::Abstich => PracticeFamily::SideCardVulnerability,
+            LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
+        })
+    }
+}
+
 /// Current screen; neither the selection nor the pending prompt exposes certainty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveAbstichView {
@@ -775,5 +792,58 @@ impl LearningHistory {
             }
         }
         rows
+    }
+}
+
+#[cfg(test)]
+mod practice_offer_tests {
+    use super::*;
+    use crate::practice_catalogue::PracticeFamily;
+
+    fn settled(kind: LiveKind) -> LiveAbstichView {
+        let card = Card::new(skat_core::Suit::Kreuz, skat_core::Rank::Ass);
+        LiveAbstichView {
+            kind,
+            boundary: (1, 1, 0),
+            candidates: vec![card],
+            id: Some(LiveAbstichId {
+                lineage: 1,
+                game: 1,
+                actions: 0,
+                card,
+                opponent: Some(Seat::Mittelhand),
+                version: 1,
+                kind,
+            }),
+            unsupported: false,
+            evidence: None,
+            absence: None,
+            overtake: None,
+            response: Some(MechanismResponse::Skipped),
+            observation: None,
+            assisted: false,
+        }
+    }
+
+    #[test]
+    fn offered_only_when_settled_and_supported() {
+        let family = |k| settled(k).practice_family();
+        assert_eq!(
+            family(LiveKind::Abstich),
+            Some(PracticeFamily::SideCardVulnerability)
+        );
+        assert_eq!(
+            family(LiveKind::Overtake),
+            Some(PracticeFamily::PartnerOvertaking)
+        );
+        let mut view = settled(LiveKind::Abstich);
+        view.response = None;
+        assert_eq!(view.practice_family(), None);
+        let mut view = settled(LiveKind::Abstich);
+        view.unsupported = true;
+        assert_eq!(view.practice_family(), None);
+        let mut view = settled(LiveKind::Overtake);
+        view.id = None;
+        assert_eq!(view.practice_family(), None);
     }
 }

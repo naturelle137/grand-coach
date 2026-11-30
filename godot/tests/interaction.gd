@@ -738,6 +738,7 @@ func dialogue_flow(lang: String) -> void:
 			assert(not abstich["observation"]["pending"] and abstich["observation"]["response"] != null)
 			assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported") if abstich["observation"]["matching"] else texts.tr_key("godot-focus-observed-other")))
 			assert(abstich["response"] != null and (abstich["evidence"] != null or abstich["absence"] != null or abstich["overtake"] != null))
+			await check_live_practice(table, abstich, asks_partner, lang)
 			assert((abstich["overtake"] != null) == asks_partner)
 			var text: String = dialogue.get_node("Text").text
 			if abstich["absence"] != null:
@@ -1545,6 +1546,30 @@ func check_moment_practice(table: Node, tr) -> void:
 	assert(named.visible and named.get_child_count() == 1)
 	table._debriefing_practice(null)
 	assert(not named.visible and named.get_child_count() == 0)
+
+# Offer, entry and return after a settled live question (#547): the matching
+# family only, the live game, question and recording unchanged on return.
+func check_live_practice(table: Node, abstich: Dictionary, asks_partner: bool, lang: String) -> void:
+	var tr = table.texts
+	var button: Button = table.get_node("Layout/Dialogue/Buttons").find_child("PractiseLive", false, false)
+	assert(button != null and button.text == tr.tr_key("godot-practise-theme"))
+	var family := "PartnerOvertaking" if asks_partner else "SideCardVulnerability"
+	assert(JSON.parse_string(table.app.live_practice_family()) == family)
+	var before := [table.app.view(), table.app.live_abstich()]
+	var dialogue_text: String = table.get_node("Layout/Dialogue/Text").text
+	button.pressed.emit()
+	assert(table.training_active and table.focus_active)
+	var focus: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(focus["family"] == family and focus["feedback"] == null)
+	if OS.has_environment("GODOT_LIVE_PRACTICE_SCREENSHOTS") and not asks_partner:
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LIVE_PRACTICE_SCREENSHOTS").path_join("live-" + lang + ".png")) == OK)
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	assert(not table.training_active and table.app.training_view() == "")
+	assert([table.app.view(), table.app.live_abstich()] == before)
+	table._show()
+	assert(table.get_node("Layout/Dialogue/Text").text == dialogue_text)
 
 func wait_for(done: Callable, table: Node) -> void:
 	var deadline := Time.get_ticks_msec() + 120000

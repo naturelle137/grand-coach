@@ -411,6 +411,18 @@ func _practise_moment(concept: String) -> void:
 	$TrainingWindow.exclusive = true
 	$TrainingWindow.popup_centered.call_deferred()
 
+# "Practise this theme" after a settled live question: the same session,
+# nothing of the live position passed in; closing returns to the live game.
+func _practise_live() -> void:
+	focus_active = false
+	training_active = true
+	app.stop_training()
+	if not _training_error(app.start_focus_from_live()):
+		focus_active = true
+	_training_show()
+	$TrainingWindow.exclusive = true
+	$TrainingWindow.popup_centered.call_deferred()
+
 func _practise_button(box: Node, concept: String, named := false) -> void:
 	if app.moment_family(JSON.stringify(concept)) == "":
 		return
@@ -3289,5 +3301,11 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		if response == null:
 			_dialogue_button(texts.tr_key("live-abstich-help"), {"LiveAbstich": [identity, "Help"]})
 		_dialogue_button(texts.tr_key("quiz-skip"), {"LiveAbstich": [identity, "Skip"]})
+	if app.live_practice_family() != "":
+		var practise := Button.new()
+		practise.name = "PractiseLive"
+		practise.text = texts.tr_key("godot-practise-theme")
+		practise.pressed.connect(_practise_live)
+		$Layout/Dialogue/Buttons.add_child(practise)
 	_dialogue_button(texts.tr_key("live-abstich-return"), "CloseLiveAbstich")
 	$Layout/Dialogue/Text.text = "\n".join(lines)

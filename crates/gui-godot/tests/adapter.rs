@@ -1099,6 +1099,7 @@ fn guided_dialogue_runs_to_observation_with_the_permitted_view_only() {
 
 #[test]
 fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_answered() {
+    use skat_app::practice_catalogue::PracticeFamily;
     let path = temp_file("live-observation");
     let mut adapter = Adapter::new(&json(&config(21))).unwrap();
     adapter.use_learning_file(path.clone());
@@ -1114,6 +1115,9 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
     let first = open(&adapter).unwrap();
     assert!(first.evidence.is_none() && first.response.is_none());
     assert!(first.candidates.iter().all(|c| permitted.hand.contains(c)));
+    // Nothing is selected: no practice is offered and entry is refused.
+    assert!(adapter.live_practice_family_json().is_none());
+    assert!(adapter.start_focus_from_live().is_err() && adapter.focus_view_json().is_none());
     let mut answered = false;
     let mut stepped = false;
     for &card in &first.candidates {
@@ -1143,6 +1147,16 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 continue;
             };
             assert!(step.pending && waiting.response.is_none() && waiting.evidence.is_none());
+            // Not settled: withheld, and entry changes nothing.
+            let (live, table) = (adapter.live_abstich_json(), adapter.view_json());
+            assert!(adapter.live_practice_family_json().is_none());
+            assert!(
+                adapter.start_focus_from_live().is_err() && adapter.focus_view_json().is_none()
+            );
+            assert_eq!(
+                (adapter.live_abstich_json(), adapter.view_json()),
+                (live, table)
+            );
             assert!(waiting.absence.is_none() && waiting.overtake.is_none());
             let stored = skat_app::LearningHistory::open_local(&path).unwrap();
             assert!(!stored.live_abstich_entries().is_empty());
@@ -1178,6 +1192,38 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                     && (settled.evidence.is_some()
                         || settled.absence.is_some()
                         || settled.overtake.is_some())
+            );
+            // Settled: the matching family is offered; entry equals the
+            // menu's, passes nothing of the live position and leaves the live
+            // question, table and recording untouched.
+            let family = match settled.kind {
+                skat_app::LiveKind::Abstich => PracticeFamily::SideCardVulnerability,
+                skat_app::LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
+            };
+            let wire = serde_json::to_string(&family).unwrap();
+            assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
+            let (live, table) = (adapter.live_abstich_json(), adapter.view_json());
+            let mut menu = Adapter::new(&json(&config(22))).unwrap();
+            menu.use_learning_file(temp_file("live-menu"));
+            menu.start_focus(&wire).unwrap();
+            adapter.start_focus_from_live().unwrap();
+            // Same entry; only the store-assigned attempt number differs
+            // (the live answers already used earlier ones).
+            let focus = |a: &Adapter| {
+                let mut v: serde_json::Value =
+                    serde_json::from_str(&a.focus_view_json().unwrap()).unwrap();
+                v["entry"]["attempt"] = serde_json::Value::Null;
+                v
+            };
+            assert_eq!(focus(&adapter), focus(&menu));
+            assert_eq!(
+                (adapter.live_abstich_json(), adapter.view_json()),
+                (live.clone(), table.clone())
+            );
+            adapter.stop_training();
+            assert_eq!(
+                (adapter.live_abstich_json(), adapter.view_json()),
+                (live, table)
             );
             stepped = true;
             break;
