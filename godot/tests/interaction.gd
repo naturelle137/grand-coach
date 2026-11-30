@@ -588,6 +588,17 @@ func faces_under(node: Node) -> Array:
 	return node.find_children("Faces*", "HFlowContainer", true, false).filter(
 		func(box): return not box.is_queued_for_deletion() and box.get_child_count() > 0)
 
+# Scrolls the table so the open dialogue is on screen for a rendered screenshot.
+func show_dialogue(table: Node) -> void:
+	var node: Node = table.get_node("Layout/Dialogue")
+	while node != null and not node is ScrollContainer:
+		node = node.get_parent()
+	if node != null:
+		node.ensure_control_visible(table.get_node("Layout/Dialogue/Text"))
+		node.scroll_vertical += 200
+	await process_frame
+	await process_frame
+
 func press(table: Node, text: String) -> void:
 	for button in dialogue_buttons(table):
 		if button.text == text:
@@ -705,6 +716,27 @@ func dialogue_flow(lang: String) -> void:
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
 			press(table, texts.tr_key("focus-possible"))
 			abstich = JSON.parse_string(table.app.live_abstich())
+			# The unaided answer is stored; its feedback waits for the optional observation step (#546).
+			var step = abstich["observation"]
+			assert(step != null and step["pending"] and abstich["response"] == null and abstich["evidence"] == null and abstich["overtake"] == null and abstich["absence"] == null)
+			assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observe-title")))
+			assert(dialogue_buttons(table).filter(func(b): return b.text == texts.tr_key("focus-possible")).is_empty())
+			for other in ["de", "en", lang]:
+				texts.load_language(other)
+				table._show()
+				assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observe-title")))
+			if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+				await show_dialogue(table)
+				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-overtake-step-" if asks_partner else "-abstich-step-") + lang + ".png")
+			# Return keeps the open step.
+			press(table, texts.tr_key("live-abstich-return"))
+			entry.get_node("Abstich").pressed.emit()
+			press(table, table._card(int(abstich["id"]["card"])))
+			assert(JSON.parse_string(table.app.live_abstich())["observation"]["pending"])
+			press(table, table._observation_label(step["options"][0]))
+			abstich = JSON.parse_string(table.app.live_abstich())
+			assert(not abstich["observation"]["pending"] and abstich["observation"]["response"] != null)
+			assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported") if abstich["observation"]["matching"] else texts.tr_key("godot-focus-observed-other")))
 			assert(abstich["response"] != null and (abstich["evidence"] != null or abstich["absence"] != null or abstich["overtake"] != null))
 			assert((abstich["overtake"] != null) == asks_partner)
 			var text: String = dialogue.get_node("Text").text

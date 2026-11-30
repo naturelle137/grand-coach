@@ -230,6 +230,17 @@ response. The Godot history overview lists the responses in their own line,
 counts only (recorded, named, named by the analysis, without help, skipped),
 without percentages, mastery or efficacy claims.
 
+### The same step in the live questions (#546)
+
+The Godot live Abstich and partner-overtaking questions
+([live-abstich](live-abstich.md#observation-step-546)) ask the same step after
+an **unaided** answer. They reuse `Observation` and the derivation above:
+`PracticePosition::live` wraps the question's frozen permitted view and
+candidate as the same consequence question, so `observation_options` and
+`accepted_observations` are shared, not copied. The step is omitted where the
+evidence is unsupported or names nothing. Responses live in their own
+`live_observations` list (format 10) with their own counts per question kind.
+
 ## Starting from a review or debriefing moment
 
 The Godot frontend offers "Practise this theme" on a review or debriefing

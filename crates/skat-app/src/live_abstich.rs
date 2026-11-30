@@ -7,6 +7,10 @@ use skat_analysis::mechanism::{
     Absence, Abstich, Certainty, Mechanism, Overtake, absence, mechanisms,
 };
 
+use skat_analysis::mechanism::MechanismKind;
+
+use crate::practice_catalogue::{Observation, PracticePosition};
+use crate::training::{ObservationCounts, ObservationResponse, ObservationView};
 use crate::{
     Action, AttemptId, AttemptKind, Card, FocusAnswer, LearningError, LearningHistory,
     MechanismCounts, MechanismResponse, Phase, PlayerView, Seat, Session,
@@ -73,6 +77,38 @@ pub enum LiveAbstichAction {
     Skip,
     /// Return to play, retaining an unanswered presentation.
     Close,
+    /// Name the observation that supported an unaided answer (#546). Only in
+    /// the open observation step; Help and Skip then apply to that step.
+    Observe(Observation),
+}
+
+/// The optional observation step after an unaided answer (#546). It never
+/// changes the stored answer, its score or its assistance.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LiveStep {
+    /// Typed options of the shared catalogue derivation; empty = no step.
+    options: Vec<Observation>,
+    /// Observations the shared analysis names (never sent to a frontend).
+    accepted: Vec<Observation>,
+    /// Help was requested during the step (sticky for this response only).
+    help: bool,
+    pub(crate) response: Option<(ObservationResponse, bool)>,
+}
+
+impl LiveStep {
+    fn pending(&self) -> bool {
+        !self.options.is_empty() && self.response.is_none()
+    }
+}
+
+/// The shared catalogue position of a live question: the observation options
+/// and the accepted set come from `PracticePosition`, never a second copy.
+pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
+    let kind = match o.id.kind {
+        LiveKind::Abstich => MechanismKind::Abstich,
+        LiveKind::Overtake => MechanismKind::Overtake,
+    };
+    PracticePosition::live(o.provenance.clone(), o.id.card, kind)
 }
 
 /// One bounded permitted-view observation. Expected answers are never persisted.
@@ -86,6 +122,8 @@ pub struct LiveAbstichObservation {
     pub(crate) skipped: bool,
     #[serde(skip)]
     pub(crate) evidence: Option<Proof>,
+    #[serde(skip)]
+    pub(crate) step: LiveStep,
 }
 
 impl LiveAbstichObservation {
@@ -250,8 +288,12 @@ pub struct LiveAbstichView {
     pub absence: Option<Absence>,
     /// Partner-overtake evidence, revealed like `evidence`.
     pub overtake: Option<Overtake>,
-    /// Descriptive settlement, only after explicit answer or skip.
+    /// Descriptive settlement, only after explicit answer or skip; withheld
+    /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
+    /// The observation step of an unaided answer (#546), without the
+    /// accepted set; none where it is not offered.
+    pub observation: Option<ObservationView>,
     /// Sticky assistance.
     pub assisted: bool,
 }
@@ -268,6 +310,10 @@ impl Session {
     pub fn forget_live_abstich(&mut self) {
         self.live_abstich = Default::default();
     }
+    /// Offer the observation step after unaided live answers. Off by default.
+    pub fn offer_live_observation_step(&mut self) {
+        self.live_observation_step = true;
+    }
     /// Frozen observations of this decision, for the single learning history.
     pub fn live_abstich_observations(&self) -> &[LiveAbstichObservation] {
         &self.live_abstich.observations
@@ -281,6 +327,9 @@ impl Session {
             .live_abstich
             .selected
             .map(|i| &self.live_abstich.observations[i]);
+        // While the step is open the answer's feedback stays hidden (help in
+        // the step reveals it).
+        let o_shown = o.filter(|o| !o.step.pending() || o.step.help);
         Some(LiveAbstichView {
             kind: o.map_or_else(
                 || question_kind(&self.game.view(crate::PlayerId::HUMAN.seat(self.dealer))),
@@ -292,27 +341,40 @@ impl Session {
             candidates: self.view_candidates(),
             id: o.map(|o| o.id),
             unsupported: !self.live_abstich_eligible() || o.is_some_and(|o| o.evidence.is_none()),
-            evidence: o.filter(|o| o.assisted || o.given.is_some()).and_then(|o| {
-                match o.evidence {
+            evidence: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .and_then(|o| match o.evidence {
                     Some(Proof::Danger(a)) => Some(a),
                     _ => None,
-                }
-            }),
-            absence: o
+                }),
+            absence: o_shown
                 .filter(|o| o.assisted || o.given.is_some())
                 .and_then(|o| match o.evidence {
                     Some(Proof::Absent(a)) => Some(a),
                     _ => None,
                 }),
-            overtake: o.filter(|o| o.assisted || o.given.is_some()).and_then(|o| {
-                match o.evidence {
+            overtake: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .and_then(|o| match o.evidence {
                     Some(Proof::Overtake(e)) => Some(e),
                     _ => None,
-                }
-            }),
-            response: o
+                }),
+            response: o_shown
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
+            observation: o.filter(|o| !o.step.options.is_empty()).map(|o| {
+                let pending = o.step.pending();
+                ObservationView {
+                    options: if pending {
+                        o.step.options.clone()
+                    } else {
+                        Vec::new()
+                    },
+                    pending,
+                    response: o.step.response.map(|r| r.0),
+                    matching: o.step.response.is_some_and(|r| r.1),
+                }
+            }),
             assisted: o.is_some_and(|o| o.assisted),
         })
     }
@@ -393,6 +455,7 @@ impl Session {
                 given: None,
                 assisted: false,
                 skipped: false,
+                step: LiveStep::default(),
             });
         }
         Ok(vec![crate::AppEvent::LiveAbstich])
@@ -410,6 +473,7 @@ impl Session {
         {
             return Err(crate::AppError::StaleLiveAbstich);
         }
+        let offer = self.live_observation_step;
         let o = self
             .live_abstich
             .selected
@@ -423,6 +487,25 @@ impl Session {
         if o.evidence.is_none() {
             return Err(crate::AppError::StaleLiveAbstich);
         }
+        if o.step.pending() {
+            // The answer is stored and scored; nothing here touches it.
+            match action {
+                LiveAbstichAction::Observe(choice) if o.step.options.contains(&choice) => {
+                    let matching = o.step.accepted.contains(&choice);
+                    o.step.response = Some((ObservationResponse::Chosen(choice), matching));
+                }
+                LiveAbstichAction::Observe(_) => return Err(crate::AppError::StaleLiveAbstich),
+                LiveAbstichAction::Skip => {
+                    o.step.response = Some((ObservationResponse::Skipped, false));
+                }
+                LiveAbstichAction::Help => o.step.help = true,
+                _ => {}
+            }
+            return Ok(vec![crate::AppEvent::LiveAbstich]);
+        }
+        if matches!(action, LiveAbstichAction::Observe(_)) {
+            return Err(crate::AppError::StaleLiveAbstich);
+        }
         if o.given.is_none() && !o.skipped {
             match action {
                 LiveAbstichAction::Help => o.assisted = true,
@@ -433,13 +516,37 @@ impl Session {
                         FocusAnswer::Possible | FocusAnswer::Certain | FocusAnswer::Absent
                     ) =>
                 {
-                    o.given = Some(g)
+                    o.given = Some(g);
+                    if offer && !o.assisted {
+                        let accepted = live_position(o).accepted_observations();
+                        if !accepted.is_empty() {
+                            o.step.options = live_position(o).observation_options();
+                            o.step.accepted = accepted;
+                        }
+                    }
                 }
                 _ => return Err(crate::AppError::StaleLiveAbstich),
             }
         }
         Ok(vec![crate::AppEvent::LiveAbstich])
     }
+}
+
+/// The observation response to one unaided live answer (#546), stored apart
+/// from the answer. Descriptive only; never part of its score.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LiveObservationEntry {
+    /// Attempt of the answered question.
+    pub attempt: AttemptId,
+    /// Identity of the answered question.
+    pub id: LiveAbstichId,
+    /// Choice or skip.
+    pub response: ObservationResponse,
+    /// The choice is among the observations the analysis names.
+    pub matching: bool,
+    /// Help was requested during the step.
+    pub assisted: bool,
 }
 
 /// Persisted observation, independently namespaced by the store attempt.
@@ -474,6 +581,7 @@ impl LearningHistory {
         let mut new = Vec::new();
         for o in observations {
             let mut o = o.clone();
+            o.step = LiveStep::default();
             let key = (attempt, o.id);
             if let Some(&i) = self.live_keys.get(&key) {
                 let old = &self.live_abstich[i].observation;
@@ -521,7 +629,7 @@ impl LearningHistory {
             self.refused = true;
             return Err(LearningError::Full);
         }
-        let changed = !updates.is_empty() || !new.is_empty();
+        let mut changed = !updates.is_empty() || !new.is_empty();
         for (i, o) in updates {
             self.live_abstich[i].observation = o;
         }
@@ -530,7 +638,90 @@ impl LearningHistory {
                 .insert((attempt, e.observation.id), self.live_abstich.len());
             self.live_abstich.push(e);
         }
+        for o in observations {
+            let Some((response, matching)) = o.step.response else {
+                continue;
+            };
+            if self
+                .live_observations
+                .iter()
+                .any(|e| e.attempt == attempt && e.id == o.id)
+            {
+                continue;
+            }
+            if self.total_stored() >= crate::MAX_LEARNING_EVENTS {
+                self.refused = true;
+                return Err(LearningError::Full);
+            }
+            let entry = LiveObservationEntry {
+                attempt,
+                id: o.id,
+                response,
+                matching,
+                assisted: o.step.help,
+            };
+            self.check_live_observation(&entry)?;
+            self.live_observations.push(entry);
+            changed = true;
+        }
         Ok(changed)
+    }
+
+    /// Observation responses of live questions in persisted order.
+    pub fn live_observation_entries(&self) -> &[LiveObservationEntry] {
+        &self.live_observations
+    }
+
+    /// Descriptive counts of the responses of one question kind; their own
+    /// denominators, never mixed with the catalogue responses.
+    pub fn live_observation_counts(&self, kind: LiveKind) -> ObservationCounts {
+        ObservationCounts::tally(
+            self.live_observations
+                .iter()
+                .filter(|e| e.id.kind == kind)
+                .map(|e| (e.response, e.matching, e.assisted)),
+        )
+    }
+
+    /// The response belongs to a stored, unaided, supported answer; its
+    /// choice and `matching` follow the shared accepted-set derivation.
+    fn check_live_observation(&self, e: &LiveObservationEntry) -> Result<(), LearningError> {
+        let invalid = LearningError::InvalidProvenance;
+        let o = &self
+            .live_abstich
+            .get(*self.live_keys.get(&(e.attempt, e.id)).ok_or(invalid)?)
+            .ok_or(invalid)?
+            .observation;
+        if o.given.is_none() || o.assisted || o.skipped || o.evidence.is_none() {
+            return Err(invalid);
+        }
+        let position = live_position(o);
+        let accepted = position.accepted_observations();
+        let ok = match e.response {
+            ObservationResponse::Skipped => !e.matching,
+            ObservationResponse::Chosen(c) => {
+                position.observation_options().contains(&c) && e.matching == accepted.contains(&c)
+            }
+        };
+        if ok && !accepted.is_empty() {
+            Ok(())
+        } else {
+            Err(invalid)
+        }
+    }
+
+    pub(crate) fn validate_live_observations(&self) -> Result<(), LearningError> {
+        if self.total_stored() > crate::MAX_LEARNING_EVENTS {
+            return Err(LearningError::TooLarge);
+        }
+        let mut seen = std::collections::HashSet::new();
+        for e in &self.live_observations {
+            if !seen.insert((e.attempt, e.id)) {
+                return Err(LearningError::DuplicateEvent);
+            }
+            self.check_live_observation(e)?;
+        }
+        Ok(())
     }
     pub(crate) fn validate_live_abstich(&mut self) -> Result<(), LearningError> {
         if self.events.len() + self.focus.len() + self.live_abstich.len()

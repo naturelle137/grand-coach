@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 use super::*;
+use crate::live_abstich::live_position;
+use crate::practice_catalogue::Observation;
+use crate::training::ObservationResponse;
 use crate::{
     AttemptKind, FocusAnswer as A, LearningHistory, LiveAbstichAction as L, LiveAbstichId,
     MechanismResponse as R,
@@ -1000,4 +1003,209 @@ fn live_overtake_persists_with_its_own_denominators_and_migrates() {
             .presented,
         0
     );
+}
+
+// ---- Observation step after an unaided answer (#546) ----
+
+fn with_step(mut s: Session) -> Session {
+    s.offer_live_observation_step();
+    s
+}
+fn observe(s: &mut Session, id: LiveAbstichId, o: Observation) -> Result<(), AppError> {
+    s.execute(Command::LiveAbstich(id, L::Observe(o)))
+        .map(|_| ())
+}
+fn step_view(s: &Session) -> crate::training::ObservationView {
+    s.live_abstich().unwrap().observation.unwrap()
+}
+
+#[test]
+fn live_step_withholds_feedback_and_never_changes_the_stored_answer() {
+    let mut plain = fixture(1, false);
+    let id = select(&mut plain, "CA");
+    let expected = answer(&mut plain, id, A::Possible);
+    let mut s = with_step(fixture(1, false));
+    let id = select(&mut s, "CA");
+    assert!(s.live_abstich().unwrap().observation.is_none());
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.evidence.is_none() && v.response.is_none() && !v.assisted);
+    let step = v.observation.unwrap();
+    assert!(step.pending && step.response.is_none() && !step.options.is_empty());
+    // The answer is already stored and scored; return keeps the open step.
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    assert_eq!(h.live_abstich_summary()[0].1.correct, 1);
+    assert!(h.live_observation_entries().is_empty());
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    assert_eq!(select(&mut s, "CA"), id);
+    assert!(step_view(&s).pending);
+    // Options never name a hidden card; an outside option is refused.
+    let outside = skat_core::CardSet::ALL
+        .into_iter()
+        .find(|k| !step.options.contains(&Observation::Card(*k)))
+        .unwrap();
+    assert_eq!(
+        observe(&mut s, id, Observation::Card(outside)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    assert!(step_view(&s).pending);
+    let accepted = live_position(&s.live_abstich.observations[0]).accepted_observations();
+    let other = step
+        .options
+        .iter()
+        .copied()
+        .find(|o| !accepted.contains(o))
+        .unwrap();
+    observe(&mut s, id, other).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.response, Some(expected));
+    assert!(v.evidence.is_some());
+    let step = v.observation.unwrap();
+    assert!(!step.pending && !step.matching);
+    // A second response is refused and changes nothing.
+    assert_eq!(
+        observe(&mut s, id, accepted[0]),
+        Err(AppError::StaleLiveAbstich)
+    );
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    assert_eq!(h.live_observation_entries().len(), 1);
+    let counts = h.live_observation_counts(crate::LiveKind::Abstich);
+    assert_eq!(
+        (counts.responses, counts.chosen, counts.matching),
+        (1, 1, 0)
+    );
+    assert_eq!(
+        h.live_observation_counts(crate::LiveKind::Overtake)
+            .responses,
+        0
+    );
+    assert_eq!(h.live_abstich_summary()[0].1.correct, 1);
+    assert_eq!(reload(&h), h);
+}
+
+#[test]
+fn live_step_skip_help_stale_and_unaided_only() {
+    // Skip settles the step only.
+    let mut s = with_step(fixture(1, false));
+    let id = select(&mut s, "CA");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Certain)))
+        .unwrap();
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.response, Some(R::OverstatedCertainty));
+    assert_eq!(
+        v.observation.unwrap().response,
+        Some(ObservationResponse::Skipped)
+    );
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    assert_eq!(
+        h.live_observation_counts(crate::LiveKind::Abstich).skipped,
+        1
+    );
+    // Help in the step reveals the feedback, marks only the response, and the
+    // choice stays possible.
+    let mut s = with_step(fixture(1, false));
+    let id = select(&mut s, "CA");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.evidence.is_some() && !v.assisted && v.observation.unwrap().pending);
+    let pick = live_position(&s.live_abstich.observations[0]).accepted_observations()[0];
+    observe(&mut s, id, pick).unwrap();
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    assert!(
+        h.live_abstich_summary()[0].1.correct == 1 && h.live_abstich_summary()[1].1.presented == 0
+    );
+    let counts = h.live_observation_counts(crate::LiveKind::Abstich);
+    assert_eq!((counts.matching, counts.unaided_chosen), (1, 0));
+    // An assisted answer gets no step; observing outside a step is stale.
+    let mut s = with_step(fixture(1, false));
+    let id = select(&mut s, "CA");
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    assert!(s.live_abstich().unwrap().observation.is_none());
+    assert_eq!(
+        observe(&mut s, id, Observation::OwnHand),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Without the switch, nothing changes for a frontend that has no step.
+    let mut s = fixture(1, false);
+    let id = select(&mut s, "CA");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    assert!(s.live_abstich().unwrap().observation.is_none());
+    // Advancing the decision invalidates the old step.
+    let mut s = with_step(fixture(1, false));
+    let id = select(&mut s, "CA");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(c("CA")))).unwrap();
+    assert_eq!(
+        observe(&mut s, id, Observation::OwnHand),
+        Err(AppError::StaleLiveAbstich)
+    );
+}
+
+#[test]
+fn live_step_overtake_persists_with_own_counts_and_rejects_tampering() {
+    let mut s = with_step(overtake_fixture());
+    let id = select(&mut s, "D7");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Certain)))
+        .unwrap();
+    assert!(step_view(&s).pending && s.live_abstich().unwrap().overtake.is_none());
+    let pick = live_position(&s.live_abstich.observations[0]).accepted_observations()[0];
+    observe(&mut s, id, pick).unwrap();
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    assert_eq!(
+        h.live_observation_counts(crate::LiveKind::Overtake)
+            .matching,
+        1
+    );
+    assert_eq!(
+        h.live_observation_counts(crate::LiveKind::Abstich)
+            .responses,
+        0
+    );
+    let summary = reload(&h).summary();
+    assert_eq!(summary.overtake_observation_responses.responses, 1);
+    assert_eq!(summary.live_observation_responses.responses, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain responses; a file without them migrates.
+    let mut old = value.clone();
+    old["format"] = serde_json::json!(9);
+    assert!(load(&old).is_err());
+    old.as_object_mut().unwrap().remove("live_observations");
+    assert_eq!(load(&old).unwrap().live_observation_entries().len(), 0);
+    // `matching` must follow the shared accepted set.
+    let mut bad = value.clone();
+    bad["live_observations"][0]["matching"] = serde_json::json!(false);
+    assert!(load(&bad).is_err());
+    // A response needs its stored, unaided answer.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] = serde_json::Value::Null;
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["assisted"] = serde_json::json!(true);
+    assert!(load(&bad).is_err());
+    // Reset forgets the responses with everything else.
+    let mut h = reload(&h);
+    h.reset();
+    assert!(h.live_observation_entries().is_empty());
 }

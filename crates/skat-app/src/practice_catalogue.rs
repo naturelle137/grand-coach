@@ -194,6 +194,19 @@ pub enum CatalogueError {
 }
 
 impl PracticePosition {
+    /// The position of a live Abstich or partner-overtaking question (#546):
+    /// the same view and consequence question, so the accepted observations
+    /// come from the one derivation below.
+    pub(crate) fn live(view: PlayerView, card: Card, kind: MechanismKind) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::Consequence {
+                action: Action::Play(card),
+                kind,
+            },
+        }
+    }
+
     /// Historical acting seat's view. Unknown Skat remains unknown.
     pub fn view(&self) -> &PlayerView {
         &self.view
