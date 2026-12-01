@@ -118,6 +118,33 @@ enumeration of every compatible distribution), in
 `crates/gui-godot/tests/adapter.rs` and in `godot/tests/interaction.gd`
 `null_overtake_flow` (German and English).
 
+## Looking back at the played trick (#558)
+
+Live questions end at the answer. After a **settled, supported** question
+(answered, observation step closed, not skipped, not unsupported), if the
+learner then plays the named card, `Session::live_compare` offers an optional
+look back once that trick is complete (`LiveCompareView`; Godot's "Compare
+with the played trick" button, never forced). It states the question, the
+learner's answer and its category, the evidence the question had, the trick as
+played (seats and cards) and its winner, and whether what the question asked
+about occurred: the named seat played a Trumpf (Abstich), took the trick from
+the declarer (partner overtaking), the winner is the exact next leader (next
+lead) or a defender took the Null declarer's trick. If any other action is
+played, nothing is offered; unsettled, skipped and unsupported questions,
+practice, training, God Mode, open display and recordings never create one.
+
+The text keeps the possible/certain evidence apart from the one observed
+outcome: an outcome that did not occur does not refute a possibility, and one
+that occurred does not prove it. It recommends no card. The view is built
+from the question's stored permitted view and the human's public completed
+trick only. It lives in memory, is read-only (`live_compare` never changes the
+game, recording, scores, series or learning history), opening and closing it
+is Godot UI state, and the next game, a new series or a confirmed history
+reset discards it. Checked in `live_abstich_tests.rs` (every kind against
+independently computed tricks, occurred and not occurred, withheld cases,
+unchanged state), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`compare_flow` (German and English). egui shows nothing.
+
 ## Observation step (#546)
 
 In the Godot frontend (`Session::offer_live_observation_step`; egui and
