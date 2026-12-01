@@ -370,22 +370,23 @@ fn preplay_families_score_hand_derived_answers_and_reject_wrong_ones() {
     for (family, answers, wrong) in [
         (
             F::HandStructure,
-            [R::Count(6), R::Count(2), R::Count(1)],
-            [R::Count(5), R::Count(3), R::Count(3)],
+            [R::Count(6), R::Count(2), R::Count(1), R::Count(2)],
+            [R::Count(5), R::Count(3), R::Count(3), R::Count(3)],
         ),
         (
             F::GameValue,
-            [R::Value(36), R::Value(72), R::Value(59)],
-            [R::Value(18), R::Value(27), R::Value(35)],
+            [R::Value(36), R::Value(72), R::Value(59), R::Value(33)],
+            [R::Value(18), R::Value(27), R::Value(35), R::Value(30)],
         ),
     ] {
         let mut h = LearningHistory::new();
         let mut s = start(family, &mut h);
         for (i, answer) in answers.into_iter().enumerate() {
             let v = s.focus_view().unwrap();
-            assert_eq!((v.number, v.count), (i + 1, 3));
+            assert_eq!((v.number, v.count), (i + 1, 4));
             assert!(v.feedback.is_none() && !v.settled);
-            assert_eq!(v.entry.eligible, i == 1);
+            // Changed cases: the original one and the transfer case.
+            assert_eq!(v.entry.eligible, i % 2 == 1);
             // Pre-play permitted view: no card played, own cards only.
             assert!(v.position.tricks.is_empty() && v.position.own_skat.is_none());
             assert_eq!(v.position.hand.len(), 10);
@@ -411,7 +412,7 @@ fn preplay_families_score_hand_derived_answers_and_reject_wrong_ones() {
             run(&mut s, &mut h, C::Answer(answer));
             let after = s.focus_view().unwrap();
             assert_eq!(after.entry.correct(), Some(true));
-            assert_eq!(after.entry.unseen_correct(), i == 1, "unaided only");
+            assert_eq!(after.entry.unseen_correct(), i % 2 == 1, "unaided only");
             run(&mut s, &mut h, C::Next);
         }
         assert_eq!(s.focus_view().unwrap().number, 1);

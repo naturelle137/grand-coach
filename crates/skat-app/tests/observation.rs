@@ -92,6 +92,8 @@ fn reference(id: &str) -> Vec<O> {
         | "game-value.intro"
         | "game-value.changed"
         | "game-value.boundary"
+        | "hand-structure.transfer"
+        | "game-value.transfer"
         // Drücken: the named cards and the own twelve are the whole question.
         | "druecken.intro"
         | "druecken.changed"
