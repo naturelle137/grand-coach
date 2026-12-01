@@ -63,6 +63,7 @@ pub(super) fn definition(index: u8) -> Result<Definition, CatalogueError> {
         game: GameType::Grand,
         played: Vec::new(),
         preplay: None,
+        skat: CardSet::EMPTY,
         question: PracticeQuestion::Count(QuestionKind::TrumpfOutside),
     };
     match index {

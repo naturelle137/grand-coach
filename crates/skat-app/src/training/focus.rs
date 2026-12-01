@@ -13,8 +13,8 @@ use crate::AssistanceLevel;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
-    CaseRole, Certainty, HandFact, Mechanism, Observation, PRACTICE_CASES, PracticeCase,
-    PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
+    CaseRole, Certainty, DiscardFact, HandFact, Mechanism, Observation, PRACTICE_CASES,
+    PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
 use skat_analysis::mechanism::{NextLead, Overtaking};
 use skat_analysis::preplay::Reach;
@@ -229,6 +229,12 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .min()
             .map(FocusAnswer::Value),
         PracticeFeedback::NextLead(lead) => lead.map(FocusAnswer::NextLead),
+        PracticeFeedback::Discard { fact, effect } => effect.as_ref().map(|e| {
+            FocusAnswer::Count(match fact {
+                DiscardFact::Augen => e.augen,
+                DiscardFact::OpenSuits => e.open_suits.len() as u8,
+            })
+        }),
         PracticeFeedback::NullOvertake(o) => o.as_ref().map(|o| match o.outcome {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -408,7 +414,9 @@ impl LearningHistory {
 /// Whether a response has the shape the question asks for.
 fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
     match question {
-        PracticeQuestion::Count(_) | PracticeQuestion::Structure { .. } => {
+        PracticeQuestion::Count(_)
+        | PracticeQuestion::Structure { .. }
+        | PracticeQuestion::Discard { .. } => {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
