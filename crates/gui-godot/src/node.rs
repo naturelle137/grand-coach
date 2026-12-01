@@ -103,6 +103,15 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The offered comparison with the played trick (`LiveCompareView` or `null`).
+    #[func]
+    fn live_compare(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .map(|a| GString::from(a.live_compare_json().as_str()))
+            .unwrap_or_default()
+    }
+
     /// Figure catalogue keys as a JSON array, indexed by the view's `FigureId`.
     #[func]
     fn figure_keys(&self) -> GString {

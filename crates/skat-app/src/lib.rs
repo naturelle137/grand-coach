@@ -42,7 +42,7 @@ mod learning_io;
 mod live_abstich;
 pub use live_abstich::{
     LiveAbstichAction, LiveAbstichEntry, LiveAbstichId, LiveAbstichObservation, LiveAbstichView,
-    LiveKind, LiveObservationEntry,
+    LiveCompareView, LiveEvidence, LiveKind, LiveObservationEntry,
 };
 mod mechanism_responses;
 mod neural;
@@ -65,6 +65,8 @@ mod training;
 pub mod practice_catalogue;
 /// Seeded fresh positions for the side-Ass theme.
 pub mod practice_deals;
+/// Seeded fresh positions for the Null declarer's overtake question.
+pub mod practice_deals_null;
 /// Seeded fresh positions for partner overtaking.
 pub mod practice_deals_partner;
 mod view;

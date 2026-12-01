@@ -491,3 +491,24 @@ overtaking question and the family; answer, seed and hidden cards are not
 stored. Tests compare all three answers with an enumeration of the compatible
 distributions. Sessions, learning history and the catalogue are unchanged;
 the module is not yet offered in the app.
+
+## Seeded fresh Null declarer-safety positions (#599)
+
+`practice_deals_null::null_declarer_position(seed)` gives practice in a fresh
+deal for `PracticeFamily::NullOvertaking` without a catalogue case. It draws
+the deal of `seed` (then `seed + 1` and so on, at most 64 deals). The seed also
+names the declarer's seat; that seat wins the bidding at the lowest bid, plays
+Null Hand (not Ouvert) and every card is played by the baseline opponent. The
+position is a decision of the declarer as first or second in a trick, with a
+legal card that wins the trick so far and for which the exact `null_overtake`
+has an answer; that card is the question. The seed picks one such card of the
+deal. `None` is returned when no deal yields a position. The same seed always
+gives the same position.
+
+The result is the `FreshPosition` of #584: the declarer's permitted view, the
+question and the family; answer, seed and hidden cards are not stored. Tests
+compare all three answers (absent, possible, certain) with an enumeration of
+the compatible distributions; for the opening lead (about 43 million
+distributions) they enumerate every possible Skat, since the split of the
+other 20 cards never changes who can beat the card. Sessions, learning history
+and the catalogue are unchanged; the module is not yet offered in the app.

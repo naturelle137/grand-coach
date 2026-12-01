@@ -655,6 +655,12 @@ impl Adapter {
         serde_json::to_string(&self.session.live_abstich()).expect("plain data serialises")
     }
 
+    /// The optional look back at a played, settled live question
+    /// (`Option<LiveCompareView>`) as JSON; `null` when none is offered.
+    pub fn live_compare_json(&self) -> String {
+        serde_json::to_string(&self.session.live_compare()).expect("plain data serialises")
+    }
+
     /// Resource keys of the figure catalogue, indexed by `FigureId`, so a
     /// frontend resolves the view's cast to names and portraits (D-72).
     pub fn figure_keys_json() -> String {

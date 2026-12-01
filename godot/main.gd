@@ -33,6 +33,7 @@ var seed_value := 1
 # until the shared file exists.
 var learning_path := ""
 var legacy_learning_path := "user://learning-history.json"
+var compare_open := false  # UI only; the session owns the comparison
 var quiz_id := ""
 var pending_setting := {}
 var comparison_shown := false
@@ -187,6 +188,7 @@ func _ready() -> void:
 	$Layout/CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
 	$Layout/DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	$Layout/DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
+	$Layout/CompareEntry.pressed.connect(_toggle_compare)
 	for key in MODE_KEYS:
 		$Layout/Mode.add_item(texts.tr_key(key))
 	$Layout/Mode.select(MODES.find(mode))
@@ -2672,11 +2674,23 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	$Layout/DialogueEntry/Abstich.disabled = plays.size() < 2
 	var box := $Layout/Dialogue
 	_clear(box.get_node("Buttons"))
-	box.visible = guided != null or abstich != null
+	var compare = JSON.parse_string(app.live_compare())
+	var offered: bool = compare is Dictionary and guided == null and abstich == null
+	compare_open = compare_open and offered
+	$Layout/CompareEntry.visible = offered and not compare_open
+	$Layout/CompareEntry.text = texts.tr_key("godot-compare-start")
+	box.visible = guided != null or abstich != null or compare_open
 	if guided is Dictionary:
 		_show_guided(guided, view)
 	elif abstich is Dictionary:
 		_show_abstich(abstich, view)
+	elif compare_open:
+		box.get_node("Text").text = "\n".join(_compare_lines(compare, view))
+		var close := Button.new()
+		close.name = "CloseCompare"
+		close.text = texts.tr_key("godot-compare-close")
+		close.pressed.connect(_toggle_compare)
+		box.get_node("Buttons").add_child(close)
 	return abstich is Dictionary
 
 func _dialogue_button(label: String, command: Variant, pressed := false, card := -1) -> void:
@@ -3331,52 +3345,36 @@ func _card_count(mask: Variant) -> int:
 		bits >>= 1
 	return count
 
-func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
-	var partner: bool = abstich["kind"] == "Overtake"
-	var asks_lead: bool = abstich["kind"] == "NextLead"
-	var asks_null: bool = abstich["kind"] == "NullOvertake"
-	var lines: Array[String] = [texts.tr_key("godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
-	var identity = abstich["id"]
-	if abstich["unsupported"]:
-		lines.append(texts.tr_key("live-abstich-unsupported"))
-	if not abstich["unsupported"] or identity != null:
-		lines.append(texts.tr_key("live-abstich-select"))
-		for card in abstich["candidates"]:
-			_dialogue_button(_card(int(card)), {"SelectLiveAbstich": [abstich["boundary"], int(card)]},
-				identity != null and int(identity["card"]) == int(card), int(card))
-	if identity != null and identity["opponent"] != null:
-		var player := 0
-		for info in view["players"]:
-			if info["seat"] == identity["opponent"]:
-				player = int(info["player"])
-		if asks_null:
-			lines.append(texts.tr_key("godot-focus-question-null-overtake", {"card": _card(int(identity["card"]))}))
-			lines.append(texts.tr_key("godot-focus-null-overtake-prompt-note"))
-		elif asks_lead:
-			lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(identity["card"]))}))
-			lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
-		else:
-			lines.append(texts.tr_key("focus-question-overtake" if partner else "live-abstich-question",
-				{"card": _card(int(identity["card"])), "player": _player(player)}))
-			lines.append(texts.tr_key("live-abstich-definition"))
-	var step = abstich.get("observation")
-	var observing: bool = step != null and step["pending"]
-	if observing:
-		lines.append(texts.tr_key("godot-focus-observe-title"))
-		lines.append(texts.tr_key("godot-focus-observe-note"))
-	elif step != null and step["response"] is Dictionary:
-		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
-		lines.append(texts.tr_key("godot-focus-observed-supported" if step["matching"] else "godot-focus-observed-other"))
-	elif step != null:
-		lines.append(texts.tr_key("godot-focus-observation-skipped"))
-	var response = abstich["response"]
-	if response != null:
-		if asks_null and str(response) not in ["Correct", "Skipped", "Unsupported"]:
-			response = "NullOther"
-		lines.append(texts.tr_key({"NullOther": "godot-live-response-null-other", "Correct": "live-response-correct",
-			"OverstatedCertainty": "live-response-overstated", "DeniedPossibility": "live-response-denied",
-			"UnderstatedCertainty": "live-response-understated", "FalsePresence": "live-response-false-presence",
-			"Incorrect": "godot-live-response-incorrect", "Skipped": "live-response-skipped"}.get(str(response), "live-response-unsupported")))
+# Wording shared by the live question and its later comparison (#558).
+func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes: bool) -> Array[String]:
+	var lines: Array[String] = []
+	var player := 0
+	for info in view["players"]:
+		if info["seat"] == identity["opponent"]:
+			player = int(info["player"])
+	var card := {"card": _card(int(identity["card"]))}
+	if kind == "NullOvertake":
+		lines.append(texts.tr_key("godot-focus-question-null-overtake", card))
+		if notes: lines.append(texts.tr_key("godot-focus-null-overtake-prompt-note"))
+	elif kind == "NextLead":
+		lines.append(texts.tr_key("godot-focus-question-next-lead", card))
+		if notes: lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
+	else:
+		lines.append(texts.tr_key("focus-question-overtake" if kind == "Overtake" else "live-abstich-question",
+			{"card": card["card"], "player": _player(player)}))
+		if notes: lines.append(texts.tr_key("live-abstich-definition"))
+	return lines
+
+func _response_key(kind: String, response: Variant) -> String:
+	if kind == "NullOvertake" and str(response) not in ["Correct", "Skipped", "Unsupported"]:
+		response = "NullOther"
+	return {"NullOther": "godot-live-response-null-other", "Correct": "live-response-correct",
+		"OverstatedCertainty": "live-response-overstated", "DeniedPossibility": "live-response-denied",
+		"UnderstatedCertainty": "live-response-understated", "FalsePresence": "live-response-false-presence",
+		"Incorrect": "godot-live-response-incorrect", "Skipped": "live-response-skipped"}.get(str(response), "live-response-unsupported")
+
+func _evidence_lines(abstich: Dictionary, identity: Variant) -> Array[String]:
+	var lines: Array[String] = []
 	var evidence = abstich["evidence"]
 	if evidence != null:
 		lines.append(texts.tr_key("focus-possible" if evidence["certainty"] == "Possible" else "focus-certain"))
@@ -3407,6 +3405,77 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 			{"seat": _seat_name(absence["seat"]), "card": _card(int(absence["card"])), "suit": _suit_name(int(absence["card"]) / 8),
 			"trumps": _card_count(absence["trumpf_unseen"]), "count": holdable}))
 		lines.append(texts.tr_key("focus-boundary-note"))
+	return lines
+
+# The optional look back at a played, settled live question (#558). Only words
+# the view of skat-app; opening and closing it changes nothing in the game.
+func _answer_label(kind: String, answer: Variant) -> String:
+	if answer is Dictionary:
+		var lead: Dictionary = answer["NextLead"]
+		return texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(lead["leader"]),
+			"position": _next_lead_position(int(lead["declarer_position"]))})
+	var keys := {"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}
+	if kind == "NullOvertake":
+		keys = {"Possible": "godot-focus-null-overtake-possible", "Certain": "godot-focus-null-overtake-certain",
+			"Absent": "godot-focus-null-overtake-absent"}
+	return texts.tr_key(keys[str(answer)])
+
+func _compare_lines(compare: Dictionary, view: Dictionary) -> Array[String]:
+	var kind: String = compare["kind"]
+	var identity: Dictionary = compare["id"]
+	var lines: Array[String] = [texts.tr_key("godot-compare-title"), texts.tr_key("godot-compare-note")]
+	lines.append_array(_question_lines(kind, identity, view, false))
+	lines.append(texts.tr_key("godot-compare-answer", {"choice": _answer_label(kind, compare["answer"])}))
+	lines.append(texts.tr_key(_response_key(kind, compare["response"])))
+	var proof: Dictionary = compare["evidence"]
+	lines.append_array(_evidence_lines({"evidence": proof["abstich"], "absence": proof["absence"],
+		"overtake": proof["overtake"], "next_lead": proof["next_lead"], "null_overtake": proof["null_overtake"]}, identity))
+	var played: Array[String] = []
+	for entry in compare["trick"]:
+		played.append("%s: %s" % [_seat_name(entry[0]), _card(int(entry[1]))])
+	lines.append(texts.tr_key("godot-compare-trick", {"cards": ", ".join(played)}))
+	lines.append(texts.tr_key("godot-compare-winner", {"seat": _seat_name(compare["winner"])}))
+	var occurred: bool = compare["occurred"]
+	var keys: Dictionary = {"Abstich": ["godot-compare-abstich-yes", "godot-compare-abstich-no"],
+		"Overtake": ["godot-compare-overtake-yes", "godot-compare-overtake-no"],
+		"NextLead": ["godot-compare-next-lead-yes", "godot-compare-next-lead-no"],
+		"NullOvertake": ["godot-compare-null-yes", "godot-compare-null-no"]}
+	lines.append(texts.tr_key(keys[kind][0 if occurred else 1], {"seat": _seat_name(identity["opponent"])}))
+	return lines
+
+func _toggle_compare() -> void:
+	compare_open = not compare_open
+	_show()
+
+func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
+	var partner: bool = abstich["kind"] == "Overtake"
+	var asks_lead: bool = abstich["kind"] == "NextLead"
+	var asks_null: bool = abstich["kind"] == "NullOvertake"
+	var lines: Array[String] = [texts.tr_key("godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
+	var identity = abstich["id"]
+	if abstich["unsupported"]:
+		lines.append(texts.tr_key("live-abstich-unsupported"))
+	if not abstich["unsupported"] or identity != null:
+		lines.append(texts.tr_key("live-abstich-select"))
+		for card in abstich["candidates"]:
+			_dialogue_button(_card(int(card)), {"SelectLiveAbstich": [abstich["boundary"], int(card)]},
+				identity != null and int(identity["card"]) == int(card), int(card))
+	if identity != null and identity["opponent"] != null:
+		lines.append_array(_question_lines(abstich["kind"], identity, view, true))
+	var step = abstich.get("observation")
+	var observing: bool = step != null and step["pending"]
+	if observing:
+		lines.append(texts.tr_key("godot-focus-observe-title"))
+		lines.append(texts.tr_key("godot-focus-observe-note"))
+	elif step != null and step["response"] is Dictionary:
+		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
+		lines.append(texts.tr_key("godot-focus-observed-supported" if step["matching"] else "godot-focus-observed-other"))
+	elif step != null:
+		lines.append(texts.tr_key("godot-focus-observation-skipped"))
+	var response = abstich["response"]
+	if response != null:
+		lines.append(texts.tr_key(_response_key(abstich["kind"], response)))
+	lines.append_array(_evidence_lines(abstich, identity))
 	if abstich["assisted"]:
 		lines.append(texts.tr_key("live-abstich-assisted"))
 	if observing:
