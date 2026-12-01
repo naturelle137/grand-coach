@@ -463,6 +463,7 @@ mod tests {
                     "suits",
                     "trick",
                     "lacks",
+                    "lowest",
                     "goal",
                     "min",
                     "max",
