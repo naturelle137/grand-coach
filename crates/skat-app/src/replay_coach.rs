@@ -20,6 +20,9 @@ use skat_core::{Action, Game, OmniscientView, Phase, PlayerView};
 
 use crate::coach::{DecisionKey, Unavailable};
 use crate::context::DecisionContext;
+use crate::live_abstich::{
+    LiveAbstichAction, LiveAbstichObservation, LiveKind, ReplayQuestionView, replay_question,
+};
 use crate::recording::{GameRecording, RecordingError};
 use crate::replay_review::{ReviewState, ReviewStatus};
 use crate::session::PlayerId;
@@ -297,6 +300,11 @@ pub struct ReplayCoachView {
     pub status: ReplayStatus,
     /// The recording review (D-69).
     pub review: ReviewStatus,
+    /// The live question kind the selected decision supports, offered on
+    /// request (#576); `None` for unsupported decisions.
+    pub question_offer: Option<LiveKind>,
+    /// The opened question; its answer is never stored or counted.
+    pub question: Option<ReplayQuestionView>,
 }
 
 /// On-demand coaching of one opened recording. Holds the privileged
@@ -316,6 +324,9 @@ pub struct ReplayCoach {
     status: ReplayStatus,
     /// The bounded recording review (D-69); its own requests and cache.
     pub(crate) review: ReviewState,
+    /// Question of the selected decision, built from its historical view
+    /// only; `.1` once opened. In memory, never part of any history (#576).
+    question: Option<(LiveAbstichObservation, bool)>,
 }
 
 impl ReplayCoach {
@@ -361,6 +372,7 @@ impl ReplayCoach {
             outstanding: None,
             status,
             review: ReviewState::default(),
+            question: None,
         })
     }
 
@@ -388,7 +400,46 @@ impl ReplayCoach {
         self.selected = index;
         self.perspective = ReplayPerspective::Historical;
         self.context = index.map(|i| self.context_of(i));
+        self.question = index.and_then(|i| {
+            let d = self.decisions[i];
+            replay_question(
+                &self.human_view(d.prefix),
+                self.recording.context.number,
+                d.prefix,
+                d.action,
+            )
+            .map(|o| (o, false))
+        });
         self.status = self.resting();
+    }
+
+    /// Opens the offered question (#576). `false` if the selected decision
+    /// supports none. Unanswered, nothing of its evidence is shown.
+    pub fn open_question(&mut self) -> bool {
+        match &mut self.question {
+            Some((_, open)) => {
+                *open = true;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Answers, helps, skips or closes the open question. Closing before a
+    /// settlement keeps it unanswered; nothing is stored, scored or counted.
+    /// `false` if no question is open or the action does not apply.
+    pub fn respond_question(&mut self, action: LiveAbstichAction) -> bool {
+        let Some((o, open)) = &mut self.question else {
+            return false;
+        };
+        if !*open {
+            return false;
+        }
+        if action == LiveAbstichAction::Close {
+            *open = false;
+            return true;
+        }
+        o.replay_respond(action)
     }
 
     /// Switches the perspective; drops any outstanding or shown comment.
@@ -469,6 +520,12 @@ impl ReplayCoach {
             context: self.context.clone(),
             status: self.status.clone(),
             review: self.review_status(),
+            question_offer: self.question.as_ref().map(|(o, _)| o.id().kind),
+            question: self
+                .question
+                .as_ref()
+                .filter(|(_, open)| *open)
+                .map(|(o, _)| o.replay_view()),
         }
     }
 
@@ -660,5 +717,45 @@ mod tests {
             compared += 1;
         }
         assert!(compared >= 5, "{compared}");
+    }
+
+    #[test]
+    fn replayed_question_ignores_hidden_deal_changes_with_the_same_view() {
+        let mut r = herz();
+        r.context.number = 2;
+        r.context.dealer = PlayerId(0);
+        let human = PlayerId::HUMAN.seat(r.context.dealer);
+        let coach = ReplayCoach::open(&r, SMALL).unwrap();
+        let mut compared = 0;
+        for d in coach.decisions().iter().copied() {
+            let mut game = Game::from_deal(r.deal, r.rules);
+            for &a in &r.actions[..d.prefix] {
+                game.apply(a).unwrap();
+            }
+            let view = game.view(human);
+            let Some(want) = replay_question(&view, 2, d.prefix, d.action) else {
+                continue;
+            };
+            let hidden: Vec<_> = concealed(&game, human).iter().collect();
+            for (i, &a) in hidden.iter().enumerate() {
+                for &b in &hidden[i + 1..] {
+                    let other = swapped(r.deal, a, b);
+                    let mut replay = Game::from_deal(other, r.rules);
+                    if other == r.deal
+                        || !r.actions[..d.prefix]
+                            .iter()
+                            .all(|&x| replay.apply(x).is_ok())
+                        || replay.view(human) != view
+                    {
+                        continue;
+                    }
+                    assert_ne!(replay.omniscient_view(), game.omniscient_view());
+                    let got = replay_question(&replay.view(human), 2, d.prefix, d.action);
+                    assert_eq!(got.as_ref(), Some(&want));
+                    compared += 1;
+                }
+            }
+        }
+        assert!(compared > 0, "a supported decision with a hidden swap");
     }
 }
