@@ -105,6 +105,24 @@ Schneider and Schwarz made during play are not included.
 | `game-value.changed` | 530 | M declarer, Karo Hand, bid 30 | 72: mit 1; Hand 9 × (1 + 2) = 27 is below 30 and an unseen Pik Bube raises it only with some Skats (not reached for every Skat); Hand Ouvert 9 × (1 + 7) = 72. |
 | `game-value.boundary` | 531 | H declarer, Null Hand, bid 36 | 59: Null Hand is fixed at 35 whatever the cards, below 36; Null Hand Ouvert 59. |
 
+Two changed-role transfer cases follow the other cases of these families (seeds
+546-547, revision 1): each asks in a Pik Farbspiel, a trump suit no other case
+of its family uses, so practice ends with a fresh deal in another trump suit.
+Existing IDs, seeds, revisions and answers are unchanged; no bid or contract is
+recommended.
+
+| Stable ID | Seed | Seat / position | Independent answer and reason |
+| --- | --- | --- | --- |
+| `hand-structure.transfer` | 546 | H, M bid 20, V passed | Spitzen in Pik: ohne 2. Only the Herz Bube is held, Kreuz and Pik Bube are missing: the run missing from the top is 2 (ISkO 2.4); the Herz Bube after the gap does not count as "mit". |
+| `game-value.transfer` | 547 | H declarer, Pik Hand, bid 30 | 33: ohne 1 (Pik Bube held, Kreuz Bube missing), Pik 11 × (1 + 1 + 1) = 33 ≥ 30. Hand Ouvert 11 × (1 + 7) = 88 also reaches, but is not the lowest. |
+
+The ohne 1 holds for the worst Skat, the one without the Kreuz Bube; a Skat with
+it only raises the value (mit 2: 11 × 4 = 44). The test enumerates all
+C(22, 2) = 231 possible Skats and finds a Hand value of at least 33 in each, 33
+being the minimum, so the answer is the same for every Skat. The generic
+hidden-deal test replays alternate hidden hands and Skats that complete the same
+anchors: the view, prompt and feedback are identical.
+
 A seventh family, next lead, asks the seat order of a defender who plays the
 last card of a trick (seeds 534-537, revision 1). All four cases are trick 1,
 V leading, H acting as defender; every played card follows the led class, so it
