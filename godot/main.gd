@@ -536,7 +536,7 @@ func _focus_show() -> void:
 		lines.append(texts.tr_key("godot-focus-balance-note"))
 	elif question.has("TrumpfRange"):
 		var asked: Dictionary = question["TrumpfRange"]
-		lines.append(texts.tr_key("godot-focus-question-range-" + str(asked["bound"]).to_lower(), {"whose": texts.tr_key("godot-focus-range-" + str(asked["whose"]).to_lower()), "seat": _seat_name(asked["seat"])}))
+		lines.append(texts.tr_key({"Smallest": "godot-focus-question-range-smallest", "Largest": "godot-focus-question-range-largest"}[asked["bound"]], {"whose": _range_whose(asked["whose"]), "seat": _seat_name(asked["seat"])}))
 		lines.append(texts.tr_key("godot-focus-range-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
@@ -623,12 +623,15 @@ func _focus_balance_feedback(feedback: Dictionary) -> Array[String]:
 
 # Trumpf range: the exact range of the asked seat and the public Trumpf counts
 # behind it; no card is recommended.
+func _range_whose(whose: String) -> String:
+	return texts.tr_key({"Declarer": "godot-focus-range-declarer", "Partner": "godot-focus-range-partner"}[whose])
+
 func _focus_range_feedback(feedback: Dictionary, seat: String) -> Array[String]:
 	var lines: Array[String] = []
 	var evidence = feedback["evidence"]
 	if evidence == null:
 		return lines
-	lines.append(texts.tr_key("godot-focus-why-range", {"whose": texts.tr_key("godot-focus-range-" + str(feedback["whose"]).to_lower()), "seat": _seat_name(seat), "min": int(evidence["min"]), "max": int(evidence["max"]), "own": int(evidence["own"]), "played": int(evidence["played"]), "unseen": int(evidence["unseen"])}))
+	lines.append(texts.tr_key("godot-focus-why-range", {"whose": _range_whose(feedback["whose"]), "seat": _seat_name(seat), "min": int(evidence["min"]), "max": int(evidence["max"]), "own": int(evidence["own"]), "played": int(evidence["played"]), "unseen": int(evidence["unseen"])}))
 	var names: Array[String] = []
 	for index in 3:
 		if evidence["void"][index]:
