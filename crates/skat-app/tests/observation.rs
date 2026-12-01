@@ -104,6 +104,12 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.changed"
         | "augen-balance.boundary"
         | "augen-balance.transfer"
+        // Higher Trumpf still out: the own hand, the Skat and the seen Trumpf
+        // together are the question; no single accepted set follows.
+        | "trumpf-standing.intro"
+        | "trumpf-standing.changed"
+        | "trumpf-standing.boundary"
+        | "trumpf-standing.transfer" => vec![],
         // Trumpf range: the range follows from counting, not from one named
         // observation.
         | "trumpf-range.intro"

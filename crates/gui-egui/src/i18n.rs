@@ -463,6 +463,8 @@ mod tests {
                     "trick",
                     "lacks",
                     "goal",
+                    "min",
+                    "max",
                     "whose",
                 ] {
                     args.set(name, "x");

@@ -6,6 +6,7 @@
 
 mod reserved;
 mod trumpf_range;
+mod trumpf_standing;
 pub use reserved::{RESERVED_CASES, ValidationSet};
 pub use trumpf_range::{RangeBound, RangeSeat, TrumpfEvidence};
 
@@ -52,6 +53,9 @@ pub enum PracticeFamily {
     /// The Augen a side still lacks to 61, 60 or 31 after a named last-seat
     /// card completes the trick (no card is recommended).
     AugenBalance,
+    /// How many higher Trumpf can still be out above a named own Trumpf of
+    /// the leading declarer (no card is recommended).
+    TrumpfStanding,
     /// The smallest or largest number of Trumpf the declarer or the partner
     /// can hold, for a leading defender (no card is recommended).
     TrumpfRange,
@@ -101,8 +105,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
-/// family; 52..=55 are the Trumpf range family.
-pub const PRACTICE_CASES: [PracticeCase; 48] = [
+/// family; 52..=55 are the higher-Trumpf family;
+/// 56..=59 are the Trumpf range family.
+pub const PRACTICE_CASES: [PracticeCase; 52] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -153,6 +158,10 @@ pub const PRACTICE_CASES: [PracticeCase; 48] = [
     PracticeCase { index: 53 },
     PracticeCase { index: 54 },
     PracticeCase { index: 55 },
+    PracticeCase { index: 56 },
+    PracticeCase { index: 57 },
+    PracticeCase { index: 58 },
+    PracticeCase { index: 59 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -211,6 +220,12 @@ pub enum PracticeQuestion {
         action: Action,
         /// Which side and threshold is counted.
         target: BalanceTarget,
+    },
+    /// Leading declarer: the most higher Trumpf that can still be in the other
+    /// two hands above the named own Trumpf. No card is recommended.
+    TrumpfStanding {
+        /// The own Trumpf as `Action::Play`.
+        action: Action,
     },
     /// Leading defender: the smallest or largest number of Trumpf one named
     /// seat can hold. No card is recommended.
@@ -311,6 +326,9 @@ pub enum PracticeFeedback {
         /// The shared balance after the named card.
         balance: Option<AugenBalance>,
     },
+    /// The proven bounds; None means the card is not an own Trumpf of a
+    /// leading non-Ouvert Farbspiel or Grand declarer.
+    TrumpfStanding(Option<skat_analysis::standing::Standing>),
     /// The proven Trumpf range of the asked seat; None means the view is not
     /// a defender's lead of an empty trick in a Farbspiel or Grand, or the
     /// named seat is not that role.
@@ -430,6 +448,9 @@ impl PracticePosition {
                     _ => None,
                 },
             },
+            PracticeQuestion::TrumpfStanding { action } => {
+                PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
+            }
             PracticeQuestion::TrumpfRange { whose, seat, bound } => PracticeFeedback::TrumpfRange {
                 whose,
                 bound,
@@ -604,6 +625,7 @@ impl PracticePosition {
             PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
+            | PracticeQuestion::TrumpfStanding { .. }
             | PracticeQuestion::TrumpfRange { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
@@ -681,6 +703,10 @@ impl PracticeCase {
                 "augen-balance.changed",
                 "augen-balance.boundary",
                 "augen-balance.transfer",
+                "trumpf-standing.intro",
+                "trumpf-standing.changed",
+                "trumpf-standing.boundary",
+                "trumpf-standing.transfer",
                 "trumpf-range.intro",
                 "trumpf-range.changed",
                 "trumpf-range.boundary",
@@ -727,7 +753,8 @@ impl PracticeCase {
             46 => return Some(HandStructure),
             47 => return Some(GameValue),
             48..=51 => return Some(AugenBalance),
-            52..=55 => return Some(TrumpfRange),
+            52..=55 => return Some(TrumpfStanding),
+            56..=59 => return Some(TrumpfRange),
             _ => {}
         }
         if self.index >= 12 {
@@ -804,7 +831,10 @@ impl PracticeCase {
         let view = game.view(game.current_seat().ok_or(CatalogueError::InvalidPosition)?);
         // Pre-play positions (hand structure, game value) are the bidder's or
         // declarer's decision before card play; all others are card play.
-        let phase_ok = if matches!(definition.question, PracticeQuestion::Balance { .. }) {
+        let phase_ok = if matches!(
+            definition.question,
+            PracticeQuestion::Balance { .. } | PracticeQuestion::TrumpfStanding { .. }
+        ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
             !preplay::structures(&view).is_empty()
@@ -820,7 +850,8 @@ impl PracticeCase {
         | PracticeQuestion::NextLead { action }
         | PracticeQuestion::NullOvertake { action }
         | PracticeQuestion::Discard { action, .. }
-        | PracticeQuestion::Balance { action, .. } = definition.question
+        | PracticeQuestion::Balance { action, .. }
+        | PracticeQuestion::TrumpfStanding { action } = definition.question
             && !view.legal_actions.contains(&action)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -1899,7 +1930,8 @@ impl PracticeCase {
             38..=41 => return Ok(self.null_overtaking_definition(d)),
             42..=45 => return Ok(self.druecken_definition(d)),
             48..=51 => return Ok(self.augen_balance_definition(d)),
-            52..=55 => return Ok(self.trumpf_range_definition(d)),
+            52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
+            56..=59 => return Ok(self.trumpf_range_definition(d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -3581,7 +3613,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 46] = [
+            const DEALS_V1: [u64; 50] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -3624,10 +3656,14 @@ mod tests {
                 7834729641014780276,
                 14018627092375083844,
                 5153535956735942112,
-                9082071707778021760,
-                996128361155759264,
-                9010187985189555160,
-                13617889560253646936,
+                3450790794482590108,
+                3969986909874900764,
+                870715729494458032,
+                16081346452495603916,
+                6462283905451603968,
+                14988584149673046840,
+                1754524929751110656,
+                4323531916812225472,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
