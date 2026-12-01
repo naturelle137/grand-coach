@@ -1201,6 +1201,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
                 skat_app::LiveKind::NextLead => PracticeFamily::NextLead,
                 skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
+                skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -2656,6 +2657,81 @@ fn live_null_overtake_question_travels_as_plain_data_and_hides_the_outcome_until
         break;
     }
     assert!(asked, "no Null declarer decision reached");
+}
+
+#[test]
+fn live_null_stay_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
+    use skat_app::{Action, GameType, LiveAbstichAction, LiveKind};
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // An opponent's non-Ouvert Null, defended by the human before the declarer.
+    let before_declarer = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        v.declarer.is_some_and(|d| d != skat_app::PlayerId::HUMAN)
+            && plays >= 2
+            && v.contract
+                .is_some_and(|c| c.game == GameType::Null && !c.ouvert)
+            && !v.current_trick.iter().any(|t| Some(t.player) == v.declarer)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| before_declarer(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-null-stay"));
+    {
+        let permitted = view(&adapter);
+        assert!(before_declarer(&permitted));
+        adapter
+            .execute_json(&command(Command::StartLiveAbstich))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::NullStay);
+        let mut found = None;
+        for &card in &q.candidates {
+            adapter
+                .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+                .unwrap();
+            let selected = open(&adapter).unwrap();
+            if !selected.unsupported {
+                found = Some(selected);
+                break;
+            }
+        }
+        let selected = found.expect("every legal card of this decision is supported");
+        let id = selected.id.unwrap();
+        assert_eq!(
+            id.opponent,
+            permitted.declarer.map(|_| id.opponent.unwrap())
+        );
+        assert!(selected.null_stay.is_none() && selected.response.is_none());
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        assert!(!adapter.live_abstich_json().contains("\"outcome\""));
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+            .unwrap();
+        let shown = open(&adapter)
+            .unwrap()
+            .null_stay
+            .expect("help reveals the evidence");
+        assert_eq!(shown.card, id.card);
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                id,
+                LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
+            )))
+            .unwrap();
+        assert!(open(&adapter).unwrap().response.is_some());
+        assert_eq!(
+            adapter.live_practice_family_json(),
+            Some("\"NullDefender\"".to_string())
+        );
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_null_stay"][1]["presented"], 1);
+    }
 }
 
 #[test]
