@@ -130,6 +130,23 @@ It reuses one `Analysis`; it runs no search of its own.
   win the trick so far, an inconsistent view. Ouvert is handled, as the
   declarer's view hides the defenders' hands. `mechanisms` and `absence`
   stay unchanged and empty in Null.
+- `mechanism::null_stay_under(view, card)` answers, for a Null defender's
+  view playing before the declarer, whether the declarer can legally play
+  a card that does not win the trick against the cards on the table at its
+  turn: in every (`Certain`), some (`Possible`) or no (`Never`) consistent
+  hidden distribution. In Null only a card of the led suit wins and following
+  is forced, so it holds if and only if the declarer has no card of the led
+  suit or one below the best led-suit card on the table. Exact: the unseen
+  led-suit cards are assigned to the hidden places in every allowed way and
+  Hall's condition decides the rest; proven voids, the unknown Skat and, in
+  Null Ouvert, the visible declarer hand are respected. If the partner plays
+  between (the viewer leads, the declarer is third) its legal replies are
+  enumerated per distribution: `outcome` needs the declarer to stay under
+  after every reply, `outcome_some_reply` after at least one; without a
+  partner between both are equal. Refused (`None`): other games, the
+  declarer's own view, a declarer who has already played, cards that are not
+  legal plays, inconsistent views. Ability only, not choice; later tricks
+  are not covered.
 - `preplay` (D-57) gives the bidder or declarer before card play exact
   observations, from the view and the rules only: per Farbspiel and
   Grand the own Buben, Trumpf and Spitzen (`Structure`), per game type

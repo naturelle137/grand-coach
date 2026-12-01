@@ -387,6 +387,189 @@ pub fn null_overtake(view: &PlayerView, card: Card) -> Option<NullOvertake> {
     })
 }
 
+/// How far the Null declarer's chance to stay under reaches over the hidden
+/// distributions ([`NullStayUnder`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Staying {
+    /// No consistent distribution lets the declarer stay under.
+    Never,
+    /// Some consistent distributions do, not all.
+    Possible,
+    /// Every consistent distribution does.
+    Certain,
+}
+
+/// Whether the Null declarer, still to play, can legally avoid taking the
+/// trick ([`null_stay_under`]). This is the declarer's ability, not their
+/// choice.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct NullStayUnder {
+    /// The defender's card.
+    pub card: Card,
+    /// The declarer, who plays after it.
+    pub declarer: Seat,
+    /// Whether the partner plays between `card` and the declarer.
+    pub partner_between: bool,
+    /// The declarer can stay under whatever legal card the partner plays
+    /// between (equal to `outcome_some_reply` without a partner between).
+    pub outcome: Staying,
+    /// The declarer can stay under after at least one legal partner card.
+    pub outcome_some_reply: Staying,
+}
+
+/// For a Null defender's view, whether the declarer, who plays later in this
+/// trick, can legally play a card that does not win the trick against the
+/// cards then on the table, in every, some or no hidden distribution
+/// consistent with the view.
+///
+/// In Null (no Trumpf) only a card of the led suit can win, and following is
+/// forced: the declarer can stay under if and only if it holds no card of
+/// the led suit (any discard is legal) or one that does not beat the best
+/// led-suit card on the table. The question is exact: the unseen cards of the
+/// led suit are assigned to the hidden places (the hands and an unknown Skat)
+/// in every way the hard constraints of `sampling` allow, and the rest is
+/// decided by Hall's condition. Null Ouvert uses the visible declarer hand.
+///
+/// "On the table" means at the declarer's turn. If the partner plays
+/// between (the viewer leads and the declarer is third), the partner's
+/// legal replies are enumerated per distribution: `outcome` needs the
+/// declarer to stay under after every legal reply, `outcome_some_reply`
+/// after at least one. Without a partner between both are the same, and
+/// the result concerns the cards already on the table. Later tricks and the
+/// choice of the declarer are not covered.
+///
+/// `None` (refused): other game types, the declarer's own view, a declarer
+/// who has already played in this trick, cards that are not legal plays,
+/// or an inconsistent view.
+pub fn null_stay_under(view: &PlayerView, card: Card) -> Option<NullStayUnder> {
+    let game = view.contract.map(|c| c.game)?;
+    let declarer = view.declarer?;
+    if game != GameType::Null
+        || view.phase != Phase::Spiel
+        || declarer == view.seat
+        || !view.hand.contains(card)
+        || !view.legal_actions.contains(&Action::Play(card))
+    {
+        return None;
+    }
+    let before: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+    let leader = if before.is_empty() {
+        view.seat
+    } else {
+        view.current_trick.leader?
+    };
+    let declarer_position = (declarer.index() + 3 - leader.index()) % 3;
+    if declarer_position <= before.len() {
+        return None;
+    }
+    let partner_between = declarer_position == 2 && before.is_empty();
+    let partner = [
+        Seat::from_index(1),
+        Seat::from_index(2),
+        Seat::from_index(0),
+    ]
+    .into_iter()
+    .find(|&p| p != view.seat && p != declarer)?;
+    let places = Places::of(view)?;
+    let led = before.first().copied().unwrap_or(card);
+    let class = game.cards_of(game.follow(led));
+    let best = before
+        .iter()
+        .chain([&card])
+        .fold(led, |b, &c| if game.beats(c, b, led) { c } else { b });
+    let stays = |hand: CardSet, best: Card| {
+        hand.is_empty() || hand.iter().any(|c| !game.beats(c, best, led))
+    };
+    let unseen_led: Vec<Card> = (class & places.unseen).iter().collect();
+    let slot_of = |p: Seat| places.slots.iter().position(|s| s.place == Place::Seat(p));
+    let (declarer_slot, partner_slot) = (slot_of(declarer), slot_of(partner));
+    // Tally: consistent distributions, those where the declarer stays under
+    // after every / after some legal partner card.
+    let mut tally = [0usize; 3];
+    let mut visit = |assigned: &[CardSet]| {
+        let slots: Vec<Slot> = places
+            .slots
+            .iter()
+            .zip(assigned)
+            .map(|(s, &a)| Slot {
+                allowed: (s.allowed - class) | a,
+                ..*s
+            })
+            .collect();
+        if !hall(&slots, places.unseen) {
+            return;
+        }
+        let holds = |p: Seat, slot: Option<usize>| {
+            (places.known[p.index()] & class) | slot.map_or(CardSet::EMPTY, |i| assigned[i])
+        };
+        let declarer_hand = holds(declarer, declarer_slot);
+        let (every, some) = if partner_between {
+            let partner_hand = holds(partner, partner_slot);
+            let after = |reply: Option<Card>| {
+                let b = reply.map_or(best, |r| if game.beats(r, best, led) { r } else { best });
+                stays(declarer_hand, b)
+            };
+            if partner_hand.is_empty() {
+                let v = after(None);
+                (v, v)
+            } else {
+                (
+                    partner_hand.iter().all(|r| after(Some(r))),
+                    partner_hand.iter().any(|r| after(Some(r))),
+                )
+            }
+        } else {
+            let v = stays(declarer_hand, best);
+            (v, v)
+        };
+        tally[0] += 1;
+        tally[1] += usize::from(every);
+        tally[2] += usize::from(some);
+    };
+    assign_cards(
+        &unseen_led,
+        &places.slots,
+        &mut vec![CardSet::EMPTY; places.slots.len()],
+        &mut visit,
+    );
+    let [total, every, some] = tally;
+    let staying = |n: usize| match n {
+        0 => Staying::Never,
+        n if n == total => Staying::Certain,
+        _ => Staying::Possible,
+    };
+    // `hall` held for the view, so at least one distribution exists.
+    (total > 0).then(|| NullStayUnder {
+        card,
+        declarer,
+        partner_between,
+        outcome: staying(every),
+        outcome_some_reply: staying(some),
+    })
+}
+
+/// Every way to place `cards` into the allowed places (ignoring sizes, which
+/// the caller's Hall check enforces), calling `visit` with the cards per slot.
+fn assign_cards(
+    cards: &[Card],
+    slots: &[Slot],
+    assigned: &mut Vec<CardSet>,
+    visit: &mut impl FnMut(&[CardSet]),
+) {
+    let Some((&card, rest)) = cards.split_first() else {
+        return visit(assigned);
+    };
+    for (i, slot) in slots.iter().enumerate() {
+        if slot.allowed.contains(card) && assigned[i].len() < usize::from(slot.size) {
+            assigned[i].insert(card);
+            assign_cards(rest, slots, assigned, visit);
+            assigned[i].remove(card);
+        }
+    }
+}
+
 /// The trick in progress and the card about to be played.
 struct Position {
     game: GameType,
