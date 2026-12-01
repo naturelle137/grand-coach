@@ -414,6 +414,34 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh Augen balance question (#615).
+    pub(crate) fn live_balance(view: PlayerView, card: Card, target: BalanceTarget) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::Balance {
+                action: Action::Play(card),
+                target,
+            },
+        }
+    }
+
+    /// The position of a fresh Drücken question (#615).
+    pub(crate) fn live_discard(
+        view: PlayerView,
+        cards: CardSet,
+        game: GameType,
+        fact: DiscardFact,
+    ) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::Discard {
+                action: Action::Discard(cards),
+                game,
+                fact,
+            },
+        }
+    }
+
     /// Historical acting seat's view. Unknown Skat remains unknown.
     pub fn view(&self) -> &PlayerView {
         &self.view
