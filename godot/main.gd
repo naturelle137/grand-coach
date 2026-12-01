@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfRange": "focus-trumpf-range"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -534,6 +534,10 @@ func _focus_show() -> void:
 		var asked: Dictionary = question["Balance"]
 		lines.append(texts.tr_key({"DeclarerTo61": "godot-focus-question-balance-61", "DefendersTo60": "godot-focus-question-balance-60", "DefendersTo31": "godot-focus-question-balance-31"}[asked["target"]], {"card": _card(int(asked["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-balance-note"))
+	elif question.has("TrumpfRange"):
+		var asked: Dictionary = question["TrumpfRange"]
+		lines.append(texts.tr_key("godot-focus-question-range-" + str(asked["bound"]).to_lower(), {"whose": texts.tr_key("godot-focus-range-" + str(asked["whose"]).to_lower()), "seat": _seat_name(asked["seat"])}))
+		lines.append(texts.tr_key("godot-focus-range-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
@@ -574,6 +578,8 @@ func _focus_show() -> void:
 					lines.append(texts.tr_key("training-void-seats", {"seats": ", ".join(names)}))
 		elif feedback.has("Balance"):
 			lines.append_array(_focus_balance_feedback(feedback["Balance"]))
+		elif feedback.has("TrumpfRange"):
+			lines.append_array(_focus_range_feedback(feedback["TrumpfRange"], question["TrumpfRange"]["seat"]))
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:
@@ -613,6 +619,22 @@ func _focus_balance_feedback(feedback: Dictionary) -> Array[String]:
 	else:
 		var to60: bool = feedback["target"] == "DefendersTo60"
 		lines.append(texts.tr_key("godot-focus-why-balance-defenders", {"augen": int(balance["defenders_augen"]), "trick": won, "goal": 60 if to60 else 31, "lacks": int(balance["defenders_to_60" if to60 else "defenders_to_31"])}))
+	return lines
+
+# Trumpf range: the exact range of the asked seat and the public Trumpf counts
+# behind it; no card is recommended.
+func _focus_range_feedback(feedback: Dictionary, seat: String) -> Array[String]:
+	var lines: Array[String] = []
+	var evidence = feedback["evidence"]
+	if evidence == null:
+		return lines
+	lines.append(texts.tr_key("godot-focus-why-range", {"whose": texts.tr_key("godot-focus-range-" + str(feedback["whose"]).to_lower()), "seat": _seat_name(seat), "min": int(evidence["min"]), "max": int(evidence["max"]), "own": int(evidence["own"]), "played": int(evidence["played"]), "unseen": int(evidence["unseen"])}))
+	var names: Array[String] = []
+	for index in 3:
+		if evidence["void"][index]:
+			names.append(_seat_name(["Vorhand", "Mittelhand", "Hinterhand"][index]))
+	if not names.is_empty():
+		lines.append(texts.tr_key("godot-focus-range-void", {"seats": ", ".join(names)}))
 	return lines
 
 # Hand structure and game value: a permitted pre-play view of one seat, the

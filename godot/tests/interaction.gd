@@ -1849,7 +1849,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "PartnerOvertaking", "NextLead", "NullOvertaking"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfRange", "PartnerOvertaking", "NextLead", "NullOvertaking"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1878,9 +1878,9 @@ func learning_flow(lang: String) -> void:
 			choices[1].pressed.emit()
 		elif not focus["entry"]["question"].has("Consequence"):
 			# Pre-play families: the hand-derived answers of the changed case.
-			if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance":
-				# Druecken changed case: only Karo is left without a card; Augen balance: 61 - (13 + 11).
-				table.get_node("TrainingWindow/Content/Controls/Value").value = {"HandStructure": 2, "GameValue": 72, "Druecken": 1, "AugenBalance": 37}[family]
+			if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfRange":
+				# Druecken changed case: only Karo is left without a card; Augen balance: 61 - (13 + 11); Trumpf range: the partner holds at least 7 - 4 - 2 = 1.
+				table.get_node("TrainingWindow/Content/Controls/Value").value = {"HandStructure": 2, "GameValue": 72, "Druecken": 1, "AugenBalance": 37, "TrumpfRange": 1}[family]
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		else:
 			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
@@ -1927,17 +1927,21 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-balance-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-balance-61", {"card": table._card(int(focus["entry"]["question"]["Balance"]["action"]["Play"]))})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-balance-declarer", {"augen": 24, "trick": table.texts.tr_key("godot-focus-balance-trick-won"), "lacks": 37})))
-		if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance":
+		if family == "TrumpfRange":
+			assert(text.text.contains(table.texts.tr_key("godot-focus-range-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-question-range-smallest", {"whose": table.texts.tr_key("godot-focus-range-partner"), "seat": table._seat_name("Hinterhand")})) and text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-range", {"whose": table.texts.tr_key("godot-focus-range-partner"), "seat": table._seat_name("Hinterhand"), "min": 1, "max": 4, "own": 1, "played": 3, "unseen": 7})))
+		if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfRange":
 			var given: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(given["given"] == given["expected"])
-			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key({"Druecken": "godot-focus-druecken-note", "AugenBalance": "godot-focus-balance-note"}.get(family, "godot-focus-preplay-note"))))
+			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key({"Druecken": "godot-focus-druecken-note", "AugenBalance": "godot-focus-balance-note", "TrumpfRange": "godot-focus-range-note"}.get(family, "godot-focus-preplay-note"))))
 		if family == "SideCardVulnerability" and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
-		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "Druecken" or family == "AugenBalance") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfRange") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330

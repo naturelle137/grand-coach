@@ -103,7 +103,13 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.intro"
         | "augen-balance.changed"
         | "augen-balance.boundary"
-        | "augen-balance.transfer" => vec![],
+        | "augen-balance.transfer"
+        // Trumpf range: the range follows from counting, not from one named
+        // observation.
+        | "trumpf-range.intro"
+        | "trumpf-range.changed"
+        | "trumpf-range.boundary"
+        | "trumpf-range.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

@@ -248,6 +248,40 @@ The observation step is omitted: the named card and the tricks are the whole
 question, so no accepted set follows from the evidence. No efficacy claim is
 made.
 
+An eleventh family, Trumpf range (seeds 552-555, revision 1), starts at the
+lead of a defender in a non-Ouvert Farbspiel or Grand (Hand game, so the Skat
+is unknown). It asks one exact count per case, and every prompt names the seat
+asked about: the **smallest** or **largest** number of Trumpf the declarer
+(`mechanism::declarer_trumpf`) or the other defender
+(`partner_trumpf::partner_trumpf`) can hold over every distribution of the
+unseen cards that fits the view. The unseen Trumpf are the eleven (Farbspiel)
+minus the own, the played ones; the two hands and the two-card Skat are
+separate places, so a hand holds at most as many Trumpf as it has cards and the
+others can absorb at most their cards plus the Skat. A seat that failed to
+follow a Trumpf lead holds none.
+
+The answer reuses `FocusAnswer::Count`, so stored histories need no migration
+and reopen unchanged. The feedback reports the range and the public counts
+(own, played, unseen, seats shown without Trumpf) only: no card is recommended
+and nothing is said about the best lead.
+
+| Stable ID | Seed | Role / game / question | Independent answer and reason |
+| --- | --- | --- | --- |
+| `trumpf-range.intro` | 552 | Introduction / Herz, H declarer, V leads; declarer, largest | V holds five Trumpf (Kreuz Bube, Herz Ass, 10, Dame, 7), so 11 − 5 = 6 are unseen (three Buben, Herz König, 9, 8). H has ten cards, so all six can be with the declarer: **6**. |
+| `trumpf-range.changed` | 553 | Changed / Karo, M declarer, V leads after six tricks; partner (H), smallest | V won all six tricks and holds Karo Ass; played Trumpf: Kreuz Bube, Karo 8, Karo 7. Unseen: 11 − 1 − 3 = 7 (three Buben, Karo 10, König, Dame, 9). M holds four cards, the Skat two, so at most 4 + 2 = 6 sit outside H and H holds at least 7 − 6 = **1**. |
+| `trumpf-range.boundary` | 554 | Boundary / Kreuz, M declarer, V leads after trick 1; declarer, smallest | V led the Kreuz Bube, M played Kreuz 7, H played Pik 7: H has no Trumpf. V holds three Trumpf (Karo Bube, Kreuz Ass, 10), two are played: 11 − 3 − 2 = 6 unseen. Only M or the Skat can hold them; the Skat takes at most two, so M holds at least 6 − 2 = **4** (and at most 6). |
+| `trumpf-range.transfer` | 555 | Changed / Pik, V declarer, M leads after trick 1; partner (H), largest | A Farbspiel and role not used above. M won with the Kreuz Ass and holds no Trumpf, none is played: 11 are unseen. H has nine cards left, so H holds at most **9**, although 11 are unseen. |
+
+Across the four cases both seats and both ends of the range are asked. The
+tests check the four answers by hand, enumerate every compatible distribution
+of the unseen cards independently of `skat-analysis` (a Trumpf-void seat gets no
+Trumpf) and replay 300 alternate hidden deals that complete the same anchors:
+the view, prompt and feedback are identical and the real declarer and partner
+Trumpf counts lie inside the computed ranges. Positions whose named seat does
+not hold the asked role have no range. The observation step is omitted: the
+range follows from counting the whole view, so no accepted set follows from one
+named observation. No efficacy claim is made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -298,7 +332,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all ten families plus the original fixed
+The existing training entry offers all eleven families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -361,6 +395,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Next lead | the two table cards and the seat order |
 | Drücken | none: the step is omitted |
 | Augen balance | none: the step is omitted |
+| Trumpf range | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
@@ -398,7 +433,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken and Augen balance families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and Trumpf range families are Godot-only.
 
 ## Starting from a settled live question
 
