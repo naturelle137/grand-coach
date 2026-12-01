@@ -65,6 +65,8 @@ mod training;
 pub mod practice_catalogue;
 /// Seeded fresh positions for the side-Ass theme.
 pub mod practice_deals;
+/// Seeded fresh positions for partner overtaking.
+pub mod practice_deals_partner;
 mod view;
 
 pub use coach::{
