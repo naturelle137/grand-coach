@@ -68,7 +68,7 @@ fn from_deal(seed: u64) -> Option<FreshPosition> {
 }
 
 /// The cheapest way for the chosen seat to keep or win the bidding.
-fn bid(legal: &[Action]) -> Option<Action> {
+pub(crate) fn bid(legal: &[Action]) -> Option<Action> {
     legal
         .contains(&Action::Hold)
         .then_some(Action::Hold)

@@ -530,6 +530,14 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh Null suit-exposure question (#636).
+    pub(crate) fn live_null_exposure(view: PlayerView, suit: Suit) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::NullExposure { suit },
+        }
+    }
+
     /// Historical acting seat's view. Unknown Skat remains unknown.
     pub fn view(&self) -> &PlayerView {
         &self.view
