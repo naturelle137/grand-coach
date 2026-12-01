@@ -3414,7 +3414,7 @@ func _compare_lines(compare: Dictionary, view: Dictionary) -> Array[String]:
 	var identity: Dictionary = compare["id"]
 	var lines: Array[String] = [texts.tr_key("godot-compare-title"), texts.tr_key("godot-compare-note")]
 	lines.append_array(_question_lines(kind, identity, view, false))
-	lines.append(texts.tr_key("godot-compare-answer", {"answer": _answer_label(kind, compare["answer"])}))
+	lines.append(texts.tr_key("godot-compare-answer", {"choice": _answer_label(kind, compare["answer"])}))
 	lines.append(texts.tr_key(_response_key(kind, compare["response"])))
 	var proof: Dictionary = compare["evidence"]
 	lines.append_array(_evidence_lines({"evidence": proof["abstich"], "absence": proof["absence"],
@@ -3425,9 +3425,11 @@ func _compare_lines(compare: Dictionary, view: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key("godot-compare-trick", {"cards": ", ".join(played)}))
 	lines.append(texts.tr_key("godot-compare-winner", {"seat": _seat_name(compare["winner"])}))
 	var occurred: bool = compare["occurred"]
-	var key: String = {"Abstich": "godot-compare-abstich", "Overtake": "godot-compare-overtake",
-		"NextLead": "godot-compare-next-lead", "NullOvertake": "godot-compare-null"}[kind]
-	lines.append(texts.tr_key(key + ("-yes" if occurred else "-no"), {"seat": _seat_name(identity["opponent"])}))
+	var keys: Dictionary = {"Abstich": ["godot-compare-abstich-yes", "godot-compare-abstich-no"],
+		"Overtake": ["godot-compare-overtake-yes", "godot-compare-overtake-no"],
+		"NextLead": ["godot-compare-next-lead-yes", "godot-compare-next-lead-no"],
+		"NullOvertake": ["godot-compare-null-yes", "godot-compare-null-no"]}
+	lines.append(texts.tr_key(keys[kind][0 if occurred else 1], {"seat": _seat_name(identity["opponent"])}))
 	return lines
 
 func _toggle_compare() -> void:
