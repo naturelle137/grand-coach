@@ -460,6 +460,9 @@ mod tests {
                     "contract",
                     "reach",
                     "suits",
+                    "trick",
+                    "lacks",
+                    "goal",
                 ] {
                     args.set(name, "x");
                 }
