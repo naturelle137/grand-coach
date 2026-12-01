@@ -241,6 +241,19 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .map(FocusAnswer::Count),
         // The most higher Trumpf that can still be out in the other two hands.
         PracticeFeedback::TrumpfStanding(s) => s.as_ref().map(|s| FocusAnswer::Count(s.max)),
+        // Reached, open or missed, as certain, possible or absent.
+        PracticeFeedback::AugenTarget {
+            threshold, range, ..
+        } => range.as_ref().and_then(|r| {
+            let at = skat_analysis::augen_target::THRESHOLDS
+                .iter()
+                .position(|t| t == threshold)?;
+            Some(match r.settled[at] {
+                skat_analysis::augen_target::Settled::Reached => FocusAnswer::Certain,
+                skat_analysis::augen_target::Settled::Open => FocusAnswer::Possible,
+                skat_analysis::augen_target::Settled::Missed => FocusAnswer::Absent,
+            })
+        }),
         PracticeFeedback::Opposing { bound, left } => {
             left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
         }
@@ -433,7 +446,9 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
         PracticeQuestion::NextLead { .. } => matches!(given, FocusAnswer::NextLead(_)),
-        PracticeQuestion::Consequence { .. } | PracticeQuestion::NullOvertake { .. } => !matches!(
+        PracticeQuestion::Consequence { .. }
+        | PracticeQuestion::NullOvertake { .. }
+        | PracticeQuestion::AugenTarget { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "AugenTarget": "focus-augen-target"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -467,7 +467,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("AugenTarget"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -497,6 +497,9 @@ func _focus_show() -> void:
 					extra.add_child(choice)
 		if question.has("NullOvertake"):
 			for choice in [["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("AugenTarget"):
+			for choice in [["godot-focus-target-reached", "Certain"], ["godot-focus-target-open", "Possible"], ["godot-focus-target-missed", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		if question.has("Consequence"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
@@ -537,6 +540,10 @@ func _focus_show() -> void:
 	elif question.has("TrumpfStanding"):
 		lines.append(texts.tr_key("godot-focus-question-standing", {"card": _card(int(question["TrumpfStanding"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-standing-note"))
+	elif question.has("AugenTarget"):
+		var asked: Dictionary = question["AugenTarget"]
+		lines.append(texts.tr_key("godot-focus-question-target-declarer" if asked["side"] == "Declarer" else "godot-focus-question-target-defenders", {"threshold": int(asked["threshold"])}))
+		lines.append(texts.tr_key("godot-focus-target-note"))
 	elif question.has("Opposing"):
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
@@ -583,6 +590,8 @@ func _focus_show() -> void:
 			lines.append_array(_focus_balance_feedback(feedback["Balance"]))
 		elif feedback.has("TrumpfStanding"):
 			lines.append_array(_focus_standing_feedback(int(question["TrumpfStanding"]["action"]["Play"]), feedback["TrumpfStanding"]))
+		elif feedback.has("AugenTarget"):
+			lines.append_array(_focus_target_feedback(feedback["AugenTarget"]))
 		elif feedback.has("Opposing"):
 			var left = feedback["Opposing"]["left"]
 			if left != null:
@@ -628,6 +637,18 @@ func _focus_balance_feedback(feedback: Dictionary) -> Array[String]:
 	else:
 		var to60: bool = feedback["target"] == "DefendersTo60"
 		lines.append(texts.tr_key("godot-focus-why-balance-defenders", {"augen": int(balance["defenders_augen"]), "trick": won, "goal": 60 if to60 else 31, "lacks": int(balance["defenders_to_60" if to60 else "defenders_to_31"])}))
+	return lines
+
+# Reachable Augen target: the asked side's counting bound from the permitted
+# view; reached, open or out of reach, with the totals it rests on.
+func _focus_target_feedback(feedback: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var range = feedback["range"]
+	if range == null:
+		return lines
+	var at: int = [31, 61, 90].find(int(feedback["threshold"]))
+	lines.append(texts.tr_key({"Reached": "godot-focus-target-reached", "Open": "godot-focus-target-open", "Missed": "godot-focus-target-missed"}[range["settled"][at]]))
+	lines.append(texts.tr_key("godot-focus-why-target-declarer" if feedback["side"] == "Declarer" else "godot-focus-why-target-defenders", {"threshold": int(feedback["threshold"]), "proven": int(range["proven"]), "min": int(range["min"]), "max": int(range["max"])}))
 	return lines
 
 # Higher Trumpf still out: the unseen Trumpf above the named own card and how

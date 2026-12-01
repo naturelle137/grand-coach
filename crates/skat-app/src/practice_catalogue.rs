@@ -4,6 +4,7 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod augen_target;
 mod reserved;
 mod trumpf_standing;
 pub use reserved::{RESERVED_CASES, ValidationSet};
@@ -59,6 +60,9 @@ pub enum PracticeFamily {
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
+    /// Whether 31, 61 or 90 Augen are still open, certain or out of reach for
+    /// a side before the viewer leads (no card is recommended).
+    AugenTarget,
 }
 
 impl PracticeFamily {
@@ -106,8 +110,8 @@ const SIDE_CERTAIN: u8 = 20;
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family.
-pub const PRACTICE_CASES: [PracticeCase; 52] = [
+/// opposing-Trumpf family; 60..=63 are the Augen target family.
+pub const PRACTICE_CASES: [PracticeCase; 56] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -162,6 +166,10 @@ pub const PRACTICE_CASES: [PracticeCase; 52] = [
     PracticeCase { index: 57 },
     PracticeCase { index: 58 },
     PracticeCase { index: 59 },
+    PracticeCase { index: 60 },
+    PracticeCase { index: 61 },
+    PracticeCase { index: 62 },
+    PracticeCase { index: 63 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -227,6 +235,15 @@ pub enum PracticeQuestion {
         /// The own Trumpf as `Action::Play`.
         action: Action,
     },
+    /// The viewer is to lead a fresh trick: is the named threshold (31, 61 or
+    /// 90) of the named side already reached, still open or out of reach? No
+    /// card is recommended.
+    AugenTarget {
+        /// Whose final Augen are asked about.
+        side: TargetSide,
+        /// One of `skat_analysis::augen_target::THRESHOLDS`.
+        threshold: u8,
+    },
     /// The declarer leads: the fewest or most opposing Trumpf that can remain
     /// in the defenders' hands after the named Trumpf lead. No lead is
     /// recommended.
@@ -255,6 +272,15 @@ impl TrumpfBound {
             Self::Most => t.max,
         }
     }
+}
+
+/// Which side a [`PracticeQuestion::AugenTarget`] asks about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TargetSide {
+    /// The declarer's side.
+    Declarer,
+    /// The two defenders together.
+    Defenders,
 }
 
 /// What a [`PracticeQuestion::Balance`] counts.
@@ -343,6 +369,16 @@ pub enum PracticeFeedback {
         target: BalanceTarget,
         /// The shared balance after the named card.
         balance: Option<AugenBalance>,
+    },
+    /// The proven Augen range of the asked side; None means the position or the
+    /// threshold is not supported.
+    AugenTarget {
+        /// The side asked about.
+        side: TargetSide,
+        /// The threshold asked about.
+        threshold: u8,
+        /// The counting bound for that side from the permitted view.
+        range: Option<skat_analysis::augen_target::AugenRange>,
     },
     /// The proven bounds on the opposing Trumpf left; None means the card is
     /// not a legal Trumpf lead of a declarer in a non-Ouvert Farbspiel or Grand.
@@ -462,6 +498,11 @@ impl PracticePosition {
                     Action::Play(card) => augen_balance(&self.view, card),
                     _ => None,
                 },
+            },
+            PracticeQuestion::AugenTarget { side, threshold } => PracticeFeedback::AugenTarget {
+                side,
+                threshold,
+                range: augen_target::range(&self.view, side, threshold),
             },
             PracticeQuestion::Opposing { action, bound } => PracticeFeedback::Opposing {
                 bound,
@@ -643,6 +684,7 @@ impl PracticePosition {
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
+            | PracticeQuestion::AugenTarget { .. }
             | PracticeQuestion::TrumpfStanding { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
@@ -728,6 +770,10 @@ impl PracticeCase {
                 "opposing-trumpf.changed",
                 "opposing-trumpf.boundary",
                 "opposing-trumpf.transfer",
+                "augen-target.intro",
+                "augen-target.changed",
+                "augen-target.boundary",
+                "augen-target.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -772,6 +818,7 @@ impl PracticeCase {
             48..=51 => return Some(AugenBalance),
             52..=55 => return Some(TrumpfStanding),
             56..=59 => return Some(OpposingTrumpf),
+            60..=63 => return Some(AugenTarget),
             _ => {}
         }
         if self.index >= 12 {
@@ -852,6 +899,7 @@ impl PracticeCase {
             definition.question,
             PracticeQuestion::Balance { .. }
                 | PracticeQuestion::Opposing { .. }
+                | PracticeQuestion::AugenTarget { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
         ) {
             view.phase == Phase::Spiel
@@ -2130,6 +2178,7 @@ impl PracticeCase {
             48..=51 => return Ok(self.augen_balance_definition(d)),
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
+            60..=63 => return Ok(augen_target::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -3966,7 +4015,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 50] = [
+            const DEALS_V1: [u64; 54] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4017,6 +4066,10 @@ mod tests {
                 2098691705147192364,
                 15960301902783609660,
                 8842415848071700072,
+                3599889655182614136,
+                4239788963826247012,
+                12542590317180492760,
+                13496643605662103508,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

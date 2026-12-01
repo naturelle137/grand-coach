@@ -114,7 +114,13 @@ fn reference(id: &str) -> Vec<O> {
         | "opposing-trumpf.intro"
         | "opposing-trumpf.changed"
         | "opposing-trumpf.boundary"
-        | "opposing-trumpf.transfer" => vec![],
+        | "opposing-trumpf.transfer"
+        // Augen target: the completed tricks and the unknown Skat are the whole
+        // question, so no single accepted set follows from the evidence.
+        | "augen-target.intro"
+        | "augen-target.changed"
+        | "augen-target.boundary"
+        | "augen-target.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

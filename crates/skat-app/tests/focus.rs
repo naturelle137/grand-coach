@@ -695,3 +695,45 @@ fn opposing_trumpf_family_scores_hand_derived_counts_and_rejects_other_shapes() 
     assert_eq!(s.focus_view().unwrap().number, 1);
     assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
 }
+
+// Hand-derived references: docs/practice-catalogue.md (Augen target family).
+#[test]
+fn augen_target_family_scores_hand_derived_statuses_and_rejects_counts() {
+    // Open (intro), out of reach (changed), open only by the Skat (boundary),
+    // reached (transfer): possible, absent, possible, certain.
+    let answers = [R::Possible, R::Absent, R::Possible, R::Certain];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::AugenTarget, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::AugenTarget { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        let wrong = [R::Possible, R::Absent, R::Certain]
+            .into_iter()
+            .find(|&a| a != answer)
+            .unwrap();
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(wrong));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        for other in [R::Count(0), R::Value(61)] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
