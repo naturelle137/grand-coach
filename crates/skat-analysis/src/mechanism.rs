@@ -830,7 +830,7 @@ impl Places {
 
 /// Whether the `unseen` cards can fill `slots` exactly: the sizes add up,
 /// and for every set of slots the cards allowed only there fit into them.
-fn hall(slots: &[Slot], unseen: CardSet) -> bool {
+pub(crate) fn hall(slots: &[Slot], unseen: CardSet) -> bool {
     let total: usize = slots.iter().map(|s| usize::from(s.size)).sum();
     if total != unseen.len() {
         return false;
