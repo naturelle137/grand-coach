@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "TrickNews": "focus-trick-news"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -541,6 +541,9 @@ func _focus_show() -> void:
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-opposing-note"))
+	elif question.has("TrickNews"):
+		lines.append(texts.tr_key("godot-focus-question-news"))
+		lines.append(texts.tr_key("godot-focus-news-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
@@ -589,6 +592,8 @@ func _focus_show() -> void:
 				lines.append(texts.tr_key("godot-focus-why-opposing", {"min": int(left["min"]), "max": int(left["max"])}))
 				if left["none_left"]:
 					lines.append(texts.tr_key("godot-focus-opposing-none"))
+		elif feedback.has("TrickNews"):
+			lines.append_array(_focus_news_feedback(feedback["TrickNews"]))
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:
@@ -643,6 +648,29 @@ func _focus_standing_feedback(card: int, standing: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-standing-exact", args))
 	else:
 		lines.append(texts.tr_key("godot-focus-why-standing-skat", args))
+	return lines
+
+# Trick news: the voids and Trumpf ranges the last trick newly proved for the
+# two other seats, from the leading seat's view only.
+func _focus_news_feedback(news: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if news == null:
+		return lines
+	var shown := false
+	for shift in news["trumpf"]:
+		var seat: String = shift["seat"]
+		var follow = news["new_voids"][["Vorhand", "Mittelhand", "Hinterhand"].find(seat)]
+		var before: Dictionary = shift["before"]
+		var after: Dictionary = shift["after"]
+		var moved: bool = int(after["min"]) != maxi(int(before["min"]) - int(shift["played_trumpf"]), 0) or int(after["max"]) != maxi(int(before["max"]) - int(shift["played_trumpf"]), 0)
+		if follow != null:
+			lines.append(texts.tr_key("godot-focus-why-news-void", {"seat": _seat_name(seat), "class": _class_name(follow)}))
+			shown = true
+		if moved:
+			lines.append(texts.tr_key("godot-focus-why-news-range", {"seat": _seat_name(seat), "min": int(after["min"]), "max": int(after["max"]), "before": "%d-%d" % [int(before["min"]), int(before["max"])]}))
+			shown = true
+	if not shown:
+		lines.append(texts.tr_key("godot-focus-why-news-none"))
 	return lines
 
 # Hand structure and game value: a permitted pre-play view of one seat, the

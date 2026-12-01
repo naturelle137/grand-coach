@@ -114,7 +114,12 @@ fn reference(id: &str) -> Vec<O> {
         | "opposing-trumpf.intro"
         | "opposing-trumpf.changed"
         | "opposing-trumpf.boundary"
-        | "opposing-trumpf.transfer" => vec![],
+        | "opposing-trumpf.transfer"
+        // Last trick news: the trick and the own hand are the whole question.
+        | "trick-news.intro"
+        | "trick-news.changed"
+        | "trick-news.boundary"
+        | "trick-news.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

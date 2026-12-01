@@ -307,6 +307,39 @@ anchors: view, prompt and feedback are identical. The observation step is
 omitted: the named lead and the tricks are the whole question, so no accepted
 set follows from the evidence. No efficacy claim is made.
 
+A thirteenth family, what the last trick newly proved (seeds 560-563,
+revision 1), is the view of the seat that leads after a completed trick
+(`skat_analysis::trick_news::trick_news`). It asks one exact count per case: for
+how many of the **other two seats** the trick proved something new, either a
+void the seat had not shown before (a Trumpf or one side suit it did not follow)
+or a Trumpf range (fewest and most Trumpf it can hold over every distribution
+that fits the view) that moved by more than its own Trumpf play alone explains.
+A seat that played a Trumpf holds one fewer by that play, which is no news. **0**
+is an explicit answer: the trick proved nothing new. Every case is a Hand game
+whose first trick was just completed; the viewer won it, so the unknown Skat
+stays in every distribution. The earlier range is that of the position before
+the trick, rebuilt from the same view; no hidden card is used, so alternate
+hidden deals give the same prompt and feedback. The answer reuses
+`FocusAnswer::Count`, so stored histories need no migration and reopen
+unchanged. The feedback names each void and each moved range (before and after)
+and recommends no card.
+
+| Stable ID | Seed | Role / game / viewer | Independent answer and reason |
+| --- | --- | --- | --- |
+| `trick-news.intro` | 560 | Introduction / Herz, V declarer; V leads Kreuz Ass | M plays Kreuz 7, H plays Pik 8 and so has no Kreuz: a new void. V holds Herz Ass, 10, König and the Pik Bube, so seven Trumpf are unseen (three Buben, Herz Dame, 9, 8, 7); each of M and H can hold 0 to 7 before and after the trick (M may still keep a Kreuz, so all seven can lie with it). Only H is news: **1**. |
+| `trick-news.changed` | 561 | Changed / Herz, V declarer; V leads Herz Ass | M follows with the König, H plays Kreuz 7 and so has no Trumpf. Six Trumpf are unseen (Herz Dame, 9, 8, 7, the Herz and Karo Bube) and lie with M or in the Skat (two cards at most), so M holds **4** to 6. Before the trick M could hold 0 to 7; the König alone would make it 0 to 6. H: a new void in Trumpf and 0 to 0. Both seats are news: **2**. |
+| `trick-news.boundary` | 562 | Boundary / Grand, V declarer; V leads Kreuz Ass | M follows with the König, H with the 7: no void is proven. V holds the Kreuz and Pik Bube, so the Herz and Karo Bube are unseen and each of M and H can hold 0 to 2 before and after. Nothing is news: **0**. |
+| `trick-news.transfer` | 563 | Changed / Karo (not used elsewhere in the family), H declarer, viewer M (a defender) | V leads the Pik Ass; M, void in Pik, wins with Karo 7 and leads; H plays Kreuz 7 and so has no Pik. All six unseen Pik lie with V or in the Skat, so V holds at least four of them and at most five of its nine cards are Trumpf (0 to 5 instead of 0 to 7). Seven Trumpf are unseen, and H's nine cards can hold at most seven non-Trumpf non-Pik cards, so H holds at least **2** Trumpf (2 to 7). H is a new void and a moved range, V a moved range: **2**. |
+
+The tests check the four answers and the eight ranges by hand, enumerate every
+distribution of the unseen cards over the two hands and the Skat that respects
+the proven voids (before and after the trick), and replay 300 alternate hidden
+deals that complete the same anchors: the view, prompt and feedback are
+identical and the real Trumpf counts stay inside the hand-written ranges. A
+position with a card on the table or without a completed trick has no news. The
+observation step is omitted: the trick and the own hand are the whole question,
+so no accepted set follows from the evidence. No efficacy claim is made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -357,7 +390,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all twelve families plus the original fixed
+The existing training entry offers all thirteen families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -422,6 +455,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Augen balance | none: the step is omitted |
 | Higher Trumpf still out | none: the step is omitted |
 | Opposing Trumpf | none: the step is omitted |
+| Last trick news | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
@@ -459,7 +493,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf and opposing-Trumpf families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance, higher-Trumpf, opposing-Trumpf and trick-news families are Godot-only.
 
 ## Starting from a settled live question
 

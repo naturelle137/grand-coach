@@ -5,6 +5,7 @@
 //! No session or learning-history format is changed by this catalogue.
 
 mod reserved;
+pub(crate) mod trick_news;
 mod trumpf_standing;
 pub use reserved::{RESERVED_CASES, ValidationSet};
 
@@ -59,6 +60,9 @@ pub enum PracticeFamily {
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
+    /// What the last completed trick newly proved about the other two seats,
+    /// asked of the leading seat (no card is recommended).
+    TrickNews,
 }
 
 impl PracticeFamily {
@@ -106,8 +110,8 @@ const SIDE_CERTAIN: u8 = 20;
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family.
-pub const PRACTICE_CASES: [PracticeCase; 52] = [
+/// opposing-Trumpf family; 60..=63 are the trick-news family.
+pub const PRACTICE_CASES: [PracticeCase; 56] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -162,6 +166,10 @@ pub const PRACTICE_CASES: [PracticeCase; 52] = [
     PracticeCase { index: 57 },
     PracticeCase { index: 58 },
     PracticeCase { index: 59 },
+    PracticeCase { index: 60 },
+    PracticeCase { index: 61 },
+    PracticeCase { index: 62 },
+    PracticeCase { index: 63 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -235,6 +243,13 @@ pub enum PracticeQuestion {
         action: Action,
         /// Which bound is counted.
         bound: TrumpfBound,
+    },
+    /// The leading seat: for how many of the other two seats the completed
+    /// trick newly proved a void or moved the Trumpf range beyond that seat's
+    /// own Trumpf play. No card is recommended.
+    TrickNews {
+        /// Number of completed tricks; the trick asked about is the last.
+        completed: u8,
     },
 }
 
@@ -355,6 +370,9 @@ pub enum PracticeFeedback {
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
     TrumpfStanding(Option<skat_analysis::standing::Standing>),
+    /// What the last completed trick newly proved; None means the position is
+    /// no lead after a completed trick of a non-Ouvert, non-Null game.
+    TrickNews(Option<skat_analysis::trick_news::TrickNews>),
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -470,6 +488,9 @@ impl PracticePosition {
                     _ => None,
                 },
             },
+            PracticeQuestion::TrickNews { .. } => {
+                PracticeFeedback::TrickNews(skat_analysis::trick_news::trick_news(&self.view))
+            }
             PracticeQuestion::TrumpfStanding { action } => {
                 PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
             }
@@ -643,6 +664,7 @@ impl PracticePosition {
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
+            | PracticeQuestion::TrickNews { .. }
             | PracticeQuestion::TrumpfStanding { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
@@ -728,6 +750,10 @@ impl PracticeCase {
                 "opposing-trumpf.changed",
                 "opposing-trumpf.boundary",
                 "opposing-trumpf.transfer",
+                "trick-news.intro",
+                "trick-news.changed",
+                "trick-news.boundary",
+                "trick-news.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -772,6 +798,7 @@ impl PracticeCase {
             48..=51 => return Some(AugenBalance),
             52..=55 => return Some(TrumpfStanding),
             56..=59 => return Some(OpposingTrumpf),
+            60..=63 => return Some(TrickNews),
             _ => {}
         }
         if self.index >= 12 {
@@ -852,6 +879,7 @@ impl PracticeCase {
             definition.question,
             PracticeQuestion::Balance { .. }
                 | PracticeQuestion::Opposing { .. }
+                | PracticeQuestion::TrickNews { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
         ) {
             view.phase == Phase::Spiel
@@ -2130,6 +2158,7 @@ impl PracticeCase {
             48..=51 => return Ok(self.augen_balance_definition(d)),
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
+            60..=63 => return Ok(trick_news::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -3966,7 +3995,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 50] = [
+            const DEALS_V1: [u64; 54] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4017,6 +4046,10 @@ mod tests {
                 2098691705147192364,
                 15960301902783609660,
                 8842415848071700072,
+                14225443994446313668,
+                8456017091617866944,
+                3397326900904664756,
+                45015009316295000,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

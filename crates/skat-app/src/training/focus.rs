@@ -241,6 +241,10 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .map(FocusAnswer::Count),
         // The most higher Trumpf that can still be out in the other two hands.
         PracticeFeedback::TrumpfStanding(s) => s.as_ref().map(|s| FocusAnswer::Count(s.max)),
+        // The number of other seats the completed trick newly proved something about.
+        PracticeFeedback::TrickNews(n) => n
+            .as_ref()
+            .map(|n| FocusAnswer::Count(crate::practice_catalogue::trick_news::seats_with_news(n))),
         PracticeFeedback::Opposing { bound, left } => {
             left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
         }
@@ -428,7 +432,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::Discard { .. }
         | PracticeQuestion::Balance { .. }
         | PracticeQuestion::TrumpfStanding { .. }
-        | PracticeQuestion::Opposing { .. } => {
+        | PracticeQuestion::Opposing { .. }
+        | PracticeQuestion::TrickNews { .. } => {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
