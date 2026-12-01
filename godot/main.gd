@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullExposure": "focus-null-exposure"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "NullExposure": "focus-null-exposure"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -467,7 +467,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullExposure"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("NullExposure"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -497,6 +497,9 @@ func _focus_show() -> void:
 					extra.add_child(choice)
 		if question.has("NullOvertake") or question.has("NullExposure"):
 			for choice in [["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("NullStay"):
+			for choice in [["godot-focus-null-stay-possible", "Possible"], ["godot-focus-null-stay-certain", "Certain"], ["godot-focus-null-stay-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		if question.has("Consequence"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
@@ -547,6 +550,9 @@ func _focus_show() -> void:
 	elif question.has("NullExposure"):
 		lines.append(texts.tr_key("godot-focus-question-null-exposure", {"suit": _suit_name(["Kreuz", "Pik", "Herz", "Karo"].find(question["NullExposure"]["suit"]))}))
 		lines.append(texts.tr_key("godot-focus-null-exposure-note"))
+	elif question.has("NullStay"):
+		lines.append(texts.tr_key("godot-focus-question-null-stay", {"card": _card(int(question["NullStay"]["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-null-stay-prompt-note"))
 	elif question.has("NullOvertake"):
 		lines.append(texts.tr_key("godot-focus-question-null-overtake", {"card": _card(int(question["NullOvertake"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-null-overtake-prompt-note"))
@@ -603,6 +609,13 @@ func _focus_show() -> void:
 				var args := {"suit": _suit_name(int(exposure["lowest"]) / 8), "lowest": _card(int(exposure["lowest"])), "cards": _focus_cards(int(exposure["lower"]))}
 				lines.append(texts.tr_key({"Absent": "godot-focus-why-null-exposure-absent", "Possible": "godot-focus-why-null-exposure-possible", "Certain": "godot-focus-why-null-exposure-certain"}[exposure["exposure"]], args))
 			lines.append(texts.tr_key("godot-focus-null-exposure-limit"))
+		elif feedback.has("NullStay"):
+			var stay = feedback["NullStay"]
+			if stay != null:
+				lines.append(texts.tr_key({"Never": "godot-focus-null-stay-absent", "Possible": "godot-focus-null-stay-possible", "Certain": "godot-focus-null-stay-certain"}[stay["outcome"]]))
+				if stay["partner_between"]:
+					lines.append(texts.tr_key("godot-focus-null-stay-between"))
+			lines.append(texts.tr_key("godot-focus-null-stay-note"))
 		elif feedback.has("NullOvertake"):
 			var overtake = feedback["NullOvertake"]
 			if overtake != null:
