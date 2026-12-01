@@ -114,7 +114,12 @@ fn reference(id: &str) -> Vec<O> {
         | "opposing-trumpf.intro"
         | "opposing-trumpf.changed"
         | "opposing-trumpf.boundary"
-        | "opposing-trumpf.transfer" => vec![],
+        | "opposing-trumpf.transfer"
+        // Null suit exposure: the own cards and the own discard are the whole question.
+        | "null-exposure.intro"
+        | "null-exposure.changed"
+        | "null-exposure.boundary"
+        | "null-exposure.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

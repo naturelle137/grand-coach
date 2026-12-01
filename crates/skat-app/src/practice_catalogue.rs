@@ -4,6 +4,7 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod null_exposure;
 mod reserved;
 mod trumpf_standing;
 pub use reserved::{RESERVED_CASES, ValidationSet};
@@ -59,6 +60,10 @@ pub enum PracticeFamily {
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
+    /// Whether a low lead of a held suit can be undercut by an unseen lower
+    /// card of the defenders, for the Null declarer before the lead (no card
+    /// is recommended).
+    NullExposure,
 }
 
 impl PracticeFamily {
@@ -106,8 +111,8 @@ const SIDE_CERTAIN: u8 = 20;
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family.
-pub const PRACTICE_CASES: [PracticeCase; 52] = [
+/// opposing-Trumpf family; 60..=63 are the Null suit-exposure family.
+pub const PRACTICE_CASES: [PracticeCase; 56] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -162,6 +167,10 @@ pub const PRACTICE_CASES: [PracticeCase; 52] = [
     PracticeCase { index: 57 },
     PracticeCase { index: 58 },
     PracticeCase { index: 59 },
+    PracticeCase { index: 60 },
+    PracticeCase { index: 61 },
+    PracticeCase { index: 62 },
+    PracticeCase { index: 63 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -226,6 +235,13 @@ pub enum PracticeQuestion {
     TrumpfStanding {
         /// The own Trumpf as `Action::Play`.
         action: Action,
+    },
+    /// Null declarer before the lead: can a defender hold an unseen card
+    /// lower than every own card of this held suit? Answered by ability only
+    /// (possible, certain or absent); no card is recommended.
+    NullExposure {
+        /// The held suit.
+        suit: Suit,
     },
     /// The declarer leads: the fewest or most opposing Trumpf that can remain
     /// in the defenders' hands after the named Trumpf lead. No lead is
@@ -355,6 +371,9 @@ pub enum PracticeFeedback {
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
     TrumpfStanding(Option<skat_analysis::standing::Standing>),
+    /// The exposure of the named suit; None means the suit is not held or the
+    /// position is not a non-Ouvert Null declarer's lead.
+    NullExposure(Option<skat_analysis::null_exposure::SuitExposure>),
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -472,6 +491,9 @@ impl PracticePosition {
             },
             PracticeQuestion::TrumpfStanding { action } => {
                 PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
+            }
+            PracticeQuestion::NullExposure { suit } => {
+                PracticeFeedback::NullExposure(null_exposure::exposure(&self.view, suit))
             }
             PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
                 preplay::commitment(&self.view)
@@ -644,6 +666,7 @@ impl PracticePosition {
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrumpfStanding { .. }
+            | PracticeQuestion::NullExposure { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -728,6 +751,10 @@ impl PracticeCase {
                 "opposing-trumpf.changed",
                 "opposing-trumpf.boundary",
                 "opposing-trumpf.transfer",
+                "null-exposure.intro",
+                "null-exposure.changed",
+                "null-exposure.boundary",
+                "null-exposure.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -772,6 +799,7 @@ impl PracticeCase {
             48..=51 => return Some(AugenBalance),
             52..=55 => return Some(TrumpfStanding),
             56..=59 => return Some(OpposingTrumpf),
+            60..=63 => return Some(NullExposure),
             _ => {}
         }
         if self.index >= 12 {
@@ -853,6 +881,7 @@ impl PracticeCase {
             PracticeQuestion::Balance { .. }
                 | PracticeQuestion::Opposing { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
+                | PracticeQuestion::NullExposure { .. }
         ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
@@ -2130,6 +2159,7 @@ impl PracticeCase {
             48..=51 => return Ok(self.augen_balance_definition(d)),
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
+            60..=63 => return Ok(null_exposure::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -3966,7 +3996,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 50] = [
+            const DEALS_V1: [u64; 54] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4017,6 +4047,10 @@ mod tests {
                 2098691705147192364,
                 15960301902783609660,
                 8842415848071700072,
+                11489532200264376080,
+                10341552579006379544,
+                5909792932057947260,
+                2381295467314669612,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
