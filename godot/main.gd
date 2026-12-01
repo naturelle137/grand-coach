@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "FollowSuit": "focus-follow-suit"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -467,7 +467,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("FollowSuit"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -505,6 +505,14 @@ func _focus_show() -> void:
 			var asked: Dictionary = question["PublicReading"]
 			var names := {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}
 			for choice in [["godot-focus-reading-possible", "Possible"], ["godot-focus-reading-certain", "Certain"], ["godot-focus-reading-absent", "Absent"]]:
+				var button := Button.new()
+				button.text = texts.tr_key(choice[0], names)
+				button.pressed.connect(_training_command.bind({"Answer": choice[1]}))
+				extra.add_child(button)
+		if question.has("FollowSuit"):
+			var asked: Dictionary = question["FollowSuit"]
+			var names := {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}
+			for choice in [["godot-focus-follow-possible", "Possible"], ["godot-focus-follow-certain", "Certain"], ["godot-focus-follow-absent", "Absent"]]:
 				var button := Button.new()
 				button.text = texts.tr_key(choice[0], names)
 				button.pressed.connect(_training_command.bind({"Answer": choice[1]}))
@@ -552,6 +560,11 @@ func _focus_show() -> void:
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-opposing-note"))
+	elif question.has("FollowSuit"):
+		var asked: Dictionary = question["FollowSuit"]
+		var names := {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}
+		lines.append(texts.tr_key("godot-focus-question-follow", names))
+		lines.append(texts.tr_key("godot-focus-follow-note", names))
 	elif question.has("PublicReading"):
 		var asked: Dictionary = question["PublicReading"]
 		lines.append(texts.tr_key("godot-focus-question-reading", {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}))
@@ -607,6 +620,8 @@ func _focus_show() -> void:
 				lines.append(texts.tr_key("godot-focus-why-opposing", {"min": int(left["min"]), "max": int(left["max"])}))
 				if left["none_left"]:
 					lines.append(texts.tr_key("godot-focus-opposing-none"))
+		elif feedback.has("FollowSuit"):
+			lines.append_array(_focus_follow_feedback(feedback["FollowSuit"]))
 		elif feedback.has("PublicReading"):
 			lines.append_array(_focus_reading_feedback(feedback["PublicReading"]))
 		elif feedback.has("NextLead"):
@@ -688,6 +703,23 @@ func _focus_reading_feedback(evidence: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-reading-public", {"seat": seat, "status": texts.tr_key(status[evidence["public"][index]])}))
 		if evidence["sharpened"][index]:
 			lines.append(texts.tr_key("godot-focus-why-reading-sharpened", {"seat": seat, "status": texts.tr_key(status[evidence["private"][index]])}))
+	lines.append(texts.tr_key("godot-focus-reading-skat"))
+	return lines
+
+# Follow suit: the cards of the suit the leader has not seen and the status of
+# both other seats. Evidence only; no card is recommended.
+func _focus_follow_feedback(evidence: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if evidence == null:
+		return lines
+	var suit := _suit_name(SUITS[evidence["suit"]])
+	if int(evidence["unseen"]) == 0:
+		lines.append(texts.tr_key("godot-focus-why-follow-none", {"suit": suit}))
+	else:
+		lines.append(texts.tr_key("godot-focus-why-follow-unseen", {"suit": suit, "cards": _focus_cards(int(evidence["unseen"]))}))
+	var status := {"Possible": "godot-focus-reading-status-possible", "Certain": "godot-focus-reading-status-certain", "Absent": "godot-focus-reading-status-absent"}
+	for entry in evidence["seats"]:
+		lines.append(texts.tr_key("godot-focus-why-follow-seat", {"seat": _seat_name(entry[0]), "status": texts.tr_key(status[entry[1]])}))
 	lines.append(texts.tr_key("godot-focus-reading-skat"))
 	return lines
 

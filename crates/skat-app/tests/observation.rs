@@ -139,7 +139,13 @@ fn reference(id: &str) -> Vec<O> {
         | "public-reading.intro"
         | "public-reading.changed"
         | "public-reading.boundary"
-        | "public-reading.transfer" => vec![],
+        | "public-reading.transfer"
+        // Follow suit: the own hand, the earlier tricks, the voids and the
+        // unknown Skat are the question; no single accepted set follows.
+        | "follow-suit.intro"
+        | "follow-suit.changed"
+        | "follow-suit.boundary"
+        | "follow-suit.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }
