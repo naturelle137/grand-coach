@@ -43,7 +43,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "OpposingTrumpf": "focus-opposing-trumpf"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -532,6 +532,10 @@ func _focus_show() -> void:
 		var asked: Dictionary = question["Balance"]
 		lines.append(texts.tr_key({"DeclarerTo61": "godot-focus-question-balance-61", "DefendersTo60": "godot-focus-question-balance-60", "DefendersTo31": "godot-focus-question-balance-31"}[asked["target"]], {"card": _card(int(asked["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-balance-note"))
+	elif question.has("Opposing"):
+		var asked: Dictionary = question["Opposing"]
+		lines.append(texts.tr_key("godot-focus-question-opposing-" + ("fewest" if asked["bound"] == "Fewest" else "most"), {"card": _card(int(asked["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-opposing-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
@@ -572,6 +576,12 @@ func _focus_show() -> void:
 					lines.append(texts.tr_key("training-void-seats", {"seats": ", ".join(names)}))
 		elif feedback.has("Balance"):
 			lines.append_array(_focus_balance_feedback(feedback["Balance"]))
+		elif feedback.has("Opposing"):
+			var left = feedback["Opposing"]["left"]
+			if left != null:
+				lines.append(texts.tr_key("godot-focus-why-opposing", {"min": int(left["min"]), "max": int(left["max"])}))
+				if left["none_left"]:
+					lines.append(texts.tr_key("godot-focus-opposing-none"))
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:

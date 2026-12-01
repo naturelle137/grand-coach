@@ -103,7 +103,12 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.intro"
         | "augen-balance.changed"
         | "augen-balance.boundary"
-        | "augen-balance.transfer" => vec![],
+        | "augen-balance.transfer"
+        // Opposing Trumpf: the named lead and the tricks are the whole question.
+        | "opposing-trumpf.intro"
+        | "opposing-trumpf.changed"
+        | "opposing-trumpf.boundary"
+        | "opposing-trumpf.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }
