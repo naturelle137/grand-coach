@@ -828,39 +828,6 @@ impl Places {
     }
 }
 
-impl Places {
-    /// Fewest and most cards of `trumps` a hidden-place seat can hold over
-    /// all consistent distributions; `None` for the viewing seat (no hidden
-    /// place) or if none fits.
-    pub(crate) fn trumpf_range(&self, seat: Seat, trumps: CardSet) -> Option<(u8, u8)> {
-        let index = self
-            .slots
-            .iter()
-            .position(|s| s.place == Place::Seat(seat))?;
-        let slot = self.slots[index];
-        let known = (self.known[seat.index()] & trumps).len() as u8;
-        let mut range: Option<(u8, u8)> = None;
-        for n in 0..=slot.size {
-            let mut slots = self.slots.clone();
-            slots[index] = Slot {
-                size: n,
-                allowed: slot.allowed & trumps,
-                ..slot
-            };
-            slots.push(Slot {
-                size: slot.size - n,
-                allowed: slot.allowed - trumps,
-                ..slot
-            });
-            if hall(&slots, self.unseen) {
-                let held = known + n;
-                range = Some(range.map_or((held, held), |(lo, hi)| (lo.min(held), hi.max(held))));
-            }
-        }
-        range
-    }
-}
-
 /// Whether the `unseen` cards can fill `slots` exactly: the sizes add up,
 /// and for every set of slots the cards allowed only there fit into them.
 pub(crate) fn hall(slots: &[Slot], unseen: CardSet) -> bool {
@@ -960,6 +927,14 @@ pub struct DeclarerTrumpf {
 /// about the best lead. Refuses other roles, phases, Null, Ouvert, non-leads
 /// and inconsistent views.
 pub fn declarer_trumpf(view: &PlayerView) -> Option<DeclarerTrumpf> {
+    let (places, declarer, trumps) = leading_defender(view)?;
+    let (min, max) = places.trumpf_range(declarer, trumps)?;
+    Some(DeclarerTrumpf { min, max })
+}
+
+/// The places, the declarer and the Trumpf of a leading defender's view in a
+/// non-Ouvert Farbspiel or Grand; `None` for any other view.
+pub(crate) fn leading_defender(view: &PlayerView) -> Option<(Places, Seat, CardSet)> {
     let contract = view.contract?;
     let declarer = view.declarer?;
     if contract.ouvert
@@ -972,9 +947,41 @@ pub fn declarer_trumpf(view: &PlayerView) -> Option<DeclarerTrumpf> {
     {
         return None;
     }
-    let places = Places::of(view)?;
-    let (min, max) = places.trumpf_range(declarer, contract.game.trumps())?;
-    Some(DeclarerTrumpf { min, max })
+    Some((Places::of(view)?, declarer, contract.game.trumps()))
+}
+
+impl Places {
+    /// Fewest and most Trumpf `seat` can hold over all consistent
+    /// distributions. The unknown Skat and the other seat are separate
+    /// places. `None` if `seat` has no place.
+    pub(crate) fn trumpf_range(&self, seat: Seat, trumps: CardSet) -> Option<(u8, u8)> {
+        let index = self
+            .slots
+            .iter()
+            .position(|s| s.place == Place::Seat(seat))?;
+        let slot = self.slots[index];
+        let known = (self.known[seat.index()] & trumps).len() as u8;
+        let mut range: Option<(u8, u8)> = None;
+        for n in 0..=slot.size {
+            let mut slots = self.slots.clone();
+            slots[index] = Slot {
+                size: n,
+                allowed: slot.allowed & trumps,
+                ..slot
+            };
+            slots.push(Slot {
+                size: slot.size - n,
+                allowed: slot.allowed - trumps,
+                ..slot
+            });
+            if hall(&slots, self.unseen) {
+                let count = known + n;
+                range =
+                    Some(range.map_or((count, count), |(lo, hi)| (lo.min(count), hi.max(count))));
+            }
+        }
+        range
+    }
 }
 
 /// Bounds on the opposing Trumpf left in the defenders' hands once both
