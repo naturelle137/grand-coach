@@ -42,7 +42,7 @@ mod learning_io;
 mod live_abstich;
 pub use live_abstich::{
     LiveAbstichAction, LiveAbstichEntry, LiveAbstichId, LiveAbstichObservation, LiveAbstichView,
-    LiveKind, LiveObservationEntry,
+    LiveCompareView, LiveEvidence, LiveKind, LiveObservationEntry,
 };
 mod mechanism_responses;
 mod neural;

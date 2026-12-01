@@ -1315,3 +1315,20 @@ godot-null-overtake-title = Live question: can a later defender take the trick
 godot-live-response-null-other = Differs from what the analysis shows for the later defenders
 godot-learning-null-overtake = Live question whether a later defender can take the trick ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 godot-learning-null-overtake-observations = Observation responses (live question whether a later defender can take the trick): { $responses } recorded, { $chosen } named ({ $matching } named by the analysis), { $unaided } named without help ({ $unaided_matching } named by the analysis), { $skipped } skipped. Counts only; the answers above are unaffected.
+
+# Comparison with the trick that was played (#558)
+godot-compare-start = Compare with the played trick
+godot-compare-close = Close the comparison
+godot-compare-title = Look back at your live question
+godot-compare-note = One trick was played. What did not happen does not refute a possibility, and what did happen does not prove one. This changes no answer, score or history entry and recommends no card.
+godot-compare-answer = Your answer: { $answer }
+godot-compare-trick = The trick as played: { $cards }
+godot-compare-winner = Trick winner: { $seat }.
+godot-compare-abstich-yes = { $seat } played a Trumpf in this trick.
+godot-compare-abstich-no = { $seat } did not play a Trumpf in this trick.
+godot-compare-overtake-yes = { $seat } took the trick from the declarer.
+godot-compare-overtake-no = { $seat } did not take the trick from the declarer.
+godot-compare-next-lead-yes = The trick winner leads the next trick, as the exact result stated.
+godot-compare-next-lead-no = The trick winner differs from the exact result stated.
+godot-compare-null-yes = A defender took the trick.
+godot-compare-null-no = No defender took the trick.
