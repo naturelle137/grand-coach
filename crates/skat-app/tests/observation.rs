@@ -139,6 +139,12 @@ fn reference(id: &str) -> Vec<O> {
         | "null-exposure.changed"
         | "null-exposure.boundary"
         | "null-exposure.transfer" => vec![],
+        // Public reading: the played cards, the seat order and the own hand are
+        // the question; no single accepted set follows from the evidence.
+        | "public-reading.intro"
+        | "public-reading.changed"
+        | "public-reading.boundary"
+        | "public-reading.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "NullExposure": "focus-null-exposure"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -467,7 +467,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("NullExposure"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -501,6 +501,14 @@ func _focus_show() -> void:
 		if question.has("NullStay"):
 			for choice in [["godot-focus-null-stay-possible", "Possible"], ["godot-focus-null-stay-certain", "Certain"], ["godot-focus-null-stay-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("PublicReading"):
+			var asked: Dictionary = question["PublicReading"]
+			var names := {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}
+			for choice in [["godot-focus-reading-possible", "Possible"], ["godot-focus-reading-certain", "Certain"], ["godot-focus-reading-absent", "Absent"]]:
+				var button := Button.new()
+				button.text = texts.tr_key(choice[0], names)
+				button.pressed.connect(_training_command.bind({"Answer": choice[1]}))
+				extra.add_child(button)
 		if question.has("Consequence"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
@@ -544,6 +552,10 @@ func _focus_show() -> void:
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-opposing-note"))
+	elif question.has("PublicReading"):
+		var asked: Dictionary = question["PublicReading"]
+		lines.append(texts.tr_key("godot-focus-question-reading", {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}))
+		lines.append(texts.tr_key("godot-focus-reading-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
@@ -598,6 +610,8 @@ func _focus_show() -> void:
 				lines.append(texts.tr_key("godot-focus-why-opposing", {"min": int(left["min"]), "max": int(left["max"])}))
 				if left["none_left"]:
 					lines.append(texts.tr_key("godot-focus-opposing-none"))
+		elif feedback.has("PublicReading"):
+			lines.append_array(_focus_reading_feedback(feedback["PublicReading"]))
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:
@@ -665,6 +679,25 @@ func _focus_standing_feedback(card: int, standing: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-standing-exact", args))
 	else:
 		lines.append(texts.tr_key("godot-focus-why-standing-skat", args))
+	return lines
+
+const SUITS := {"Kreuz": 0, "Pik": 1, "Herz": 2, "Karo": 3}
+
+# Public reading: what the public cards settle per seat and which seats the own
+# cards sharpen. Evidence only; no card is recommended.
+func _focus_reading_feedback(evidence: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if evidence == null:
+		return lines
+	var suit := _suit_name(SUITS[evidence["suit"]])
+	lines.append(texts.tr_key("godot-focus-why-reading-unplayed", {"suit": suit, "cards": _focus_cards(int(evidence["unplayed"]))}))
+	var status := {"Possible": "godot-focus-reading-status-possible", "Certain": "godot-focus-reading-status-certain", "Absent": "godot-focus-reading-status-absent"}
+	for index in 3:
+		var seat := _seat_name(["Vorhand", "Mittelhand", "Hinterhand"][index])
+		lines.append(texts.tr_key("godot-focus-why-reading-public", {"seat": seat, "status": texts.tr_key(status[evidence["public"][index]])}))
+		if evidence["sharpened"][index]:
+			lines.append(texts.tr_key("godot-focus-why-reading-sharpened", {"seat": seat, "status": texts.tr_key(status[evidence["private"][index]])}))
+	lines.append(texts.tr_key("godot-focus-reading-skat"))
 	return lines
 
 # Hand structure and game value: a permitted pre-play view of one seat, the

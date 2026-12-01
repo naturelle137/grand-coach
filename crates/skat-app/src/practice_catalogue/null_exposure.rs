@@ -42,7 +42,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
     let suit = match index {
         // Skat known (Pik Ass, Herz Ass discarded). Lowest own Karo is the 9;
         // Karo 7 and 8 are unseen and so lie in the defenders' hands.
-        64 => {
+        68 => {
             d.anchors[0] = set(&[
                 (Karo, Neun),
                 (Karo, Dame),
@@ -61,7 +61,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         }
         // Skat known (Karo 7 and 8 discarded). Lowest own Karo is the 9 and
         // both lower Karo are the declarer's own discard: nothing is lower.
-        65 => {
+        69 => {
             d.anchors[0] = set(&[
                 (Karo, Neun),
                 (Karo, Koenig),
@@ -80,7 +80,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         }
         // Null Hand, Skat unknown. Lowest own Kreuz is the 8; only the Kreuz 7
         // is lower, and it may lie in the Skat.
-        66 => {
+        70 => {
             d.anchors[0] = set(&[
                 (Kreuz, Acht),
                 (Kreuz, Neun),
@@ -160,7 +160,7 @@ mod tests {
         // (index, id, suit, lowest own card, lower unseen cards, answer, Skat known)
         let reference = [
             (
-                64u8,
+                68u8,
                 "null-exposure.intro",
                 Karo,
                 Card::new(Karo, Neun),
@@ -169,7 +169,7 @@ mod tests {
                 true,
             ),
             (
-                65,
+                69,
                 "null-exposure.changed",
                 Karo,
                 Card::new(Karo, Neun),
@@ -178,7 +178,7 @@ mod tests {
                 true,
             ),
             (
-                66,
+                70,
                 "null-exposure.boundary",
                 Kreuz,
                 Card::new(Kreuz, Acht),
@@ -187,7 +187,7 @@ mod tests {
                 false,
             ),
             (
-                67,
+                71,
                 "null-exposure.transfer",
                 Pik,
                 Card::new(Pik, Zehn),
@@ -265,7 +265,7 @@ mod tests {
             }
         }
         // Another held suit of the same view is a different question.
-        let p = PracticeCase { index: 66 }.position().unwrap();
+        let p = PracticeCase { index: 70 }.position().unwrap();
         let ask = PracticePosition {
             view: p.view.clone(),
             question: PracticeQuestion::NullExposure { suit: Herz },
