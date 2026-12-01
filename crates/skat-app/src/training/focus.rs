@@ -17,6 +17,7 @@ use crate::practice_catalogue::{
     PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
 use skat_analysis::mechanism::{NextLead, Overtaking};
+use skat_analysis::partner_takes::PartnerTakes;
 use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -239,6 +240,11 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .as_ref()
             .and_then(|b| target.count(b))
             .map(FocusAnswer::Count),
+        PracticeFeedback::PartnerLead(t) => t.map(|t| match t {
+            PartnerTakes::Absent => FocusAnswer::Absent,
+            PartnerTakes::Possible => FocusAnswer::Possible,
+            PartnerTakes::Certain => FocusAnswer::Certain,
+        }),
         PracticeFeedback::NullOvertake(o) => o.as_ref().map(|o| match o.outcome {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -426,7 +432,9 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
         PracticeQuestion::NextLead { .. } => matches!(given, FocusAnswer::NextLead(_)),
-        PracticeQuestion::Consequence { .. } | PracticeQuestion::NullOvertake { .. } => !matches!(
+        PracticeQuestion::Consequence { .. }
+        | PracticeQuestion::NullOvertake { .. }
+        | PracticeQuestion::PartnerLead { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

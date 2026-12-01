@@ -4,6 +4,7 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod partner_lead;
 mod reserved;
 pub use reserved::{RESERVED_CASES, ValidationSet};
 
@@ -15,6 +16,7 @@ pub use skat_analysis::mechanism::{
     Certainty, Mechanism, MechanismKind, NextLead, NullOvertake, Overtaking,
 };
 use skat_analysis::mechanism::{absence, augen_balance, mechanisms, next_lead, null_overtake};
+pub use skat_analysis::partner_takes::PartnerTakes;
 pub use skat_analysis::preplay::DiscardEffect;
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
@@ -23,7 +25,7 @@ use skat_core::{
     RuleConfig, Seat, Suit,
 };
 
-/// The ten bounded practice families. Independent of persisted training topics.
+/// The eleven bounded practice families. Independent of persisted training topics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
@@ -50,6 +52,9 @@ pub enum PracticeFamily {
     /// The Augen a side still lacks to 61, 60 or 31 after a named last-seat
     /// card completes the trick (no card is recommended).
     AugenBalance,
+    /// Whether the partner can take a named lead of the leading defender
+    /// (possible, certain or absent; no card is recommended).
+    PartnerLead,
 }
 
 impl PracticeFamily {
@@ -96,8 +101,8 @@ const SIDE_CERTAIN: u8 = 20;
 /// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
-/// family.
-pub const PRACTICE_CASES: [PracticeCase; 44] = [
+/// family; 52..=55 are the partner-lead family.
+pub const PRACTICE_CASES: [PracticeCase; 48] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -144,6 +149,10 @@ pub const PRACTICE_CASES: [PracticeCase; 44] = [
     PracticeCase { index: 49 },
     PracticeCase { index: 50 },
     PracticeCase { index: 51 },
+    PracticeCase { index: 52 },
+    PracticeCase { index: 53 },
+    PracticeCase { index: 54 },
+    PracticeCase { index: 55 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -194,6 +203,13 @@ pub enum PracticeQuestion {
         game: GameType,
         /// What is counted.
         fact: DiscardFact,
+    },
+    /// Leading defender: can the partner take the trick from this
+    /// hypothetical legal lead? Answered by ability only (possible, certain
+    /// or absent), never by a best card.
+    PartnerLead {
+        /// The hypothetical lead.
+        action: Action,
     },
     /// Last seat: the Augen a side still lacks after the named legal card
     /// completes the trick. No card is recommended.
@@ -284,6 +300,9 @@ pub enum PracticeFeedback {
         /// The shared effect of the named discard.
         effect: Option<DiscardEffect>,
     },
+    /// The partner's ability to take the lead; None means the card is not a
+    /// legal lead of a defender in a non-Ouvert Farbspiel or Grand.
+    PartnerLead(Option<PartnerTakes>),
     /// The proven Augen balance; None means the card is not a legal last-seat
     /// card of a non-Ouvert Farbspiel or Grand trick.
     Balance {
@@ -393,6 +412,9 @@ impl PracticePosition {
                     _ => None,
                 },
             },
+            PracticeQuestion::PartnerLead { action } => {
+                PracticeFeedback::PartnerLead(partner_lead::feedback(&self.view, action))
+            }
             PracticeQuestion::Balance { action, target } => PracticeFeedback::Balance {
                 target,
                 balance: match action {
@@ -569,6 +591,7 @@ impl PracticePosition {
             PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
+            | PracticeQuestion::PartnerLead { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -645,6 +668,10 @@ impl PracticeCase {
                 "augen-balance.changed",
                 "augen-balance.boundary",
                 "augen-balance.transfer",
+                "partner-lead.intro",
+                "partner-lead.changed",
+                "partner-lead.boundary",
+                "partner-lead.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -687,6 +714,7 @@ impl PracticeCase {
             46 => return Some(HandStructure),
             47 => return Some(GameValue),
             48..=51 => return Some(AugenBalance),
+            52..=55 => return Some(PartnerLead),
             _ => {}
         }
         if self.index >= 12 {
@@ -717,7 +745,7 @@ impl PracticeCase {
                 CaseRole::Changed,
                 CaseRole::Boundary,
                 CaseRole::Changed,
-            ][usize::from(self.index - 48)];
+            ][usize::from((self.index - 48) % 4)];
         }
         if self.index >= 46 {
             return CaseRole::Changed;
@@ -779,6 +807,7 @@ impl PracticeCase {
         | PracticeQuestion::NextLead { action }
         | PracticeQuestion::NullOvertake { action }
         | PracticeQuestion::Discard { action, .. }
+        | PracticeQuestion::PartnerLead { action }
         | PracticeQuestion::Balance { action, .. } = definition.question
             && !view.legal_actions.contains(&action)
         {
@@ -1853,6 +1882,7 @@ impl PracticeCase {
             38..=41 => return Ok(self.null_overtaking_definition(d)),
             42..=45 => return Ok(self.druecken_definition(d)),
             48..=51 => return Ok(self.augen_balance_definition(d)),
+            52..=55 => return Ok(partner_lead::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -3534,7 +3564,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 42] = [
+            const DEALS_V1: [u64; 46] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -3577,6 +3607,10 @@ mod tests {
                 7834729641014780276,
                 14018627092375083844,
                 5153535956735942112,
+                17790172138513768764,
+                16978422688103880312,
+                6319621917737371376,
+                17845297462317042464,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

@@ -623,3 +623,42 @@ fn augen_balance_family_scores_hand_derived_counts_and_rejects_other_shapes() {
     assert_eq!(s.focus_view().unwrap().number, 1);
     assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
 }
+
+// Hand-derived references: docs/practice-catalogue.md (partner-lead family).
+#[test]
+fn partner_lead_family_scores_hand_derived_answers_and_rejects_other_shapes() {
+    let answers = [R::Possible, R::Certain, R::Possible, R::Absent];
+    let wrong = [R::Absent, R::Possible, R::Certain, R::Possible];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::PartnerLead, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::PartnerLead { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        assert_eq!(v.position.hand.len(), 4);
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(wrong[i]));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        for other in [R::Count(1), R::Value(1)] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        // No observation step: the accepted set does not follow from evidence.
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}

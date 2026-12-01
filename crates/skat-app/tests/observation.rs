@@ -103,7 +103,13 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.intro"
         | "augen-balance.changed"
         | "augen-balance.boundary"
-        | "augen-balance.transfer" => vec![],
+        | "augen-balance.transfer"
+        // Partner lead: the unseen cards, voids and the Skat decide the class,
+        // not a table card; no accepted set follows from the evidence.
+        | "partner-lead.intro"
+        | "partner-lead.changed"
+        | "partner-lead.boundary"
+        | "partner-lead.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }
