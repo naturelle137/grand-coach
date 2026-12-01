@@ -307,7 +307,7 @@ anchors: view, prompt and feedback are identical. The observation step is
 omitted: the named lead and the tricks are the whole question, so no accepted
 set follows from the evidence. No efficacy claim is made.
 
-A thirteenth family, what the last trick newly proved (seeds 560-563,
+A thirteenth family, what the last trick newly proved (seeds 568-571,
 revision 1), is the view of the seat that leads after a completed trick
 (`skat_analysis::trick_news::trick_news`). It asks one exact count per case: for
 how many of the **other two seats** the trick proved something new, either a
@@ -326,10 +326,10 @@ and recommends no card.
 
 | Stable ID | Seed | Role / game / viewer | Independent answer and reason |
 | --- | --- | --- | --- |
-| `trick-news.intro` | 560 | Introduction / Herz, V declarer; V leads Kreuz Ass | M plays Kreuz 7, H plays Pik 8 and so has no Kreuz: a new void. V holds Herz Ass, 10, König and the Pik Bube, so seven Trumpf are unseen (three Buben, Herz Dame, 9, 8, 7); each of M and H can hold 0 to 7 before and after the trick (M may still keep a Kreuz, so all seven can lie with it). Only H is news: **1**. |
-| `trick-news.changed` | 561 | Changed / Herz, V declarer; V leads Herz Ass | M follows with the König, H plays Kreuz 7 and so has no Trumpf. Six Trumpf are unseen (Herz Dame, 9, 8, 7, the Herz and Karo Bube) and lie with M or in the Skat (two cards at most), so M holds **4** to 6. Before the trick M could hold 0 to 7; the König alone would make it 0 to 6. H: a new void in Trumpf and 0 to 0. Both seats are news: **2**. |
-| `trick-news.boundary` | 562 | Boundary / Grand, V declarer; V leads Kreuz Ass | M follows with the König, H with the 7: no void is proven. V holds the Kreuz and Pik Bube, so the Herz and Karo Bube are unseen and each of M and H can hold 0 to 2 before and after. Nothing is news: **0**. |
-| `trick-news.transfer` | 563 | Changed / Karo (not used elsewhere in the family), H declarer, viewer M (a defender) | V leads the Pik Ass; M, void in Pik, wins with Karo 7 and leads; H plays Kreuz 7 and so has no Pik. All six unseen Pik lie with V or in the Skat, so V holds at least four of them and at most five of its nine cards are Trumpf (0 to 5 instead of 0 to 7). Seven Trumpf are unseen, and H's nine cards can hold at most seven non-Trumpf non-Pik cards, so H holds at least **2** Trumpf (2 to 7). H is a new void and a moved range, V a moved range: **2**. |
+| `trick-news.intro` | 568 | Introduction / Herz, V declarer; V leads Kreuz Ass | M plays Kreuz 7, H plays Pik 8 and so has no Kreuz: a new void. V holds Herz Ass, 10, König and the Pik Bube, so seven Trumpf are unseen (three Buben, Herz Dame, 9, 8, 7); each of M and H can hold 0 to 7 before and after the trick (M may still keep a Kreuz, so all seven can lie with it). Only H is news: **1**. |
+| `trick-news.changed` | 569 | Changed / Herz, V declarer; V leads Herz Ass | M follows with the König, H plays Kreuz 7 and so has no Trumpf. Six Trumpf are unseen (Herz Dame, 9, 8, 7, the Herz and Karo Bube) and lie with M or in the Skat (two cards at most), so M holds **4** to 6. Before the trick M could hold 0 to 7; the König alone would make it 0 to 6. H: a new void in Trumpf and 0 to 0. Both seats are news: **2**. |
+| `trick-news.boundary` | 570 | Boundary / Grand, V declarer; V leads Kreuz Ass | M follows with the König, H with the 7: no void is proven. V holds the Kreuz and Pik Bube, so the Herz and Karo Bube are unseen and each of M and H can hold 0 to 2 before and after. Nothing is news: **0**. |
+| `trick-news.transfer` | 571 | Changed / Karo (not used elsewhere in the family), H declarer, viewer M (a defender) | V leads the Pik Ass; M, void in Pik, wins with Karo 7 and leads; H plays Kreuz 7 and so has no Pik. All six unseen Pik lie with V or in the Skat, so V holds at least four of them and at most five of its nine cards are Trumpf (0 to 5 instead of 0 to 7). Seven Trumpf are unseen, and H's nine cards can hold at most seven non-Trumpf non-Pik cards, so H holds at least **2** Trumpf (2 to 7). H is a new void and a moved range, V a moved range: **2**. |
 
 The tests check the four answers and the eight ranges by hand, enumerate every
 distribution of the unseen cards over the two hands and the Skat that respects

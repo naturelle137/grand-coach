@@ -110,7 +110,7 @@ const SIDE_CERTAIN: u8 = 20;
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family; 60..=63 are the trick-news family.
+/// opposing-Trumpf family; 68..=71 are the trick-news family.
 pub const PRACTICE_CASES: [PracticeCase; 56] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
@@ -166,10 +166,10 @@ pub const PRACTICE_CASES: [PracticeCase; 56] = [
     PracticeCase { index: 57 },
     PracticeCase { index: 58 },
     PracticeCase { index: 59 },
-    PracticeCase { index: 60 },
-    PracticeCase { index: 61 },
-    PracticeCase { index: 62 },
-    PracticeCase { index: 63 },
+    PracticeCase { index: 68 },
+    PracticeCase { index: 69 },
+    PracticeCase { index: 70 },
+    PracticeCase { index: 71 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -798,7 +798,7 @@ impl PracticeCase {
             48..=51 => return Some(AugenBalance),
             52..=55 => return Some(TrumpfStanding),
             56..=59 => return Some(OpposingTrumpf),
-            60..=63 => return Some(TrickNews),
+            68..=71 => return Some(TrickNews),
             _ => {}
         }
         if self.index >= 12 {
@@ -2158,7 +2158,7 @@ impl PracticeCase {
             48..=51 => return Ok(self.augen_balance_definition(d)),
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
-            60..=63 => return Ok(trick_news::definition(self.index, d)),
+            68..=71 => return Ok(trick_news::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
