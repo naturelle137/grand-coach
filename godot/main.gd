@@ -469,7 +469,7 @@ func _focus_show() -> void:
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
-	controls.get_node("Value").max_value = 400 if question.has("LowestValue") else 32
+	controls.get_node("Value").max_value = 400 if question.has("LowestValue") else (61 if question.has("Balance") else 32)
 	controls.get_node("Answer").disabled = settled or observing
 	controls.get_node("Help").disabled = settled or view["feedback"] != null
 	controls.get_node("Skip").disabled = settled
