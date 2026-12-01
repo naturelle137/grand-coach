@@ -147,6 +147,16 @@ It reuses one `Analysis`; it runs no search of its own.
   declarer's own view, a declarer who has already played, cards that are not
   legal plays, inconsistent views. Ability only, not choice; later tricks
   are not covered.
+- `following::can_follow(view, suit)` answers, before the viewing seat leads,
+  whether each other seat can still follow a named side suit: `Certain`,
+  `Possible` or `Absent`, separately per seat, over the hidden distributions
+  consistent with the view. Own hand, played cards, proven voids, hand
+  sizes and the unknown Skat decide; a Bube follows its game class (Trumpf in
+  Farbspiel and Grand, a card of its suit in Null). Exact by the Hall check
+  shared with `mechanism`, without enumeration. It also returns the class
+  and the unseen cards of the suit. Refused (`None`): the seat is not to
+  lead, Ouvert, the Trumpf suit of a Farbspiel, inconsistent views. It claims
+  no best lead and says nothing about what a seat will play.
 - `preplay` (D-57) gives the bidder or declarer before card play exact
   observations, from the view and the rules only: per Farbspiel and
   Grand the own Buben, Trumpf and Spitzen (`Structure`), per game type
