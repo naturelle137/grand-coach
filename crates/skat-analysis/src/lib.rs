@@ -43,6 +43,7 @@ pub mod public_reading;
 pub mod sampling;
 pub mod standing;
 mod trick;
+pub mod trick_safety;
 pub mod trump_standing;
 pub mod two_stage;
 
