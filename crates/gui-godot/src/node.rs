@@ -435,6 +435,23 @@ impl SkatApp {
             .is_some_and(|a| a.replay_request().unwrap_or(false))
     }
 
+    /// Opens the question the selected decision supports (#576).
+    #[func]
+    fn replay_question_open(&mut self) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(|a| a.replay_question_open().unwrap_or(false))
+    }
+
+    /// Answers, helps, skips or closes it (JSON `LiveAbstichAction`).
+    #[func]
+    fn replay_question(&mut self, action: GString) -> bool {
+        self.adapter.as_mut().is_some_and(|a| {
+            a.replay_question_respond(&action.to_string())
+                .unwrap_or(false)
+        })
+    }
+
     /// Cancels the running comment.
     #[func]
     fn replay_cancel(&mut self) -> GString {

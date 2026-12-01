@@ -3,7 +3,7 @@
 //! Trumpf range family (#610): for the leading defender, the smallest or
 //! largest number of Trumpf the declarer or the partner can hold, from
 //! `skat_analysis::mechanism::declarer_trumpf` and
-//! `skat_analysis::partner_trumpf::partner_trumpf`. Cases 56..=59; the
+//! `skat_analysis::partner_trumpf::partner_trumpf`. Cases 72..=75; the
 //! reference answers are written by hand in `docs/practice-catalogue.md`.
 use super::*;
 use skat_analysis::mechanism::declarer_trumpf;
@@ -102,7 +102,7 @@ impl PracticeCase {
         let (whose, seat, bound) = match self.index {
             // Herz, declarer H. V holds five Trumpf, so six are unseen; all of
             // them can be with the declarer.
-            56 => {
+            72 => {
                 d.declarer = Hinterhand;
                 d.game = Farbe(Herz);
                 d.anchors[0] = set(&[
@@ -121,7 +121,7 @@ impl PracticeCase {
             }
             // Karo, declarer M. Six tricks, V won all and leads again: 7
             // Trumpf unseen, M and H hold four cards each and the Skat two.
-            57 => {
+            73 => {
                 d.declarer = Mittelhand;
                 d.game = Farbe(Karo);
                 d.anchors[0] = set(&[
@@ -177,7 +177,7 @@ impl PracticeCase {
             // Kreuz, declarer M. V leads the Kreuz Bube; H plays Pik 7 and so
             // shows no Trumpf. Six Trumpf are unseen: only M or the Skat can
             // hold them.
-            58 => {
+            74 => {
                 d.declarer = Mittelhand;
                 d.game = Farbe(Kreuz);
                 d.anchors[0] = set(&[
@@ -306,7 +306,7 @@ mod tests {
             (u8, u8, u8),
         ); 4] = [
             (
-                56,
+                72,
                 "trumpf-range.intro",
                 Vorhand,
                 Hinterhand,
@@ -319,7 +319,7 @@ mod tests {
                 (5, 0, 6),
             ),
             (
-                57,
+                73,
                 "trumpf-range.changed",
                 Vorhand,
                 Mittelhand,
@@ -332,7 +332,7 @@ mod tests {
                 (1, 3, 7),
             ),
             (
-                58,
+                74,
                 "trumpf-range.boundary",
                 Vorhand,
                 Mittelhand,
@@ -345,7 +345,7 @@ mod tests {
                 (3, 2, 6),
             ),
             (
-                59,
+                75,
                 "trumpf-range.transfer",
                 Mittelhand,
                 Vorhand,
@@ -437,7 +437,7 @@ mod tests {
         }
         // Both seats and both ends are asked across the family.
         // A seat that does not hold the named role has no range.
-        let p = PracticeCase { index: 56 }.position().unwrap();
+        let p = PracticeCase { index: 72 }.position().unwrap();
         for (whose, seat) in [
             (Declarer, Vorhand),
             (Declarer, Mittelhand),

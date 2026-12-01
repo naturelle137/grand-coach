@@ -16,7 +16,9 @@ use crate::practice_catalogue::{
     CaseRole, Certainty, DiscardFact, HandFact, Mechanism, Observation, PRACTICE_CASES,
     PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
-use skat_analysis::mechanism::{NextLead, Overtaking};
+use skat_analysis::following::Following;
+use skat_analysis::mechanism::{NextLead, Overtaking, Staying};
+use skat_analysis::null_exposure::Exposure;
 use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -246,6 +248,25 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .map(FocusAnswer::Count),
         // The most higher Trumpf that can still be out in the other two hands.
         PracticeFeedback::TrumpfStanding(s) => s.as_ref().map(|s| FocusAnswer::Count(s.max)),
+        // The named seat's status from public cards alone.
+        PracticeFeedback::PublicReading(e) => e.as_ref().map(|e| match e.answer() {
+            Following::Absent => FocusAnswer::Absent,
+            Following::Possible => FocusAnswer::Possible,
+            Following::Certain => FocusAnswer::Certain,
+        }),
+        PracticeFeedback::NullExposure(e) => e.as_ref().map(|e| match e.exposure {
+            Exposure::Absent => FocusAnswer::Absent,
+            Exposure::Possible => FocusAnswer::Possible,
+            Exposure::Certain => FocusAnswer::Certain,
+        }),
+        PracticeFeedback::Opposing { bound, left } => {
+            left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
+        }
+        PracticeFeedback::NullStay(o) => o.as_ref().map(|o| match o.outcome {
+            Staying::Never => FocusAnswer::Absent,
+            Staying::Possible => FocusAnswer::Possible,
+            Staying::Certain => FocusAnswer::Certain,
+        }),
         PracticeFeedback::NullOvertake(o) => o.as_ref().map(|o| match o.outcome {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -430,12 +451,17 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::Discard { .. }
         | PracticeQuestion::Balance { .. }
         | PracticeQuestion::TrumpfStanding { .. }
-        | PracticeQuestion::TrumpfRange { .. } => {
+        | PracticeQuestion::TrumpfRange { .. }
+        | PracticeQuestion::Opposing { .. } => {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
         PracticeQuestion::NextLead { .. } => matches!(given, FocusAnswer::NextLead(_)),
-        PracticeQuestion::Consequence { .. } | PracticeQuestion::NullOvertake { .. } => !matches!(
+        PracticeQuestion::Consequence { .. }
+        | PracticeQuestion::NullOvertake { .. }
+        | PracticeQuestion::NullStay { .. }
+        | PracticeQuestion::NullExposure { .. }
+        | PracticeQuestion::PublicReading { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

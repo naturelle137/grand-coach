@@ -343,6 +343,7 @@ mod tests {
                     "expected",
                     "min",
                     "max",
+                    "status",
                     "other",
                     "chance",
                     "party",
@@ -462,10 +463,12 @@ mod tests {
                     "suits",
                     "trick",
                     "lacks",
+                    "lowest",
                     "goal",
                     "min",
                     "max",
                     "whose",
+                    "status",
                 ] {
                     args.set(name, "x");
                 }

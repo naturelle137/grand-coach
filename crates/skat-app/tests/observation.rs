@@ -76,6 +76,25 @@ fn reference(id: &str) -> Vec<O> {
             O::OwnHand,
             O::SeatOrder,
         ],
+        // Null defender: the led suit's table cards, the own cards of it, the
+        // seat order and the cards that prove the void; the changed case has no
+        // table card at all.
+        "null-defender.intro" | "null-defender.boundary" => vec![
+            c(Pik, Zehn),
+            c(Pik, Sieben),
+            c(Karo, Sieben),
+            O::OwnHand,
+            O::SeatOrder,
+        ],
+        "null-defender.changed" => vec![O::OwnHand, O::SeatOrder],
+        "null-defender.transfer" => vec![
+            c(Herz, Zehn),
+            c(Herz, Neun),
+            c(Herz, Acht),
+            c(Pik, Sieben),
+            O::OwnHand,
+            O::SeatOrder,
+        ],
         // Counts of Trumpf; zero voids; Null without Trumpf; no overtake:
         // provenance names no observation, so the step is omitted. Pre-play
         // structure and value questions have no trick to observe.
@@ -116,6 +135,22 @@ fn reference(id: &str) -> Vec<O> {
         | "trumpf-range.changed"
         | "trumpf-range.boundary"
         | "trumpf-range.transfer" => vec![],
+        // Opposing Trumpf: the named lead and the tricks are the whole question.
+        | "opposing-trumpf.intro"
+        | "opposing-trumpf.changed"
+        | "opposing-trumpf.boundary"
+        | "opposing-trumpf.transfer"
+        // Null suit exposure: the own cards and the own discard are the whole question.
+        | "null-exposure.intro"
+        | "null-exposure.changed"
+        | "null-exposure.boundary"
+        | "null-exposure.transfer" => vec![],
+        // Public reading: the played cards, the seat order and the own hand are
+        // the question; no single accepted set follows from the evidence.
+        | "public-reading.intro"
+        | "public-reading.changed"
+        | "public-reading.boundary"
+        | "public-reading.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

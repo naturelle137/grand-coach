@@ -767,6 +767,21 @@ impl Adapter {
         Ok(r.coach.computing())
     }
 
+    /// Opens the question the selected decision supports (#576). `false` if
+    /// it supports none. Nothing is stored; no answer is shown yet.
+    pub fn replay_question_open(&mut self) -> Result<bool, AdapterError> {
+        Ok(self.replaying()?.coach.open_question())
+    }
+
+    /// Answers, helps, skips or closes the open replayed question; `action`
+    /// is a JSON `LiveAbstichAction`. The answer is neither stored in the
+    /// learning history nor counted. `false` if it does not apply.
+    pub fn replay_question_respond(&mut self, action: &str) -> Result<bool, AdapterError> {
+        let action =
+            serde_json::from_str(action).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        Ok(self.replaying()?.coach.respond_question(action))
+    }
+
     /// Cancels the running comment.
     pub fn replay_cancel(&mut self) -> Result<(), AdapterError> {
         let r = self.replaying()?;

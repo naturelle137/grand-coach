@@ -90,7 +90,9 @@ pub(crate) fn panel(
             && v.response.is_none()
             && !matches!(
                 id.kind,
-                skat_app::LiveKind::NextLead | skat_app::LiveKind::NullOvertake
+                skat_app::LiveKind::NextLead
+                    | skat_app::LiveKind::NullOvertake
+                    | skat_app::LiveKind::NullStay
             )
     }) {
         for (key, answer) in [
