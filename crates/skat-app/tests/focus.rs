@@ -553,3 +553,38 @@ fn next_lead_family_refuses_the_possibility_answers() {
             .is_err()
     );
 }
+
+// Hand-derived references: docs/practice-catalogue.md (Drücken family).
+#[test]
+fn druecken_family_scores_hand_derived_counts_and_rejects_other_shapes() {
+    let answers = [14, 1, 1, 13];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::Druecken, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(v.entry.question, PracticeQuestion::Discard { .. }));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        assert_eq!(v.position.hand.len(), 12);
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(R::Count(answer + 1)));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        for other in [R::Possible, R::Absent, R::Value(answer.into())] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        // No observation step: the accepted set does not follow from evidence.
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(R::Count(answer)));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(R::Count(answer))
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}

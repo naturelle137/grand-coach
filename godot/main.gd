@@ -43,7 +43,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -506,7 +506,7 @@ func _focus_show() -> void:
 		texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
 		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
-	if pos["phase"] == "Reizen" or pos["phase"] == "Ansage":
+	if pos["phase"] == "Reizen" or pos["phase"] == "Ansage" or pos["phase"] == "Druecken":
 		_focus_preplay_show(view, lines)
 		return
 	var seat := _seat_name(pos["seat"])
@@ -601,19 +601,25 @@ func _focus_preplay_show(view: Dictionary, lines: Array[String]) -> void:
 	var question: Dictionary = entry["question"]
 	var settled: bool = view["settled"]
 	lines.append(texts.tr_key("godot-focus-preplay-seat", {"seat": _seat_name(pos["seat"])}))
-	if pos["phase"] == "Ansage":
+	if pos["phase"] == "Druecken":
+		lines.append(texts.tr_key("godot-focus-druecken-seat", {"seat": _seat_name(pos["seat"])}))
+	elif pos["phase"] == "Ansage":
 		lines.append(texts.tr_key("godot-focus-preplay-hand", {"bid": int(pos["bid"])}))
 	else:
 		lines.append(texts.tr_key("godot-focus-preplay-bidding"))
 	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
-	lines.append(texts.tr_key("training-skat-unknown"))
-	if question.has("Structure"):
+	if pos["phase"] != "Druecken":
+		lines.append(texts.tr_key("training-skat-unknown"))
+	if question.has("Discard"):
+		var asked: Dictionary = question["Discard"]
+		lines.append(texts.tr_key({"Augen": "godot-focus-question-druecken-augen", "OpenSuits": "godot-focus-question-druecken-open"}[asked["fact"]], {"game": _game_name(asked["game"]), "cards": _focus_cards(int(asked["action"]["Discard"]))}))
+	elif question.has("Structure"):
 		var asked: Dictionary = question["Structure"]
 		lines.append(texts.tr_key({"Trumpf": "godot-focus-question-trumpf", "Spitzen": "godot-focus-question-spitzen"}[asked["fact"]], {"game": _game_name(asked["game"])}))
 	else:
 		var asked: Dictionary = question["LowestValue"]
 		lines.append(texts.tr_key("godot-focus-question-value", {"game": _game_name(asked["game"]), "bid": int(pos["bid"])}))
-	lines.append(texts.tr_key("godot-focus-preplay-note"))
+	lines.append(texts.tr_key("godot-focus-druecken-note" if question.has("Discard") else "godot-focus-preplay-note"))
 	var feedback = view["feedback"]
 	if feedback != null:
 		lines.append(texts.tr_key("training-result" if settled else "retrieval-help"))
@@ -631,7 +637,21 @@ func _focus_preplay_show(view: Dictionary, lines: Array[String]) -> void:
 
 func _focus_preplay_feedback(feedback: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
-	if feedback.has("Structure"):
+	if feedback.has("Discard"):
+		var effect = feedback["Discard"]["effect"]
+		if effect == null:
+			return lines
+		var game := _game_name(effect["game"])
+		if feedback["Discard"]["fact"] == "Augen":
+			lines.append(texts.tr_key("godot-focus-why-druecken-augen", {"augen": int(effect["augen"])}))
+		elif effect["open_suits"].is_empty():
+			lines.append(texts.tr_key("godot-focus-why-druecken-none", {"game": game}))
+		else:
+			var suits: Array[String] = []
+			for suit in effect["open_suits"]:
+				suits.append(_suit_name(["Kreuz", "Pik", "Herz", "Karo"].find(suit)))
+			lines.append(texts.tr_key("godot-focus-why-druecken-open", {"game": game, "suits": ", ".join(suits)}))
+	elif feedback.has("Structure"):
 		var fact: String = feedback["Structure"]["fact"]
 		var s = feedback["Structure"]["structure"]
 		if s == null:
