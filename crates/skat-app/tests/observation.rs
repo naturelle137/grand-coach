@@ -104,6 +104,12 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.changed"
         | "augen-balance.boundary"
         | "augen-balance.transfer"
+        // Higher Trumpf still out: the own hand, the Skat and the seen Trumpf
+        // together are the question; no single accepted set follows.
+        | "trumpf-standing.intro"
+        | "trumpf-standing.changed"
+        | "trumpf-standing.boundary"
+        | "trumpf-standing.transfer" => vec![],
         // Opposing Trumpf: the named lead and the tricks are the whole question.
         | "opposing-trumpf.intro"
         | "opposing-trumpf.changed"

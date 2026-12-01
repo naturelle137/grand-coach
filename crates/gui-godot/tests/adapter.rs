@@ -2088,6 +2088,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::NullOvertaking,
         PracticeFamily::Druecken,
         PracticeFamily::AugenBalance,
+        PracticeFamily::TrumpfStanding,
         PracticeFamily::OpposingTrumpf,
     ] {
         adapter
@@ -2125,6 +2126,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
                     | PracticeFamily::HandStructure
                     | PracticeFamily::Druecken
                     | PracticeFamily::AugenBalance
+                    | PracticeFamily::TrumpfStanding
                     | PracticeFamily::OpposingTrumpf
             ) {
                 (

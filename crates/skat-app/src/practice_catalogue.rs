@@ -5,6 +5,7 @@
 //! No session or learning-history format is changed by this catalogue.
 
 mod reserved;
+mod trumpf_standing;
 pub use reserved::{RESERVED_CASES, ValidationSet};
 
 use serde::{Deserialize, Serialize};
@@ -55,6 +56,9 @@ pub enum PracticeFamily {
     /// The fewest and most opposing Trumpf that can remain after the
     /// declarer's named Trumpf lead (no lead is recommended).
     OpposingTrumpf,
+    /// How many higher Trumpf can still be out above a named own Trumpf of
+    /// the leading declarer (no card is recommended).
+    TrumpfStanding,
 }
 
 impl PracticeFamily {
@@ -101,8 +105,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
-/// family; 52..=55 are the opposing-Trumpf family.
-pub const PRACTICE_CASES: [PracticeCase; 48] = [
+/// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
+/// opposing-Trumpf family.
+pub const PRACTICE_CASES: [PracticeCase; 52] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -153,6 +158,10 @@ pub const PRACTICE_CASES: [PracticeCase; 48] = [
     PracticeCase { index: 53 },
     PracticeCase { index: 54 },
     PracticeCase { index: 55 },
+    PracticeCase { index: 56 },
+    PracticeCase { index: 57 },
+    PracticeCase { index: 58 },
+    PracticeCase { index: 59 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -211,6 +220,12 @@ pub enum PracticeQuestion {
         action: Action,
         /// Which side and threshold is counted.
         target: BalanceTarget,
+    },
+    /// Leading declarer: the most higher Trumpf that can still be in the other
+    /// two hands above the named own Trumpf. No card is recommended.
+    TrumpfStanding {
+        /// The own Trumpf as `Action::Play`.
+        action: Action,
     },
     /// The declarer leads: the fewest or most opposing Trumpf that can remain
     /// in the defenders' hands after the named Trumpf lead. No lead is
@@ -337,6 +352,9 @@ pub enum PracticeFeedback {
         /// The shared bounds after the named lead.
         left: Option<TrumpfLeft>,
     },
+    /// The proven bounds; None means the card is not an own Trumpf of a
+    /// leading non-Ouvert Farbspiel or Grand declarer.
+    TrumpfStanding(Option<skat_analysis::standing::Standing>),
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -452,6 +470,9 @@ impl PracticePosition {
                     _ => None,
                 },
             },
+            PracticeQuestion::TrumpfStanding { action } => {
+                PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
+            }
             PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
                 preplay::commitment(&self.view)
                     .and_then(|bid| {
@@ -622,6 +643,7 @@ impl PracticePosition {
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
+            | PracticeQuestion::TrumpfStanding { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -698,6 +720,10 @@ impl PracticeCase {
                 "augen-balance.changed",
                 "augen-balance.boundary",
                 "augen-balance.transfer",
+                "trumpf-standing.intro",
+                "trumpf-standing.changed",
+                "trumpf-standing.boundary",
+                "trumpf-standing.transfer",
                 "opposing-trumpf.intro",
                 "opposing-trumpf.changed",
                 "opposing-trumpf.boundary",
@@ -744,7 +770,8 @@ impl PracticeCase {
             46 => return Some(HandStructure),
             47 => return Some(GameValue),
             48..=51 => return Some(AugenBalance),
-            52..=55 => return Some(OpposingTrumpf),
+            52..=55 => return Some(TrumpfStanding),
+            56..=59 => return Some(OpposingTrumpf),
             _ => {}
         }
         if self.index >= 12 {
@@ -823,7 +850,9 @@ impl PracticeCase {
         // declarer's decision before card play; all others are card play.
         let phase_ok = if matches!(
             definition.question,
-            PracticeQuestion::Balance { .. } | PracticeQuestion::Opposing { .. }
+            PracticeQuestion::Balance { .. }
+                | PracticeQuestion::Opposing { .. }
+                | PracticeQuestion::TrumpfStanding { .. }
         ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
@@ -841,7 +870,8 @@ impl PracticeCase {
         | PracticeQuestion::NullOvertake { action }
         | PracticeQuestion::Discard { action, .. }
         | PracticeQuestion::Balance { action, .. }
-        | PracticeQuestion::Opposing { action, .. } = definition.question
+        | PracticeQuestion::Opposing { action, .. }
+        | PracticeQuestion::TrumpfStanding { action } = definition.question
             && !view.legal_actions.contains(&action)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -1519,7 +1549,7 @@ impl PracticeCase {
         );
         let (game, hands, tricks, lead, bound): Layout = match self.index {
             // Herz, no proof: six of the 14 unseen cards are Trumpf.
-            52 => (
+            56 => (
                 Farbe(Herz),
                 [
                     &[
@@ -1553,7 +1583,7 @@ impl PracticeCase {
             ),
             // Grand: M showed void of Bube in trick 1, so the one unseen
             // Bube sits with H or in the Skat.
-            53 => (
+            57 => (
                 Grand,
                 [
                     &[
@@ -1593,7 +1623,7 @@ impl PracticeCase {
             ),
             // Pik: M is void of Trumpf; the two unseen Trumpf are the two
             // Buben, so only the Skat decides whether one remains.
-            54 => (
+            58 => (
                 Farbe(Pik),
                 [
                     &[
@@ -2098,7 +2128,8 @@ impl PracticeCase {
             38..=41 => return Ok(self.null_overtaking_definition(d)),
             42..=45 => return Ok(self.druecken_definition(d)),
             48..=51 => return Ok(self.augen_balance_definition(d)),
-            52..=55 => return Ok(self.opposing_trumpf_definition(d)),
+            52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
+            56..=59 => return Ok(self.opposing_trumpf_definition(d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -3106,7 +3137,7 @@ mod tests {
         // (index, id, game, led card, asked bound, hand-written (fewest, most))
         let reference = [
             (
-                52u8,
+                56u8,
                 "opposing-trumpf.intro",
                 Farbe(Herz),
                 Card::new(Kreuz, Bube),
@@ -3114,7 +3145,7 @@ mod tests {
                 (2u8, 5u8),
             ),
             (
-                53,
+                57,
                 "opposing-trumpf.changed",
                 Grand,
                 Card::new(Pik, Bube),
@@ -3122,7 +3153,7 @@ mod tests {
                 (0, 0),
             ),
             (
-                54,
+                58,
                 "opposing-trumpf.boundary",
                 Farbe(Pik),
                 Card::new(Pik, Neun),
@@ -3130,7 +3161,7 @@ mod tests {
                 (0, 1),
             ),
             (
-                55,
+                59,
                 "opposing-trumpf.transfer",
                 Farbe(Karo),
                 Card::new(Karo, Koenig),
@@ -3218,7 +3249,7 @@ mod tests {
             }
         }
         // The Skat alone decides in the boundary case: Fewest 0, Most 1.
-        let boundary = PracticeCase { index: 54 }.position().unwrap();
+        let boundary = PracticeCase { index: 58 }.position().unwrap();
         let ask = |bound| PracticePosition {
             view: boundary.view.clone(),
             question: PracticeQuestion::Opposing {
@@ -3935,7 +3966,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 46] = [
+            const DEALS_V1: [u64; 50] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -3978,10 +4009,14 @@ mod tests {
                 7834729641014780276,
                 14018627092375083844,
                 5153535956735942112,
-                17015396341924736460,
-                16202699550186421704,
-                3851538970583897484,
-                8827856325601694356,
+                3450790794482590108,
+                3969986909874900764,
+                870715729494458032,
+                16081346452495603916,
+                14024549552309445528,
+                2098691705147192364,
+                15960301902783609660,
+                8842415848071700072,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
