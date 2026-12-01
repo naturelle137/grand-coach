@@ -307,6 +307,38 @@ anchors: view, prompt and feedback are identical. The observation step is
 omitted: the named lead and the tricks are the whole question, so no accepted
 set follows from the evidence. No efficacy claim is made.
 
+A thirteenth family, Augen target (seeds 560-563, revision 1), is the view of
+the seat that is to lead a fresh trick in a Hand game (the Skat stays
+unknown). It asks whether 31, 61 or 90 Augen of a named side are **reached**,
+**open** or **out of reach**, using exactly the three states of
+`skat_analysis::augen_target::augen_target`. The status is a counting bound,
+not a forecast: every remaining trick counts as winnable by either side and the
+Skat counts for the declarer. With `won_d`/`won_f` the Augen of the declarer's
+and the defenders' tricks and `s` the Skat's Augen (smallest compatible value
+`s_min`), the declarer ends with at least `won_d + s_min` and at most
+`120 - won_f`; the defenders with at least `won_f` and at most
+`120 - won_d - s_min`. The answer reuses the stored `FocusAnswer` values
+Certain (reached), Possible (open) and Absent (out of reach), so histories
+reopen unchanged. The feedback reports the side's Augen so far and the smallest
+and largest final total; it recommends no card.
+
+| Stable ID | Seed | Role / game | Independent answer and reason |
+| --- | --- | --- | --- |
+| `augen-target.intro` | 560 | Introduction / Grand; V (declarer) leads; declarer, 61 | V won four tricks with an Ass each (4 x 11): 44 Augen. The Skat can hold no Augen (the Kreuz 9 and Pik 9 are unseen), so the declarer ends with at least 44 and at most 120: **open**. |
+| `augen-target.changed` | 561 | Changed / Grand; V leads after taking the fourth trick; declarer, 61 | M and H took three tricks with Ass and 10 (3 x 21 = 63), V took the fourth with the Karo Ass (11). The declarer can reach at most 120 - 63 = 57: **out of reach**. (The defenders have 61 reached.) |
+| `augen-target.boundary` | 562 | Boundary / Grand; V leads; declarer, 61 | V holds exactly 60 Augen (25 + 25 + 10 + 0). Only the unknown Skat decides: two blanks (e.g. the unseen Kreuz 8 and Kreuz 9) leave 60, any Augen in the Skat gives 61 or more. The smallest total is 60, the largest 120: **open** because of the Skat alone. |
+| `augen-target.transfer` | 563 | Changed / Karo (not used elsewhere in the family); H is a defender and leads; defenders, 31 | M took the first trick with the Pik Ass (11) over V's 7 and H's 10 (21), H took the second with the Herz Ass (11) over M's 7 and V's 8: the defenders hold 32 Augen, so 31 is **reached** whatever the Skat and the remaining tricks bring. (Their largest total is 120.) |
+
+The tests write each case's smallest and largest total by hand, enumerate every
+pair of unseen cards as the Skat (no case shows a void, so every pair is
+compatible) and derive the status from all pairs independently of the
+analysis, and replay 300 alternate hidden deals that complete the same anchors:
+view, prompt and feedback are identical, the real final range always lies in
+the bound, and both extremes of the Skat occur. A threshold other than 31, 61
+or 90 has no answer. The observation step is omitted: the completed tricks and
+the unknown Skat are the whole question, so no accepted set follows from the
+evidence. No efficacy claim is made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -357,7 +389,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all twelve families plus the original fixed
+The existing training entry offers all thirteen families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -422,6 +454,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Augen balance | none: the step is omitted |
 | Higher Trumpf still out | none: the step is omitted |
 | Opposing Trumpf | none: the step is omitted |
+| Augen target | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
@@ -459,7 +492,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf and opposing-Trumpf families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf and Augen target families are Godot-only.
 
 ## Starting from a settled live question
 
