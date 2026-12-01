@@ -34,6 +34,7 @@ pub mod hybrid;
 mod knowledge;
 pub mod lesson;
 pub mod mechanism;
+pub mod null_exposure;
 pub mod policy;
 pub mod preplay;
 pub mod public_reading;
