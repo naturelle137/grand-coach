@@ -718,15 +718,15 @@ fn certainty(certain: bool) -> Certainty {
 }
 
 /// The hidden places of a view, for exact feasibility questions.
-struct Places {
+pub(crate) struct Places {
     slots: Vec<Slot>,
     known: [CardSet; 3],
-    unseen: CardSet,
+    pub(crate) unseen: CardSet,
 }
 
 impl Places {
     /// The places of `view`; `None` if the view admits no distribution.
-    fn of(view: &PlayerView) -> Option<Places> {
+    pub(crate) fn of(view: &PlayerView) -> Option<Places> {
         let (known, unseen, slots) = constraints(view).ok()?;
         hall(&slots, unseen).then_some(Places {
             slots,
@@ -737,7 +737,7 @@ impl Places {
 
     /// Whether some consistent distribution gives `seat` no card of
     /// `forbid` and, if `require` is given, at least one card of it.
-    fn feasible(&self, seat: Seat, forbid: CardSet, require: Option<CardSet>) -> bool {
+    pub(crate) fn feasible(&self, seat: Seat, forbid: CardSet, require: Option<CardSet>) -> bool {
         let known = self.known[seat.index()];
         if !(known & forbid).is_empty() {
             return false;
