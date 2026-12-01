@@ -3996,7 +3996,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 54] = [
+            const DEALS_V1: [u64; 58] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4051,6 +4051,10 @@ mod tests {
                 10341552579006379544,
                 5909792932057947260,
                 2381295467314669612,
+                0,
+                0,
+                0,
+                0,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

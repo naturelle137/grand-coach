@@ -307,7 +307,7 @@ anchors: view, prompt and feedback are identical. The observation step is
 omitted: the named lead and the tricks are the whole question, so no accepted
 set follows from the evidence. No efficacy claim is made.
 
-A thirteenth family, Null suit exposure (seeds 560-563, revision 1), is the
+A fourteenth family, Null suit exposure (seeds 564-567, revision 1), is the
 non-Ouvert Null declarer's view before the first lead (Vorhand leads; a later
 declarer lead cannot occur, because a Null declarer who wins a trick has lost)
 (`skat_analysis::null_exposure::null_low_lead_exposure`). The question names
@@ -323,10 +323,10 @@ tricks or losing the game, and recommends no card.
 
 | Stable ID | Seed | Role / game | Independent answer and reason |
 | --- | --- | --- | --- |
-| `null-exposure.intro` | 560 | Introduction / Null, V declarer, Skat known (Pik Ass, Herz Ass); Karo | Lowest own Karo is the 9; Karo 7 and 8 are unseen. The Skat is known, so both lie in the defenders' hands: **certain**. |
-| `null-exposure.changed` | 561 | Changed / Null, V declarer, Skat known (Karo 7, Karo 8); Karo | Lowest own Karo is the 9, and the two lower Karo are the own discard, so nothing lower is unseen: **absent**. |
-| `null-exposure.boundary` | 562 | Boundary / Null Hand, V declarer; Kreuz | Lowest own Kreuz is the 8; only the Kreuz 7 is lower and it may lie in the unknown Skat or with a defender: **possible**. |
-| `null-exposure.transfer` | 563 | Changed / Null Hand (an unknown Skat with a certain answer), V declarer; Pik | Another suit. Lowest own Pik is the 10; Pik 7, 8 and 9 are lower and the Skat holds at most two of them, so at least one lies with a defender: **certain**. |
+| `null-exposure.intro` | 564 | Introduction / Null, V declarer, Skat known (Pik Ass, Herz Ass); Karo | Lowest own Karo is the 9; Karo 7 and 8 are unseen. The Skat is known, so both lie in the defenders' hands: **certain**. |
+| `null-exposure.changed` | 565 | Changed / Null, V declarer, Skat known (Karo 7, Karo 8); Karo | Lowest own Karo is the 9, and the two lower Karo are the own discard, so nothing lower is unseen: **absent**. |
+| `null-exposure.boundary` | 566 | Boundary / Null Hand, V declarer; Kreuz | Lowest own Kreuz is the 8; only the Kreuz 7 is lower and it may lie in the unknown Skat or with a defender: **possible**. |
+| `null-exposure.transfer` | 567 | Changed / Null Hand (an unknown Skat with a certain answer), V declarer; Pik | Another suit. Lowest own Pik is the 10; Pik 7, 8 and 9 are lower and the Skat holds at most two of them, so at least one lies with a defender: **certain**. |
 
 The tests check the four answers by hand, enumerate every placement of the
 unseen cards the view allows (every pair for an unknown Skat, none for a known
