@@ -34,6 +34,7 @@ pub mod hybrid;
 mod knowledge;
 pub mod lesson;
 pub mod mechanism;
+pub mod partner_takes;
 pub mod policy;
 pub mod preplay;
 pub mod public_reading;
