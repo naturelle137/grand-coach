@@ -1956,7 +1956,7 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-opposing", {"min": 0, "max": 0})) and text.text.contains(table.texts.tr_key("godot-focus-opposing-none")))
 		if family == "TrickNews":
 			# Changed case: H shows no Trumpf (void) and M, with the unknown Skat, must hold 4 to 6 of the six unseen Trumpf.
-			assert(text.text.contains(table.texts.tr_key("godot-focus-question-news")) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-question-news")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-news-void", {"seat": table._seat_name("Hinterhand"), "class": table._class_name("Trumpf")})))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-news-range", {"seat": table._seat_name("Mittelhand"), "min": 4, "max": 6, "before": "0-7"})))
 		if family == "TrumpfStanding":

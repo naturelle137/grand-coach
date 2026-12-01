@@ -694,6 +694,8 @@ func _focus_reading_feedback(evidence: Variant) -> Array[String]:
 		if evidence["sharpened"][index]:
 			lines.append(texts.tr_key("godot-focus-why-reading-sharpened", {"seat": seat, "status": texts.tr_key(status[evidence["private"][index]])}))
 	lines.append(texts.tr_key("godot-focus-reading-skat"))
+	return lines
+
 # Trick news: the voids and Trumpf ranges the last trick newly proved for the
 # two other seats, from the leading seat's view only.
 func _focus_news_feedback(news: Variant) -> Array[String]:
