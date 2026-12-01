@@ -98,7 +98,12 @@ fn reference(id: &str) -> Vec<O> {
         | "druecken.intro"
         | "druecken.changed"
         | "druecken.boundary"
-        | "druecken.transfer" => vec![],
+        | "druecken.transfer"
+        // Augen balance: the named card and the tricks are the whole question.
+        | "augen-balance.intro"
+        | "augen-balance.changed"
+        | "augen-balance.boundary"
+        | "augen-balance.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }
