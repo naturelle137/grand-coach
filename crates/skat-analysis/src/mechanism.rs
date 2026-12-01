@@ -828,6 +828,39 @@ impl Places {
     }
 }
 
+impl Places {
+    /// Fewest and most cards of `trumps` a hidden-place seat can hold over
+    /// all consistent distributions; `None` for the viewing seat (no hidden
+    /// place) or if none fits.
+    pub(crate) fn trumpf_range(&self, seat: Seat, trumps: CardSet) -> Option<(u8, u8)> {
+        let index = self
+            .slots
+            .iter()
+            .position(|s| s.place == Place::Seat(seat))?;
+        let slot = self.slots[index];
+        let known = (self.known[seat.index()] & trumps).len() as u8;
+        let mut range: Option<(u8, u8)> = None;
+        for n in 0..=slot.size {
+            let mut slots = self.slots.clone();
+            slots[index] = Slot {
+                size: n,
+                allowed: slot.allowed & trumps,
+                ..slot
+            };
+            slots.push(Slot {
+                size: slot.size - n,
+                allowed: slot.allowed - trumps,
+                ..slot
+            });
+            if hall(&slots, self.unseen) {
+                let held = known + n;
+                range = Some(range.map_or((held, held), |(lo, hi)| (lo.min(held), hi.max(held))));
+            }
+        }
+        range
+    }
+}
+
 /// Whether the `unseen` cards can fill `slots` exactly: the sizes add up,
 /// and for every set of slots the cards allowed only there fit into them.
 pub(crate) fn hall(slots: &[Slot], unseen: CardSet) -> bool {
@@ -940,33 +973,8 @@ pub fn declarer_trumpf(view: &PlayerView) -> Option<DeclarerTrumpf> {
         return None;
     }
     let places = Places::of(view)?;
-    let index = places
-        .slots
-        .iter()
-        .position(|s| s.place == Place::Seat(declarer))?;
-    let slot = places.slots[index];
-    let trumps = contract.game.trumps();
-    let known = (places.known[declarer.index()] & trumps).len() as u8;
-    let mut min = u8::MAX;
-    let mut max = 0;
-    for n in 0..=slot.size {
-        let mut slots = places.slots.clone();
-        slots[index] = Slot {
-            size: n,
-            allowed: slot.allowed & trumps,
-            ..slot
-        };
-        slots.push(Slot {
-            size: slot.size - n,
-            allowed: slot.allowed - trumps,
-            ..slot
-        });
-        if hall(&slots, places.unseen) {
-            min = min.min(known + n);
-            max = max.max(known + n);
-        }
-    }
-    (min != u8::MAX).then_some(DeclarerTrumpf { min, max })
+    let (min, max) = places.trumpf_range(declarer, contract.game.trumps())?;
+    Some(DeclarerTrumpf { min, max })
 }
 
 /// Bounds on the opposing Trumpf left in the defenders' hands once both

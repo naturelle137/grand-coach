@@ -40,6 +40,7 @@ pub mod public_reading;
 pub mod sampling;
 pub mod standing;
 mod trick;
+pub mod trick_news;
 pub mod two_stage;
 
 pub use analysis::{
