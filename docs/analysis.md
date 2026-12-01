@@ -634,3 +634,12 @@ excluded and the declarer total is marked as a lower bound. The result also
 reports the remaining Augen to 61 for the declarer and 60 and 31 for the
 defenders, without recommending a move. With an unknown Skat the declarer
 remainder is an upper bound, since the Skat could reduce it.
+
+### Outstanding higher side cards
+
+`standing::outstanding_higher` reports unseen higher cards of an own side
+card in Farbspiel or Grand and exact minimum and maximum counts in the other
+hands. It accounts for hand sizes, proven voids and the known or unknown Skat;
+`none_above` means the maximum is zero. It uses only the permitted view and
+makes no play recommendation. Null, Ouvert, Trumpf and cards outside the own
+hand are refused.

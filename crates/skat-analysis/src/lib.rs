@@ -36,6 +36,7 @@ pub mod mechanism;
 pub mod policy;
 pub mod preplay;
 pub mod sampling;
+pub mod standing;
 mod trick;
 pub mod two_stage;
 
