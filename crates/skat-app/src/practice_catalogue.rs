@@ -641,6 +641,17 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a live Augen balance question (#569); the target is
+    /// the own side's, and no observation names it.
+    pub(crate) fn live_augen_balance(view: PlayerView, card: Card) -> Self {
+        let target = if view.declarer == Some(view.seat) {
+            BalanceTarget::DeclarerTo61
+        } else {
+            BalanceTarget::DefendersTo60
+        };
+        Self::live_balance(view, card, target)
+    }
+
     /// The position of a fresh Drücken question (#615).
     pub(crate) fn live_discard(
         view: PlayerView,

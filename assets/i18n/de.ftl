@@ -517,7 +517,7 @@ aid-exact = Jede Angabe ist exakt und folgt aus dem, was du gesehen hast.
 aid-withheld = Verborgen, solange die Zählfrage offen ist.
 aid-played = Bisher gespielt (mit dem Stich auf dem Tisch): { $count } von 32 Karten
 aid-played-cards = Gespielte Karten: { $cards }
-aid-trumpf = Trümpfe draußen: { $outside } von { $total } (deine { $own }, gespielt { $played })
+aid-trumpf = Trümpfe draußen: { $outside } von { $total } (deine { $count }, gespielt { $played })
 aid-trumpf-discard = Dein eigener Drück enthielt { $discarded } Trümpfe.
 aid-trumpf-skat = Den Skat kennst du nicht; ein Teil davon kann dort liegen.
 aid-trumpf-null = Null hat keine Trümpfe.
@@ -549,7 +549,7 @@ quiz-feedback-title = Letzte Zählfrage
 quiz-correct = Richtig: { $expected }.
 quiz-incorrect = Nicht ganz: Du hast { $given } geantwortet, richtig sind { $expected }.
 quiz-skipped = Übersprungen. Richtig sind { $expected }.
-quiz-why-trumpf = { $total } Trümpfe − { $own } in deiner Hand − { $played } gespielt − { $discarded } in deinem Drück = { $outside }.
+quiz-why-trumpf = { $total } Trümpfe − { $count } in deiner Hand − { $played } gespielt − { $discarded } in deinem Drück = { $outside }.
 quiz-why-trumpf-skat = Ein unbekannter Skat kann einen Teil davon enthalten.
 quiz-why-augen = Diese Seite hat { $augen } Augen gewonnen, die andere { $other }.
 quiz-why-played = { $played } der { $size } Karten der Gruppe { $class } sind gespielt, { $unplayed } noch nicht.
@@ -730,7 +730,7 @@ guided-early-trumpf = Easys gewählte Karte ist Trumpf. Im Grand sind nur die vi
 guided-early-master = Easys gewählte Karte ist Meister ihrer Bedienklasse: Höhere Karten sind bekannt oder auf deiner Hand. Der verbleibende Spieler kann trotzdem abstechen, wenn er die Seitenfarbe nicht bedienen muss. Im Grand sind nur die vier Buben Trumpf; ihre aufgedruckte Farbe wird nie bedient.
 guided-memory = Kartenwissen aufklappen
 guided-memory-hide = Kartenwissen einklappen
-guided-memory-counts = Eingefrorenes Wissen: eigene Karten { $own }, gespielt { $played }, ungesehen { $unseen }.
+guided-memory-counts = Eingefrorenes Wissen: eigene Karten { $count }, gespielt { $played }, ungesehen { $unseen }.
 guided-known-skat = Eigener bekannter Skat: { $count } Karten.
 guided-unknown-skat = Der Skat ist unbekannt. Ungesehene Karten werden keinem Besitzer zugeordnet.
 guided-trumpf = Trumpf außerhalb: { $count } (weder eigene Hand, gespielt noch eigener bekannter Skat).
@@ -1408,6 +1408,19 @@ godot-null-overtake-title = Live-Frage: Kann ein späterer Gegenspieler den Stic
 godot-live-response-null-other = Weicht von dem ab, was die Analyse für die späteren Gegenspieler zeigt
 godot-learning-null-overtake = Live-Frage, ob ein späterer Gegenspieler den Stich nehmen kann ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 godot-learning-null-overtake-observations = Beobachtungsantworten (Live-Frage, ob ein späterer Gegenspieler den Stich nehmen kann): { $responses } erfasst, { $chosen } genannt ({ $matching } von der Analyse genannt), { $unaided } ohne Hilfe genannt ({ $unaided_matching } von der Analyse genannt), { $skipped } übersprungen. Nur Anzahlen; die Antworten oben bleiben unberührt.
+godot-augen-start = Bedenken, wie viele Augen noch fehlen
+godot-augen-title = Live-Frage: Wie viele Augen fehlen noch
+godot-augen-question-declarer = Angenommen, du spielst als Alleinspieler die legale Karte { $card } als letzte Karte dieses Stichs: Wie viele Augen fehlen dir danach noch bis 61? Gezählt werden die Augen deiner bisherigen Stiche, dieses Stichs und, falls du ihn kennst, deines Skats.
+godot-augen-question-defender = Angenommen, du spielst als Gegenspieler die legale Karte { $card } als letzte Karte dieses Stichs: Wie viele Augen fehlen deiner Seite danach noch bis 60? Gezählt werden nur die Augen der bisherigen Stiche und dieses Stichs; der Skat zählt nicht, weil du ihn nicht kennst.
+godot-augen-prompt-note = Die Frage verlangt eine Zahl und empfiehlt keine Karte; jede legale Karte bleibt gültig.
+godot-augen-amount = Fehlende Augen
+godot-augen-submit = Zahl antworten
+godot-augen-result-declarer = Dir fehlen noch { $lacks } Augen bis 61 (bisher { $count }, davon { $trick } Augen in diesem Stich).
+godot-augen-result-defender = Deiner Seite fehlen noch { $lacks } Augen bis 60 (bisher { $count }; dieser Stich hat { $trick } Augen).
+godot-augen-skat-not-counted = Der dir unbekannte Skat ist nicht mitgezählt; dem Alleinspieler fehlen höchstens so viele Augen.
+godot-augen-note = Das ist nur die Zählung nach dieser Karte, keine Empfehlung und keine Aussage, ob das Spiel gewonnen wird. Jede andere legale Karte bleibt gültig.
+godot-learning-augen = Live-Frage nach den fehlenden Augen ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Zählung, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+
 
 # Vergleich mit dem gespielten Stich (#558)
 godot-compare-start = Mit dem gespielten Stich vergleichen

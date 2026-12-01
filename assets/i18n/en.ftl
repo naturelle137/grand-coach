@@ -517,7 +517,7 @@ aid-exact = Every figure is exact and follows from what you have seen.
 aid-withheld = Hidden while the counting question is open.
 aid-played = Played so far (with the trick on the table): { $count } of 32 cards
 aid-played-cards = Played cards: { $cards }
-aid-trumpf = Trumpf outside: { $outside } of { $total } (yours { $own }, played { $played })
+aid-trumpf = Trumpf outside: { $outside } of { $total } (yours { $count }, played { $played })
 aid-trumpf-discard = Your own discard held { $discarded } Trumpf.
 aid-trumpf-skat = The Skat is unknown to you; some of them may lie in it.
 aid-trumpf-null = Null has no Trumpf.
@@ -549,7 +549,7 @@ quiz-feedback-title = Last counting question
 quiz-correct = Correct: { $expected }.
 quiz-incorrect = Not quite: you answered { $given }, the exact count is { $expected }.
 quiz-skipped = Skipped. The exact count is { $expected }.
-quiz-why-trumpf = { $total } Trumpf − { $own } in your hand − { $played } played − { $discarded } in your discard = { $outside }.
+quiz-why-trumpf = { $total } Trumpf − { $count } in your hand − { $played } played − { $discarded } in your discard = { $outside }.
 quiz-why-trumpf-skat = An unknown Skat may hold some of them.
 quiz-why-augen = This side won { $augen } Augen, the other side { $other }.
 quiz-why-played = { $played } of the { $size } { $class } cards are played, { $unplayed } are not yet.
@@ -730,7 +730,7 @@ guided-early-trumpf = Easy's selected card is trump. In Grand only the four Jack
 guided-early-master = Easy's selected card is a master of its follow class: higher cards are known or in your hand. The remaining player can still trump if they need not follow the side suit. In Grand only the four Jacks are trumps; they never follow their printed suit.
 guided-memory = Open card memory
 guided-memory-hide = Close card memory
-guided-memory-counts = Frozen knowledge: own cards { $own }, played { $played }, unseen { $unseen }.
+guided-memory-counts = Frozen knowledge: own cards { $count }, played { $played }, unseen { $unseen }.
 guided-known-skat = Your known Skat: { $count } cards.
 guided-unknown-skat = The Skat is unknown. No holder is assigned to unseen cards.
 guided-trumpf = Trumpf outside: { $count } (neither your hand, played cards nor your known Skat).
@@ -1408,6 +1408,19 @@ godot-null-overtake-title = Live question: can a later defender take the trick
 godot-live-response-null-other = Differs from what the analysis shows for the later defenders
 godot-learning-null-overtake = Live question whether a later defender can take the trick ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 godot-learning-null-overtake-observations = Observation responses (live question whether a later defender can take the trick): { $responses } recorded, { $chosen } named ({ $matching } named by the analysis), { $unaided } named without help ({ $unaided_matching } named by the analysis), { $skipped } skipped. Counts only; the answers above are unaffected.
+godot-augen-start = Consider how many Augen are still missing
+godot-augen-title = Live question: how many Augen are still missing
+godot-augen-question-declarer = Suppose you play the legal card { $card } as the last card of this trick as declarer: how many Augen do you still lack to 61 afterwards? Counted are the Augen of your tricks so far, this trick and, if you know it, your Skat.
+godot-augen-question-defender = Suppose you play the legal card { $card } as a defender as the last card of this trick: how many Augen does your side still lack to 60 afterwards? Only the Augen of the tricks so far and this trick are counted; the Skat does not count because you do not know it.
+godot-augen-prompt-note = The question asks for a number and recommends no card; every legal card remains valid.
+godot-augen-amount = Missing Augen
+godot-augen-submit = Answer with this number
+godot-augen-result-declarer = You still lack { $lacks } Augen to 61 ({ $count } so far, { $trick } of them from this trick).
+godot-augen-result-defender = Your side still lacks { $lacks } Augen to 60 ({ $count } so far; this trick holds { $trick } Augen).
+godot-augen-skat-not-counted = The Skat, unknown to you, is not counted; the declarer lacks at most this many Augen.
+godot-augen-note = This is only the count after this card, not a recommendation and not a statement about winning the game. Every other legal card remains valid.
+godot-learning-augen = Live question on the missing Augen ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the count, { $other } differing, { $skipped } skipped. Counts only.
+
 
 # Comparison with the trick that was played (#558)
 godot-compare-start = Compare with the played trick

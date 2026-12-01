@@ -154,6 +154,39 @@ seeded random positions against the enumeration of every compatible
 distribution), in `crates/gui-godot/tests/adapter.rs` and in
 `godot/tests/interaction.gd` `null_stay_flow` (German and English).
 
+## How many Augen are still missing? (#569)
+
+A sixth question (`LiveKind::AugenBalance`) is asked at the last seat of a
+non-Ouvert Farbspiel or Grand trick, declarer or defender: for any legal
+hypothetical card, how many Augen does the own side still lack to 61 (declarer)
+or 60 (defender)? The answer is a number (`FocusAnswer::Count`, 0..=120; every
+other answer is refused) and is scored exactly against
+`skat_analysis::mechanism::augen_balance` on the acting seat's permitted view:
+`Correct` or `Incorrect`, never a mismatch taxonomy. No card is recommended.
+Where the declarer's Skat is unknown (a Hand game) the count excludes it
+(`LiveAugen::skat_not_counted`) and the text says so.
+
+Entry is a separate command, `Command::StartLiveAugen`, beside
+`StartLiveAbstich`. At a defender's last seat `StartLiveAbstich` still opens the
+question of #556 and Godot offers both entries; neither is shown automatically.
+At the declarer's last seat `StartLiveAbstich` keeps opening the Abstich
+question (which has no later target there). Selection, help, skip, return,
+stale-command refusal and privacy are those above; the count is revealed only
+after an answer or help. No catalogue observation names the count, so the
+observation step is omitted. Null, Ouvert, other seats and ineligible modes
+are unsupported. The practice offer after settlement is the `AugenBalance`
+family.
+
+History format 14 adds the `AugenBalance` kind with its own summary
+(`LearningHistory::live_augen_balance_summary`, `LearningSummary::live_augen_balance`)
+and denominators; older files migrate unchanged and cannot contain the kind.
+egui offers no answer buttons.
+
+It is checked in `live_abstich_tests.rs` (`live_augen_*`: hand-summed counts,
+declarer without a known Skat, unsupported modes, hidden-deal substitution,
+persistence and migration), `crates/gui-godot/tests/adapter.rs` and
+`godot/tests/interaction.gd` `augen_flow` (German and English).
+
 ## Looking back at the played trick (#558)
 
 Live questions end at the answer. After a **settled, supported** question

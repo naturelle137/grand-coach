@@ -26,6 +26,7 @@ func run() -> void:
 		await dialogue_flow(lang)
 		await null_overtake_flow(lang)
 		await null_stay_flow(lang)
+		await augen_flow(lang)
 		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
@@ -604,7 +605,7 @@ func show_dialogue(table: Node) -> void:
 
 func press(table: Node, text: String) -> void:
 	for button in dialogue_buttons(table):
-		if button.text == text:
+		if button is BaseButton and button.text == text:
 			button.pressed.emit()
 			return
 	assert(false, "no dialogue button: " + text)
@@ -886,6 +887,71 @@ func null_overtake_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-null.cfg", "user://interaction-null-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Augen question at a defender's last seat: the learner chooses between it
+# and the question of who leads next; the answer is a number.
+func augen_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-augen.cfg"
+	table.learning_path = "user://interaction-augen-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.series_games = 12
+	table._start_series()
+	var view: Variant = await next_card_choice(table, false, true)
+	while view != null:
+		if view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2 \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+			break
+		view = await next_card_choice(table, true, true)
+	assert(view != null, "no defender last-seat decision")
+	table._show()
+	assert(entry.visible and entry.get_node("Augen").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("godot-next-lead-start"))
+	assert(entry.get_node("Augen").text == texts.tr_key("godot-augen-start"))
+	entry.get_node("Augen").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "AugenBalance" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	assert(abstich["augen"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-prompt-note")))
+	var amount = dialogue.get_node("Buttons").find_child("AugenAmount", false, false)
+	assert(amount != null and amount.accessibility_name == texts.tr_key("godot-augen-amount"))
+	amount.value = 60
+	press(table, texts.tr_key("godot-augen-submit"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	# No observation names the count, so the answer settles at once.
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["augen"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-augen-note")) and not shown.contains("%"))
+	assert(dialogue.get_node("Buttons").find_child("AugenAmount", false, false) == null)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-title")))
+	for key in ["godot-augen-start", "godot-augen-amount", "godot-augen-submit", "godot-augen-skat-not-counted", "godot-learning-augen", "godot-augen-question-declarer", "godot-augen-question-defender", "godot-augen-result-declarer", "godot-augen-result-defender"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "card": "x", "lacks": 1, "count": 1, "trick": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-augen-" + lang + ".png")
+	await check_live_practice(table, abstich, "AugenBalance", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-augen.cfg", "user://interaction-augen-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
