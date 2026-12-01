@@ -1849,7 +1849,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "PartnerOvertaking", "NextLead", "NullOvertaking", "PartnerLead"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "PartnerLead", "PartnerOvertaking", "NextLead", "NullOvertaking"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1951,7 +1951,8 @@ func learning_flow(lang: String) -> void:
 		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "Druecken" or family == "AugenBalance" or family == "PartnerLead") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
-			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330
+			await process_frame
+			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 4000 if family == "PartnerLead" else 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
 	assert(observed_steps == 5, "proven void, side card, partner overtaking, next lead and Null overtaking offer the step; remaining Trumpf does not")
