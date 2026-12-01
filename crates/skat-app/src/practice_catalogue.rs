@@ -5,9 +5,11 @@
 //! No session or learning-history format is changed by this catalogue.
 
 mod null_defender;
+mod public_reading;
 mod reserved;
 mod trick_safety;
 mod trumpf_standing;
+pub use public_reading::PublicEvidence;
 pub use reserved::{RESERVED_CASES, ValidationSet};
 pub use trick_safety::{Facet, SafetyAspect, SafetyFacts};
 
@@ -65,6 +67,9 @@ pub enum PracticeFamily {
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
+    /// What public cards prove about a named seat following a named side suit,
+    /// and what the own cards sharpen (no card is recommended).
+    PublicReading,
     /// Whether a later defender can still beat a named own card of the
     /// declarer, by a higher card of the led class or by Stechen (no card is
     /// recommended).
@@ -116,9 +121,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are the
-/// declarer trick-safety family.
-pub const PRACTICE_CASES: [PracticeCase; 60] = [
+/// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
+/// the public-reading family; 68..=71 are the declarer trick-safety family.
+pub const PRACTICE_CASES: [PracticeCase; 64] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -181,6 +186,10 @@ pub const PRACTICE_CASES: [PracticeCase; 60] = [
     PracticeCase { index: 65 },
     PracticeCase { index: 66 },
     PracticeCase { index: 67 },
+    PracticeCase { index: 68 },
+    PracticeCase { index: 69 },
+    PracticeCase { index: 70 },
+    PracticeCase { index: 71 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -270,6 +279,15 @@ pub enum PracticeQuestion {
         action: Action,
         /// Which bound is counted.
         bound: TrumpfBound,
+    },
+    /// Before a lead: can the named seat still follow the named side suit,
+    /// from public cards alone? Answered by ability only (possible, certain or
+    /// absent). No card is recommended.
+    PublicReading {
+        /// The side suit.
+        suit: Suit,
+        /// The seat asked about.
+        seat: Seat,
     },
 }
 
@@ -393,6 +411,9 @@ pub enum PracticeFeedback {
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
     TrumpfStanding(Option<skat_analysis::standing::Standing>),
+    /// The public and own-card answers for all seats; None means the position
+    /// is not a lead of a non-Ouvert Farbspiel or Grand, or the suit is Trumpf.
+    PublicReading(Option<PublicEvidence>),
     /// The exact answers and unseen beating cards; None means the position or
     /// card is not supported.
     TrickSafety {
@@ -521,6 +542,9 @@ impl PracticePosition {
             },
             PracticeQuestion::TrumpfStanding { action } => {
                 PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
+            }
+            PracticeQuestion::PublicReading { suit, seat } => {
+                PracticeFeedback::PublicReading(public_reading::evidence(&self.view, suit, seat))
             }
             PracticeQuestion::TrickSafety { action, aspect } => PracticeFeedback::TrickSafety {
                 aspect,
@@ -701,6 +725,7 @@ impl PracticePosition {
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrumpfStanding { .. }
+            | PracticeQuestion::PublicReading { .. }
             | PracticeQuestion::TrickSafety { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
@@ -790,6 +815,10 @@ impl PracticeCase {
                 "null-defender.changed",
                 "null-defender.boundary",
                 "null-defender.transfer",
+                "public-reading.intro",
+                "public-reading.changed",
+                "public-reading.boundary",
+                "public-reading.transfer",
                 "trick-safety.intro",
                 "trick-safety.changed",
                 "trick-safety.boundary",
@@ -839,7 +868,8 @@ impl PracticeCase {
             52..=55 => return Some(TrumpfStanding),
             56..=59 => return Some(OpposingTrumpf),
             60..=63 => return Some(NullDefender),
-            64..=67 => return Some(TrickSafety),
+            64..=67 => return Some(PublicReading),
+            68..=71 => return Some(TrickSafety),
             _ => {}
         }
         if self.index >= 12 {
@@ -920,8 +950,8 @@ impl PracticeCase {
             definition.question,
             PracticeQuestion::Balance { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
+                | PracticeQuestion::PublicReading { .. }
                 | PracticeQuestion::TrickSafety { .. }
-                | PracticeQuestion::Opposing { .. }
         ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
@@ -2202,7 +2232,8 @@ impl PracticeCase {
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
             60..=63 => return Ok(null_defender::definition(self.index, d)),
-            64..=67 => return Ok(trick_safety::definition(self.index, d)),
+            64..=67 => return Ok(public_reading::definition(self.index, d)),
+            68..=71 => return Ok(trick_safety::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -4039,7 +4070,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 58] = [
+            const DEALS_V1: [u64; 62] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4094,10 +4125,14 @@ mod tests {
                 12728437818229092708,
                 10020349221013517556,
                 13357901441447025768,
-                190839803710424640,
-                7278503880560890980,
-                9763805370589133364,
-                12865988579190254188,
+                4172792786129236876,
+                14065898351282553908,
+                17848451835696192344,
+                13383343920047961696,
+                7908290887978640700,
+                15834884560294676276,
+                9791241687599278520,
+                3485594601642275072,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

@@ -1849,7 +1849,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfStanding", "OpposingTrumpf", "PartnerOvertaking", "NextLead", "NullOvertaking", "NullDefender", "TrickSafety"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfStanding", "OpposingTrumpf", "PublicReading", "PartnerOvertaking", "NextLead", "NullOvertaking", "NullDefender", "TrickSafety"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1882,6 +1882,12 @@ func learning_flow(lang: String) -> void:
 			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
 			assert(text.text.contains(table.texts.tr_key("godot-focus-null-stay-prompt-note")))
 			choices[1].pressed.emit()
+		elif focus["entry"]["question"].has("PublicReading"):
+			# Possible, certain, absent: the changed case (rearhand, Karo) is possible.
+			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
+			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
+			assert(text.text.contains(table.texts.tr_key("godot-focus-reading-note")))
+			choices[0].pressed.emit()
 		elif not focus["entry"]["question"].has("Consequence") and not focus["entry"]["question"].has("TrickSafety"):
 			# Pre-play families: the hand-derived answers of the changed case.
 			if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf":
@@ -1938,6 +1944,12 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-balance-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-balance-61", {"card": table._card(int(focus["entry"]["question"]["Balance"]["action"]["Play"]))})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-balance-declarer", {"augen": 24, "trick": table.texts.tr_key("godot-focus-balance-trick-won"), "lacks": 37})))
+		if family == "PublicReading":
+			# Changed case: Herz game, M proven void in Karo; the own cards settle only the own seat.
+			assert(text.text.contains(table.texts.tr_key("godot-focus-reading-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-reading-public", {"seat": table._seat_name("Mittelhand"), "status": table.texts.tr_key("godot-focus-reading-status-absent")})))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-reading-sharpened", {"seat": table._seat_name("Vorhand"), "status": table.texts.tr_key("godot-focus-reading-status-certain")})))
+			assert(not text.text.contains(table.texts.tr_key("godot-focus-why-reading-sharpened", {"seat": table._seat_name("Hinterhand"), "status": table.texts.tr_key("godot-focus-reading-status-possible")})))
 		if family == "TrickSafety":
 			# Changed case: Karo Ass in a Herz game; nothing is higher, only Stechen is possible.
 			var asked_safety: Dictionary = focus["entry"]["question"]["TrickSafety"]
@@ -1963,7 +1975,7 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
-		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "NullDefender" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "TrickSafety") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "NullDefender" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "PublicReading" or family == "TrickSafety") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330

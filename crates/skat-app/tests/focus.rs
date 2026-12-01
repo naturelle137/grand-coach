@@ -733,6 +733,47 @@ fn null_defender_family_scores_hand_derived_answers_and_rejects_other_shapes() {
     assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
 }
 
+// Hand-derived references: docs/practice-catalogue.md (public-reading family).
+#[test]
+fn public_reading_family_scores_hand_derived_statuses_and_rejects_other_shapes() {
+    let answers = [R::Absent, R::Possible, R::Possible, R::Absent];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::PublicReading, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::PublicReading { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        // Every other status is wrong; counts and values do not fit the shape.
+        for wrong in [R::Absent, R::Possible, R::Certain]
+            .into_iter()
+            .filter(|w| *w != answer)
+        {
+            let (mut wrong_h, mut wrong_s) = (h.clone(), s.clone());
+            run(&mut wrong_s, &mut wrong_h, C::Answer(wrong));
+            assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        }
+        for other in [R::Count(0), R::Value(1)] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
+
 // Hand-derived references: docs/practice-catalogue.md (trick safety family).
 #[test]
 fn trick_safety_family_scores_hand_derived_judgements_and_rejects_other_shapes() {
