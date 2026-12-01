@@ -248,6 +248,37 @@ The observation step is omitted: the named card and the tricks are the whole
 question, so no accepted set follows from the evidence. No efficacy claim is
 made.
 
+An eleventh family, higher Trumpf still out (seeds 552-555, revision 1), has
+the declarer lead and name one own Trumpf. It asks one exact count per case:
+how many Trumpf above that card can still be in the hands of the other two
+players, from `skat_analysis::trump_standing::outstanding_higher_trump`. Higher
+is in the Bube and suit order (Buben Kreuz, Pik, Herz, Karo, then in Farbspiel
+the trump suit Ass, 10, König, Dame, 9, 8, 7). Unseen are the higher Trumpf that
+are neither in the own hand nor in a played trick nor in the own known Skat.
+With a known Skat they all lie in the two other hands. In a Hand game they may
+also lie in the unknown Skat: the count asked is the most that can be in the
+hands (the largest of the compatible distributions), and the feedback also
+names the fewest. The answer reuses `FocusAnswer::Count`, so stored histories
+need no migration and reopen unchanged. The feedback reports this evidence
+only: no card is recommended and every other legal card stays valid.
+
+| Stable ID | Seed | Role / game / acting seat | Independent answer and reason |
+| --- | --- | --- | --- |
+| `trumpf-standing.intro` | 552 | Introduction / Grand, V declarer, Skat known; Herz Bube | Unseen above the Herz Bube: Kreuz and Pik Bube. The Skat (Kreuz 7, Pik 7) is known, so both lie in the other hands: **2**. |
+| `trumpf-standing.changed` | 553 | Changed / Herz, V declarer, Skat known; Herz 10 | V won the first trick with the Kreuz Bube over the Karo and Pik Bube. Above the Herz 10: Herz Ass (own), the four Buben (three played); only the Herz Bube is unseen: **1**. |
+| `trumpf-standing.boundary` | 554 | Boundary / Grand Hand game, V declarer; Pik Bube | Only the Kreuz Bube is above, and it may lie in the unknown Skat: at most **1** in the other hands, at least 0. |
+| `trumpf-standing.transfer` | 555 | Changed / Pik, H declarer, Skat known; Pik 10 | Another Trumpf suit and another seat. H won the first trick with Pik 9 and leads. Above the Pik 10: Pik Ass and Kreuz Bube (own), the Pik, Herz and Karo Bube unseen: **3**. |
+
+The tests check the four answers by hand and replay 300 alternate hidden deals
+that complete the same anchors: the view, prompt and feedback are identical
+and the number of higher Trumpf in the real other two hands, counted from the
+hands with the played cards removed, never leaves the hand-written range and
+reaches both ends of it (0 and 1 in the boundary case, a single value in the
+others). Non-Trumpf cards and non-card actions have no standing. The
+observation step is omitted: the own hand, the Skat and the seen Trumpf
+together are the question, so no single accepted set follows from the
+evidence. No efficacy claim is made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -298,7 +329,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all ten families plus the original fixed
+The existing training entry offers all eleven families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -361,6 +392,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Next lead | the two table cards and the seat order |
 | Drücken | none: the step is omitted |
 | Augen balance | none: the step is omitted |
+| Higher Trumpf still out | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
@@ -398,7 +430,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken and Augen balance families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf families are Godot-only.
 
 ## Starting from a settled live question
 

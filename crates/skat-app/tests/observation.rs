@@ -103,7 +103,13 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.intro"
         | "augen-balance.changed"
         | "augen-balance.boundary"
-        | "augen-balance.transfer" => vec![],
+        | "augen-balance.transfer"
+        // Higher Trumpf still out: the own hand, the Skat and the seen Trumpf
+        // together are the question; no single accepted set follows.
+        | "trumpf-standing.intro"
+        | "trumpf-standing.changed"
+        | "trumpf-standing.boundary"
+        | "trumpf-standing.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }
