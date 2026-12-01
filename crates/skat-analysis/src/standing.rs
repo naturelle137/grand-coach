@@ -34,6 +34,13 @@ pub fn outstanding_higher(view: &PlayerView, card: Card) -> Option<Standing> {
     {
         return None;
     }
+    bounds(view, card)
+}
+
+/// Shared bounds for the unseen cards that beat `card` when it is led; the
+/// callers have already checked the position and the card.
+pub(crate) fn bounds(view: &PlayerView, card: Card) -> Option<Standing> {
+    let game = view.contract?.game;
     let (_, unseen, mut slots) = constraints(view).ok()?;
     if !hall(&slots, unseen) {
         return None;
