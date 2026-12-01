@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "FollowSuit": "focus-follow-suit"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure", "FollowSuit": "focus-null-exposure", "FollowSuit": "focus-follow-suit"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -467,7 +467,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("FollowSuit"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure", "FollowSuit"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -495,7 +495,7 @@ func _focus_show() -> void:
 					choice.text = texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)})
 					choice.pressed.connect(_training_command.bind({"Answer": {"NextLead": {"leader": leader, "declarer_position": position}}}))
 					extra.add_child(choice)
-		if question.has("NullOvertake"):
+		if question.has("NullOvertake") or question.has("NullExposure"):
 			for choice in [["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		if question.has("NullStay"):
@@ -572,6 +572,9 @@ func _focus_show() -> void:
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
+	elif question.has("NullExposure"):
+		lines.append(texts.tr_key("godot-focus-question-null-exposure", {"suit": _suit_name(["Kreuz", "Pik", "Herz", "Karo"].find(question["NullExposure"]["suit"]))}))
+		lines.append(texts.tr_key("godot-focus-null-exposure-note"))
 	elif question.has("NullStay"):
 		lines.append(texts.tr_key("godot-focus-question-null-stay", {"card": _card(int(question["NullStay"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-null-stay-prompt-note"))
@@ -629,6 +632,12 @@ func _focus_show() -> void:
 			if lead != null:
 				lines.append(texts.tr_key("godot-focus-next-lead-result", {"seat": _seat_name(lead["leader"]), "declarer": declarer, "position": _next_lead_position(int(lead["declarer_position"]))}))
 			lines.append(texts.tr_key("godot-focus-next-lead-note"))
+		elif feedback.has("NullExposure"):
+			var exposure = feedback["NullExposure"]
+			if exposure != null:
+				var args := {"suit": _suit_name(int(exposure["lowest"]) / 8), "lowest": _card(int(exposure["lowest"])), "cards": _focus_cards(int(exposure["lower"]))}
+				lines.append(texts.tr_key({"Absent": "godot-focus-why-null-exposure-absent", "Possible": "godot-focus-why-null-exposure-possible", "Certain": "godot-focus-why-null-exposure-certain"}[exposure["exposure"]], args))
+			lines.append(texts.tr_key("godot-focus-null-exposure-limit"))
 		elif feedback.has("NullStay"):
 			var stay = feedback["NullStay"]
 			if stay != null:

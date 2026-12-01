@@ -18,6 +18,7 @@ use crate::practice_catalogue::{
 };
 use skat_analysis::following::Following;
 use skat_analysis::mechanism::{NextLead, Overtaking, Staying};
+use skat_analysis::null_exposure::Exposure;
 use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -248,6 +249,11 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             Following::Possible => FocusAnswer::Possible,
             Following::Certain => FocusAnswer::Certain,
         }),
+        PracticeFeedback::NullExposure(e) => e.as_ref().map(|e| match e.exposure {
+            Exposure::Absent => FocusAnswer::Absent,
+            Exposure::Possible => FocusAnswer::Possible,
+            Exposure::Certain => FocusAnswer::Certain,
+        }),
         // The named seat's exact status from the leader's whole view.
         PracticeFeedback::FollowSuit(e) => e.as_ref().map(|e| match e.answer() {
             Following::Absent => FocusAnswer::Absent,
@@ -454,6 +460,7 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         PracticeQuestion::Consequence { .. }
         | PracticeQuestion::NullOvertake { .. }
         | PracticeQuestion::NullStay { .. }
+        | PracticeQuestion::NullExposure { .. }
         | PracticeQuestion::PublicReading { .. }
         | PracticeQuestion::FollowSuit { .. } => !matches!(
             given,

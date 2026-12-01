@@ -6,6 +6,7 @@
 
 mod follow_suit;
 mod null_defender;
+mod null_exposure;
 mod public_reading;
 mod reserved;
 mod trumpf_standing;
@@ -67,6 +68,10 @@ pub enum PracticeFamily {
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
+    /// Whether a low lead of a held suit can be undercut by an unseen lower
+    /// card of the defenders, for the Null declarer before the lead (no card
+    /// is recommended).
+    NullExposure,
     /// What public cards prove about a named seat following a named side suit,
     /// and what the own cards sharpen (no card is recommended).
     PublicReading,
@@ -121,8 +126,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
 /// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
-/// the public-reading family; 68..=71 are the follow-suit family.
-pub const PRACTICE_CASES: [PracticeCase; 64] = [
+/// the public-reading family; 68..=71 are the Null suit-exposure family;
+/// 72..=75 are the follow-suit family.
+pub const PRACTICE_CASES: [PracticeCase; 68] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -189,6 +195,10 @@ pub const PRACTICE_CASES: [PracticeCase; 64] = [
     PracticeCase { index: 69 },
     PracticeCase { index: 70 },
     PracticeCase { index: 71 },
+    PracticeCase { index: 72 },
+    PracticeCase { index: 73 },
+    PracticeCase { index: 74 },
+    PracticeCase { index: 75 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -260,6 +270,13 @@ pub enum PracticeQuestion {
     TrumpfStanding {
         /// The own Trumpf as `Action::Play`.
         action: Action,
+    },
+    /// Null declarer before the lead: can a defender hold an unseen card
+    /// lower than every own card of this held suit? Answered by ability only
+    /// (possible, certain or absent); no card is recommended.
+    NullExposure {
+        /// The held suit.
+        suit: Suit,
     },
     /// The declarer leads: the fewest or most opposing Trumpf that can remain
     /// in the defenders' hands after the named Trumpf lead. No lead is
@@ -411,6 +428,9 @@ pub enum PracticeFeedback {
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
     TrumpfStanding(Option<skat_analysis::standing::Standing>),
+    /// The exposure of the named suit; None means the suit is not held or the
+    /// position is not a non-Ouvert Null declarer's lead.
+    NullExposure(Option<skat_analysis::null_exposure::SuitExposure>),
     /// The public and own-card answers for all seats; None means the position
     /// is not a lead of a non-Ouvert Farbspiel or Grand, or the suit is Trumpf.
     PublicReading(Option<PublicEvidence>),
@@ -548,6 +568,9 @@ impl PracticePosition {
             },
             PracticeQuestion::TrumpfStanding { action } => {
                 PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
+            }
+            PracticeQuestion::NullExposure { suit } => {
+                PracticeFeedback::NullExposure(null_exposure::exposure(&self.view, suit))
             }
             PracticeQuestion::FollowSuit { suit, seat } => {
                 PracticeFeedback::FollowSuit(follow_suit::evidence(&self.view, suit, seat))
@@ -730,6 +753,7 @@ impl PracticePosition {
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrumpfStanding { .. }
+            | PracticeQuestion::NullExposure { .. }
             | PracticeQuestion::PublicReading { .. }
             | PracticeQuestion::FollowSuit { .. }
             | PracticeQuestion::Consequence { .. }
@@ -824,6 +848,10 @@ impl PracticeCase {
                 "public-reading.changed",
                 "public-reading.boundary",
                 "public-reading.transfer",
+                "null-exposure.intro",
+                "null-exposure.changed",
+                "null-exposure.boundary",
+                "null-exposure.transfer",
                 "follow-suit.intro",
                 "follow-suit.changed",
                 "follow-suit.boundary",
@@ -874,7 +902,8 @@ impl PracticeCase {
             56..=59 => return Some(OpposingTrumpf),
             60..=63 => return Some(NullDefender),
             64..=67 => return Some(PublicReading),
-            68..=71 => return Some(FollowSuit),
+            68..=71 => return Some(NullExposure),
+            72..=75 => return Some(FollowSuit),
             _ => {}
         }
         if self.index >= 12 {
@@ -956,6 +985,7 @@ impl PracticeCase {
             PracticeQuestion::Balance { .. }
                 | PracticeQuestion::Opposing { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
+                | PracticeQuestion::NullExposure { .. }
                 | PracticeQuestion::PublicReading { .. }
                 | PracticeQuestion::FollowSuit { .. }
         ) {
@@ -2238,7 +2268,8 @@ impl PracticeCase {
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
             60..=63 => return Ok(null_defender::definition(self.index, d)),
             64..=67 => return Ok(public_reading::definition(self.index, d)),
-            68..=71 => return Ok(follow_suit::definition(self.index, d)),
+            68..=71 => return Ok(null_exposure::definition(self.index, d)),
+            72..=75 => return Ok(follow_suit::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -4075,7 +4106,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 62] = [
+            const DEALS_V1: [u64; 66] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4134,10 +4165,14 @@ mod tests {
                 14065898351282553908,
                 17848451835696192344,
                 13383343920047961696,
-                17923472146892021504,
-                9524538514773239268,
-                1963734526449566372,
-                14227673292982137856,
+                16825408644004061992,
+                13643103400274916700,
+                13755296057098241668,
+                5314784178152807020,
+                14374926581914906292,
+                15478569540098288636,
+                10550328913879958844,
+                14227673292989735656,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

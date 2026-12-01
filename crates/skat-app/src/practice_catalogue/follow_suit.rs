@@ -60,7 +60,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         // Grand, V declarer leads Kreuz Ass; M plays Kreuz 7, H discards Herz 7.
         // V holds the 10, König and Dame; the 9 (M) and the 8 (Skat) are unseen.
         // H is publicly void: absent; M could hold both or neither: possible.
-        68 => {
+        72 => {
             d.game = Grand;
             d.anchors[0] = set(&[
                 (Kreuz, Ass),
@@ -83,7 +83,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         // Herz, V declarer leads Pik Ass; M discards Karo 8, H plays Pik 7. V
         // holds the 10 and König; Dame, 9 and 8 are unseen. M is void, the Skat
         // holds at most two: H must hold one: certain.
-        69 => {
+        73 => {
             d.game = Farbe(Herz);
             d.anchors[0] = set(&[
                 (Pik, Ass),
@@ -106,7 +106,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         // Kreuz, V declarer leads Karo Ass; M discards Pik 8, H plays Karo 7. V
         // holds Ass, 10, König, Dame and 9: only the 8 is unseen. M is void, so
         // the 8 lies with H or in the Skat: possible, not certain.
-        70 => {
+        74 => {
             d.game = Farbe(Kreuz);
             d.anchors[0] = set(&[
                 (Karo, Ass),
@@ -237,7 +237,7 @@ mod tests {
         );
         let reference: [Row; 4] = [
             (
-                68,
+                72,
                 "follow-suit.intro",
                 GameType::Grand,
                 Vorhand,
@@ -247,7 +247,7 @@ mod tests {
                 [Possible, Absent],
             ),
             (
-                69,
+                73,
                 "follow-suit.changed",
                 GameType::Farbe(Herz),
                 Vorhand,
@@ -257,7 +257,7 @@ mod tests {
                 [Absent, Certain],
             ),
             (
-                70,
+                74,
                 "follow-suit.boundary",
                 GameType::Farbe(Kreuz),
                 Vorhand,
@@ -267,7 +267,7 @@ mod tests {
                 [Absent, Possible],
             ),
             (
-                71,
+                75,
                 "follow-suit.transfer",
                 GameType::Farbe(Pik),
                 Mittelhand,
@@ -364,7 +364,7 @@ mod tests {
             }
         }
         // The viewer itself, a Trumpf suit and a Skat-owning view have no answer.
-        let p = PracticeCase { index: 69 }.position().unwrap();
+        let p = PracticeCase { index: 73 }.position().unwrap();
         for (suit, seat) in [(Pik, Vorhand), (Herz, Hinterhand)] {
             let ask = PracticePosition {
                 view: p.view.clone(),
