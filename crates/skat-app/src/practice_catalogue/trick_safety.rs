@@ -133,7 +133,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
     let (card, aspect) = match index {
         // Grand, V declarer discards Karo 7 and Karo 8, holds all four Buben
         // and leads the Kreuz Ass: nothing is higher, no Trumpf is outside.
-        56 => {
+        60 => {
             d.game = Grand;
             d.anchors[0] = set(&[
                 (Kreuz, Bube),
@@ -155,7 +155,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         // with Karo Zehn, König, Dame and 9 in the hand: nothing in Karo is
         // higher, but only the Karo 8 and 7 are outside, so a defender may be
         // void and Stechen with a Herz or a Bube.
-        57 => {
+        61 => {
             d.game = Farbe(Herz);
             d.anchors[0] = set(&[
                 (Karo, Ass),
@@ -176,7 +176,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         // Grand Hand game of V, no Skat seen: all Buben are own, so only a
         // higher card of the led class can beat the Karo Zehn; the Karo Ass is
         // the one unseen beating card and may lie in the unknown Skat.
-        58 => {
+        62 => {
             d.game = Grand;
             d.anchors[0] = set(&[
                 (Kreuz, Bube),
@@ -240,7 +240,7 @@ mod tests {
         // (index, id, declarer, card, aspect, answer, may be in the Skat)
         let reference = [
             (
-                56u8,
+                60u8,
                 "trick-safety.intro",
                 Vorhand,
                 Card::new(Kreuz, Ass),
@@ -249,7 +249,7 @@ mod tests {
                 false,
             ),
             (
-                57,
+                61,
                 "trick-safety.changed",
                 Vorhand,
                 Card::new(Karo, Ass),
@@ -258,7 +258,7 @@ mod tests {
                 false,
             ),
             (
-                58,
+                62,
                 "trick-safety.boundary",
                 Vorhand,
                 Card::new(Karo, Zehn),
@@ -267,7 +267,7 @@ mod tests {
                 true,
             ),
             (
-                59,
+                63,
                 "trick-safety.transfer",
                 Mittelhand,
                 Card::new(Pik, Zehn),
@@ -371,7 +371,7 @@ mod tests {
         }
         // A card that cannot win the trick, an unplayable card or no card has
         // no answer.
-        let p = PracticeCase { index: 59 }.position().unwrap();
+        let p = PracticeCase { index: 63 }.position().unwrap();
         for action in [
             Action::Pass,
             Action::Play(Card::new(Karo, Ass)),

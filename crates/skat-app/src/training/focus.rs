@@ -248,6 +248,9 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
                 Facet::Certain => FocusAnswer::Certain,
             })
         }
+        PracticeFeedback::Opposing { bound, left } => {
+            left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
+        }
         PracticeFeedback::NullOvertake(o) => o.as_ref().map(|o| match o.outcome {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -431,7 +434,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::Structure { .. }
         | PracticeQuestion::Discard { .. }
         | PracticeQuestion::Balance { .. }
-        | PracticeQuestion::TrumpfStanding { .. } => {
+        | PracticeQuestion::TrumpfStanding { .. }
+        | PracticeQuestion::Opposing { .. } => {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),

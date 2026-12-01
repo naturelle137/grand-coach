@@ -600,6 +600,7 @@ fn family_message(family: PracticeFamily) -> &'static str {
         PracticeFamily::AugenBalance => "focus-augen-balance",
         PracticeFamily::TrumpfStanding => "focus-trumpf-standing",
         PracticeFamily::TrickSafety => "focus-trick-safety",
+        PracticeFamily::OpposingTrumpf => "focus-opposing-trumpf",
     }
 }
 
@@ -791,6 +792,7 @@ impl TrainingUi {
                 | PracticeFeedback::Balance { .. }
                 | PracticeFeedback::TrumpfStanding(_)
                 | PracticeFeedback::TrickSafety { .. } => {}
+                PracticeFeedback::Opposing { .. } => {}
                 PracticeFeedback::Consequences(ms) => {
                     for m in ms {
                         match m {
