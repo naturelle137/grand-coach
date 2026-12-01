@@ -4,6 +4,7 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod augen_target;
 mod follow_suit;
 mod null_defender;
 mod null_exposure;
@@ -98,6 +99,9 @@ pub enum PracticeFamily {
     /// declarer, by a higher card of the led class or by Stechen (no card is
     /// recommended).
     TrickSafety,
+    /// Whether 31, 61 or 90 Augen are still open, certain or out of reach for
+    /// a side before the viewer leads (no card is recommended).
+    AugenTarget,
 }
 
 impl PracticeFamily {
@@ -149,8 +153,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// the public-reading family; 68..=71 are the Null suit-exposure family;
 /// 72..=75 are the trick-news family; 76..=79 are the follow-suit family;
 /// 80..=83 are the partner-lead family; 84..=87 are the Trumpf-range family;
-/// 88..=91 are the declarer trick-safety family.
-pub const PRACTICE_CASES: [PracticeCase; 84] = [
+/// 88..=91 are the declarer trick-safety family; 92..=95 are the Augen-target
+/// family.
+pub const PRACTICE_CASES: [PracticeCase; 88] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -237,6 +242,10 @@ pub const PRACTICE_CASES: [PracticeCase; 84] = [
     PracticeCase { index: 89 },
     PracticeCase { index: 90 },
     PracticeCase { index: 91 },
+    PracticeCase { index: 92 },
+    PracticeCase { index: 93 },
+    PracticeCase { index: 94 },
+    PracticeCase { index: 95 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -332,6 +341,15 @@ pub enum PracticeQuestion {
         /// Which way of beating the card is asked.
         aspect: SafetyAspect,
     },
+    /// The viewer is to lead a fresh trick: is the named threshold (31, 61 or
+    /// 90) of the named side already reached, still open or out of reach? No
+    /// card is recommended.
+    AugenTarget {
+        /// Whose final Augen are asked about.
+        side: TargetSide,
+        /// One of `skat_analysis::augen_target::THRESHOLDS`.
+        threshold: u8,
+    },
     /// The declarer leads: the fewest or most opposing Trumpf that can remain
     /// in the defenders' hands after the named Trumpf lead. No lead is
     /// recommended.
@@ -396,6 +414,15 @@ impl TrumpfBound {
             Self::Most => t.max,
         }
     }
+}
+
+/// Which side a [`PracticeQuestion::AugenTarget`] asks about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TargetSide {
+    /// The declarer's side.
+    Declarer,
+    /// The two defenders together.
+    Defenders,
 }
 
 /// What a [`PracticeQuestion::Balance`] counts.
@@ -490,6 +517,16 @@ pub enum PracticeFeedback {
         target: BalanceTarget,
         /// The shared balance after the named card.
         balance: Option<AugenBalance>,
+    },
+    /// The proven Augen range of the asked side; None means the position or the
+    /// threshold is not supported.
+    AugenTarget {
+        /// The side asked about.
+        side: TargetSide,
+        /// The threshold asked about.
+        threshold: u8,
+        /// The counting bound for that side from the permitted view.
+        range: Option<skat_analysis::augen_target::AugenRange>,
     },
     /// The proven bounds on the opposing Trumpf left; None means the card is
     /// not a legal Trumpf lead of a declarer in a non-Ouvert Farbspiel or Grand.
@@ -685,6 +722,11 @@ impl PracticePosition {
                     Action::Play(card) => augen_balance(&self.view, card),
                     _ => None,
                 },
+            },
+            PracticeQuestion::AugenTarget { side, threshold } => PracticeFeedback::AugenTarget {
+                side,
+                threshold,
+                range: augen_target::range(&self.view, side, threshold),
             },
             PracticeQuestion::Opposing { action, bound } => PracticeFeedback::Opposing {
                 bound,
@@ -893,6 +935,7 @@ impl PracticePosition {
             | PracticeQuestion::PartnerLead { .. }
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrickNews { .. }
+            | PracticeQuestion::AugenTarget { .. }
             | PracticeQuestion::TrumpfStanding { .. }
             | PracticeQuestion::TrumpfRange { .. }
             | PracticeQuestion::NullExposure { .. }
@@ -1015,6 +1058,10 @@ impl PracticeCase {
                 "trick-safety.changed",
                 "trick-safety.boundary",
                 "trick-safety.transfer",
+                "augen-target.intro",
+                "augen-target.changed",
+                "augen-target.boundary",
+                "augen-target.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -1067,6 +1114,7 @@ impl PracticeCase {
             80..=83 => return Some(PartnerLead),
             84..=87 => return Some(TrumpfRange),
             88..=91 => return Some(TrickSafety),
+            92..=95 => return Some(AugenTarget),
             _ => {}
         }
         if self.index >= 12 {
@@ -1148,6 +1196,7 @@ impl PracticeCase {
             PracticeQuestion::Balance { .. }
                 | PracticeQuestion::Opposing { .. }
                 | PracticeQuestion::TrickNews { .. }
+                | PracticeQuestion::AugenTarget { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
                 | PracticeQuestion::NullExposure { .. }
                 | PracticeQuestion::PublicReading { .. }
@@ -2446,6 +2495,7 @@ impl PracticeCase {
             80..=83 => return Ok(partner_lead::definition(self.index, d)),
             84..=87 => return Ok(self.trumpf_range_definition(d)),
             88..=91 => return Ok(trick_safety::definition(self.index, d)),
+            92..=95 => return Ok(augen_target::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -4282,7 +4332,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 82] = [
+            const DEALS_V1: [u64; 86] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4365,6 +4415,10 @@ mod tests {
                 5557515840314229792,
                 11763842036531444288,
                 3181994714161038160,
+                16204615581349075308,
+                3700992931803266028,
+                9361169670727070792,
+                16997778422178141088,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

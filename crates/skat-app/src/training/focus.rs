@@ -282,6 +282,19 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
                 Facet::Certain => FocusAnswer::Certain,
             })
         }
+        // Reached, open or missed, as certain, possible or absent.
+        PracticeFeedback::AugenTarget {
+            threshold, range, ..
+        } => range.as_ref().and_then(|r| {
+            let at = skat_analysis::augen_target::THRESHOLDS
+                .iter()
+                .position(|t| t == threshold)?;
+            Some(match r.settled[at] {
+                skat_analysis::augen_target::Settled::Reached => FocusAnswer::Certain,
+                skat_analysis::augen_target::Settled::Open => FocusAnswer::Possible,
+                skat_analysis::augen_target::Settled::Missed => FocusAnswer::Absent,
+            })
+        }),
         PracticeFeedback::Opposing { bound, left } => {
             left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
         }
@@ -488,7 +501,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::PublicReading { .. }
         | PracticeQuestion::FollowSuit { .. }
         | PracticeQuestion::PartnerLead { .. }
-        | PracticeQuestion::TrickSafety { .. } => !matches!(
+        | PracticeQuestion::TrickSafety { .. }
+        | PracticeQuestion::AugenTarget { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

@@ -608,6 +608,7 @@ fn family_message(family: PracticeFamily) -> &'static str {
         PracticeFamily::PublicReading => "focus-public-reading",
         PracticeFamily::TrickNews => "focus-trick-news",
         PracticeFamily::FollowSuit => "focus-follow-suit",
+        PracticeFamily::AugenTarget => "focus-augen-target",
     }
 }
 
@@ -806,7 +807,8 @@ impl TrainingUi {
                 | PracticeFeedback::NullExposure(_)
                 | PracticeFeedback::PublicReading(_)
                 | PracticeFeedback::TrickNews(_)
-                | PracticeFeedback::FollowSuit(_) => {}
+                | PracticeFeedback::FollowSuit(_)
+                | PracticeFeedback::AugenTarget { .. } => {}
                 PracticeFeedback::Consequences(ms) => {
                     for m in ms {
                         match m {

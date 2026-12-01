@@ -174,6 +174,12 @@ fn reference(id: &str) -> Vec<O> {
         | "follow-suit.changed"
         | "follow-suit.boundary"
         | "follow-suit.transfer" => vec![],
+        // Augen target: the completed tricks and the unknown Skat are the whole
+        // question, so no single accepted set follows from the evidence.
+        | "augen-target.intro"
+        | "augen-target.changed"
+        | "augen-target.boundary"
+        | "augen-target.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

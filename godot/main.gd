@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead", "TrumpfRange": "focus-trumpf-range", "TrickSafety": "focus-trick-safety"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead", "TrumpfRange": "focus-trumpf-range", "TrickSafety": "focus-trick-safety", "AugenTarget": "focus-augen-target"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -467,7 +467,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure") or question.has("FollowSuit") or question.has("PartnerLead") or question.has("TrickSafety"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure") or question.has("FollowSuit") or question.has("PartnerLead") or question.has("TrickSafety") or question.has("AugenTarget"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -520,6 +520,9 @@ func _focus_show() -> void:
 		if question.has("PartnerLead"):
 			for choice in [["godot-focus-partner-lead-possible", "Possible"], ["godot-focus-partner-lead-certain", "Certain"], ["godot-focus-partner-lead-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("AugenTarget"):
+			for choice in [["godot-focus-target-reached", "Certain"], ["godot-focus-target-open", "Possible"], ["godot-focus-target-missed", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		if question.has("Consequence") or question.has("TrickSafety"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
@@ -563,6 +566,10 @@ func _focus_show() -> void:
 		var safety: Dictionary = question["TrickSafety"]
 		lines.append(texts.tr_key({"Any": "godot-focus-question-safety-any", "Higher": "godot-focus-question-safety-higher", "Trumping": "godot-focus-question-safety-trumping"}[safety["aspect"]], {"card": _card(int(safety["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-safety-note"))
+	elif question.has("AugenTarget"):
+		var asked: Dictionary = question["AugenTarget"]
+		lines.append(texts.tr_key("godot-focus-question-target-declarer" if asked["side"] == "Declarer" else "godot-focus-question-target-defenders", {"threshold": int(asked["threshold"])}))
+		lines.append(texts.tr_key("godot-focus-target-note"))
 	elif question.has("Opposing"):
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
@@ -636,6 +643,8 @@ func _focus_show() -> void:
 			lines.append_array(_focus_standing_feedback(int(question["TrumpfStanding"]["action"]["Play"]), feedback["TrumpfStanding"]))
 		elif feedback.has("TrickSafety"):
 			lines.append_array(_focus_safety_feedback(int(question["TrickSafety"]["action"]["Play"]), view["expected"], feedback["TrickSafety"]["facts"]))
+		elif feedback.has("AugenTarget"):
+			lines.append_array(_focus_target_feedback(feedback["AugenTarget"]))
 		elif feedback.has("Opposing"):
 			var left = feedback["Opposing"]["left"]
 			if left != null:
@@ -707,6 +716,18 @@ func _focus_balance_feedback(feedback: Dictionary) -> Array[String]:
 	else:
 		var to60: bool = feedback["target"] == "DefendersTo60"
 		lines.append(texts.tr_key("godot-focus-why-balance-defenders", {"augen": int(balance["defenders_augen"]), "trick": won, "goal": 60 if to60 else 31, "lacks": int(balance["defenders_to_60" if to60 else "defenders_to_31"])}))
+	return lines
+
+# Reachable Augen target: the asked side's counting bound from the permitted
+# view; reached, open or out of reach, with the totals it rests on.
+func _focus_target_feedback(feedback: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var range = feedback["range"]
+	if range == null:
+		return lines
+	var at: int = [31, 61, 90].find(int(feedback["threshold"]))
+	lines.append(texts.tr_key({"Reached": "godot-focus-target-reached", "Open": "godot-focus-target-open", "Missed": "godot-focus-target-missed"}[range["settled"][at]]))
+	lines.append(texts.tr_key("godot-focus-why-target-declarer" if feedback["side"] == "Declarer" else "godot-focus-why-target-defenders", {"threshold": int(feedback["threshold"]), "proven": int(range["proven"]), "min": int(range["min"]), "max": int(range["max"])}))
 	return lines
 
 # Higher Trumpf still out: the unseen Trumpf above the named own card and how
