@@ -41,14 +41,25 @@ pub fn outstanding_higher(view: &PlayerView, card: Card) -> Option<Standing> {
 /// callers have already checked the position and the card.
 pub(crate) fn bounds(view: &PlayerView, card: Card) -> Option<Standing> {
     let game = view.contract?.game;
+    count_bounds(view, |unseen| {
+        (unseen & game.cards_of(game.follow(card)))
+            .iter()
+            .filter(|&other| game.beats(other, card, card))
+            .collect()
+    })
+}
+
+/// Bounds for the subset `pick` selects from the unseen cards, counted in the
+/// two other hands (the unknown Skat is enumerated).
+pub(crate) fn count_bounds(
+    view: &PlayerView,
+    pick: impl FnOnce(CardSet) -> CardSet,
+) -> Option<Standing> {
     let (_, unseen, mut slots) = constraints(view).ok()?;
     if !hall(&slots, unseen) {
         return None;
     }
-    let higher: CardSet = (unseen & game.cards_of(game.follow(card)))
-        .iter()
-        .filter(|&other| game.beats(other, card, card))
-        .collect();
+    let higher = pick(unseen);
     let total = higher.len() as u8;
     let Some(skat) = slots.iter().position(|slot| slot.place == Place::Skat) else {
         return Some(Standing {
