@@ -351,6 +351,23 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a live Augen balance question (#569); the target is
+    /// the own side's, and no observation names it.
+    pub(crate) fn live_augen_balance(view: PlayerView, card: Card) -> Self {
+        let target = if view.declarer == Some(view.seat) {
+            BalanceTarget::DeclarerTo61
+        } else {
+            BalanceTarget::DefendersTo60
+        };
+        Self {
+            view,
+            question: PracticeQuestion::Balance {
+                action: Action::Play(card),
+                target,
+            },
+        }
+    }
+
     /// Historical acting seat's view. Unknown Skat remains unknown.
     pub fn view(&self) -> &PlayerView {
         &self.view

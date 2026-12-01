@@ -4,8 +4,8 @@
 //! Absence only when proven (version 2); no strategic diagnosis or hidden-deal reconstruction.
 use serde::{Deserialize, Serialize};
 use skat_analysis::mechanism::{
-    Absence, Abstich, Certainty, Mechanism, NextLead, NullOvertake, Overtake, Overtaking, absence,
-    mechanisms, next_lead, null_overtake,
+    Absence, Abstich, AugenBalance, Certainty, Mechanism, NextLead, NullOvertake, Overtake,
+    Overtaking, absence, augen_balance, mechanisms, next_lead, null_overtake,
 };
 
 use skat_analysis::mechanism::MechanismKind;
@@ -32,6 +32,9 @@ pub enum LiveKind {
     /// Can a defender playing later still take the trick from the Null
     /// declarer's card, at the first or second seat (format 12).
     NullOvertake,
+    /// How many Augen the own side still lacks to 61 (declarer) or 60
+    /// (defender) after a legal card at the last seat (format 13).
+    AugenBalance,
 }
 
 /// Immutable live question identity inside a store-assigned attempt.
@@ -67,6 +70,45 @@ pub(crate) enum Proof {
     /// The Null declarer's card against the later defenders: the outcome and
     /// the first later defender (the full evidence is recomputed for display).
     NullOvertake(Overtaking, Seat),
+    /// The Augen balance after the card, whether the acting seat is the
+    /// declarer, and the declarer seat.
+    Augen(AugenBalance, bool, Seat),
+}
+
+/// The Augen the own side still lacks after the card (#569). For the declarer
+/// the unknown Skat is not counted (`skat_not_counted`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveAugen {
+    /// Augen still lacking to 61 (declarer) or 60 (defender).
+    pub lacking: u8,
+    /// The own side is the declarer.
+    pub declarer: bool,
+    /// Proven Augen of the own side after the trick.
+    pub own_augen: u8,
+    /// Augen of the completed trick.
+    pub trick_augen: u8,
+    /// The declarer's total does not include the unknown Skat.
+    pub skat_not_counted: bool,
+}
+
+impl LiveAugen {
+    fn of(b: AugenBalance, declarer: bool) -> Self {
+        Self {
+            lacking: if declarer {
+                b.declarer_to_61
+            } else {
+                b.defenders_to_60
+            },
+            declarer,
+            own_augen: if declarer {
+                b.declarer_augen
+            } else {
+                b.defenders_augen
+            },
+            trick_augen: b.trick_augen,
+            skat_not_counted: declarer && b.declarer_lower_bound,
+        }
+    }
 }
 
 impl Proof {
@@ -77,6 +119,7 @@ impl Proof {
             Proof::Overtake(o) => o.partner,
             Proof::NextLead(_, declarer) => declarer,
             Proof::NullOvertake(_, later) => later,
+            Proof::Augen(_, _, declarer) => declarer,
         }
     }
 }
@@ -128,6 +171,9 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
         LiveKind::NullOvertake => {
             return PracticePosition::live_null_overtake(o.provenance.clone(), o.id.card);
         }
+        LiveKind::AugenBalance => {
+            return PracticePosition::live_augen_balance(o.provenance.clone(), o.id.card);
+        }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
 }
@@ -168,6 +214,13 @@ impl LiveAbstichObservation {
                 (FocusAnswer::NextLead(_), Some(Proof::NextLead(..))) => {
                     MechanismResponse::Incorrect
                 }
+                (FocusAnswer::Count(g), Some(Proof::Augen(b, declarer, _))) => {
+                    if g == LiveAugen::of(b, declarer).lacking {
+                        MechanismResponse::Correct
+                    } else {
+                        MechanismResponse::Incorrect
+                    }
+                }
                 _ => MechanismResponse::classify(given, self.evidence.map(expected)),
             }
         })
@@ -195,7 +248,7 @@ impl LiveAbstichObservation {
         let null = v.contract.is_some_and(|c| c.game == crate::GameType::Null);
         if (null != (self.id.kind == LiveKind::NullOvertake))
             || (self.id.kind != LiveKind::Abstich
-                && (self.id.version != 1 || question_kind(v) != self.id.kind))
+                && (self.id.version != 1 || !asks(v, self.id.kind)))
             || evidence.map(Proof::seat) != self.id.opponent
             || (evidence.is_none() && (self.given.is_some() || self.assisted || self.skipped))
         {
@@ -211,6 +264,8 @@ impl LiveAbstichObservation {
 fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
     match (kind, answer) {
         (LiveKind::NextLead, FocusAnswer::NextLead(a)) => (1..=3).contains(&a.declarer_position),
+        (LiveKind::AugenBalance, FocusAnswer::Count(n)) => n <= 120,
+        (LiveKind::AugenBalance, _) | (_, FocusAnswer::Count(_)) => false,
         (LiveKind::NextLead, _) | (_, FocusAnswer::NextLead(_)) => false,
         (_, g) => matches!(
             g,
@@ -272,12 +327,32 @@ fn null_overtake_seat(v: &PlayerView) -> bool {
         && v.declarer == Some(v.seat)
         && v.current_trick.len() < 2
 }
+/// The last seat of a non-Ouvert Farbspiel or Grand trick (#569).
+fn augen_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
+        && v.declarer.is_some()
+        && v.current_trick.len() == 2
+}
+/// Whether the view asks this kind: the Augen question is asked at every last
+/// seat of a Farbspiel or Grand, beside the kind of #556 at a defender's last seat.
+fn asks(v: &PlayerView, kind: LiveKind) -> bool {
+    if kind == LiveKind::AugenBalance {
+        augen_seat(v)
+    } else {
+        question_kind(v, false) == kind
+    }
+}
 /// The question a new selection at this decision asks: the partner-overtake
 /// question for a defender answering the declarer's lead, the next-lead
-/// question for a defender playing last, otherwise Abstich.
-fn question_kind(v: &PlayerView) -> LiveKind {
+/// question for a defender playing last, the Augen question where the learner
+/// opened it at the last seat, otherwise Abstich.
+fn question_kind(v: &PlayerView, augen: bool) -> LiveKind {
     if null_overtake_seat(v) {
         return LiveKind::NullOvertake;
+    }
+    if augen_seat(v) && augen {
+        return LiveKind::AugenBalance;
     }
     let defender = v.declarer.is_some_and(|d| d != v.seat);
     if defender && v.current_trick.len() == 1 && v.current_trick.leader == v.declarer {
@@ -295,6 +370,11 @@ fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
         return next_lead(v, Action::Play(card))
             .zip(v.declarer)
             .map(|(n, d)| Proof::NextLead(n, d));
+    }
+    if kind == LiveKind::AugenBalance {
+        return augen_balance(v, card)
+            .zip(v.declarer)
+            .map(|(b, d)| Proof::Augen(b, d == v.seat, d));
     }
     if kind == LiveKind::NullOvertake {
         return null_overtake(v, card)
@@ -329,6 +409,7 @@ fn expected(p: Proof) -> FocusAnswer {
             Certainty::Certain => FocusAnswer::Certain,
         },
         Proof::NextLead(n, _) => FocusAnswer::NextLead(n),
+        Proof::Augen(b, declarer, _) => FocusAnswer::Count(LiveAugen::of(b, declarer).lacking),
         Proof::NullOvertake(o, _) => match o {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -352,6 +433,7 @@ impl LiveAbstichView {
             LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
             LiveKind::NextLead => PracticeFamily::NextLead,
             LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
+            LiveKind::AugenBalance => PracticeFamily::AugenBalance,
         })
     }
 }
@@ -379,6 +461,8 @@ pub struct LiveAbstichView {
     pub next_lead: Option<NextLead>,
     /// Null declarer evidence against the later defenders, revealed like `evidence`.
     pub null_overtake: Option<NullOvertake>,
+    /// Augen the own side still lacks, revealed like `evidence`.
+    pub augen: Option<LiveAugen>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -393,6 +477,8 @@ pub struct LiveAbstichView {
 pub(crate) struct LiveAbstichState {
     pub(crate) open: bool,
     selected: Option<usize>,
+    /// The learner opened the Augen question rather than the other one (#569).
+    augen: bool,
     pub(crate) observations: Vec<LiveAbstichObservation>,
 }
 
@@ -423,7 +509,12 @@ impl Session {
         let o_shown = o.filter(|o| !o.step.pending() || o.step.help);
         Some(LiveAbstichView {
             kind: o.map_or_else(
-                || question_kind(&self.game.view(crate::PlayerId::HUMAN.seat(self.dealer))),
+                || {
+                    question_kind(
+                        &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
+                        self.live_abstich.augen,
+                    )
+                },
                 |o| o.id.kind,
             ),
             boundary: self
@@ -460,6 +551,12 @@ impl Session {
                 .filter(|o| o.assisted || o.given.is_some())
                 .filter(|o| matches!(o.evidence, Some(Proof::NullOvertake(..))))
                 .and_then(|o| null_overtake(&o.provenance, o.id.card)),
+            augen: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .and_then(|o| match o.evidence {
+                    Some(Proof::Augen(b, d, _)) => Some(LiveAugen::of(b, d)),
+                    _ => None,
+                }),
             response: o_shown
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -505,7 +602,14 @@ impl Session {
         }
         self.live_abstich.open = true;
         self.live_abstich.selected = None;
+        self.live_abstich.augen = false;
         Ok(Vec::new())
+    }
+    /// Open the Augen question instead of the default one of this decision.
+    pub(crate) fn start_live_augen(&mut self) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.augen = true;
+        Ok(events)
     }
     pub(crate) fn select_live_abstich(
         &mut self,
@@ -533,7 +637,7 @@ impl Session {
             self.live_abstich.selected = Some(i);
         } else {
             let provenance = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
-            let kind = question_kind(&provenance);
+            let kind = question_kind(&provenance, self.live_abstich.augen);
             let evidence = deduction(&provenance, card, kind);
             let id = LiveAbstichId {
                 lineage: key.lineage,
@@ -851,6 +955,10 @@ impl LearningHistory {
     pub fn live_null_overtake_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NullOvertake)
     }
+    /// The Augen balance observations with their own denominators.
+    pub fn live_augen_balance_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::AugenBalance)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -904,6 +1012,7 @@ mod practice_offer_tests {
             overtake: None,
             next_lead: None,
             null_overtake: None,
+            augen: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,
