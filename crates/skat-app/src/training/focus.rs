@@ -245,6 +245,8 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             PartnerTakes::Possible => FocusAnswer::Possible,
             PartnerTakes::Certain => FocusAnswer::Certain,
         }),
+        // The most higher Trumpf that can still be out in the other two hands.
+        PracticeFeedback::TrumpfStanding(s) => s.as_ref().map(|s| FocusAnswer::Count(s.max)),
         PracticeFeedback::NullOvertake(o) => o.as_ref().map(|o| match o.outcome {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -427,7 +429,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         PracticeQuestion::Count(_)
         | PracticeQuestion::Structure { .. }
         | PracticeQuestion::Discard { .. }
-        | PracticeQuestion::Balance { .. } => {
+        | PracticeQuestion::Balance { .. }
+        | PracticeQuestion::TrumpfStanding { .. } => {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),

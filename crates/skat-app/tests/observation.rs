@@ -110,6 +110,12 @@ fn reference(id: &str) -> Vec<O> {
         | "partner-lead.changed"
         | "partner-lead.boundary"
         | "partner-lead.transfer" => vec![],
+        // Higher Trumpf still out: the own hand, the Skat and the seen Trumpf
+        // together are the question; no single accepted set follows.
+        | "trumpf-standing.intro"
+        | "trumpf-standing.changed"
+        | "trumpf-standing.boundary"
+        | "trumpf-standing.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

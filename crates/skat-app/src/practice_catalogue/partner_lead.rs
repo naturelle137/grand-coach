@@ -27,7 +27,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
     let c = Card::new;
     let set = |cards: &[(Suit, Rank)]| -> CardSet { cards.iter().map(|&(s, r)| c(s, r)).collect() };
     let card = match index {
-        52 => {
+        56 => {
             d.game = Grand;
             d.declarer = Mittelhand;
             d.anchors[0] = set(&[
@@ -80,7 +80,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Kreuz, Acht)
         }
-        53 => {
+        57 => {
             d.game = Farbe(Karo);
             d.declarer = Hinterhand;
             d.anchors[0] = set(&[
@@ -136,7 +136,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Karo, Sieben)
         }
-        54 => {
+        58 => {
             d.game = Farbe(Pik);
             d.declarer = Hinterhand;
             d.anchors[0] = set(&[
@@ -167,6 +167,9 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
                 (Pik, Dame),
                 (Herz, Neun),
             ]);
+            // Pinned: the declarer's last four cards, so that no seed gives it
+            // a Trumpf it has publicly not played.
+            d.anchors[2] |= set(&[(Herz, Acht), (Herz, Sieben), (Karo, Acht), (Kreuz, Sieben)]);
             d.played = vec![
                 c(Karo, Sieben),
                 c(Karo, Ass),
@@ -189,7 +192,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Pik, Zehn)
         }
-        55 => {
+        59 => {
             d.game = Farbe(Herz);
             d.declarer = Mittelhand;
             d.anchors[0] = set(&[
@@ -247,7 +250,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Herz, Neun)
         }
-        _ => unreachable!("partner-lead cases are 52..=55"),
+        _ => unreachable!("partner-lead cases are 56..=59"),
     };
     d.question = PracticeQuestion::PartnerLead {
         action: Action::Play(card),
@@ -352,7 +355,7 @@ mod tests {
         // (index, id, game, declarer, acting seat, lead, hand-written answer)
         let reference = [
             (
-                52u8,
+                56u8,
                 "partner-lead.intro",
                 GameType::Grand,
                 Mittelhand,
@@ -362,7 +365,7 @@ mod tests {
                 CaseRole::Introduction,
             ),
             (
-                53,
+                57,
                 "partner-lead.changed",
                 GameType::Farbe(Karo),
                 Hinterhand,
@@ -372,7 +375,7 @@ mod tests {
                 CaseRole::Changed,
             ),
             (
-                54,
+                58,
                 "partner-lead.boundary",
                 GameType::Farbe(Pik),
                 Hinterhand,
@@ -382,7 +385,7 @@ mod tests {
                 CaseRole::Boundary,
             ),
             (
-                55,
+                59,
                 "partner-lead.transfer",
                 GameType::Farbe(Herz),
                 Mittelhand,
@@ -499,7 +502,7 @@ mod tests {
     // the partner. The class is Possible only because of that one card.
     #[test]
     fn boundary_is_decided_by_one_unseen_card_in_the_skat() {
-        let case = PracticeCase { index: 54 };
+        let case = PracticeCase { index: 58 };
         let p = case.position().unwrap();
         let view = p.view();
         let game = GameType::Farbe(Pik);
@@ -530,13 +533,13 @@ mod tests {
 
     #[test]
     fn unsupported_questions_have_no_class() {
-        let p = PracticeCase { index: 52 }.position().unwrap();
+        let p = PracticeCase { index: 56 }.position().unwrap();
         let view = p.view();
         assert_eq!(feedback(view, Action::Pass), None);
         // Not in the hand, so not a legal lead.
         assert_eq!(feedback(view, Action::Play(Card::new(Kreuz, Ass))), None);
         // The declarer's own view and a trick already begun have no class.
-        let case = PracticeCase { index: 53 };
+        let case = PracticeCase { index: 57 };
         let d = case.definition().unwrap();
         let game = d.replay(case.seed()).unwrap();
         assert_eq!(

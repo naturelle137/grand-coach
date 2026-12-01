@@ -248,7 +248,38 @@ The observation step is omitted: the named card and the tricks are the whole
 question, so no accepted set follows from the evidence. No efficacy claim is
 made.
 
-An eleventh family, partner lead (seeds 552-555, revision 1), starts at the lead
+An eleventh family, higher Trumpf still out (seeds 552-555, revision 1), has
+the declarer lead and name one own Trumpf. It asks one exact count per case:
+how many Trumpf above that card can still be in the hands of the other two
+players, from `skat_analysis::trump_standing::outstanding_higher_trump`. Higher
+is in the Bube and suit order (Buben Kreuz, Pik, Herz, Karo, then in Farbspiel
+the trump suit Ass, 10, König, Dame, 9, 8, 7). Unseen are the higher Trumpf that
+are neither in the own hand nor in a played trick nor in the own known Skat.
+With a known Skat they all lie in the two other hands. In a Hand game they may
+also lie in the unknown Skat: the count asked is the most that can be in the
+hands (the largest of the compatible distributions), and the feedback also
+names the fewest. The answer reuses `FocusAnswer::Count`, so stored histories
+need no migration and reopen unchanged. The feedback reports this evidence
+only: no card is recommended and every other legal card stays valid.
+
+| Stable ID | Seed | Role / game / acting seat | Independent answer and reason |
+| --- | --- | --- | --- |
+| `trumpf-standing.intro` | 552 | Introduction / Grand, V declarer, Skat known; Herz Bube | Unseen above the Herz Bube: Kreuz and Pik Bube. The Skat (Kreuz 7, Pik 7) is known, so both lie in the other hands: **2**. |
+| `trumpf-standing.changed` | 553 | Changed / Herz, V declarer, Skat known; Herz 10 | V won the first trick with the Kreuz Bube over the Karo and Pik Bube. Above the Herz 10: Herz Ass (own), the four Buben (three played); only the Herz Bube is unseen: **1**. |
+| `trumpf-standing.boundary` | 554 | Boundary / Grand Hand game, V declarer; Pik Bube | Only the Kreuz Bube is above, and it may lie in the unknown Skat: at most **1** in the other hands, at least 0. |
+| `trumpf-standing.transfer` | 555 | Changed / Pik, H declarer, Skat known; Pik 10 | Another Trumpf suit and another seat. H won the first trick with Pik 9 and leads. Above the Pik 10: Pik Ass and Kreuz Bube (own), the Pik, Herz and Karo Bube unseen: **3**. |
+
+The tests check the four answers by hand and replay 300 alternate hidden deals
+that complete the same anchors: the view, prompt and feedback are identical
+and the number of higher Trumpf in the real other two hands, counted from the
+hands with the played cards removed, never leaves the hand-written range and
+reaches both ends of it (0 and 1 in the boundary case, a single value in the
+others). Non-Trumpf cards and non-card actions have no standing. The
+observation step is omitted: the own hand, the Skat and the seen Trumpf
+together are the question, so no single accepted set follows from the
+evidence. No efficacy claim is made.
+
+A twelfth family, partner lead (seeds 556-559, revision 1), starts at the lead
 of a defender in a non-Ouvert Farbspiel or Grand after six played tricks (four
 cards each), with a named legal lead. It asks one exact class per case: can the
 partner take the trick from that lead, in **some** distribution of the hidden
@@ -264,10 +295,10 @@ other legal card stays valid.
 
 | Stable ID | Seed | Role / game / seats | Independent answer and reason |
 | --- | --- | --- | --- |
-| `partner-lead.intro` | 552 | Introduction / Grand, H leads, V partner, M declarer | Lead Kreuz 8 (own Kreuz Dame). Unseen Kreuz: Ass and König, both higher; no void is proven. **Possible**: V holds the Ass and takes the trick; or V holds neither Kreuz nor a Bube (the four non-Kreuz, non-Bube unseen cards Herz 8, Herz Dame, Karo König, Pik 8) and cannot. Not certain. |
-| `partner-lead.changed` | 553 | Changed / Karo, V leads, M partner, H declarer | Lead Karo 7, the lowest Trumpf. H did not follow Karo Dame (Kreuz König): H has no Trumpf. Unseen Trumpf: Karo 8, Karo König, Herz Bube, Karo Bube; all beat the 7. The Skat holds at most two, so M holds at least two Trumpf, must follow with one and takes the trick; H cannot beat it. **Certain**. |
-| `partner-lead.boundary` | 554 | Boundary / Pik, M leads, V partner, H declarer | Lead Pik 10. H did not follow Pik König (Herz 9): H has no Trumpf. The Pik Bube is the one unseen Trumpf. If V holds it, it is V's only Trumpf, V must play it and takes the trick; if it lies in the unknown Skat nobody can beat the 10. **Possible**, and only the Skat decides: without the Bube in the Skat the class would be certain, with it absent. |
-| `partner-lead.transfer` | 555 | Changed / Herz, V leads, M declarer, H partner | Lead Herz 9, a Trumpf. H did not follow Herz Bube (Kreuz König): H has no Trumpf and cannot take a Trumpf lead. Higher Trumpf (Herz König, Herz Dame, Karo Bube) are unseen, but only M or the Skat can hold them. **Absent**. Another Farbspiel and another seat order than the other cases. |
+| `partner-lead.intro` | 556 | Introduction / Grand, H leads, V partner, M declarer | Lead Kreuz 8 (own Kreuz Dame). Unseen Kreuz: Ass and König, both higher; no void is proven. **Possible**: V holds the Ass and takes the trick; or V holds neither Kreuz nor a Bube (the four non-Kreuz, non-Bube unseen cards Herz 8, Herz Dame, Karo König, Pik 8) and cannot. Not certain. |
+| `partner-lead.changed` | 557 | Changed / Karo, V leads, M partner, H declarer | Lead Karo 7, the lowest Trumpf. H did not follow Karo Dame (Kreuz König): H has no Trumpf. Unseen Trumpf: Karo 8, Karo König, Herz Bube, Karo Bube; all beat the 7. The Skat holds at most two, so M holds at least two Trumpf, must follow with one and takes the trick; H cannot beat it. **Certain**. |
+| `partner-lead.boundary` | 558 | Boundary / Pik, M leads, V partner, H declarer | Lead Pik 10. H did not follow Pik König (Herz 9): H has no Trumpf. The Pik Bube is the one unseen Trumpf. If V holds it, it is V's only Trumpf, V must play it and takes the trick; if it lies in the unknown Skat nobody can beat the 10. **Possible**, and only the Skat decides: without the Bube in the Skat the class would be certain, with it absent. |
+| `partner-lead.transfer` | 559 | Changed / Herz, V leads, M declarer, H partner | Lead Herz 9, a Trumpf. H did not follow Herz Bube (Kreuz König): H has no Trumpf and cannot take a Trumpf lead. Higher Trumpf (Herz König, Herz Dame, Karo Bube) are unseen, but only M or the Skat can hold them. **Absent**. Another Farbspiel and another seat order than the other cases. |
 
 The tests check the four answers by hand and enumerate every distribution of
 the unseen cards compatible with the view (hand sizes, proven voids, a
@@ -334,7 +365,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all ten families plus the original fixed
+The existing training entry offers all twelve families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -397,6 +428,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Next lead | the two table cards and the seat order |
 | Drücken | none: the step is omitted |
 | Augen balance | none: the step is omitted |
+| Higher Trumpf still out | none: the step is omitted |
 | Partner lead | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
@@ -435,7 +467,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and partner-lead families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance, higher-Trumpf and partner-lead families are Godot-only.
 
 ## Starting from a settled live question
 
