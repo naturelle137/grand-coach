@@ -109,7 +109,13 @@ fn reference(id: &str) -> Vec<O> {
         | "trumpf-standing.intro"
         | "trumpf-standing.changed"
         | "trumpf-standing.boundary"
-        | "trumpf-standing.transfer" => vec![],
+        | "trumpf-standing.transfer"
+        // Trick safety: what a later defender holds is the question; the
+        // evidence is the unseen cards, so no single accepted set follows.
+        | "trick-safety.intro"
+        | "trick-safety.changed"
+        | "trick-safety.boundary"
+        | "trick-safety.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

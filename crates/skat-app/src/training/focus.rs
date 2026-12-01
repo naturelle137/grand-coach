@@ -13,7 +13,7 @@ use crate::AssistanceLevel;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
-    CaseRole, Certainty, DiscardFact, HandFact, Mechanism, Observation, PRACTICE_CASES,
+    CaseRole, Certainty, DiscardFact, Facet, HandFact, Mechanism, Observation, PRACTICE_CASES,
     PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
 use skat_analysis::mechanism::{NextLead, Overtaking};
@@ -241,6 +241,13 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .map(FocusAnswer::Count),
         // The most higher Trumpf that can still be out in the other two hands.
         PracticeFeedback::TrumpfStanding(s) => s.as_ref().map(|s| FocusAnswer::Count(s.max)),
+        PracticeFeedback::TrickSafety { aspect, facts } => {
+            facts.as_ref().map(|f| match f.of(*aspect) {
+                Facet::Absent => FocusAnswer::Absent,
+                Facet::Possible => FocusAnswer::Possible,
+                Facet::Certain => FocusAnswer::Certain,
+            })
+        }
         PracticeFeedback::NullOvertake(o) => o.as_ref().map(|o| match o.outcome {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -429,7 +436,9 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
         PracticeQuestion::NextLead { .. } => matches!(given, FocusAnswer::NextLead(_)),
-        PracticeQuestion::Consequence { .. } | PracticeQuestion::NullOvertake { .. } => !matches!(
+        PracticeQuestion::Consequence { .. }
+        | PracticeQuestion::NullOvertake { .. }
+        | PracticeQuestion::TrickSafety { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

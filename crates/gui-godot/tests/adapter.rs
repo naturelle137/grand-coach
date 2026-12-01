@@ -2089,6 +2089,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::Druecken,
         PracticeFamily::AugenBalance,
         PracticeFamily::TrumpfStanding,
+        PracticeFamily::TrickSafety,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
