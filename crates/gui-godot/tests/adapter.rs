@@ -1199,6 +1199,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
             let family = match settled.kind {
                 skat_app::LiveKind::Abstich => PracticeFamily::SideCardVulnerability,
                 skat_app::LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
+                skat_app::LiveKind::NextLead => PracticeFamily::NextLead,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -2395,4 +2396,128 @@ fn free_series_and_full_width_seed_travel_over_the_wire() {
     assert!(!v.can_end_series);
     let direct = Session::new(v.config);
     assert_eq!(direct.view().hand, v.hand);
+}
+
+#[test]
+fn live_next_lead_question_travels_as_plain_data_and_hides_the_seats_until_answered() {
+    let answer = skat_app::FocusAnswer::NextLead(skat_app::practice_catalogue::NextLead {
+        leader: skat_app::Seat::Vorhand,
+        declarer_position: 1,
+    });
+    // The wire shape the Godot frontend sends.
+    assert_eq!(
+        serde_json::to_value(answer).unwrap(),
+        serde_json::json!({"NextLead": {"leader": "Vorhand", "declarer_position": 1}})
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 21..60 {
+        let long = SessionConfig {
+            series: SeriesLength::Fixed(12),
+            ..config(seed)
+        };
+        let mut adapter = Adapter::new(&json(&long)).unwrap();
+        adapter.use_learning_file(temp_file("live-next-lead"));
+        for _ in 0..40 {
+            // Defend: pass the Reizen, play first legal cards, up to a decision.
+            for _ in 0..2000 {
+                let v = view(&adapter);
+                if v.opponent_to_move {
+                    assert!(adapter.start_opponent());
+                    finish_opponent(&mut adapter).expect("move applied");
+                    continue;
+                }
+                let plays = v
+                    .legal_actions
+                    .iter()
+                    .filter(|a| matches!(a, skat_app::Action::Play(_)))
+                    .count();
+                if plays >= 2 {
+                    break;
+                }
+                let next = if v.legal_actions.contains(&skat_app::Action::Pass) {
+                    Command::Act(skat_app::Action::Pass)
+                } else {
+                    match v.legal_actions.first() {
+                        Some(&a) => Command::Act(a),
+                        None => Command::NextGame,
+                    }
+                };
+                if adapter.execute_json(&command(next)).is_err() {
+                    break 'seeds;
+                }
+            }
+            adapter
+                .execute_json(&command(Command::StartLiveAbstich))
+                .unwrap();
+            let v = open(&adapter).unwrap();
+            if v.kind == skat_app::LiveKind::NextLead && !v.unsupported {
+                let permitted = view(&adapter);
+                let card = v.candidates[0];
+                adapter
+                    .execute_json(&command(Command::SelectLiveAbstich(v.boundary, card)))
+                    .unwrap();
+                let id = open(&adapter).unwrap().id.unwrap();
+                // The target is the declarer; selecting plays nothing and
+                // reveals nothing.
+                assert_eq!(
+                    Some(skat_app::PlayerId::on_seat(
+                        id.opponent.unwrap(),
+                        permitted.dealer
+                    )),
+                    permitted.declarer
+                );
+                let selected = open(&adapter).unwrap();
+                assert!(selected.next_lead.is_none() && selected.response.is_none());
+                assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+                assert!(!adapter.live_abstich_json().contains("\"leader\""));
+                adapter
+                    .execute_json(&command(Command::LiveAbstich(
+                        id,
+                        skat_app::LiveAbstichAction::Answer(answer),
+                    )))
+                    .unwrap();
+                // The answer is stored; the seats wait for the observation step.
+                let waiting = open(&adapter).unwrap();
+                let step = waiting
+                    .observation
+                    .clone()
+                    .expect("next-lead names observations");
+                assert!(step.pending && waiting.response.is_none() && waiting.next_lead.is_none());
+                assert!(!adapter.live_abstich_json().contains("\"leader\""));
+                adapter
+                    .execute_json(&command(Command::LiveAbstich(
+                        id,
+                        skat_app::LiveAbstichAction::Observe(step.options[0]),
+                    )))
+                    .unwrap();
+                let settled = open(&adapter).unwrap();
+                assert!(settled.response.is_some() && settled.next_lead.is_some());
+                let summary: serde_json::Value =
+                    serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+                assert_eq!(summary["live_next_lead"][0]["presented"], 1);
+                assert_eq!(
+                    adapter.live_practice_family_json(),
+                    Some("\"NextLead\"".to_string())
+                );
+                asked = true;
+                break 'seeds;
+            }
+            adapter
+                .execute_json(&command(Command::CloseLiveAbstich))
+                .unwrap();
+            let v = view(&adapter);
+            let Some(&play) = v
+                .legal_actions
+                .iter()
+                .find(|a| matches!(a, skat_app::Action::Play(_)))
+            else {
+                break;
+            };
+            adapter.execute_json(&command(Command::Act(play))).unwrap();
+        }
+    }
+    assert!(asked, "no next-lead decision reached");
 }

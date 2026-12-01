@@ -1288,3 +1288,8 @@ guided-forced-early-attempt = Every legal card overtakes the lead, but none is a
 guided-rule-forced-early = Every legal card overtakes the current lead and none is a Trumpf or a highest card of the led suit, so Easy has no early winner to prefer. Easy chooses among all legal cards: nontrump first, then fewer Augen and lower rank; the first exact tie. This guarantees neither the trick nor the game and says nothing about unseen cards; every legal card remains playable.
 
 godot-display-scale = Display scale
+godot-next-lead-start = Consider who leads next
+godot-next-lead-title = Live question: who leads next
+godot-live-response-incorrect = Different seats than the trick gives
+godot-learning-next-lead = Live question who leads next ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the trick, { $other } differing, { $skipped } skipped. Counts only.
+godot-learning-next-lead-observations = Observation responses (live question who leads next): { $responses } recorded, { $chosen } named ({ $matching } named by the analysis), { $unaided } named without help ({ $unaided_matching } named by the analysis), { $skipped } skipped. Counts only; the answers above are unaffected.

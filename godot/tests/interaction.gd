@@ -681,22 +681,24 @@ func dialogue_flow(lang: String) -> void:
 	assert(reached_observation, "no supported guided dialogue in the series")
 	var answered := false
 	var answered_overtake := false
+	var answered_lead := false
 	# A longer fresh series reaches a defender's second-seat decision as well.
 	table.series_games = 12
 	table._start_series()
 	view = await next_card_choice(table, false, true)
-	while view != null and not (answered and answered_overtake):
+	while view != null and not (answered and answered_overtake and answered_lead):
 		table._show()
 		var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
 			and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
-		assert(entry.visible and entry.get_node("Abstich").text == texts.tr_key("godot-overtake-start" if asks_partner else "live-abstich-start"))
+		var asks_lead: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2
+		assert(entry.visible and entry.get_node("Abstich").text == texts.tr_key("godot-next-lead-start" if asks_lead else ("godot-overtake-start" if asks_partner else "live-abstich-start")))
 		entry.get_node("Abstich").pressed.emit()
 		assert(not table.failed, table.get_node("Layout/Status").text)
 		var abstich = JSON.parse_string(table.app.live_abstich())
 		assert(abstich is Dictionary and dialogue.visible)
 		assert(abstich["evidence"] == null and abstich["response"] == null)
-		assert((abstich["kind"] == "Overtake") == asks_partner)
-		var title_key := "godot-overtake-title" if asks_partner else "live-abstich-title"
+		assert((abstich["kind"] == "Overtake") == asks_partner and (abstich["kind"] == "NextLead") == asks_lead)
+		var title_key := "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if asks_partner else "live-abstich-title")
 		assert(dialogue.get_node("Text").text.contains(texts.tr_key(title_key)))
 		# The question holds game actions until return; nothing is playable.
 		for node in table.get_node("Layout/Hand").get_children():
@@ -708,17 +710,23 @@ func dialogue_flow(lang: String) -> void:
 			abstich = JSON.parse_string(table.app.live_abstich())
 			assert(abstich["evidence"] == null and abstich["response"] == null)
 			if abstich["id"] != null and abstich["id"]["opponent"] != null:
-				assert(dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
+				assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-next-lead-prompt-note" if asks_lead else "live-abstich-definition")))
 				break
 		for key in ["live-response-false-presence", "godot-abstich-absent-accounted", "godot-abstich-absent-evidence"]:
 			var args := {"seat": "x", "card": "x", "suit": "x", "trumps": 1, "count": 1}
 			assert(texts.tr_key(key, args) != key, "missing text " + key + " in " + lang)
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
-			press(table, texts.tr_key("focus-possible"))
+			if asks_lead:
+				# Nine seat/position choices; every one is a plain answer.
+				var choices := dialogue_buttons(table).filter(func(b): return b.text.contains(";"))
+				assert(choices.size() == 9)
+				press(table, texts.tr_key("godot-focus-next-lead-choice", {"seat": table._seat_name("Vorhand"), "position": table._next_lead_position(1)}))
+			else:
+				press(table, texts.tr_key("focus-possible"))
 			abstich = JSON.parse_string(table.app.live_abstich())
 			# The unaided answer is stored; its feedback waits for the optional observation step (#546).
 			var step = abstich["observation"]
-			assert(step != null and step["pending"] and abstich["response"] == null and abstich["evidence"] == null and abstich["overtake"] == null and abstich["absence"] == null)
+			assert(step != null and step["pending"] and abstich["response"] == null and abstich["evidence"] == null and abstich["overtake"] == null and abstich["absence"] == null and abstich["next_lead"] == null)
 			assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observe-title")))
 			assert(dialogue_buttons(table).filter(func(b): return b.text == texts.tr_key("focus-possible")).is_empty())
 			for other in ["de", "en", lang]:
@@ -726,8 +734,9 @@ func dialogue_flow(lang: String) -> void:
 				table._show()
 				assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observe-title")))
 			if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+				table.get_node("TrainingWindow").hide()
 				await show_dialogue(table)
-				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-overtake-step-" if asks_partner else "-abstich-step-") + lang + ".png")
+				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-next-lead-step-" if asks_lead else ("-overtake-step-" if asks_partner else "-abstich-step-")) + lang + ".png")
 			# Return keeps the open step.
 			press(table, texts.tr_key("live-abstich-return"))
 			entry.get_node("Abstich").pressed.emit()
@@ -737,8 +746,13 @@ func dialogue_flow(lang: String) -> void:
 			abstich = JSON.parse_string(table.app.live_abstich())
 			assert(not abstich["observation"]["pending"] and abstich["observation"]["response"] != null)
 			assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported") if abstich["observation"]["matching"] else texts.tr_key("godot-focus-observed-other")))
-			assert(abstich["response"] != null and (abstich["evidence"] != null or abstich["absence"] != null or abstich["overtake"] != null))
-			await check_live_practice(table, abstich, asks_partner, lang)
+			assert(abstich["response"] != null and (abstich["evidence"] != null or abstich["absence"] != null or abstich["overtake"] != null or abstich["next_lead"] != null))
+			assert((abstich["next_lead"] != null) == asks_lead)
+			if asks_lead:
+				assert(str(abstich["response"]) in ["Correct", "Incorrect"])
+				var shown: String = dialogue.get_node("Text").text
+				assert(shown.contains(texts.tr_key("godot-focus-next-lead-note")) and not shown.contains("%"))
+			await check_live_practice(table, abstich, "NextLead" if asks_lead else ("PartnerOvertaking" if asks_partner else "SideCardVulnerability"), lang)
 			assert((abstich["overtake"] != null) == asks_partner)
 			var text: String = dialogue.get_node("Text").text
 			if abstich["absence"] != null:
@@ -750,28 +764,35 @@ func dialogue_flow(lang: String) -> void:
 					assert(dialogue.get_node("Text").text.contains(texts.tr_key("live-response-false-presence")))
 				texts.load_language(lang)
 				table._show()
-			assert(text.contains(texts.tr_key("focus-boundary-note")))
+			assert(asks_lead or text.contains(texts.tr_key("focus-boundary-note")))
 			for other in ["de", "en", lang]:
 				texts.load_language(other)
 				table._show()
 				assert(dialogue.get_node("Text").text.contains(texts.tr_key(title_key)))
-			if asks_partner:
+			if asks_lead:
+				answered_lead = true
+				for key in ["godot-focus-question-next-lead", "godot-focus-next-lead-result", "godot-live-response-incorrect", "godot-learning-next-lead"]:
+					assert(texts.tr_key(key, {"card": "x", "seat": "x", "declarer": "x", "position": "x", "kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+			elif asks_partner:
 				answered_overtake = true
 				for key in ["focus-question-overtake", "focus-overtake-evidence", "focus-trumping-possible", "focus-no-trumping"]:
 					assert(texts.tr_key(key, {"card": "x", "seat": "x", "cards": 1, "trumping": "x"}) != key, "missing text " + key + " in " + lang)
 			else:
 				answered = true
 			if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
-				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-overtake-" if asks_partner else "-abstich-") + lang + ".png")
+				table.get_node("TrainingWindow").hide()
+				await show_dialogue(table)
+				root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + ("-next-lead-" if asks_lead else ("-overtake-" if asks_partner else "-abstich-")) + lang + ".png")
 		press(table, texts.tr_key("live-abstich-return"))
 		assert(not dialogue.visible and table.app.live_abstich() == "null")
 		var again = table.get_node("Layout/Hand").get_children().filter(
 			func(node): return not node.is_queued_for_deletion() and not node.disabled)
 		assert(again.size() >= 2, "legal cards return after the question")
-		if not (answered and answered_overtake):
+		if not (answered and answered_overtake and answered_lead):
 			view = await next_card_choice(table, true, true)
 	assert(answered, "no supported Abstich question in the series")
 	assert(answered_overtake, "no supported partner-overtaking question in the series")
+	assert(answered_lead, "no next-lead question in the series")
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-dialogue.cfg", "user://interaction-dialogue-history.json"]:
@@ -1549,11 +1570,10 @@ func check_moment_practice(table: Node, tr) -> void:
 
 # Offer, entry and return after a settled live question (#547): the matching
 # family only, the live game, question and recording unchanged on return.
-func check_live_practice(table: Node, abstich: Dictionary, asks_partner: bool, lang: String) -> void:
+func check_live_practice(table: Node, abstich: Dictionary, family: String, lang: String) -> void:
 	var tr = table.texts
 	var button: Button = table.get_node("Layout/Dialogue/Buttons").find_child("PractiseLive", false, false)
 	assert(button != null and button.text == tr.tr_key("godot-practise-theme"))
-	var family := "PartnerOvertaking" if asks_partner else "SideCardVulnerability"
 	assert(JSON.parse_string(table.app.live_practice_family()) == family)
 	var before := [table.app.view(), table.app.live_abstich()]
 	var dialogue_text: String = table.get_node("Layout/Dialogue/Text").text
@@ -1561,7 +1581,7 @@ func check_live_practice(table: Node, abstich: Dictionary, asks_partner: bool, l
 	assert(table.training_active and table.focus_active)
 	var focus: Dictionary = JSON.parse_string(table.app.focus_view())
 	assert(focus["family"] == family and focus["feedback"] == null)
-	if OS.has_environment("GODOT_LIVE_PRACTICE_SCREENSHOTS") and not asks_partner:
+	if OS.has_environment("GODOT_LIVE_PRACTICE_SCREENSHOTS") and family == "SideCardVulnerability":
 		await process_frame
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LIVE_PRACTICE_SCREENSHOTS").path_join("live-" + lang + ".png")) == OK)
