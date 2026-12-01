@@ -61,7 +61,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         // Grand, V declarer leads Pik Ass; M discards Karo 8, H plays Pik 8.
         // M is publicly void in Pik; V's Pik 10, Queen and 9 leave only the
         // König and the 7 unseen, which fit the Skat: only V itself is sharpened.
-        60 => {
+        64 => {
             d.game = Grand;
             d.anchors[0] = set(&[
                 (Pik, Ass),
@@ -84,7 +84,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         // Herz, V declarer leads Karo Ass; M discards Pik 8, H plays Karo 7.
         // H may or may not hold the unseen Karo 10 and 8: public and own
         // cards agree for H.
-        61 => {
+        65 => {
             d.game = Farbe(Herz);
             d.anchors[0] = set(&[
                 (Karo, Ass),
@@ -106,7 +106,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         }
         // Kreuz, V declarer leads Pik Ass; M plays Pik König, H Pik 7. V holds
         // the four unplayed Pik: only V's own hand settles M's answer.
-        62 => {
+        66 => {
             d.game = Farbe(Kreuz);
             d.anchors[0] = set(&[
                 (Pik, Ass),
@@ -233,7 +233,7 @@ mod tests {
         );
         let reference: [Row; 4] = [
             (
-                60,
+                64,
                 "public-reading.intro",
                 GameType::Grand,
                 Vorhand,
@@ -250,7 +250,7 @@ mod tests {
                 [Certain, Absent, Possible],
             ),
             (
-                61,
+                65,
                 "public-reading.changed",
                 GameType::Farbe(Herz),
                 Vorhand,
@@ -267,7 +267,7 @@ mod tests {
                 [Certain, Absent, Possible],
             ),
             (
-                62,
+                66,
                 "public-reading.boundary",
                 GameType::Farbe(Kreuz),
                 Vorhand,
@@ -278,7 +278,7 @@ mod tests {
                 [Certain, Absent, Absent],
             ),
             (
-                63,
+                67,
                 "public-reading.transfer",
                 GameType::Farbe(Pik),
                 Mittelhand,
@@ -402,7 +402,7 @@ mod tests {
             }
         }
         // Not a lead, or a Trumpf suit, has no public reading.
-        let p = PracticeCase { index: 61 }.position().unwrap();
+        let p = PracticeCase { index: 65 }.position().unwrap();
         let ask = PracticePosition {
             view: p.view.clone(),
             question: PracticeQuestion::PublicReading {

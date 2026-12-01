@@ -4,6 +4,7 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod null_defender;
 mod public_reading;
 mod reserved;
 mod trumpf_standing;
@@ -13,7 +14,7 @@ pub use reserved::{RESERVED_CASES, ValidationSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
-pub use skat_analysis::mechanism::{AugenBalance, TrumpfLeft};
+pub use skat_analysis::mechanism::{AugenBalance, NullStayUnder, Staying, TrumpfLeft};
 pub use skat_analysis::mechanism::{
     Certainty, Mechanism, MechanismKind, NextLead, NullOvertake, Overtaking,
 };
@@ -58,6 +59,9 @@ pub enum PracticeFamily {
     /// The fewest and most opposing Trumpf that can remain after the
     /// declarer's named Trumpf lead (no lead is recommended).
     OpposingTrumpf,
+    /// Whether the Null declarer can still stay under after a defender's named
+    /// card (no card is recommended).
+    NullDefender,
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
@@ -111,8 +115,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family; 60..=63 are the public-reading family.
-pub const PRACTICE_CASES: [PracticeCase; 56] = [
+/// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
+/// the public-reading family.
+pub const PRACTICE_CASES: [PracticeCase; 60] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -171,6 +176,10 @@ pub const PRACTICE_CASES: [PracticeCase; 56] = [
     PracticeCase { index: 61 },
     PracticeCase { index: 62 },
     PracticeCase { index: 63 },
+    PracticeCase { index: 64 },
+    PracticeCase { index: 65 },
+    PracticeCase { index: 66 },
+    PracticeCase { index: 67 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -209,6 +218,13 @@ pub enum PracticeQuestion {
     /// it from this hypothetical winning card? Answered by ability only
     /// (possible, certain or absent), never by a best card.
     NullOvertake {
+        /// The hypothetical card.
+        action: Action,
+    },
+    /// Null defender playing before the declarer: can the declarer still stay
+    /// under after this hypothetical legal card? Answered by ability only
+    /// (possible, certain or absent), never by a best card.
+    NullStay {
         /// The hypothetical card.
         action: Action,
     },
@@ -346,6 +362,9 @@ pub enum PracticeFeedback {
     /// The later defenders' ability to take the trick; None means the card
     /// is not a legal, so-far winning declarer card in Null with a later seat.
     NullOvertake(Option<NullOvertake>),
+    /// Whether the Null declarer can still stay under; None means the card is
+    /// not a legal defender card before the declarer in a non-Ouvert Null.
+    NullStay(Option<NullStayUnder>),
     /// The discard's effect; None means the action is no discard of the
     /// declarer's twelve cards for a suit game or Grand.
     Discard {
@@ -470,6 +489,9 @@ impl PracticePosition {
                 action: Action::Play(card),
             } => PracticeFeedback::NullOvertake(null_overtake(&self.view, card)),
             PracticeQuestion::NullOvertake { .. } => PracticeFeedback::NullOvertake(None),
+            PracticeQuestion::NullStay { action } => {
+                PracticeFeedback::NullStay(null_defender::stay(&self.view, action))
+            }
             PracticeQuestion::Discard { action, game, fact } => PracticeFeedback::Discard {
                 fact,
                 effect: match action {
@@ -663,7 +685,11 @@ impl PracticePosition {
                     found.extend(self.void_evidence(class, [true; 3]));
                 }
             }
-            PracticeQuestion::NullOvertake { .. }
+            PracticeQuestion::NullStay {
+                action: Action::Play(card),
+            } => found.extend(null_defender::observations(self, card)),
+            PracticeQuestion::NullStay { .. }
+            | PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
@@ -753,6 +779,10 @@ impl PracticeCase {
                 "opposing-trumpf.changed",
                 "opposing-trumpf.boundary",
                 "opposing-trumpf.transfer",
+                "null-defender.intro",
+                "null-defender.changed",
+                "null-defender.boundary",
+                "null-defender.transfer",
                 "public-reading.intro",
                 "public-reading.changed",
                 "public-reading.boundary",
@@ -801,7 +831,8 @@ impl PracticeCase {
             48..=51 => return Some(AugenBalance),
             52..=55 => return Some(TrumpfStanding),
             56..=59 => return Some(OpposingTrumpf),
-            60..=63 => return Some(PublicReading),
+            60..=63 => return Some(NullDefender),
+            64..=67 => return Some(PublicReading),
             _ => {}
         }
         if self.index >= 12 {
@@ -899,6 +930,7 @@ impl PracticeCase {
         if let PracticeQuestion::Consequence { action, .. }
         | PracticeQuestion::NextLead { action }
         | PracticeQuestion::NullOvertake { action }
+        | PracticeQuestion::NullStay { action }
         | PracticeQuestion::Discard { action, .. }
         | PracticeQuestion::Balance { action, .. }
         | PracticeQuestion::Opposing { action, .. }
@@ -2161,7 +2193,8 @@ impl PracticeCase {
             48..=51 => return Ok(self.augen_balance_definition(d)),
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
-            60..=63 => return Ok(public_reading::definition(self.index, d)),
+            60..=63 => return Ok(null_defender::definition(self.index, d)),
+            64..=67 => return Ok(public_reading::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -3998,7 +4031,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 54] = [
+            const DEALS_V1: [u64; 58] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4049,10 +4082,14 @@ mod tests {
                 2098691705147192364,
                 15960301902783609660,
                 8842415848071700072,
-                6605475518740419252,
-                5481330475874623092,
-                16884159732615051088,
-                13984583164036754392,
+                3147952877480848424,
+                12728437818229092708,
+                10020349221013517556,
+                13357901441447025768,
+                4172792786129236876,
+                14065898351282553908,
+                17848451835696192344,
+                13383343920047961696,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

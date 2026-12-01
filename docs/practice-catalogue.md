@@ -307,7 +307,39 @@ anchors: view, prompt and feedback are identical. The observation step is
 omitted: the named lead and the tricks are the whole question, so no accepted
 set follows from the evidence. No efficacy claim is made.
 
-A thirteenth family, public reading (seeds 560-563, revision 1), is the
+A thirteenth family, Null defender (seeds 560-563, revision 1), is the role
+change of the Null family: the acting seat is a defender of a non-Ouvert Null
+Hand game who plays before the declarer
+(`skat_analysis::mechanism::null_stay_under`; H is the declarer in every case,
+the Skat stays unknown). It asks whether the declarer can still **stay under**,
+that is play a legal card that does not take the trick: **possible** (in some
+distribution that fits the view), **certain** (in every one) or **absent** (in
+none). In Null the declarer must follow suit, so only the led suit's cards
+matter: with no card of it, or with one that does not beat the best card on
+the table, the declarer stays under. The answer reuses the Possible / Certain /
+Absent `FocusAnswer`, so stored histories reopen unchanged. The feedback
+reports the ability only: no card is recommended and every other legal card
+stays valid.
+
+| Stable ID | Seed | Role / position | Independent answer and reason |
+| --- | --- | --- | --- |
+| `null-defender.intro` | 560 | Introduction / V leads Pik 9 in trick 2, M between | Trick 1: V led Pik 10, M discarded Karo 7 (void in Pik), H followed Pik 7. V holds Pik 8 and 9; Bube, Dame, König and Ass are unseen, all higher than the 9. M cannot hold one, the Skat holds at most two, so H holds at least two of them and none stays under: **absent**. |
+| `null-defender.changed` | 561 | Changed / V leads the Pik Ass in trick 1, M between | V holds Pik 8, 9 and Ass; the unseen Pik (7, 10, Bube, Dame, König) are all lower than the Ass. Whatever H holds or whatever M plays, H stays under: **certain**. |
+| `null-defender.boundary` | 562 | Boundary / V leads Pik 9 in trick 2, M between | Same trick 1; V holds Pik 9, Bube and Dame. Unseen are the Pik 8, König and Ass. M is void, so H holds at least one of them. H stays under only if its Pik cards are just the 8 (König and Ass in the Skat); the 8 may equally lie in the Skat, or H may hold a higher card: **possible**. The one lower unseen card, which may be in the Skat, makes it possible rather than absent. |
+| `null-defender.transfer` | 563 | Transfer / other defender M, Herz (not used above), H void | Trick 1: V led Herz 10, M followed Herz 9, H discarded Pik 7 (H is void in Herz); V led Herz 8 and M, playing second, holds Herz 7 and Dame. Whatever Herz the unseen cards are, H has none and stays under: **certain**, because of the void and not because of a high card. |
+
+The tests check the four answers by hand, enumerate every placement of the led
+suit's unseen cards over the partner, the declarer and the Skat (respecting the
+published voids and hand sizes) and require the same answer, then replay 300
+alternate hidden deals that complete the same anchors: view, prompt, feedback
+and accepted observations are identical, and the real declarer hands stay under
+in every deal (certain), in none (absent) or in some (possible). The
+observation step is offered where the answer follows from the shown evidence:
+the seat order, the own cards of the led suit, the led suit's table cards and the
+void-proving pair (the changed case has no table card, so own hand and seat
+order). No efficacy claim is made.
+
+A fourteenth family, public reading (seeds 564-567, revision 1), is the
 viewer's view before a lead in a non-Ouvert Farbspiel or Grand
 (`skat_analysis::public_reading::public_following` and `sharpened_by_own_cards`).
 Every case is a Hand game, so the Skat is unknown for every seat. For a named
@@ -325,10 +357,10 @@ seed completes.
 
 | Stable ID | Seed | Role / game / viewer | Independent answer and reason |
 | --- | --- | --- | --- |
-| `public-reading.intro` | 560 | Introduction / Grand, V leads, Pik; asks M | V led Pik Ass, M discarded Karo 8 (no Pik), H played Pik 8. A proven void is public: M **absent**. Unplayed Pik: 10, König, Dame, 9, 7. V and H stay possible. V holds 10, Dame and 9, so only V itself is sharper (certain); the König and the 7 fit the Skat, so H stays possible for V too. |
-| `public-reading.changed` | 561 | Changed / Herz, V leads, Karo; asks H | V led Karo Ass, M discarded Pik 8, H played Karo 7. Unplayed Karo: 10, König, Dame, 9, 8. H could hold some or none (the cards may lie with V or in the Skat): **possible**. M is absent. V holds König, Dame and 9; only the 10 and the 8 are outside V and fit the Skat, so V's own cards settle only V (certain), not H. |
-| `public-reading.boundary` | 562 | Boundary / Kreuz, V leads, Pik; asks M | V led Pik Ass, M played König, H the 7. Unplayed Pik: 10, Dame, 9, 8. No void is shown, so publicly all three seats are **possible**. V holds all four: V certain, M and H absent. Only V's own hand settles M. |
-| `public-reading.transfer` | 563 | Changed / Pik (not used elsewhere); M is a defender who won the trick and leads; Karo; asks H | V led Karo 7, M took it with Karo Ass, H discarded Kreuz 8 (no Karo): H **absent**. Unplayed Karo: 10, König, Dame, 9, 8. Publicly V and M stay possible; M holds all five, so M's own cards make V absent and M certain. Another game and another seat, and the evidence mixes a public proof (H) with an own-hand one (V). |
+| `public-reading.intro` | 564 | Introduction / Grand, V leads, Pik; asks M | V led Pik Ass, M discarded Karo 8 (no Pik), H played Pik 8. A proven void is public: M **absent**. Unplayed Pik: 10, König, Dame, 9, 7. V and H stay possible. V holds 10, Dame and 9, so only V itself is sharper (certain); the König and the 7 fit the Skat, so H stays possible for V too. |
+| `public-reading.changed` | 565 | Changed / Herz, V leads, Karo; asks H | V led Karo Ass, M discarded Pik 8, H played Karo 7. Unplayed Karo: 10, König, Dame, 9, 8. H could hold some or none (the cards may lie with V or in the Skat): **possible**. M is absent. V holds König, Dame and 9; only the 10 and the 8 are outside V and fit the Skat, so V's own cards settle only V (certain), not H. |
+| `public-reading.boundary` | 566 | Boundary / Kreuz, V leads, Pik; asks M | V led Pik Ass, M played König, H the 7. Unplayed Pik: 10, Dame, 9, 8. No void is shown, so publicly all three seats are **possible**. V holds all four: V certain, M and H absent. Only V's own hand settles M. |
+| `public-reading.transfer` | 567 | Changed / Pik (not used elsewhere); M is a defender who won the trick and leads; Karo; asks H | V led Karo 7, M took it with Karo Ass, H discarded Kreuz 8 (no Karo): H **absent**. Unplayed Karo: 10, König, Dame, 9, 8. Publicly V and M stay possible; M holds all five, so M's own cards make V absent and M certain. Another game and another seat, and the evidence mixes a public proof (H) with an own-hand one (V). |
 
 The tests check the four answers of all three seats by hand, count every
 distribution of the unseen cards over V, M, H and the Skat that respects the
@@ -455,6 +487,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Augen balance | none: the step is omitted |
 | Higher Trumpf still out | none: the step is omitted |
 | Opposing Trumpf | none: the step is omitted |
+| Null defender | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Public reading | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
@@ -493,7 +526,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf and public-reading families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf, Null defender and public-reading families are Godot-only.
 
 ## Starting from a settled live question
 
