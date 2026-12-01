@@ -83,6 +83,41 @@ settlement is the `NextLead` family; the observation options are those of the
 catalogue position (seat order and the cards on the table). egui does not ask
 this question (it shows the candidate but offers no answer buttons).
 
+## Can a later defender take the trick? (#557)
+
+A fourth question (`LiveKind::NullOvertake`) is asked of the non-Ouvert Null
+declarer at the first or second seat (a card that is not yet beaten): for any
+legal hypothetical card that wins the trick so far, can a defender playing later
+still take it from that card - possible, certain or absent? Entry, selection,
+help, skip, return, stale-command refusal, privacy and the observation step are
+those above; the answers are the three conditional ones (`Possible`, `Certain`,
+`Absent`; the next-lead and count answers are refused). The exact result is
+`skat_analysis::mechanism::null_overtake` on the declarer's permitted view
+(`Absent` is `Overtaking::Never`); it is over every consistent distribution of
+the hidden cards, never a sample. The identity's target is the first later
+defender. The wording states what is asked and what is able to happen, never a
+good or bad card; being able is not choosing. A card that does not win the
+trick so far, the last seat, defenders, Null Ouvert and every other mode are
+unsupported. The practice offer after settlement is the `NullOvertaking`
+family; the observation step is offered only where the catalogue position
+names observations. Godot asks it with its own start, title and response
+texts; egui offers no answer buttons.
+
+History format 12 adds the `NullOvertake` kind: its observations persist in the
+same list with their own summary (`LearningHistory::live_null_overtake_summary`,
+version 1; `LearningSummary::live_null_overtake` and
+`null_overtake_observation_responses`) and denominators. Older files migrate
+unchanged and cannot contain the kind; an Abstich or partner-overtake entry in
+a Null game is refused as provenance. Godot shows one overview line per row
+without percentages.
+
+It is checked in `live_abstich_tests.rs` (first and second seat fixtures with
+Possible, Certain and Absent, unsupported modes, help/skip/return/stale,
+persistence and migration, and 400 seeded random Null positions against the
+enumeration of every compatible distribution), in
+`crates/gui-godot/tests/adapter.rs` and in `godot/tests/interaction.gd`
+`null_overtake_flow` (German and English).
+
 ## Observation step (#546)
 
 In the Godot frontend (`Session::offer_live_observation_step`; egui and

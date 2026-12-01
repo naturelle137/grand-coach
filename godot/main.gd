@@ -791,6 +791,13 @@ func _history() -> void:
 		var lead: Dictionary = summary["live_next_lead"][row[0]]
 		if lead["presented"] > 0:
 			lines.append(texts.tr_key("godot-learning-next-lead", {"kind": texts.tr_key(row[1]), "presented": int(lead["presented"]), "answered": int(lead["answered"]), "correct": int(lead["correct"]), "other": int(lead["incorrect"]), "skipped": int(lead["skipped"])}))
+	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
+		var null_live: Dictionary = summary["live_null_overtake"][row[0]]
+		if null_live["presented"] > 0:
+			lines.append(texts.tr_key("godot-learning-null-overtake", {"kind": texts.tr_key(row[1]), "presented": int(null_live["presented"]), "answered": int(null_live["answered"]), "correct": int(null_live["correct"]), "other": int(null_live["overstated"]) + int(null_live["denied"]) + int(null_live["false_presence"]) + int(null_live["understated"]), "skipped": int(null_live["skipped"])}))
+	var null_steps: Dictionary = summary["null_overtake_observation_responses"]
+	if null_steps["responses"] > 0:
+		lines.append(texts.tr_key("godot-learning-null-overtake-observations", {"responses": int(null_steps["responses"]), "chosen": int(null_steps["chosen"]), "matching": int(null_steps["matching"]), "unaided": int(null_steps["unaided_chosen"]), "unaided_matching": int(null_steps["unaided_matching"]), "skipped": int(null_steps["skipped"])}))
 	var next_lead_steps: Dictionary = summary["next_lead_observation_responses"]
 	if next_lead_steps["responses"] > 0:
 		lines.append(texts.tr_key("godot-learning-next-lead-observations", {"responses": int(next_lead_steps["responses"]), "chosen": int(next_lead_steps["chosen"]), "matching": int(next_lead_steps["matching"]), "unaided": int(next_lead_steps["unaided_chosen"]), "unaided_matching": int(next_lead_steps["unaided_matching"]), "skipped": int(next_lead_steps["skipped"])}))
@@ -2648,7 +2655,9 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
 		and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
 	var asks_lead: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2
-	$Layout/DialogueEntry/Abstich.text = texts.tr_key("godot-next-lead-start" if asks_lead else ("godot-overtake-start" if asks_partner else "live-abstich-start"))
+	var asks_null: bool = view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
+		and str(view["contract"]["game"]) == "Null" and not view["contract"]["ouvert"] and view["current_trick"].size() < 2
+	$Layout/DialogueEntry/Abstich.text = texts.tr_key("godot-null-overtake-start" if asks_null else "godot-next-lead-start" if asks_lead else ("godot-overtake-start" if asks_partner else "live-abstich-start"))
 	$Layout/DialogueEntry/Abstich.disabled = plays.size() < 2
 	var box := $Layout/Dialogue
 	_clear(box.get_node("Buttons"))
@@ -3314,7 +3323,8 @@ func _card_count(mask: Variant) -> int:
 func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 	var partner: bool = abstich["kind"] == "Overtake"
 	var asks_lead: bool = abstich["kind"] == "NextLead"
-	var lines: Array[String] = [texts.tr_key("godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
+	var asks_null: bool = abstich["kind"] == "NullOvertake"
+	var lines: Array[String] = [texts.tr_key("godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
 	var identity = abstich["id"]
 	if abstich["unsupported"]:
 		lines.append(texts.tr_key("live-abstich-unsupported"))
@@ -3328,7 +3338,10 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		for info in view["players"]:
 			if info["seat"] == identity["opponent"]:
 				player = int(info["player"])
-		if asks_lead:
+		if asks_null:
+			lines.append(texts.tr_key("godot-focus-question-null-overtake", {"card": _card(int(identity["card"]))}))
+			lines.append(texts.tr_key("godot-focus-null-overtake-prompt-note"))
+		elif asks_lead:
 			lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(identity["card"]))}))
 			lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
 		else:
@@ -3347,7 +3360,9 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("godot-focus-observation-skipped"))
 	var response = abstich["response"]
 	if response != null:
-		lines.append(texts.tr_key({"Correct": "live-response-correct",
+		if asks_null and str(response) not in ["Correct", "Skipped", "Unsupported"]:
+			response = "NullOther"
+		lines.append(texts.tr_key({"NullOther": "godot-live-response-null-other", "Correct": "live-response-correct",
 			"OverstatedCertainty": "live-response-overstated", "DeniedPossibility": "live-response-denied",
 			"UnderstatedCertainty": "live-response-understated", "FalsePresence": "live-response-false-presence",
 			"Incorrect": "godot-live-response-incorrect", "Skipped": "live-response-skipped"}.get(str(response), "live-response-unsupported")))
@@ -3368,6 +3383,11 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 	if lead != null:
 		lines.append(texts.tr_key("godot-focus-next-lead-result", {"seat": _seat_name(lead["leader"]), "declarer": _seat_name(identity["opponent"]), "position": _next_lead_position(int(lead["declarer_position"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-note"))
+	var null_overtake = abstich["null_overtake"]
+	if null_overtake != null:
+		lines.append(texts.tr_key({"Never": "godot-focus-null-overtake-absent", "Possible": "godot-focus-null-overtake-possible", "Certain": "godot-focus-null-overtake-certain"}[null_overtake["outcome"]]))
+		lines.append(texts.tr_key("godot-focus-null-overtake-evidence", {"unseen": _card_count(null_overtake["higher_unseen"]), "cards": _card_count(null_overtake["higher_possible"])}))
+		lines.append(texts.tr_key("godot-focus-null-overtake-note"))
 	var absence = abstich["absence"]
 	if absence != null:
 		lines.append(texts.tr_key("focus-absent"))
@@ -3388,7 +3408,7 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 					_dialogue_button(texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)}),
 						{"LiveAbstich": [identity, {"Answer": {"NextLead": {"leader": leader, "declarer_position": position}}}]})
 		else:
-			for answer in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
+			for answer in ([["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]] if asks_null else [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]):
 				_dialogue_button(texts.tr_key(answer[0]), {"LiveAbstich": [identity, {"Answer": answer[1]}]})
 		_dialogue_button(texts.tr_key("live-abstich-help"), {"LiveAbstich": [identity, "Help"]})
 		_dialogue_button(texts.tr_key("quiz-skip"), {"LiveAbstich": [identity, "Skip"]})
