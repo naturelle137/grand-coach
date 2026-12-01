@@ -856,3 +856,97 @@ pub fn next_lead(view: &PlayerView, action: Action) -> Option<NextLead> {
         declarer_position: ((declarer.index() + 3 - winner.index()) % 3 + 1) as u8,
     })
 }
+
+/// How many opposing Trumpf can remain in the defenders' hands after the
+/// declarer's Trumpf lead ([`trumpf_left`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TrumpfLeft {
+    /// The led Trumpf.
+    pub card: Card,
+    /// Fewest opposing Trumpf left after this trick in any compatible deal.
+    pub min: u8,
+    /// Most opposing Trumpf left after this trick in any compatible deal.
+    pub max: u8,
+    /// Whether every compatible distribution leaves none (`max == 0`).
+    pub none_left: bool,
+}
+
+/// Bounds on the opposing Trumpf left in the defenders' hands once both
+/// followers have answered the declarer's lead of `card`. A follower holding
+/// Trumpf must play exactly one of them, one holding none plays none, so the
+/// bounds do not depend on which card a follower chooses. Proven voids, the
+/// own known discard and the hand sizes are respected; an unknown Skat is a
+/// hidden place whose Trumpf stay out of the defenders' hands. No best move
+/// is claimed.
+///
+/// `None` (refused): any seat but the declarer, other phases, leading
+/// elsewhere than to an empty trick, Null, Ouvert, a card that is not a
+/// legal Trumpf lead or an inconsistent view.
+pub fn trumpf_left(view: &PlayerView, card: Card) -> Option<TrumpfLeft> {
+    let contract = view.contract?;
+    let game = contract.game;
+    if contract.ouvert
+        || view.declarer != Some(view.seat)
+        || view.current_seat != Some(view.seat)
+        || view.current_trick.leader.is_some_and(|l| l != view.seat)
+        || view.current_trick.cards.iter().flatten().next().is_some()
+        || !game.trumps().contains(card)
+    {
+        return None;
+    }
+    let position = Position::of(view, card)?;
+    let places = Places::of(view)?;
+    let trumps = position.game.trumps() & places.unseen;
+    let followers: Vec<usize> = places
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s.place, Place::Seat(_)))
+        .map(|(i, _)| i)
+        .collect();
+    let [a, b] = followers[..] else {
+        return None;
+    };
+    let t = trumps.len() as u8;
+    let others = places.unseen - trumps;
+    let (mut min, mut max) = (u8::MAX, 0);
+    for ta in 0..=t {
+        for tb in 0..=t - ta {
+            for ts in 0..=t - ta - tb {
+                let counts = [(a, ta), (b, tb)];
+                let skat = places.slots.iter().position(|s| s.place == Place::Skat);
+                if ta + tb + ts != t || (skat.is_none() && ts > 0) {
+                    continue;
+                }
+                let fit = |cards: CardSet, take: &dyn Fn(u8, u8) -> Option<u8>| {
+                    let slots: Option<Vec<Slot>> = places
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .map(|(i, s)| {
+                            let n = counts.iter().find(|c| c.0 == i).map_or(ts, |c| c.1);
+                            Some(Slot {
+                                size: take(s.size, n)?,
+                                allowed: s.allowed & cards,
+                                ..*s
+                            })
+                        })
+                        .collect();
+                    slots.is_some_and(|s| hall(&s, cards))
+                };
+                if fit(trumps, &|_, n| Some(n)) && fit(others, &|size, n| size.checked_sub(n)) {
+                    let left = ta.saturating_sub(1) + tb.saturating_sub(1);
+                    min = min.min(left);
+                    max = max.max(left);
+                }
+            }
+        }
+    }
+    (min != u8::MAX).then_some(TrumpfLeft {
+        card,
+        min,
+        max,
+        none_left: max == 0,
+    })
+}

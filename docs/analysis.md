@@ -635,6 +635,18 @@ reports the remaining Augen to 61 for the declarer and 60 and 31 for the
 defenders, without recommending a move. With an unknown Skat the declarer
 remainder is an upper bound, since the Skat could reduce it.
 
+`mechanism::trumpf_left(view, card)` gives, for the declarer's legal Trumpf
+lead in non-Ouvert Farbspiel or Grand, the fewest and most opposing Trumpf
+that can remain in the defenders' hands after both followers have answered,
+and whether every compatible distribution leaves none. A follower holding
+Trumpf must play exactly one, one without plays none, so the bounds do not
+depend on the cards the followers choose. Hand sizes, proven voids and the
+own known discard are respected; an unknown Skat is a hidden place whose
+Trumpf stay out of the defenders' hands. It is exact (checked against
+enumeration of every distribution and reply), claims no best move and
+returns `None` for other seats, phases, Null, Ouvert, non-Trumpf or illegal
+cards and inconsistent views.
+
 ### Outstanding higher side cards
 
 `standing::outstanding_higher` reports unseen higher cards of an own side
