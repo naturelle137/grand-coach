@@ -536,7 +536,7 @@ func _focus_show() -> void:
 		lines.append(texts.tr_key("godot-focus-balance-note"))
 	elif question.has("Opposing"):
 		var asked: Dictionary = question["Opposing"]
-		lines.append(texts.tr_key("godot-focus-question-opposing-" + ("fewest" if asked["bound"] == "Fewest" else "most"), {"card": _card(int(asked["action"]["Play"]))}))
+		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-opposing-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
