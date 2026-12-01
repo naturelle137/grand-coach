@@ -44,8 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "TrickSafety": "focus-trick-safety"}
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "TrickSafety": "focus-trick-safety"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -540,7 +539,7 @@ func _focus_show() -> void:
 		lines.append(texts.tr_key("godot-focus-standing-note"))
 	elif question.has("TrickSafety"):
 		var safety: Dictionary = question["TrickSafety"]
-		lines.append(texts.tr_key("godot-focus-question-safety-" + str(safety["aspect"]).to_lower(), {"card": _card(int(safety["action"]["Play"]))}))
+		lines.append(texts.tr_key({"Any": "godot-focus-question-safety-any", "Higher": "godot-focus-question-safety-higher", "Trumping": "godot-focus-question-safety-trumping"}[safety["aspect"]], {"card": _card(int(safety["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-safety-note"))
 	elif question.has("Opposing"):
 		var asked: Dictionary = question["Opposing"]
