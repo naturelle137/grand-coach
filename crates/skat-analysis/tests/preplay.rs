@@ -704,3 +704,36 @@ fn ranges_match_an_independent_enumeration() {
         }
     }
 }
+
+#[test]
+fn a_named_discard_fixes_its_augen_and_the_side_suits_left_without_a_card() {
+    use skat_analysis::preplay::discard_effect;
+    // MH's twelve cards: CJ HJ DJ (Buben), HA HT HK H9 H7, SA S7, D7, C7.
+    // Augen: A 11, T 10, K 4, Q 3, J 2. Side-suit cards exclude Buben and the
+    // Trumpf suit.
+    let mut actions = MH_AT_48.to_vec();
+    actions.push(Action::TakeSkat);
+    let v = view(deal_d(), &actions);
+    let effect = |game, discard: &str| discard_effect(&v, game, cards(discard));
+    let open = |game, discard: &str| effect(game, discard).map(|e| (e.augen, e.open_suits));
+    // S7 D7 (0 Augen): Karo keeps only DJ, a Trumpf, so Karo is open in Herz
+    // and Grand; Kreuz keeps C7 and Pik keeps SA.
+    assert_eq!(open(HERZ, "S7 D7"), Some((0, vec![Suit::Karo])));
+    assert_eq!(open(GameType::Grand, "S7 D7"), Some((0, vec![Suit::Karo])));
+    // SA S7 (11 Augen): Pik is empty; Karo keeps D7.
+    assert_eq!(open(HERZ, "SA S7"), Some((11, vec![Suit::Pik])));
+    // C7 DJ (2 Augen): Kreuz keeps only CJ, a Trumpf, so Kreuz is open.
+    assert_eq!(open(HERZ, "C7 DJ"), Some((2, vec![Suit::Kreuz])));
+    // HA HT (21 Augen): Herz is the Trumpf suit in Herz, so nothing is open;
+    // in Grand Herz keeps HK H9 H7.
+    assert_eq!(open(HERZ, "HA HT"), Some((21, vec![])));
+    assert_eq!(open(GameType::Grand, "HA HT"), Some((21, vec![])));
+    // In Karo, Karo is not a side suit even though DJ and D7 go away.
+    assert_eq!(open(KARO, "D7 DJ"), Some((2, vec![])));
+    // Not two own cards, Null, or outside the Drücken decision: no deduction.
+    assert_eq!(effect(HERZ, "S7"), None);
+    assert_eq!(effect(HERZ, "CA S7"), None);
+    assert_eq!(effect(GameType::Null, "S7 D7"), None);
+    let bidding = view(deal_d(), &[]);
+    assert_eq!(discard_effect(&bidding, HERZ, cards("S7 D7")), None);
+}

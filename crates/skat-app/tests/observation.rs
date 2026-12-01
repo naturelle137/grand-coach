@@ -91,7 +91,12 @@ fn reference(id: &str) -> Vec<O> {
         | "hand-structure.boundary"
         | "game-value.intro"
         | "game-value.changed"
-        | "game-value.boundary" => vec![],
+        | "game-value.boundary"
+        // Drücken: the named cards and the own twelve are the whole question.
+        | "druecken.intro"
+        | "druecken.changed"
+        | "druecken.boundary"
+        | "druecken.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

@@ -2084,6 +2084,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::GameValue,
         PracticeFamily::NextLead,
         PracticeFamily::NullOvertaking,
+        PracticeFamily::Druecken,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
@@ -2118,6 +2119,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
                 PracticeFamily::RemainingTrumpf
                     | PracticeFamily::ProvenVoid
                     | PracticeFamily::HandStructure
+                    | PracticeFamily::Druecken
             ) {
                 (
                     r#"{"Answer":{"Count":0}}"#,

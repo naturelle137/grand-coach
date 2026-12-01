@@ -14,7 +14,8 @@
 //! claim which game, bid or discard is better.
 
 use skat_core::{
-    Action, Announcement, CardSet, Contract, GameType, Phase, PlayerView, Spitzen, spitzen,
+    Action, Announcement, CardSet, Contract, GameType, Phase, PlayerView, Rank, Spitzen, Suit,
+    spitzen,
 };
 
 use crate::hand::TRUMP_GAMES;
@@ -74,6 +75,46 @@ pub struct Structure {
     /// Most own Trumpf (hand and Skat) over every Skat the seat cannot
     /// exclude: the own ones plus at most two from an unknown Skat.
     pub trumpf_most: u8,
+}
+
+/// What one named two-card discard of the declarer fixes for a named game.
+/// No claim that this discard, or any game, is better.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DiscardEffect {
+    /// The named game (Farbspiel or Grand).
+    pub game: GameType,
+    /// Augen of the two discarded cards: they count for the declarer
+    /// (ISkO 5.7) whatever the card play.
+    pub augen: u8,
+    /// Side suits of `game` in which the ten remaining cards hold no card.
+    /// Buben and the Trumpf suit are Trumpf, not side-suit cards.
+    pub open_suits: Vec<Suit>,
+}
+
+/// The effect of putting `cards` into the Skat of the declarer's own
+/// twelve-card Drücken view for `game`; `None` outside that decision, for
+/// Null, or when `cards` are not two of the own cards.
+pub fn discard_effect(view: &PlayerView, game: GameType, cards: CardSet) -> Option<DiscardEffect> {
+    if view.phase != Phase::Druecken
+        || !applies(view)
+        || game == GameType::Null
+        || cards.len() != 2
+        || !cards.is_subset(view.hand)
+    {
+        return None;
+    }
+    let rest = view.hand - cards;
+    let open_suits = Suit::ALL
+        .into_iter()
+        .filter(|&s| game != GameType::Farbe(s))
+        .filter(|&s| rest.iter().all(|c| c.suit() != s || c.rank() == Rank::Bube))
+        .collect();
+    Some(DiscardEffect {
+        game,
+        augen: cards.augen(),
+        open_suits,
+    })
 }
 
 /// The game values of one game type with the own cards, before any level

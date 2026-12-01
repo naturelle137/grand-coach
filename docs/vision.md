@@ -64,7 +64,7 @@ lessons, a learning focus and a review of selected decisions. Optional focused
 retrieval asks for exact counts before feedback,
 with explicitly selected or restored help. It records support for the current
 opportunity without claiming mastery. Focused training retains the four original counting fixtures and adds
-catalogue sessions in eight families with intro, changed and boundary cases, including a paired side-Ass comparison with and without outstanding Trumpf, two pre-play families (own Trumpf and Spitzen; lowest Hand game value against a bid) a next-lead family (who leads next, and where the declarer then plays, from the seat order) and a Null family (can a later defender still take the declarer's winning trick: possible, certain or absent).
+catalogue sessions in nine families with intro, changed and boundary cases, including a paired side-Ass comparison with and without outstanding Trumpf, two pre-play families (own Trumpf and Spitzen; lowest Hand game value against a bid) a next-lead family (who leads next, and where the declarer then plays, from the seat order) and a Null family (can a later defender still take the declarer's winning trick: possible, certain or absent) and a Drücken family (Augen put into the Skat and side suits left without a card for a named discard).
 Learners answer counts or bounded mechanism judgements before feedback, can
 request help and return to the unchanged game. The single local history records
 exposure (including unanswered presentations), sticky assistance and supported

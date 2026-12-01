@@ -14,6 +14,7 @@ pub use skat_analysis::mechanism::{
     Certainty, Mechanism, MechanismKind, NextLead, NullOvertake, Overtaking,
 };
 use skat_analysis::mechanism::{absence, mechanisms, next_lead, null_overtake};
+pub use skat_analysis::preplay::DiscardEffect;
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
 use skat_core::{
@@ -21,7 +22,7 @@ use skat_core::{
     RuleConfig, Seat, Suit,
 };
 
-/// The eight bounded practice families. Independent of persisted training topics.
+/// The nine bounded practice families. Independent of persisted training topics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
@@ -42,6 +43,9 @@ pub enum PracticeFamily {
     /// Whether a later defender can still take the trick from the Null
     /// declarer's winning card (possible, certain or absent).
     NullOvertaking,
+    /// What a named two-card discard fixes: the Augen put into the Skat and
+    /// the side suits left without a card (no discard is recommended).
+    Druecken,
 }
 
 impl PracticeFamily {
@@ -85,8 +89,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// are the Pik-Farbspiel transfer cases of three families; 26..=28 and
 /// 29..=31 are the pre-play hand-structure and game-value families; 32 and 33
 /// are the Pik-Farbspiel pair of the side-card family; 34..=37 are the
-/// next-lead family; 38..=41 are the Null overtaking family.
-pub const PRACTICE_CASES: [PracticeCase; 34] = [
+/// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
+/// Drücken family.
+pub const PRACTICE_CASES: [PracticeCase; 38] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -123,6 +128,10 @@ pub const PRACTICE_CASES: [PracticeCase; 34] = [
     PracticeCase { index: 39 },
     PracticeCase { index: 40 },
     PracticeCase { index: 41 },
+    PracticeCase { index: 42 },
+    PracticeCase { index: 43 },
+    PracticeCase { index: 44 },
+    PracticeCase { index: 45 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -164,6 +173,25 @@ pub enum PracticeQuestion {
         /// The hypothetical card.
         action: Action,
     },
+    /// Declarer's twelve cards: what the named legal discard puts into the
+    /// Skat or leaves open for the named game. No discard or game advice.
+    Discard {
+        /// The hypothetical `Action::Discard`.
+        action: Action,
+        /// The named game (Farbspiel or Grand).
+        game: GameType,
+        /// What is counted.
+        fact: DiscardFact,
+    },
+}
+
+/// What a [`PracticeQuestion::Discard`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiscardFact {
+    /// Augen of the two discarded cards.
+    Augen,
+    /// Side suits of the game in which no card is left in the hand.
+    OpenSuits,
 }
 
 /// The own-hand fact a [`PracticeQuestion::Structure`] counts.
@@ -205,6 +233,14 @@ pub enum PracticeFeedback {
     /// The later defenders' ability to take the trick; None means the card
     /// is not a legal, so-far winning declarer card in Null with a later seat.
     NullOvertake(Option<NullOvertake>),
+    /// The discard's effect; None means the action is no discard of the
+    /// declarer's twelve cards for a suit game or Grand.
+    Discard {
+        /// What was counted.
+        fact: DiscardFact,
+        /// The shared effect of the named discard.
+        effect: Option<DiscardEffect>,
+    },
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -279,6 +315,13 @@ impl PracticePosition {
                 action: Action::Play(card),
             } => PracticeFeedback::NullOvertake(null_overtake(&self.view, card)),
             PracticeQuestion::NullOvertake { .. } => PracticeFeedback::NullOvertake(None),
+            PracticeQuestion::Discard { action, game, fact } => PracticeFeedback::Discard {
+                fact,
+                effect: match action {
+                    Action::Discard(cards) => preplay::discard_effect(&self.view, game, cards),
+                    _ => None,
+                },
+            },
             PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
                 preplay::commitment(&self.view)
                     .and_then(|bid| {
@@ -446,6 +489,7 @@ impl PracticePosition {
                 }
             }
             PracticeQuestion::NullOvertake { .. }
+            | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -512,6 +556,10 @@ impl PracticeCase {
                 "null-overtaking.changed",
                 "null-overtaking.boundary",
                 "null-overtaking.transfer",
+                "druecken.intro",
+                "druecken.changed",
+                "druecken.boundary",
+                "druecken.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -550,6 +598,7 @@ impl PracticeCase {
             32 | 33 => return Some(SideCardVulnerability),
             34..=37 => return Some(NextLead),
             38..=41 => return Some(NullOvertaking),
+            42..=45 => return Some(Druecken),
             _ => {}
         }
         if self.index >= 12 {
@@ -617,6 +666,8 @@ impl PracticeCase {
         // declarer's decision before card play; all others are card play.
         let phase_ok = if definition.preplay.is_some() {
             !preplay::structures(&view).is_empty()
+                && (!matches!(definition.question, PracticeQuestion::Discard { .. })
+                    || view.phase == Phase::Druecken)
         } else {
             view.phase == Phase::Spiel
         };
@@ -625,7 +676,8 @@ impl PracticeCase {
         }
         if let PracticeQuestion::Consequence { action, .. }
         | PracticeQuestion::NextLead { action }
-        | PracticeQuestion::NullOvertake { action } = definition.question
+        | PracticeQuestion::NullOvertake { action }
+        | PracticeQuestion::Discard { action, .. } = definition.question
             && !view.legal_actions.contains(&action)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -986,6 +1038,121 @@ impl PracticeCase {
         d
     }
 
+    /// Drücken positions: the declarer's picked-up twelve cards (ten anchored,
+    /// two as the anchored Skat) and a named legal discard; the other hands
+    /// come from the seed and never enter the view. Reference answers are
+    /// written by hand in `docs/practice-catalogue.md`.
+    fn druecken_definition(self, mut d: Definition) -> Definition {
+        use GameType::{Farbe, Grand};
+        use Rank::*;
+        use Seat::*;
+        use Suit::*;
+        use {DiscardFact::*, PracticeQuestion::Discard as Ask};
+        let set = |cards: &[(Suit, Rank)]| -> CardSet {
+            cards.iter().map(|&(s, r)| Card::new(s, r)).collect()
+        };
+        let (seat, bidding, hand, skat, discard, game, fact) = match self.index {
+            // Herz, V: Karo 10 and Pik König are worth 10 + 4 Augen.
+            42 => (
+                Vorhand,
+                [Action::Pass, Action::Pass, Action::Bid(18)],
+                set(&[
+                    (Kreuz, Bube),
+                    (Pik, Bube),
+                    (Herz, Ass),
+                    (Herz, Zehn),
+                    (Herz, Koenig),
+                    (Herz, Sieben),
+                    (Herz, Acht),
+                    (Kreuz, Ass),
+                    (Pik, Ass),
+                    (Karo, Neun),
+                ]),
+                set(&[(Karo, Zehn), (Pik, Koenig)]),
+                set(&[(Karo, Zehn), (Pik, Koenig)]),
+                Farbe(Herz),
+                Augen,
+            ),
+            // Herz, M: both Karo cards go; Kreuz keeps Ass and Zehn, Pik Ass
+            // and Neun stay; only Karo is left without a card.
+            43 => (
+                Mittelhand,
+                [Action::Bid(18), Action::Pass, Action::Pass],
+                set(&[
+                    (Kreuz, Bube),
+                    (Herz, Bube),
+                    (Herz, Ass),
+                    (Herz, Zehn),
+                    (Herz, Dame),
+                    (Herz, Sieben),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Pik, Ass),
+                    (Pik, Neun),
+                ]),
+                set(&[(Karo, Acht), (Karo, Koenig)]),
+                set(&[(Karo, Acht), (Karo, Koenig)]),
+                Farbe(Herz),
+                OpenSuits,
+            ),
+            // Herz, V: Kreuz 8 goes and only the Kreuz Bube (a Trumpf) is left
+            // of Kreuz, so Kreuz holds no side card; the discarded Herz 7 is a
+            // Trumpf and opens no side suit.
+            44 => (
+                Vorhand,
+                [Action::Pass, Action::Pass, Action::Bid(18)],
+                set(&[
+                    (Kreuz, Bube),
+                    (Kreuz, Acht),
+                    (Pik, Bube),
+                    (Herz, Ass),
+                    (Herz, Zehn),
+                    (Herz, Koenig),
+                    (Herz, Sieben),
+                    (Herz, Neun),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                ]),
+                set(&[(Karo, Ass), (Karo, Acht)]),
+                set(&[(Kreuz, Acht), (Herz, Sieben)]),
+                Farbe(Herz),
+                OpenSuits,
+            ),
+            // Grand, H: Karo 10 and Dame are worth 10 + 3 Augen.
+            _ => (
+                Hinterhand,
+                [Action::Pass, Action::Bid(18), Action::Pass],
+                set(&[
+                    (Kreuz, Bube),
+                    (Pik, Bube),
+                    (Herz, Bube),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                    (Herz, Ass),
+                    (Herz, Koenig),
+                    (Karo, Ass),
+                ]),
+                set(&[(Karo, Zehn), (Karo, Dame)]),
+                set(&[(Karo, Zehn), (Karo, Dame)]),
+                Grand,
+                Augen,
+            ),
+        };
+        d.anchors[seat.index()] = hand;
+        d.skat = skat;
+        let mut actions = bidding.to_vec();
+        actions.push(Action::TakeSkat);
+        d.preplay = Some(actions);
+        d.question = Ask {
+            action: Action::Discard(discard),
+            game,
+            fact,
+        };
+        d
+    }
+
     fn definition(self) -> Result<Definition, CatalogueError> {
         if (12..20).contains(&self.index) {
             return reserved::definition(self.index);
@@ -1006,6 +1173,7 @@ impl PracticeCase {
             game: GameType::Farbe(Herz),
             played: Vec::new(),
             preplay: None,
+            skat: CardSet::EMPTY,
             question: count(QuestionKind::TrumpfOutside),
         };
         match self.index {
@@ -1403,6 +1571,7 @@ impl PracticeCase {
             }
             34..=37 => return Ok(self.next_lead_definition(d)),
             38..=41 => return Ok(self.null_overtaking_definition(d)),
+            42..=45 => return Ok(self.druecken_definition(d)),
             26..=31 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -1420,16 +1589,17 @@ struct Definition {
     /// Pre-play position: exactly these actions replace the closed-Hand
     /// bidding, announcement and play prefix.
     preplay: Option<Vec<Action>>,
+    /// Anchored Skat cards (Drücken positions: the declarer sees them).
+    skat: CardSet,
     question: PracticeQuestion,
 }
 
 impl Definition {
     fn deal(&self, seed: u64) -> Result<Deal, CatalogueError> {
         let mut hands = self.anchors;
-        let reserved = hands
-            .into_iter()
-            .fold(CardSet::EMPTY, |all, hand| all | hand);
-        if reserved.len() != hands.iter().map(|h| h.len()).sum::<usize>()
+        let reserved = hands.into_iter().fold(self.skat, |all, hand| all | hand);
+        if reserved.len() != hands.iter().map(|h| h.len()).sum::<usize>() + self.skat.len()
+            || self.skat.len() > 2
             || hands.iter().any(|h| h.len() > 10)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -1445,7 +1615,8 @@ impl Definition {
                 hand.insert(remaining.next().ok_or(CatalogueError::InvalidPosition)?);
             }
         }
-        Deal::new(hands, remaining.collect()).map_err(|_| CatalogueError::InvalidPosition)
+        Deal::new(hands, self.skat | remaining.collect::<CardSet>())
+            .map_err(|_| CatalogueError::InvalidPosition)
     }
 
     fn actions(&self) -> Vec<Action> {
@@ -2089,6 +2260,180 @@ mod tests {
         );
     }
 
+    // Independent reference (docs/practice-catalogue.md, Drücken family): the
+    // declarer's twelve cards and a named legal discard. The answers are
+    // written by hand and checked against the real hidden deals that complete
+    // the same anchors: after the discard is applied through core, the Skat's
+    // Augen and the side suits without a card are counted from the real hands.
+    #[test]
+    fn druecken_cases_match_reference_and_real_discards() {
+        use DiscardFact::{Augen, OpenSuits};
+        // (index, id, declarer, discard, game, fact, hand-written answer)
+        let reference = [
+            (
+                42u8,
+                "druecken.intro",
+                Vorhand,
+                [Card::new(Karo, Zehn), Card::new(Pik, Koenig)],
+                GameType::Farbe(Herz),
+                Augen,
+                14u8,
+            ),
+            (
+                43,
+                "druecken.changed",
+                Mittelhand,
+                [Card::new(Karo, Acht), Card::new(Karo, Koenig)],
+                GameType::Farbe(Herz),
+                OpenSuits,
+                1,
+            ),
+            (
+                44,
+                "druecken.boundary",
+                Vorhand,
+                [Card::new(Kreuz, Acht), Card::new(Herz, Sieben)],
+                GameType::Farbe(Herz),
+                OpenSuits,
+                1,
+            ),
+            (
+                45,
+                "druecken.transfer",
+                Hinterhand,
+                [Card::new(Karo, Zehn), Card::new(Karo, Dame)],
+                GameType::Grand,
+                Augen,
+                13,
+            ),
+        ];
+        let mut wires = Vec::new();
+        for (index, id, declarer, cards, game, fact, answer) in reference {
+            let case = PracticeCase { index };
+            let d = case.definition().unwrap();
+            assert_eq!(case.id(), id);
+            assert_eq!((case.seed(), case.version()), (500 + u64::from(index), 1));
+            assert_eq!(case.family(), Some(PracticeFamily::Druecken));
+            assert_eq!(PracticeCase::find(id, 1), Some(case));
+            let discard = cards.into_iter().collect::<CardSet>();
+            let action = Action::Discard(discard);
+            assert_eq!(d.question, PracticeQuestion::Discard { action, game, fact });
+            let p = case.position().unwrap();
+            let view = p.view();
+            assert_eq!((view.seat, view.phase), (declarer, Phase::Druecken));
+            assert_eq!(view.hand.len(), 12);
+            assert!(view.legal_actions.contains(&action) && view.legal_actions.len() == 66);
+            let PracticeFeedback::Discard {
+                effect: Some(found),
+                ..
+            } = p.feedback()
+            else {
+                panic!("{id}: supported")
+            };
+            let given = match fact {
+                Augen => found.augen,
+                OpenSuits => found.open_suits.len() as u8,
+            };
+            assert_eq!(given, answer, "{id}");
+            assert_eq!(focus_answer(&p), Some(answer));
+            assert!(p.accepted_observations().is_empty(), "{id}: no step");
+
+            // Alternate hidden deals: identical view, prompt and feedback, and
+            // the real discard fixes the hand-written numbers.
+            let mut checked = 0;
+            for seed in 0..300 {
+                let Ok(deal) = d.deal(seed) else { continue };
+                let Ok(mut real) = d.replay_deal(deal) else {
+                    continue;
+                };
+                assert_eq!(real.view(declarer), *view);
+                let twin = PracticePosition {
+                    view: real.view(declarer),
+                    question: d.question,
+                };
+                assert_eq!(twin.feedback(), p.feedback());
+                real.apply(action).unwrap();
+                let after = real.view(declarer);
+                assert_eq!(after.own_skat, Some(discard));
+                let skat_augen: u8 = discard.iter().map(|c| c.augen()).sum();
+                let side: Vec<Suit> = Suit::ALL
+                    .into_iter()
+                    .filter(|&s| game != GameType::Farbe(s))
+                    .filter(|&s| {
+                        !after
+                            .hand
+                            .iter()
+                            .any(|c| c.suit() == s && c.rank() != Rank::Bube)
+                    })
+                    .collect();
+                let real_answer = match fact {
+                    Augen => skat_augen,
+                    OpenSuits => side.len() as u8,
+                };
+                assert_eq!(real_answer, answer, "{id}: seed {seed}");
+                checked += 1;
+            }
+            assert!(checked >= 100, "{id}: {checked}");
+            wires.push(serde_json::to_value(&p).unwrap());
+        }
+        for i in 0..4 {
+            for j in i + 1..4 {
+                assert_ne!(wires[i], wires[j]);
+            }
+        }
+        // Boundary: the Kreuz Bube is Trumpf, so Kreuz is open; the Herz 7 is
+        // Trumpf and opens no side suit. Named games differ for the same hand.
+        let p = PracticeCase { index: 44 }.position().unwrap();
+        let ask = |action, game| PracticePosition {
+            view: p.view.clone(),
+            question: PracticeQuestion::Discard {
+                action,
+                game,
+                fact: OpenSuits,
+            },
+        };
+        let both = Action::Discard(
+            [Card::new(Kreuz, Acht), Card::new(Herz, Sieben)]
+                .into_iter()
+                .collect(),
+        );
+        let PracticeFeedback::Discard {
+            effect: Some(grand),
+            ..
+        } = ask(both, GameType::Grand).feedback()
+        else {
+            panic!()
+        };
+        assert_eq!(grand.open_suits, vec![Kreuz]);
+        // Not a discard of the twelve cards, or Null, has no deduction.
+        for action in [Action::Pass, Action::Play(Card::new(Karo, Ass))] {
+            assert_eq!(
+                ask(action, GameType::Grand).feedback(),
+                PracticeFeedback::Discard {
+                    fact: OpenSuits,
+                    effect: None
+                }
+            );
+        }
+        assert_eq!(
+            ask(both, GameType::Null).feedback(),
+            PracticeFeedback::Discard {
+                fact: OpenSuits,
+                effect: None
+            }
+        );
+    }
+
+    fn focus_answer(p: &PracticePosition) -> Option<u8> {
+        match p.feedback() {
+            PracticeFeedback::Discard { fact, effect } => effect.map(|e| match fact {
+                DiscardFact::Augen => e.augen,
+                DiscardFact::OpenSuits => e.open_suits.len() as u8,
+            }),
+            _ => None,
+        }
+    }
+
     #[test]
     fn replay_rejects_bad_deals_and_actions_and_void_evidence_is_historical() {
         let case = PRACTICE_CASES[3];
@@ -2232,7 +2577,14 @@ mod tests {
                     }
                 }
             }
-            assert!(hands_checked > 0 && skat_checked > 0, "{}", case.id());
+            // Drücken: the declarer holds the picked-up Skat, so only the
+            // other hands can be substituted.
+            let skat_known = matches!(original.question, PracticeQuestion::Discard { .. });
+            assert!(
+                hands_checked > 0 && (skat_checked > 0 || skat_known),
+                "{}",
+                case.id()
+            );
         }
     }
 
@@ -2518,6 +2870,7 @@ mod tests {
             game: d.game,
             played: d.played.clone(),
             preplay: None,
+            skat: CardSet::EMPTY,
             question: d.question,
         };
         possible.anchors[0].remove(Card::new(Pik, Sieben));
@@ -2561,6 +2914,7 @@ mod tests {
             game: d.game,
             played: d.played.clone(),
             preplay: None,
+            skat: CardSet::EMPTY,
             question: d.question,
         };
         absent.question = PracticeQuestion::Consequence {
@@ -2668,7 +3022,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 32] = [
+            const DEALS_V1: [u64; 36] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -2701,6 +3055,10 @@ mod tests {
                 11929996127328579668,
                 1988096197202869804,
                 126169107942826800,
+                5664613278234058724,
+                18355640177606378432,
+                16177888450332603124,
+                13415260900141208488,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
