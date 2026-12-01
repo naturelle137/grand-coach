@@ -1936,3 +1936,230 @@ fn live_null_overtake_persists_with_its_own_denominators_and_migrates() {
     bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Vorhand");
     assert!(load(&bad).is_err());
 }
+
+// Comparison with the trick that was actually played (#558).
+
+fn human_seat(s: &Session) -> Seat {
+    crate::PlayerId::HUMAN.seat(s.dealer)
+}
+
+/// Selects `card`, answers it with `given` (if any), returns to play and plays
+/// it; the opponents then finish the trick. Returns the index of that trick.
+fn answer_and_play(s: &mut Session, card: Card, given: Option<A>) -> usize {
+    s.execute(Command::StartLiveAbstich).unwrap();
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveAbstich(boundary, card))
+        .unwrap();
+    let id = s.live_abstich().unwrap().id.unwrap();
+    if let Some(given) = given {
+        s.execute(Command::LiveAbstich(id, L::Answer(given)))
+            .unwrap();
+    }
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    let index = s.game.view(human_seat(s)).tricks.len();
+    s.execute(Command::Act(Action::Play(card))).unwrap();
+    s.run_opponents();
+    index
+}
+
+/// What happened in the played trick, computed from public cards only.
+fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> bool {
+    let me = human_seat(s);
+    let view = s.game.view(me);
+    let game = view.contract.unwrap().game;
+    let t = view.tricks[index];
+    let winner = (1..3).fold(0, |best, i| {
+        if game.beats(t.cards[i], t.cards[best], t.cards[0]) {
+            i
+        } else {
+            best
+        }
+    });
+    let seat_of = |i: usize| Seat::ALL[(t.leader.index() + i) % 3];
+    assert_eq!(v.winner, seat_of(winner));
+    assert_eq!(
+        v.trick,
+        (0..3).map(|i| (seat_of(i), t.cards[i])).collect::<Vec<_>>()
+    );
+    match v.kind {
+        crate::LiveKind::Abstich => {
+            (0..3).any(|i| Some(seat_of(i)) == v.id.opponent && game.is_trump(t.cards[i]))
+        }
+        crate::LiveKind::Overtake => Some(v.winner) == v.id.opponent,
+        crate::LiveKind::NextLead => v.evidence.next_lead.is_some_and(|n| n.leader == v.winner),
+        crate::LiveKind::NullOvertake => v.winner != me,
+    }
+}
+
+type Make = fn() -> Session;
+const COMPARE_FIXTURES: [Make; 9] = [
+    || fixture(0, false),
+    || fixture(0, true),
+    || fixture(1, false),
+    || fixture(2, false),
+    || fixture(4, false),
+    overtake_fixture,
+    next_lead_fixture,
+    null_first_seat,
+    null_second_seat,
+];
+
+fn candidates(make: Make) -> Vec<Card> {
+    let mut s = make();
+    s.execute(Command::StartLiveAbstich).unwrap();
+    s.live_abstich().unwrap().candidates
+}
+
+#[test]
+fn live_compare_reports_what_publicly_happened_for_every_kind() {
+    let mut seen = std::collections::HashSet::new();
+    for make in COMPARE_FIXTURES {
+        for card in candidates(make) {
+            let mut s = make();
+            let before = s.game.view(human_seat(&s));
+            let supported = {
+                s.execute(Command::StartLiveAbstich).unwrap();
+                let b = s.live_abstich().unwrap().boundary;
+                s.execute(Command::SelectLiveAbstich(b, card)).unwrap();
+                !s.live_abstich().unwrap().unsupported
+            };
+            let mut s = make();
+            assert!(s.live_compare().is_none());
+            // Answer with the first answer of the kind; the comparison does not
+            // depend on whether it was right.
+            let kind = {
+                s.execute(Command::StartLiveAbstich).unwrap();
+                s.live_abstich().unwrap().kind
+            };
+            let given = if kind == crate::LiveKind::NextLead {
+                lead(Seat::Vorhand, 1)
+            } else {
+                A::Possible
+            };
+            let index = answer_and_play(&mut s, card, supported.then_some(given));
+            let Some(v) = s.live_compare() else {
+                assert!(!supported, "settled supported question has a comparison");
+                continue;
+            };
+            assert!(supported);
+            assert_eq!((v.id.card, v.answer, v.kind), (card, given, kind));
+            let occurred = expected_occurred(&s, &v, index);
+            assert_eq!(v.occurred, occurred, "{card:?} {kind:?}");
+            seen.insert((kind, occurred));
+            drop(before);
+        }
+    }
+    // Both outcomes are observed (the partner of the overtake fixture always
+    // takes the trick: its other outcome is forced in the next test).
+    assert!(seen.contains(&(crate::LiveKind::Overtake, true)));
+    for kind in [crate::LiveKind::Abstich, crate::LiveKind::NullOvertake] {
+        assert!(seen.contains(&(kind, true)), "{kind:?} occurred");
+        assert!(seen.contains(&(kind, false)), "{kind:?} not occurred");
+    }
+    assert!(seen.contains(&(crate::LiveKind::NextLead, true)));
+}
+
+#[test]
+fn live_compare_does_not_refute_a_possibility_by_an_outcome_that_did_not_occur() {
+    let mut s = overtake_fixture();
+    let id = select(&mut s, "D7");
+    assert_eq!(answer(&mut s, id, A::Certain), R::Correct);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(c("D7")))).unwrap();
+    assert!(s.live_compare().is_none(), "trick not yet complete");
+    // The partner (last) follows suit without overtaking the declarer's SK.
+    s.apply(Action::Play(c("S7"))).unwrap();
+    let v = s.live_compare().unwrap();
+    assert_eq!(v.kind, crate::LiveKind::Overtake);
+    assert!(!v.occurred && v.winner == Seat::Vorhand);
+    // The stored answer, evidence and category are those of the question.
+    assert_eq!((v.answer, v.response), (A::Certain, R::Correct));
+    assert_eq!(v.evidence.overtake.unwrap().higher, cards("SA ST"));
+    assert!(v.evidence.abstich.is_none() && v.evidence.next_lead.is_none());
+    assert_eq!(
+        v.trick,
+        vec![
+            (Seat::Vorhand, c("SK")),
+            (Seat::Mittelhand, c("D7")),
+            (Seat::Hinterhand, c("S7"))
+        ]
+    );
+}
+
+#[test]
+fn live_compare_is_withheld_unless_a_settled_supported_question_was_played() {
+    // Another card was played.
+    let mut s = overtake_fixture();
+    let id = select(&mut s, "D7");
+    answer(&mut s, id, A::Certain);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(c("DK")))).unwrap();
+    s.run_opponents();
+    assert!(s.live_compare().is_none());
+    // Skipped, unanswered and unsupported questions.
+    for skip in [true, false] {
+        let mut s = overtake_fixture();
+        let id = select(&mut s, "D7");
+        if skip {
+            s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+        }
+        s.execute(Command::CloseLiveAbstich).unwrap();
+        s.execute(Command::Act(Action::Play(c("D7")))).unwrap();
+        s.run_opponents();
+        assert!(s.live_compare().is_none(), "skip {skip}");
+    }
+    let mut s = fixture(0, false);
+    let unsupported = candidates(|| fixture(0, false))
+        .into_iter()
+        .find(|&card| {
+            let mut t = fixture(0, false);
+            t.execute(Command::StartLiveAbstich).unwrap();
+            let b = t.live_abstich().unwrap().boundary;
+            t.execute(Command::SelectLiveAbstich(b, card)).unwrap();
+            t.live_abstich().unwrap().unsupported
+        })
+        .expect("an unsupported candidate");
+    answer_and_play(&mut s, unsupported, None);
+    assert!(s.live_compare().is_none());
+    // The open observation step has not settled the question.
+    let mut s = with_step(overtake_fixture());
+    let id = select(&mut s, "D7");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Certain)))
+        .unwrap();
+    assert!(step_view(&s).pending);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(c("D7")))).unwrap();
+    s.run_opponents();
+    assert!(s.live_compare().is_none());
+}
+
+#[test]
+fn live_compare_changes_nothing_and_is_discarded_with_a_new_game() {
+    let mut s = overtake_fixture();
+    let mut history = LearningHistory::new();
+    let attempt = history.begin_attempt(AttemptKind::Series).unwrap();
+    let id = select(&mut s, "D7");
+    answer(&mut s, id, A::Certain);
+    persist(&mut history, attempt, &s);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(c("D7")))).unwrap();
+    s.run_opponents();
+    let recording = s.recording.actions.clone();
+    let view = s.game.view(human_seat(&s));
+    let observations = s.live_abstich_observations().to_vec();
+    let stored = serde_json::to_vec(&history).unwrap();
+    let first = s.live_compare().unwrap();
+    assert_eq!(s.live_compare().unwrap(), first, "repeatable reading");
+    assert_eq!(s.recording.actions, recording);
+    assert_eq!(s.game.view(human_seat(&s)), view);
+    assert_eq!(s.live_abstich_observations(), observations);
+    assert_eq!(serde_json::to_vec(&history).unwrap(), stored);
+    assert!(s.live_abstich().is_none());
+    // Only the learner's public and permitted facts are in the view.
+    let json = serde_json::to_string(&first).unwrap();
+    assert!(!json.contains("seed") && !json.contains("skat"));
+    s.next_game();
+    assert!(s.live_compare().is_none());
+    s.forget_live_abstich();
+    assert!(s.live_compare().is_none());
+}

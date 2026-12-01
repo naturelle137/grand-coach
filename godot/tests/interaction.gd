@@ -25,6 +25,7 @@ func run() -> void:
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
 		await null_overtake_flow(lang)
+		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
 		await kontra_dialogue_flow(lang)
@@ -2414,3 +2415,96 @@ func _count(mask: Variant) -> int:
 		count += bits & 1
 		bits >>= 1
 	return count
+
+# Opens the live question, answers (or skips) the first supported candidate of
+# the decision and returns to play; returns that card, or -1 if none is supported.
+func ask_live(table: Node, answer: bool) -> int:
+	table._show()
+	table.get_node("Layout/DialogueEntry/Abstich").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	var card := -1
+	for candidate in abstich["candidates"]:
+		table._act({"SelectLiveAbstich": [abstich["boundary"], int(candidate)]})
+		var now = JSON.parse_string(table.app.live_abstich())
+		if now["id"] != null and now["id"]["opponent"] != null and now["kind"] != "NextLead":
+			card = int(candidate)
+			var id = now["id"]
+			table._act({"LiveAbstich": [id, {"Answer": "Possible"} if answer else "Skip"]})
+			now = JSON.parse_string(table.app.live_abstich())
+			if answer and now["observation"] != null and now["observation"]["pending"]:
+				table._act({"LiveAbstich": [id, "Skip"]})
+			break
+	table._act("CloseLiveAbstich")
+	return card
+
+# The optional comparison with the played trick (#558): offered after a settled
+# answer and the named card, withheld after a skipped question; opening and
+# closing it changes nothing in the game.
+func compare_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-compare.cfg"
+	table.learning_path = "user://interaction-compare-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var button = table.get_node("Layout/CompareEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var shown := false
+	var withheld := false
+	var view = await next_card_choice(table)
+	for decision in range(150):
+		if view == null or withheld:
+			break
+		var card := ask_live(table, not shown)
+		if card < 0:
+			view = await next_card_choice(table, true)
+			continue
+		assert(table.app.live_compare() == "null" and not button.visible)
+		table._act({"Act": {"Play": card}})
+		var deadline := Time.get_ticks_msec() + 60000
+		var compare: Variant = null
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			compare = JSON.parse_string(table.app.live_compare())
+			if shown and JSON.parse_string(table.app.view())["opponent_to_move"] == false:
+				break
+			if compare is Dictionary:
+				break
+		if shown:
+			assert(not compare is Dictionary and not button.visible, "a skipped question is not compared")
+			withheld = true
+			break
+		assert(compare is Dictionary and int(compare["id"]["card"]) == card)
+		table._show()
+		assert(button.visible and not dialogue.visible and button.text == texts.tr_key("godot-compare-start"))
+		var before: String = table.app.view()
+		button.pressed.emit()
+		assert(dialogue.visible and not button.visible)
+		for other in ["de", "en", lang]:
+			texts.load_language(other)
+			table._show()
+			var text: String = dialogue.get_node("Text").text
+			var played: String = ", ".join(compare["trick"].map(func(e): return "%s: %s" % [table._seat_name(e[0]), table._card(int(e[1]))]))
+			assert(text.contains(texts.tr_key("godot-compare-title")) and text.contains(texts.tr_key("godot-compare-note")))
+			assert(text.contains(texts.tr_key("godot-compare-winner", {"seat": table._seat_name(compare["winner"])})))
+			assert(text.contains(texts.tr_key("godot-compare-trick", {"cards": played})), text)
+			assert(not text.contains("%"))
+			for kind in ["abstich", "overtake", "next-lead", "null"]:
+				for suffix in ["yes", "no"]:
+					assert(texts.tr_key("godot-compare-%s-%s" % [kind, suffix], {"seat": "x"}) != "godot-compare-%s-%s" % [kind, suffix])
+		var key: String = {"Abstich": "abstich", "Overtake": "overtake", "NextLead": "next-lead", "NullOvertake": "null"}[compare["kind"]]
+		var outcome: String = texts.tr_key("godot-compare-%s-%s" % [key, "yes" if compare["occurred"] else "no"], {"seat": table._seat_name(compare["id"]["opponent"])})
+		assert(dialogue.get_node("Text").text.contains(outcome))
+		if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+			table.get_node("TrainingWindow").hide()
+			await show_dialogue(table)
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-compare-" + lang + ".png")
+		press(table, texts.tr_key("godot-compare-close"))
+		assert(not dialogue.visible and button.visible)
+		assert(table.app.view() == before and table.app.live_abstich() == "null")
+		shown = true
+		view = await next_card_choice(table, true)
+	assert(shown and withheld, "comparison offered once and withheld after a skip")
+	table.queue_free()
+	await process_frame

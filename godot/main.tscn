@@ -286,6 +286,10 @@ layout_mode = 2
 [node name="Abstich" type="Button" parent="Layout/DialogueEntry"]
 layout_mode = 2
 
+[node name="CompareEntry" type="Button" parent="Layout"]
+visible = false
+layout_mode = 2
+
 [node name="Dialogue" type="VBoxContainer" parent="Layout"]
 visible = false
 layout_mode = 2
