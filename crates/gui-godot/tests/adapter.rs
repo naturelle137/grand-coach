@@ -2823,3 +2823,70 @@ fn live_compare_is_the_session_view_offered_once_the_played_trick_is_complete() 
     }
     assert!(found, "no supported live question in 99 seeds");
 }
+
+/// #576: a recorded decision opens its supported question through the
+/// adapter; the wire equals the direct `ReplayCoach` and nothing is stored.
+#[test]
+fn replayed_question_equals_the_direct_result_and_stores_nothing() {
+    let mut recording: skat_app::GameRecording = serde_json::from_str(include_str!(
+        "../../skat-app/tests/fixtures/recordings/herz.json"
+    ))
+    .unwrap();
+    recording.context.number = 2;
+    recording.context.dealer = skat_app::PlayerId(0);
+    let dir = temp_file("replay-question").with_file_name("question.json");
+    std::fs::write(&dir, serde_json::to_vec(&recording).unwrap()).unwrap();
+    let history_path = temp_file("replay-question-history");
+    let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+    adapter.use_learning_file(history_path.clone());
+    adapter.open_recording(&dir).unwrap();
+    let mut direct =
+        skat_app::ReplayCoach::open(&recording, skat_app::Budget::INTERACTIVE).unwrap();
+    let summary = adapter.learning_summary_json();
+    let live = view(&adapter);
+    let mut settled = 0;
+    for i in 0..direct.decisions().len() {
+        adapter.replay_select(Some(i)).unwrap();
+        direct.select(Some(i));
+        let wire = coach_json(&adapter);
+        assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+        if wire["coach"]["question_offer"].is_null() {
+            assert!(!adapter.replay_question_open().unwrap());
+            continue;
+        }
+        assert!(
+            wire["coach"]["question"].is_null(),
+            "closed until requested"
+        );
+        assert!(adapter.replay_question_open().unwrap());
+        assert!(direct.open_question());
+        let answer = if wire["coach"]["question_offer"] == "NextLead" {
+            r#"{"Answer":{"NextLead":{"leader":"Vorhand","declarer_position":1}}}"#
+        } else {
+            r#"{"Answer":"Possible"}"#
+        };
+        assert!(
+            !adapter
+                .replay_question_respond("\"Observe\"")
+                .is_ok_and(|b| b)
+        );
+        assert!(adapter.replay_question_respond(answer).unwrap());
+        assert!(direct.respond_question(serde_json::from_str(answer).unwrap()));
+        let wire = coach_json(&adapter);
+        assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+        assert!(!wire["coach"]["question"]["response"].is_null());
+        assert!(adapter.replay_question_respond("\"Close\"").unwrap());
+        assert!(coach_json(&adapter)["coach"]["question"].is_null());
+        settled += 1;
+    }
+    assert!(settled >= 2, "next lead and Abstich are offered");
+    assert_eq!(adapter.learning_summary_json(), summary);
+    assert_eq!(view(&adapter), live);
+    assert!(
+        !history_path.exists()
+            || skat_app::LearningHistory::open_local(&history_path)
+                .unwrap()
+                .live_abstich_entries()
+                .is_empty()
+    );
+}

@@ -1027,7 +1027,62 @@ func _replay_coach_show() -> void:
 		title.text = texts.tr_key("replay-coach-before")
 		situation.add_child(title)
 		_situation_card(situation, coach["context"])
+	_replay_question_show(ui.get_node("Question"), coach)
 	_replay_review_show(ui, review, data["limits"], computing)
+
+# The offered question of a recorded decision (#576): wording and evidence are
+# those of the live question; the answer is never stored or counted.
+func _replay_question_show(box: Node, coach: Dictionary) -> void:
+	_clear(box)
+	var kind = coach["question_offer"]
+	if kind == null:
+		return
+	var q = coach["question"]
+	var button := func(name: String, label: String, action: Variant) -> void:
+		var b := Button.new()
+		b.name = name
+		b.text = label
+		b.pressed.connect(_replay_question_send.bind(action))
+		box.add_child(b)
+	if q == null:
+		button.call("QuestionOpen", texts.tr_key("godot-replay-question-offer"), null)
+		return
+	var view := {"players": []}
+	for i in range(coach["context"]["seats"].size()):
+		view["players"].append({"seat": coach["context"]["seats"][i], "player": i})
+	var id: Dictionary = q["id"]
+	var lines: Array[String] = [texts.tr_key("godot-replay-question-title"), texts.tr_key("godot-replay-question-note")]
+	lines.append_array(_question_lines(kind, id, view, true))
+	if q["response"] != null:
+		lines.append(texts.tr_key(_response_key(kind, q["response"])))
+	lines.append_array(_evidence_lines({"evidence": q["abstich"], "absence": q["absence"], "overtake": q["overtake"],
+		"next_lead": q["next_lead"], "null_overtake": q["null_overtake"], "null_stay": q["null_stay"]}, id))
+	if q["assisted"]:
+		lines.append(texts.tr_key("live-abstich-assisted"))
+	var label := Label.new()
+	label.name = "QuestionText"
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = "\n".join(lines)
+	box.add_child(label)
+	if q["response"] == null:
+		if kind == "NextLead":
+			for leader in ["Vorhand", "Mittelhand", "Hinterhand"]:
+				for position in [1, 2, 3]:
+					button.call("Answer%s%d" % [leader, position], texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)}),
+						{"Answer": {"NextLead": {"leader": leader, "declarer_position": position}}})
+		else:
+			for answer in ([["godot-focus-null-stay-possible", "Possible"], ["godot-focus-null-stay-certain", "Certain"], ["godot-focus-null-stay-absent", "Absent"]] if kind == "NullStay" else [["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]] if kind == "NullOvertake" else [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]):
+				button.call("Answer" + answer[1], texts.tr_key(answer[0]), {"Answer": answer[1]})
+		button.call("QuestionHelp", texts.tr_key("live-abstich-help"), "Help")
+		button.call("QuestionSkip", texts.tr_key("quiz-skip"), "Skip")
+	button.call("QuestionClose", texts.tr_key("godot-replay-question-close"), "Close")
+
+func _replay_question_send(action: Variant) -> void:
+	if action == null:
+		app.replay_question_open()
+	else:
+		app.replay_question(JSON.stringify(action))
+	_replay_coach_show()
 
 # The table before a recorded decision from its permitted snapshot: facts,
 # the hand with the chosen cards marked, the trick in progress and the

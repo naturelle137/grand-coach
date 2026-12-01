@@ -215,6 +215,129 @@ impl LiveAbstichObservation {
     }
 }
 
+/// The shared evidence of one question, from its stored permitted view.
+fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
+    LiveEvidence {
+        abstich: match proof {
+            Proof::Danger(a) => Some(a),
+            _ => None,
+        },
+        absence: match proof {
+            Proof::Absent(a) => Some(a),
+            _ => None,
+        },
+        overtake: match proof {
+            Proof::Overtake(e) => Some(e),
+            _ => None,
+        },
+        next_lead: match proof {
+            Proof::NextLead(n, _) => Some(n),
+            _ => None,
+        },
+        null_overtake: match proof {
+            Proof::NullOvertake(..) => null_overtake(&o.provenance, o.id.card),
+            _ => None,
+        },
+        null_stay: match proof {
+            Proof::NullStay(..) => null_stay_under(&o.provenance, o.id.card),
+            _ => None,
+        },
+    }
+}
+
+/// The question a recorded own card decision supports, from the historical
+/// permitted view `view` alone (#576): the recorded card, the live kind and
+/// its shared evidence. `None` for every unsupported decision. Unaided,
+/// unscored and unstored; the identity borrows the recording's game number.
+pub(crate) fn replay_question(
+    view: &PlayerView,
+    number: u32,
+    prefix: usize,
+    action: Action,
+) -> Option<LiveAbstichObservation> {
+    let Action::Play(card) = action else {
+        return None;
+    };
+    if !eligible(view) || !valid_provenance(view) {
+        return None;
+    }
+    let kind = question_kind(view);
+    let evidence = deduction(view, card, kind)?;
+    Some(LiveAbstichObservation {
+        id: LiveAbstichId {
+            lineage: 0,
+            game: number,
+            actions: prefix,
+            card,
+            opponent: Some(evidence.seat()),
+            version: if matches!(evidence, Proof::Absent(_)) {
+                2
+            } else {
+                1
+            },
+            kind,
+        },
+        provenance: view.clone(),
+        evidence: Some(evidence),
+        given: None,
+        assisted: false,
+        skipped: false,
+        step: LiveStep::default(),
+    })
+}
+
+/// A replayed question as the frontend sees it: the same fields as the live
+/// screen, withheld until an answer, help or skip (#576).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplayQuestionView {
+    /// Question kind.
+    pub kind: LiveKind,
+    /// Identity: the recorded card and the seat the question names.
+    pub id: LiveAbstichId,
+    /// Shared evidence, revealed after an answer or help.
+    #[serde(flatten)]
+    pub evidence: LiveEvidence,
+    /// Descriptive settlement after an answer or skip.
+    pub response: Option<MechanismResponse>,
+    /// Help was used.
+    pub assisted: bool,
+}
+
+impl LiveAbstichObservation {
+    /// Applies a replay answer, help or skip; `false` if not applicable.
+    /// Nothing is stored or scored.
+    pub(crate) fn replay_respond(&mut self, action: LiveAbstichAction) -> bool {
+        if self.given.is_some() || self.skipped {
+            return false;
+        }
+        match action {
+            LiveAbstichAction::Help => self.assisted = true,
+            LiveAbstichAction::Skip => self.skipped = true,
+            LiveAbstichAction::Answer(g) if answer_allowed(self.id.kind, g) => {
+                self.given = Some(g);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The screen of a replayed question.
+    pub(crate) fn replay_view(&self) -> ReplayQuestionView {
+        let shown = self.assisted || self.given.is_some();
+        ReplayQuestionView {
+            kind: self.id.kind,
+            id: self.id,
+            evidence: self
+                .evidence
+                .filter(|_| shown)
+                .map(|p| evidence_of(self, p))
+                .unwrap_or_default(),
+            response: (self.given.is_some() || self.skipped).then(|| self.response()),
+            assisted: self.assisted,
+        }
+    }
+}
+
 /// The answers a question kind accepts: the three conditional answers, or for
 /// the next-lead question one seat and one declarer position.
 fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
@@ -636,38 +759,7 @@ impl Session {
             answer: o.given?,
             response: o.response(),
             assisted: o.assisted,
-            evidence: LiveEvidence {
-                abstich: if let Proof::Danger(a) = proof {
-                    Some(a)
-                } else {
-                    None
-                },
-                absence: if let Proof::Absent(a) = proof {
-                    Some(a)
-                } else {
-                    None
-                },
-                overtake: if let Proof::Overtake(e) = proof {
-                    Some(e)
-                } else {
-                    None
-                },
-                next_lead: if let Proof::NextLead(n, _) = proof {
-                    Some(n)
-                } else {
-                    None
-                },
-                null_overtake: if matches!(proof, Proof::NullOvertake(..)) {
-                    null_overtake(&o.provenance, o.id.card)
-                } else {
-                    None
-                },
-                null_stay: if matches!(proof, Proof::NullStay(..)) {
-                    null_stay_under(&o.provenance, o.id.card)
-                } else {
-                    None
-                },
-            },
+            evidence: evidence_of(o, proof),
             trick,
             winner: t.winner,
             occurred,

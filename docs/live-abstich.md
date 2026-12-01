@@ -312,3 +312,21 @@ persisted restart and minimum window size. Godot (`godot/tests/interaction.gd`) 
 `live-abstich-{entry,candidate,answer,help,skip,unsupported,return,overview}-{de,en}`
 scenarios and narrow answer views. These are technical checks, never learner
 research or a release campaign.
+
+## Question from a replayed decision (#576)
+
+In the Godot recording window a recorded own card decision that supports an
+existing live kind (Abstich, partner overtaking, next lead, Null overtaking)
+offers that question on request. `ReplayCoach` builds it from the historical
+permitted view alone (`replay_coach.rs`, `live_abstich.rs::replay_question`)
+with the recorded card; bidding, Skat, forced, Ouvert and every other
+unsupported decision offer nothing. Evidence and settlement are the live
+ones (`LiveEvidence`, `MechanismResponse`) and stay withheld until an answer,
+help or skip. The answer is neither stored in the learning history nor counted
+in any denominator, because the learner may already know the outcome; the
+window says so. Opening, skipping, closing and selecting another decision
+leave the recording, the live series and the scores unchanged. Hidden-deal
+changes with the same view change nothing, and open-display and God Mode
+recordings use the same closed view. Tests: `crates/skat-app/tests/replay_question.rs`,
+`replay_coach.rs` (hidden-deal substitution), `crates/gui-godot/tests/adapter.rs`
+and `godot/tests/replay_question.gd` (German and English).
