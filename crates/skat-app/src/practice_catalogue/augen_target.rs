@@ -34,7 +34,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
     d.declarer = Seat::Vorhand;
     let (side, threshold) = match index {
         // Grand: V wins four tricks with an Ass each (44 Augen) and leads.
-        60 => {
+        64 => {
             d.game = Grand;
             d.anchors[0] = set(&[
                 (Kreuz, Ass),
@@ -73,7 +73,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         }
         // Grand: the defenders won three tricks with Ass and 10 (63 Augen),
         // V took the fourth with the Karo Ass (11) and leads.
-        61 => {
+        65 => {
             d.game = Grand;
             d.anchors[0] = set(&[
                 (Kreuz, Sieben),
@@ -107,7 +107,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         }
         // Grand: V holds exactly 60 Augen from four tricks (25 + 25 + 10 + 0)
         // and leads; only the unknown Skat can still lift or keep the total.
-        62 => {
+        66 => {
             d.game = Grand;
             d.anchors[0] = set(&[
                 (Kreuz, Ass),
@@ -232,7 +232,7 @@ mod tests {
         // (index, id, viewer, side, threshold, proven, min, max, status)
         let reference = [
             (
-                60u8,
+                64u8,
                 "augen-target.intro",
                 Vorhand,
                 TargetSide::Declarer,
@@ -243,7 +243,7 @@ mod tests {
                 Settled::Open,
             ),
             (
-                61,
+                65,
                 "augen-target.changed",
                 Vorhand,
                 TargetSide::Declarer,
@@ -254,7 +254,7 @@ mod tests {
                 Settled::Missed,
             ),
             (
-                62,
+                66,
                 "augen-target.boundary",
                 Vorhand,
                 TargetSide::Declarer,
@@ -265,7 +265,7 @@ mod tests {
                 Settled::Open,
             ),
             (
-                63,
+                67,
                 "augen-target.transfer",
                 Hinterhand,
                 TargetSide::Defenders,
@@ -344,7 +344,7 @@ mod tests {
             }
         }
         // A threshold the analysis does not report has no answer.
-        let p = PracticeCase { index: 60 }.position().unwrap();
+        let p = PracticeCase { index: 64 }.position().unwrap();
         let ask = PracticePosition {
             view: p.view.clone(),
             question: PracticeQuestion::AugenTarget {
