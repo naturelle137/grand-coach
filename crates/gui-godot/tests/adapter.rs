@@ -2089,6 +2089,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::NullOvertaking,
         PracticeFamily::Druecken,
         PracticeFamily::AugenBalance,
+        PracticeFamily::PartnerLead,
         PracticeFamily::TrumpfStanding,
         PracticeFamily::OpposingTrumpf,
         PracticeFamily::NullExposure,

@@ -598,6 +598,7 @@ fn family_message(family: PracticeFamily) -> &'static str {
         PracticeFamily::NullOvertaking => "focus-null-overtaking",
         PracticeFamily::Druecken => "focus-druecken",
         PracticeFamily::AugenBalance => "focus-augen-balance",
+        PracticeFamily::PartnerLead => "focus-partner-lead",
         PracticeFamily::TrumpfStanding => "focus-trumpf-standing",
         PracticeFamily::OpposingTrumpf => "focus-opposing-trumpf",
         PracticeFamily::NullExposure => "focus-null-exposure",
@@ -796,6 +797,7 @@ impl TrainingUi {
                 | PracticeFeedback::Discard { .. }
                 | PracticeFeedback::Balance { .. }
                 | PracticeFeedback::TrumpfStanding(_)
+                | PracticeFeedback::PartnerLead(_)
                 | PracticeFeedback::Opposing { .. }
                 | PracticeFeedback::NullExposure(_)
                 | PracticeFeedback::PublicReading(_)

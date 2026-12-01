@@ -19,6 +19,7 @@ use crate::practice_catalogue::{
 use skat_analysis::following::Following;
 use skat_analysis::mechanism::{NextLead, Overtaking, Staying};
 use skat_analysis::null_exposure::Exposure;
+use skat_analysis::partner_takes::PartnerTakes;
 use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -241,6 +242,11 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             .as_ref()
             .and_then(|b| target.count(b))
             .map(FocusAnswer::Count),
+        PracticeFeedback::PartnerLead(t) => t.map(|t| match t {
+            PartnerTakes::Absent => FocusAnswer::Absent,
+            PartnerTakes::Possible => FocusAnswer::Possible,
+            PartnerTakes::Certain => FocusAnswer::Certain,
+        }),
         // The most higher Trumpf that can still be out in the other two hands.
         PracticeFeedback::TrumpfStanding(s) => s.as_ref().map(|s| FocusAnswer::Count(s.max)),
         // The named seat's status from public cards alone.
@@ -467,7 +473,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::NullStay { .. }
         | PracticeQuestion::NullExposure { .. }
         | PracticeQuestion::PublicReading { .. }
-        | PracticeQuestion::FollowSuit { .. } => !matches!(
+        | PracticeQuestion::FollowSuit { .. }
+        | PracticeQuestion::PartnerLead { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

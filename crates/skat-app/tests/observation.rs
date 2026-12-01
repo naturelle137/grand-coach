@@ -123,6 +123,12 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.changed"
         | "augen-balance.boundary"
         | "augen-balance.transfer"
+        // Partner lead: the unseen cards, voids and the Skat decide the class,
+        // not a table card; no accepted set follows from the evidence.
+        | "partner-lead.intro"
+        | "partner-lead.changed"
+        | "partner-lead.boundary"
+        | "partner-lead.transfer" => vec![],
         // Higher Trumpf still out: the own hand, the Skat and the seen Trumpf
         // together are the question; no single accepted set follows.
         | "trumpf-standing.intro"

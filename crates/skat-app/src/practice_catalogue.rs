@@ -7,6 +7,7 @@
 mod follow_suit;
 mod null_defender;
 mod null_exposure;
+mod partner_lead;
 mod public_reading;
 mod reserved;
 pub(crate) mod trick_news;
@@ -25,6 +26,7 @@ pub use skat_analysis::mechanism::{
 use skat_analysis::mechanism::{
     absence, augen_balance, mechanisms, next_lead, null_overtake, trumpf_left,
 };
+pub use skat_analysis::partner_takes::PartnerTakes;
 pub use skat_analysis::preplay::DiscardEffect;
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
@@ -82,6 +84,9 @@ pub enum PracticeFamily {
     /// Whether a named seat can still follow a named side suit before the
     /// viewer leads, from the whole permitted view (no card is recommended).
     FollowSuit,
+    /// Whether the partner can take a named lead of the leading defender
+    /// (possible, certain or absent; no card is recommended).
+    PartnerLead,
 }
 
 impl PracticeFamily {
@@ -131,8 +136,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
 /// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
 /// the public-reading family; 68..=71 are the Null suit-exposure family;
-/// 72..=75 are the trick-news family; 76..=79 are the follow-suit family.
-pub const PRACTICE_CASES: [PracticeCase; 72] = [
+/// 72..=75 are the trick-news family; 76..=79 are the follow-suit family;
+/// 80..=83 are the partner-lead family.
+pub const PRACTICE_CASES: [PracticeCase; 76] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -207,6 +213,10 @@ pub const PRACTICE_CASES: [PracticeCase; 72] = [
     PracticeCase { index: 77 },
     PracticeCase { index: 78 },
     PracticeCase { index: 79 },
+    PracticeCase { index: 80 },
+    PracticeCase { index: 81 },
+    PracticeCase { index: 82 },
+    PracticeCase { index: 83 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -264,6 +274,13 @@ pub enum PracticeQuestion {
         game: GameType,
         /// What is counted.
         fact: DiscardFact,
+    },
+    /// Leading defender: can the partner take the trick from this
+    /// hypothetical legal lead? Answered by ability only (possible, certain
+    /// or absent), never by a best card.
+    PartnerLead {
+        /// The hypothetical lead.
+        action: Action,
     },
     /// Last seat: the Augen a side still lacks after the named legal card
     /// completes the trick. No card is recommended.
@@ -424,6 +441,9 @@ pub enum PracticeFeedback {
         /// The shared effect of the named discard.
         effect: Option<DiscardEffect>,
     },
+    /// The partner's ability to take the lead; None means the card is not a
+    /// legal lead of a defender in a non-Ouvert Farbspiel or Grand.
+    PartnerLead(Option<PartnerTakes>),
     /// The proven Augen balance; None means the card is not a legal last-seat
     /// card of a non-Ouvert Farbspiel or Grand trick.
     Balance {
@@ -598,6 +618,9 @@ impl PracticePosition {
                     _ => None,
                 },
             },
+            PracticeQuestion::PartnerLead { action } => {
+                PracticeFeedback::PartnerLead(partner_lead::feedback(&self.view, action))
+            }
             PracticeQuestion::Balance { action, target } => PracticeFeedback::Balance {
                 target,
                 balance: match action {
@@ -800,6 +823,7 @@ impl PracticePosition {
             | PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
+            | PracticeQuestion::PartnerLead { .. }
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrickNews { .. }
             | PracticeQuestion::TrumpfStanding { .. }
@@ -910,6 +934,10 @@ impl PracticeCase {
                 "follow-suit.changed",
                 "follow-suit.boundary",
                 "follow-suit.transfer",
+                "partner-lead.intro",
+                "partner-lead.changed",
+                "partner-lead.boundary",
+                "partner-lead.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -959,6 +987,7 @@ impl PracticeCase {
             68..=71 => return Some(NullExposure),
             72..=75 => return Some(TrickNews),
             76..=79 => return Some(FollowSuit),
+            80..=83 => return Some(PartnerLead),
             _ => {}
         }
         if self.index >= 12 {
@@ -1063,7 +1092,8 @@ impl PracticeCase {
         | PracticeQuestion::Discard { action, .. }
         | PracticeQuestion::Balance { action, .. }
         | PracticeQuestion::Opposing { action, .. }
-        | PracticeQuestion::TrumpfStanding { action } = definition.question
+        | PracticeQuestion::TrumpfStanding { action }
+        | PracticeQuestion::PartnerLead { action } = definition.question
             && !view.legal_actions.contains(&action)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -2327,6 +2357,7 @@ impl PracticeCase {
             68..=71 => return Ok(null_exposure::definition(self.index, d)),
             72..=75 => return Ok(trick_news::definition(self.index, d)),
             76..=79 => return Ok(follow_suit::definition(self.index, d)),
+            80..=83 => return Ok(partner_lead::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -4163,7 +4194,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 70] = [
+            const DEALS_V1: [u64; 74] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4234,6 +4265,10 @@ mod tests {
                 2905786605337789104,
                 5631345177157572372,
                 14227680415652353840,
+                3110365421079266432,
+                10808234638820567656,
+                2661084347467161328,
+                12477820776604455920,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
