@@ -1591,3 +1591,345 @@ fn live_next_lead_persists_with_its_own_denominators_and_migrates() {
     let rows = load(&legacy).unwrap().live_abstich_summary();
     assert_eq!((rows[0].1.presented, rows[0].1.unsupported), (3, 3));
 }
+
+// --- Null declarer: can a later defender still take the trick? (#557) ------
+
+/// Null Hand; the human declares from Vorhand and leads. Hearts and clubs
+/// leave Possible, Certain and Absent (SA) for different cards.
+fn null_first_seat() -> Session {
+    at_position(
+        deal(
+            "C7 C9 CK H8 HQ S7 SA D8 DT DA",
+            "C8 CT CA H7 H9 HJ S8 SQ DQ DK",
+            "CJ CQ HT HK HA S9 ST SJ D9 DJ",
+            "D7 SK",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Null)),
+        ],
+        vec![],
+    )
+}
+
+/// After a lost first trick Hinterhand leads CQ: the human is second.
+fn null_second_seat() -> Session {
+    at_position(
+        deal(
+            "C7 C9 CK H8 HQ S7 SA D8 DT DA",
+            "C8 CT CA H7 H9 HJ S8 SQ DQ DK",
+            "CJ CQ HT HK HA S9 ST SJ D9 DJ",
+            "D7 SK",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Null)),
+        ],
+        vec!["C7", "C8", "CJ", "CQ"],
+    )
+}
+
+#[test]
+fn live_null_overtake_asks_possible_certain_absent_from_the_first_seat() {
+    let mut s = null_first_seat();
+    let view = s.game.view(Seat::Vorhand);
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(
+        s.live_abstich().unwrap().kind,
+        crate::LiveKind::NullOvertake
+    );
+    for (card, _want, wrong) in [
+        ("SA", A::Absent, A::Possible),
+        ("CK", A::Possible, A::Certain),
+        ("S7", A::Certain, A::Absent),
+    ] {
+        let boundary = s.live_abstich().unwrap().boundary;
+        s.execute(Command::SelectLiveAbstich(boundary, c(card)))
+            .unwrap();
+        let id = s.live_abstich().unwrap().id.unwrap();
+        assert_eq!(id.kind, crate::LiveKind::NullOvertake);
+        // Mittelhand is the first defender playing later.
+        assert_eq!(id.opponent, Some(Seat::Mittelhand));
+        let v = s.live_abstich().unwrap();
+        assert!(v.null_overtake.is_none() && v.response.is_none() && !v.unsupported);
+        assert_ne!(answer(&mut s, id, wrong), R::Correct);
+        let shown = s.live_abstich().unwrap().null_overtake.unwrap();
+        assert_eq!(shown.later, vec![Seat::Mittelhand, Seat::Hinterhand]);
+        assert_eq!(shown.card, c(card));
+    }
+    // The answers are scored once; a fresh question is Correct when exact.
+    for (card, want) in [("SA", A::Absent), ("CK", A::Possible), ("S7", A::Certain)] {
+        let mut s = null_first_seat();
+        let id = select(&mut s, card);
+        assert_eq!(answer(&mut s, id, want), R::Correct, "{card}");
+    }
+    // The next-lead and count answers are not accepted here.
+    let mut s = null_first_seat();
+    let id = select(&mut s, "S7");
+    for bad in [A::Count(1), lead(Seat::Vorhand, 1)] {
+        assert_eq!(
+            s.execute(Command::LiveAbstich(id, L::Answer(bad))),
+            Err(AppError::StaleLiveAbstich)
+        );
+    }
+    // Nothing plays or changes the game.
+    assert_eq!(s.game.view(Seat::Vorhand), view);
+}
+
+#[test]
+fn live_null_overtake_in_the_second_seat_and_unsupported_modes() {
+    let mut s = null_second_seat();
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(
+        s.live_abstich().unwrap().kind,
+        crate::LiveKind::NullOvertake
+    );
+    // CK takes the trick so far; only Mittelhand plays later.
+    let id = select(&mut s, "CK");
+    assert_eq!(id.opponent, Some(Seat::Mittelhand));
+    assert_eq!(answer(&mut s, id, A::Possible), R::Correct);
+    assert_eq!(
+        s.live_abstich().unwrap().null_overtake.unwrap().later,
+        vec![Seat::Mittelhand]
+    );
+    // C9 does not win the trick so far: unsupported, nothing to answer.
+    let id = select(&mut s, "C9");
+    let v = s.live_abstich().unwrap();
+    assert!(v.unsupported && id.opponent.is_none());
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(A::Possible))),
+        Err(AppError::StaleLiveAbstich)
+    );
+}
+
+#[test]
+fn live_null_overtake_help_skip_return_stale_and_family() {
+    let mut s = null_first_seat();
+    let id = select(&mut s, "CK");
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.null_overtake.is_some() && v.response.is_none());
+    assert_eq!(
+        answer(&mut s, id, A::Possible),
+        R::Correct,
+        "assisted answers are still settled"
+    );
+    assert_eq!(
+        s.live_abstich().unwrap().practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::NullOvertaking)
+    );
+    let id = select(&mut s, "S7");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    // A stale boundary or another card's identity is refused.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(
+            (boundary.0, boundary.1, boundary.2 + 1),
+            c("S7")
+        )),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Defenders, the last seat and Null Ouvert stay unsupported.
+    let mut defender = at_position_as(
+        Seat::Hinterhand,
+        deal(
+            "C7 C9 CK H8 HQ S7 SA D8 DT DA",
+            "C8 CT CA H7 H9 HJ S8 SQ DQ DK",
+            "CJ CQ HT HK HA S9 ST SJ D9 DJ",
+            "D7 SK",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Null)),
+        ],
+        vec!["C7", "C8"],
+    );
+    defender.execute(Command::StartLiveAbstich).unwrap();
+    assert!(defender.live_abstich().unwrap().unsupported);
+    assert_eq!(
+        defender.execute(Command::SelectLiveAbstich(
+            defender.live_abstich().unwrap().boundary,
+            c("CJ")
+        )),
+        Err(AppError::StaleLiveAbstich)
+    );
+}
+
+#[test]
+fn live_null_overtake_matches_enumeration_of_every_distribution() {
+    use skat_analysis::mechanism::Overtaking;
+    use skat_analysis::sampling::HiddenCards;
+    let (mut checked, mut seen) = (0, [0usize; 3]);
+    for seed in 0..400u64 {
+        for cards_played in [0, 3, 6, 9, 12, 15, 18, 21, 24] {
+            let mut s = Session::new(SessionConfig {
+                kontra_re: false,
+                ..SessionConfig::default()
+            });
+            s.dealer = crate::PlayerId(1);
+            let human = Seat::Mittelhand;
+            assert_eq!(crate::PlayerId::HUMAN.seat(s.dealer), human);
+            s.game = Game::new(seed, RuleConfig { kontra_re: false });
+            let (mut played, mut step, mut stop) = (0, seed, false);
+            while !stop && !s.game.legal_actions().is_empty() {
+                let legal = s.game.legal_actions();
+                let a = match s.game.phase() {
+                    Phase::Reizen if legal.contains(&Action::Bid(23)) && s.game.bid() == 0 => {
+                        Action::Bid(23)
+                    }
+                    Phase::Reizen => Action::Pass,
+                    Phase::SkatAufnahme => Action::Hand,
+                    Phase::Ansage => Action::Announce(Announcement::plain(GameType::Null)),
+                    _ => {
+                        let view = s.game.view(human);
+                        if played >= cards_played
+                            && s.game.current_seat() == Some(human)
+                            && view.current_trick.len() < 2
+                            && legal.len() > 1
+                        {
+                            stop = true;
+                            break;
+                        }
+                        step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                        played += 1;
+                        legal[(step >> 33) as usize % legal.len()]
+                    }
+                };
+                if s.game.current_seat() == Some(human) {
+                    s.execute(Command::Act(a)).unwrap();
+                } else {
+                    s.apply(a).unwrap();
+                }
+            }
+            let view = s.game.view(human);
+            if !stop || view.declarer != Some(human) {
+                continue;
+            }
+            let worlds = HiddenCards::from_view(&view)
+                .ok()
+                .and_then(|h| h.enumerate(100_000));
+            let Some(worlds) = worlds else { continue };
+            let before: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+            let led = before.first().copied();
+            let leader = view.current_trick.leader.unwrap_or(human);
+            let later: Vec<Seat> = (before.len() + 1..3)
+                .map(|i| Seat::from_index(leader.index() + i))
+                .collect();
+            s.execute(Command::StartLiveAbstich).unwrap();
+            let boundary = s.live_abstich().unwrap().boundary;
+            for card in s.live_abstich().unwrap().candidates {
+                s.execute(Command::SelectLiveAbstich(boundary, card))
+                    .unwrap();
+                let id = s.live_abstich().unwrap().id.unwrap();
+                assert_eq!(id.kind, crate::LiveKind::NullOvertake);
+                let led = led.unwrap_or(card);
+                let wins = before
+                    .iter()
+                    .all(|&b| !GameType::Null.beats(b, card, led) || b == card);
+                if !wins {
+                    assert!(id.opponent.is_none(), "seed {seed} {card:?}");
+                    continue;
+                }
+                let takes = |w: &skat_analysis::sampling::World| {
+                    later.iter().any(|x| {
+                        skat_core::legal_cards(GameType::Null, w.hands[x.index()], Some(led))
+                            .iter()
+                            .any(|h| GameType::Null.beats(h, card, led))
+                    })
+                };
+                let n = worlds.iter().filter(|w| takes(w)).count();
+                let outcome = match n {
+                    0 => Overtaking::Never,
+                    n if n == worlds.len() => Overtaking::Certain,
+                    _ => Overtaking::Possible,
+                };
+                seen[outcome as usize] += 1;
+                let want = match outcome {
+                    Overtaking::Never => A::Absent,
+                    Overtaking::Possible => A::Possible,
+                    Overtaking::Certain => A::Certain,
+                };
+                assert_eq!(id.opponent, Some(later[0]));
+                assert_eq!(answer(&mut s, id, want), R::Correct, "seed {seed} {card:?}");
+                checked += 1;
+            }
+        }
+    }
+    assert!(
+        checked > 100 && seen.iter().all(|&n| n > 0),
+        "{checked} {seen:?}"
+    );
+}
+
+#[test]
+fn live_null_overtake_persists_with_its_own_denominators_and_migrates() {
+    let mut s = with_step(null_first_seat());
+    let id = select(&mut s, "CK");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    // The observation step offers what the shared catalogue position names.
+    assert!(step_view(&s).pending && s.live_abstich().unwrap().null_overtake.is_none());
+    let pick = live_position(&s.live_abstich.observations[0]).accepted_observations()[0];
+    observe(&mut s, id, pick).unwrap();
+    let id = select(&mut s, "S7");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Absent)))
+        .unwrap();
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    select(&mut s, "SA");
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_null_overtake_summary(),
+        h.live_null_overtake_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!((c.presented, c.scored, c.correct), (3, 2, 1));
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_overtake_summary(),
+        reload(&h).live_next_lead_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    let summary = reload(&h).summary();
+    assert_eq!(summary.live_null_overtake[0].presented, 3);
+    assert_eq!(summary.null_overtake_observation_responses.responses, 2);
+    assert_eq!(summary.live_observation_responses.responses, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the new kind; older files still load.
+    for older in [8, 10, 11] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(11);
+    assert_eq!(
+        load(&empty).unwrap().live_null_overtake_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The answer must belong to the kind, and the kind to the game.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] =
+        serde_json::json!({"NextLead": {"leader": "Vorhand", "declarer_position": 1}});
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("Abstich");
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Vorhand");
+    assert!(load(&bad).is_err());
+}

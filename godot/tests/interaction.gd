@@ -24,6 +24,7 @@ func run() -> void:
 		await coach_flow(lang)
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
+		await null_overtake_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
 		await kontra_dialogue_flow(lang)
@@ -796,6 +797,93 @@ func dialogue_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-dialogue.cfg", "user://interaction-dialogue-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Null declarer's live question (#557): reached by declaring Null Hand
+# with the first bid on offer, then asked at the first or second seat.
+func null_overtake_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-null.cfg"
+	table.learning_path = "user://interaction-null-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = null
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
+					and str(view["contract"]["game"]) == "Null" and plays.size() >= 2 and view["current_trick"].size() < 2:
+				break
+			var chosen: Variant = null
+			for want in [{"Bid": 23}, "Hand", "Hold", "Pass"]:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			for legal in view["legal_actions"]:
+				if legal is Dictionary and legal.has("Announce") and str(legal["Announce"]["game"]) == "Null" \
+						and not legal["Announce"]["ouvert"] and not legal["Announce"]["schneider"]:
+					chosen = legal
+			if chosen == null:
+				view = null
+				break
+			table._act({"Act": chosen})
+		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].size() < 2 \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) == "Null":
+			break
+		view = null
+	assert(view != null, "no Null declarer decision in 400 seeds")
+	table._show()
+	assert(entry.visible and entry.get_node("Abstich").text == texts.tr_key("godot-null-overtake-start"))
+	entry.get_node("Abstich").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "NullOvertake" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-null-overtake-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	assert(abstich["null_overtake"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-null-overtake-prompt-note")))
+	var answers := dialogue_buttons(table).filter(func(b): return b.text.begins_with(texts.tr_key("godot-focus-null-overtake-possible").substr(0, 8)))
+	assert(not answers.is_empty())
+	press(table, texts.tr_key("godot-focus-null-overtake-possible"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["response"] != null or abstich["observation"] != null)
+	if abstich["observation"] != null and abstich["observation"]["pending"]:
+		press(table, texts.tr_key("quiz-skip"))
+		abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["response"] != null and abstich["null_overtake"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-focus-null-overtake-note")) and not shown.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-null-overtake-title")))
+	for key in ["godot-null-overtake-start", "godot-live-response-null-other", "godot-learning-null-overtake", "godot-learning-null-overtake-observations"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "responses": 1, "chosen": 1, "matching": 1, "unaided": 1, "unaided_matching": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-null-overtake-" + lang + ".png")
+	await check_live_practice(table, abstich, "NullOvertaking", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-null.cfg", "user://interaction-null-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
