@@ -564,6 +564,8 @@ pub struct Session {
     pub(crate) quiz: QuizState,
     pub(crate) guided: Option<crate::guided::GuidedState>,
     pub(crate) live_abstich: crate::live_abstich::LiveAbstichState,
+    /// A settled live question whose card was played (#558); in memory only.
+    pub(crate) live_compare: Option<crate::live_abstich::LiveCompare>,
     /// The frontend offers the live observation step (#546); off by default.
     pub(crate) live_observation_step: bool,
 }
@@ -631,6 +633,7 @@ impl Session {
             quiz: QuizState::new(quiz_rng.next_u64()),
             guided: None,
             live_abstich: Default::default(),
+            live_compare: None,
             live_observation_step: false,
         })
     }
@@ -1240,6 +1243,7 @@ impl Session {
         self.recording.actions.push(action);
         self.recording.end = RecordingEnd::of(&self.game);
         self.actions += 1;
+        self.note_live_compare(before, action);
         self.live_abstich = Default::default();
         self.coach.decision_changed();
         self.quiz.decision_changed();
@@ -1305,6 +1309,7 @@ impl Session {
         self.coach.game_changed();
         self.quiz.game_changed();
         self.live_abstich = Default::default();
+        self.live_compare = None;
         self.guided = None;
         self.game = Game::new(self.game_seed, rule_config(self.config));
         self.recording = GameRecording::start(
@@ -1405,6 +1410,7 @@ impl Session {
             quiz,
             guided: None,
             live_abstich: Default::default(),
+            live_compare: None,
             live_observation_step: false,
         };
         practice.refresh_quiz();

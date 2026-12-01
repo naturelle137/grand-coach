@@ -2768,3 +2768,92 @@ fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered(
     }
     assert!(asked, "no defender last-seat decision reached");
 }
+
+#[test]
+fn live_compare_is_the_session_view_offered_once_the_played_trick_is_complete() {
+    use skat_app::{FocusAnswer, LiveAbstichAction, LiveKind};
+    let mut found = false;
+    for seed in 21..120 {
+        let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+        let mut session = Session::new(config(seed));
+        session.offer_live_observation_step();
+        to_card_choice(&mut adapter, &mut session);
+        assert_eq!(adapter.live_compare_json(), "null");
+        same(&mut adapter, &mut session, Command::StartLiveAbstich).unwrap();
+        let open: skat_app::LiveAbstichView =
+            serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+                .unwrap()
+                .unwrap();
+        let mut played = None;
+        for &card in &open.candidates {
+            let wire = Command::SelectLiveAbstich(open.boundary, card);
+            let direct = Command::SelectLiveAbstich(session.live_abstich().unwrap().boundary, card);
+            both(&mut adapter, &mut session, wire, direct).unwrap();
+            let selected: skat_app::LiveAbstichView =
+                serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+                    .unwrap()
+                    .unwrap();
+            let Some(id) = selected.id.filter(|id| id.opponent.is_some()) else {
+                continue;
+            };
+            let direct_id = session.live_abstich().unwrap().id.unwrap();
+            if id.kind == LiveKind::NextLead {
+                continue;
+            }
+            let answer = LiveAbstichAction::Answer(FocusAnswer::Possible);
+            let direct = Command::LiveAbstich(direct_id, answer);
+            both(
+                &mut adapter,
+                &mut session,
+                Command::LiveAbstich(id, answer),
+                direct,
+            )
+            .unwrap();
+            if session
+                .live_abstich()
+                .unwrap()
+                .observation
+                .is_some_and(|o| o.pending)
+            {
+                let skip = LiveAbstichAction::Skip;
+                let direct = Command::LiveAbstich(direct_id, skip);
+                both(
+                    &mut adapter,
+                    &mut session,
+                    Command::LiveAbstich(id, skip),
+                    direct,
+                )
+                .unwrap();
+            }
+            played = Some(card);
+            break;
+        }
+        let Some(card) = played else { continue };
+        same(&mut adapter, &mut session, Command::CloseLiveAbstich).unwrap();
+        assert_eq!(adapter.live_compare_json(), "null");
+        same(
+            &mut adapter,
+            &mut session,
+            Command::Act(skat_app::Action::Play(card)),
+        )
+        .unwrap();
+        settle(&mut adapter, &mut session);
+        let wire: skat_app::LiveCompareView =
+            serde_json::from_str::<Option<_>>(&adapter.live_compare_json())
+                .unwrap()
+                .expect("comparison offered");
+        assert_eq!(
+            plain(&adapter.live_compare_json()),
+            plain(&serde_json::to_string(&session.live_compare()).unwrap())
+        );
+        assert_eq!((wire.id.card, wire.trick.len()), (card, 3));
+        assert!(wire.trick.iter().any(|&(_, c)| c == card));
+        // Reading it changes nothing.
+        let table = adapter.view_json();
+        assert_eq!(adapter.live_compare_json(), adapter.live_compare_json());
+        assert_eq!(adapter.view_json(), table);
+        found = true;
+        break;
+    }
+    assert!(found, "no supported live question in 99 seeds");
+}

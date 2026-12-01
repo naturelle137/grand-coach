@@ -1327,3 +1327,21 @@ godot-augen-result-defender = Deiner Seite fehlen noch { $lacks } Augen bis 60 (
 godot-augen-skat-not-counted = Der dir unbekannte Skat ist nicht mitgezählt; dem Alleinspieler fehlen höchstens so viele Augen.
 godot-augen-note = Das ist nur die Zählung nach dieser Karte, keine Empfehlung und keine Aussage, ob das Spiel gewonnen wird. Jede andere legale Karte bleibt gültig.
 godot-learning-augen = Live-Frage nach den fehlenden Augen ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Zählung, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+
+
+# Vergleich mit dem gespielten Stich (#558)
+godot-compare-start = Mit dem gespielten Stich vergleichen
+godot-compare-close = Vergleich schließen
+godot-compare-title = Rückblick auf deine Live-Frage
+godot-compare-note = Es wurde ein Stich gespielt. Was nicht geschah, widerlegt keine Möglichkeit, und was geschah, beweist keine. Das ändert keine Antwort, keine Wertung und keinen Verlaufseintrag und empfiehlt keine Karte.
+godot-compare-answer = Deine Antwort: { $choice }
+godot-compare-trick = Der Stich, wie er gespielt wurde: { $cards }
+godot-compare-winner = Stichgewinner: { $seat }.
+godot-compare-abstich-yes = { $seat } hat in diesem Stich einen Trumpf gespielt.
+godot-compare-abstich-no = { $seat } hat in diesem Stich keinen Trumpf gespielt.
+godot-compare-overtake-yes = { $seat } hat den Stich dem Alleinspieler abgenommen.
+godot-compare-overtake-no = { $seat } hat den Stich dem Alleinspieler nicht abgenommen.
+godot-compare-next-lead-yes = Der Stichgewinner spielt den nächsten Stich aus, wie das genaue Ergebnis angab.
+godot-compare-next-lead-no = Der Stichgewinner weicht vom genannten genauen Ergebnis ab.
+godot-compare-null-yes = Ein Gegenspieler hat den Stich genommen.
+godot-compare-null-no = Kein Gegenspieler hat den Stich genommen.

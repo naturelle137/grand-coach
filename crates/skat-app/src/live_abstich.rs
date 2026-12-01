@@ -438,6 +438,60 @@ impl LiveAbstichView {
     }
 }
 
+/// A settled, supported question whose named card the learner then played
+/// (#558). In memory only: never stored, scored or part of the history.
+#[derive(Clone, Debug)]
+pub(crate) struct LiveCompare {
+    observation: LiveAbstichObservation,
+    /// Index of the trick the card was played to, among the completed tricks.
+    trick: usize,
+}
+
+/// The shared evidence of one settled question, as in [`LiveAbstichView`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveEvidence {
+    /// Possible or certain Abstich.
+    pub abstich: Option<Abstich>,
+    /// Proven absence.
+    pub absence: Option<Absence>,
+    /// Partner overtaking.
+    pub overtake: Option<Overtake>,
+    /// Exact next leader and the declarer's position.
+    pub next_lead: Option<NextLead>,
+    /// Null declarer against the later defenders.
+    pub null_overtake: Option<NullOvertake>,
+}
+
+/// An optional look back at the trick a settled live question was about
+/// (#558): the question, the answer, the evidence and the one thing that
+/// publicly happened. It never changes an answer, a score or the history, and
+/// an outcome that did not occur does not refute a possibility.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveCompareView {
+    /// Question kind.
+    pub kind: LiveKind,
+    /// Identity of the question: the card the learner then played and the seat
+    /// the question named (`opponent`).
+    pub id: LiveAbstichId,
+    /// The learner's own answer.
+    pub answer: FocusAnswer,
+    /// Descriptive settlement of that answer.
+    pub response: MechanismResponse,
+    /// Help was used on the question.
+    pub assisted: bool,
+    /// The evidence the question had, from the stored permitted view.
+    pub evidence: LiveEvidence,
+    /// The completed trick in play order (public).
+    pub trick: Vec<(Seat, Card)>,
+    /// Winner of the trick.
+    pub winner: Seat,
+    /// Whether what the question asked about occurred: the named seat played
+    /// a Trumpf (Abstich), won the trick (partner overtaking), the winner is
+    /// the exact next leader (next lead) or a defender took the Null
+    /// declarer's trick.
+    pub occurred: bool,
+}
+
 /// Current screen; neither the selection nor the pending prompt exposes certainty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveAbstichView {
@@ -486,6 +540,7 @@ impl Session {
     /// Forget in-memory observations after confirmed history reset. The game is unchanged.
     pub fn forget_live_abstich(&mut self) {
         self.live_abstich = Default::default();
+        self.live_compare = None;
     }
     /// Offer the observation step after unaided live answers. Off by default.
     pub fn offer_live_observation_step(&mut self) {
@@ -574,6 +629,99 @@ impl Session {
                 }
             }),
             assisted: o.is_some_and(|o| o.assisted),
+        })
+    }
+    /// Remember the settled question whose named card the learner now plays;
+    /// any other human action drops an earlier offer. Opponent actions leave
+    /// it untouched. Call before the decision's observations are cleared.
+    pub(crate) fn note_live_compare(&mut self, actor: Option<Seat>, action: Action) {
+        if !actor.is_some_and(|s| crate::PlayerId::on_seat(s, self.dealer).is_human()) {
+            return;
+        }
+        self.live_compare = match action {
+            Action::Play(card) if !self.is_practice() => self
+                .live_abstich
+                .observations
+                .iter()
+                .find(|o| {
+                    o.id.card == card
+                        && o.evidence.is_some()
+                        && o.given.is_some()
+                        && !o.skipped
+                        && !o.step.pending()
+                })
+                .map(|o| LiveCompare {
+                    trick: o.provenance.tricks.len(),
+                    observation: o.clone(),
+                }),
+            _ => None,
+        };
+    }
+    /// The comparison offered once the trick of a settled question is complete.
+    /// Built from public play and the stored permitted view only.
+    pub fn live_compare(&self) -> Option<LiveCompareView> {
+        let c = self.live_compare.as_ref()?;
+        let o = &c.observation;
+        let t = *self
+            .game
+            .view(crate::PlayerId::HUMAN.seat(self.dealer))
+            .tricks
+            .get(c.trick)?;
+        let trick: Vec<(Seat, Card)> = t
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(i, &card)| (Seat::ALL[(t.leader.index() + i) % 3], card))
+            .collect();
+        let named = o.id.opponent?;
+        let game = o.provenance.contract?.game;
+        let proof = o.evidence?;
+        let occurred = match proof {
+            Proof::Danger(_) | Proof::Absent(_) => trick
+                .iter()
+                .any(|&(seat, card)| seat == named && game.is_trump(card)),
+            Proof::Overtake(_) => t.winner == named,
+            Proof::NextLead(n, _) => t.winner == n.leader,
+            Proof::NullOvertake(..) => t.winner != o.provenance.seat,
+            // A count has no occurrence to compare with the trick (#569).
+            Proof::Augen(..) => return None,
+        };
+        Some(LiveCompareView {
+            kind: o.id.kind,
+            id: o.id,
+            answer: o.given?,
+            response: o.response(),
+            assisted: o.assisted,
+            evidence: LiveEvidence {
+                abstich: if let Proof::Danger(a) = proof {
+                    Some(a)
+                } else {
+                    None
+                },
+                absence: if let Proof::Absent(a) = proof {
+                    Some(a)
+                } else {
+                    None
+                },
+                overtake: if let Proof::Overtake(e) = proof {
+                    Some(e)
+                } else {
+                    None
+                },
+                next_lead: if let Proof::NextLead(n, _) = proof {
+                    Some(n)
+                } else {
+                    None
+                },
+                null_overtake: if matches!(proof, Proof::NullOvertake(..)) {
+                    null_overtake(&o.provenance, o.id.card)
+                } else {
+                    None
+                },
+            },
+            trick,
+            winner: t.winner,
+            occurred,
         })
     }
     fn view_candidates(&self) -> Vec<Card> {

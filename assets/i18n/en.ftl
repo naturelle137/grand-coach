@@ -1327,3 +1327,21 @@ godot-augen-result-defender = Your side still lacks { $lacks } Augen to 60 ({ $c
 godot-augen-skat-not-counted = The Skat, unknown to you, is not counted; the declarer lacks at most this many Augen.
 godot-augen-note = This is only the count after this card, not a recommendation and not a statement about winning the game. Every other legal card remains valid.
 godot-learning-augen = Live question on the missing Augen ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the count, { $other } differing, { $skipped } skipped. Counts only.
+
+
+# Comparison with the trick that was played (#558)
+godot-compare-start = Compare with the played trick
+godot-compare-close = Close the comparison
+godot-compare-title = Look back at your live question
+godot-compare-note = One trick was played. What did not happen does not refute a possibility, and what did happen does not prove one. This changes no answer, score or history entry and recommends no card.
+godot-compare-answer = Your answer: { $choice }
+godot-compare-trick = The trick as played: { $cards }
+godot-compare-winner = Trick winner: { $seat }.
+godot-compare-abstich-yes = { $seat } played a Trumpf in this trick.
+godot-compare-abstich-no = { $seat } did not play a Trumpf in this trick.
+godot-compare-overtake-yes = { $seat } took the trick from the declarer.
+godot-compare-overtake-no = { $seat } did not take the trick from the declarer.
+godot-compare-next-lead-yes = The trick winner leads the next trick, as the exact result stated.
+godot-compare-next-lead-no = The trick winner differs from the exact result stated.
+godot-compare-null-yes = A defender took the trick.
+godot-compare-null-no = No defender took the trick.
