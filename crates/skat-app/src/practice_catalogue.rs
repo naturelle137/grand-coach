@@ -11,10 +11,12 @@ mod partner_lead;
 mod public_reading;
 mod reserved;
 pub(crate) mod trick_news;
+mod trumpf_range;
 mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
 pub use reserved::{RESERVED_CASES, ValidationSet};
+pub use trumpf_range::{RangeBound, RangeSeat, TrumpfEvidence};
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
@@ -87,6 +89,9 @@ pub enum PracticeFamily {
     /// Whether the partner can take a named lead of the leading defender
     /// (possible, certain or absent; no card is recommended).
     PartnerLead,
+    /// The smallest or largest number of Trumpf the declarer or the partner
+    /// can hold, for a leading defender (no card is recommended).
+    TrumpfRange,
 }
 
 impl PracticeFamily {
@@ -137,8 +142,8 @@ const SIDE_CERTAIN: u8 = 20;
 /// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
 /// the public-reading family; 68..=71 are the Null suit-exposure family;
 /// 72..=75 are the trick-news family; 76..=79 are the follow-suit family;
-/// 80..=83 are the partner-lead family.
-pub const PRACTICE_CASES: [PracticeCase; 76] = [
+/// 80..=83 are the partner-lead family; 84..=87 are the Trumpf-range family.
+pub const PRACTICE_CASES: [PracticeCase; 80] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -217,6 +222,10 @@ pub const PRACTICE_CASES: [PracticeCase; 76] = [
     PracticeCase { index: 81 },
     PracticeCase { index: 82 },
     PracticeCase { index: 83 },
+    PracticeCase { index: 84 },
+    PracticeCase { index: 85 },
+    PracticeCase { index: 86 },
+    PracticeCase { index: 87 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -337,6 +346,16 @@ pub enum PracticeQuestion {
         suit: Suit,
         /// The seat asked about.
         seat: Seat,
+    },
+    /// Leading defender: the smallest or largest number of Trumpf one named
+    /// seat can hold. No card is recommended.
+    TrumpfRange {
+        /// The declarer or the partner.
+        whose: RangeSeat,
+        /// The seat asked about, named in the prompt.
+        seat: Seat,
+        /// Which end of the range is asked.
+        bound: RangeBound,
     },
 }
 
@@ -463,6 +482,17 @@ pub enum PracticeFeedback {
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
     TrumpfStanding(Option<skat_analysis::standing::Standing>),
+    /// The proven Trumpf range of the asked seat; None means the view is not
+    /// a defender's lead of an empty trick in a Farbspiel or Grand, or the
+    /// named seat is not that role.
+    TrumpfRange {
+        /// Which seat and end were asked.
+        whose: RangeSeat,
+        /// Which end of the range was asked.
+        bound: RangeBound,
+        /// The public evidence and the exact range.
+        evidence: Option<TrumpfEvidence>,
+    },
     /// The exposure of the named suit; None means the suit is not held or the
     /// position is not a non-Ouvert Null declarer's lead.
     NullExposure(Option<skat_analysis::null_exposure::SuitExposure>),
@@ -641,6 +671,11 @@ impl PracticePosition {
             PracticeQuestion::TrumpfStanding { action } => {
                 PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
             }
+            PracticeQuestion::TrumpfRange { whose, seat, bound } => PracticeFeedback::TrumpfRange {
+                whose,
+                bound,
+                evidence: TrumpfEvidence::of(&self.view, whose, seat),
+            },
             PracticeQuestion::NullExposure { suit } => {
                 PracticeFeedback::NullExposure(null_exposure::exposure(&self.view, suit))
             }
@@ -827,6 +862,7 @@ impl PracticePosition {
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrickNews { .. }
             | PracticeQuestion::TrumpfStanding { .. }
+            | PracticeQuestion::TrumpfRange { .. }
             | PracticeQuestion::NullExposure { .. }
             | PracticeQuestion::PublicReading { .. }
             | PracticeQuestion::FollowSuit { .. }
@@ -938,6 +974,10 @@ impl PracticeCase {
                 "partner-lead.changed",
                 "partner-lead.boundary",
                 "partner-lead.transfer",
+                "trumpf-range.intro",
+                "trumpf-range.changed",
+                "trumpf-range.boundary",
+                "trumpf-range.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -988,6 +1028,7 @@ impl PracticeCase {
             72..=75 => return Some(TrickNews),
             76..=79 => return Some(FollowSuit),
             80..=83 => return Some(PartnerLead),
+            84..=87 => return Some(TrumpfRange),
             _ => {}
         }
         if self.index >= 12 {
@@ -1095,6 +1136,11 @@ impl PracticeCase {
         | PracticeQuestion::TrumpfStanding { action }
         | PracticeQuestion::PartnerLead { action } = definition.question
             && !view.legal_actions.contains(&action)
+        {
+            return Err(CatalogueError::InvalidPosition);
+        }
+        if let PracticeQuestion::TrumpfRange { whose, seat, .. } = definition.question
+            && TrumpfEvidence::of(&view, whose, seat).is_none()
         {
             return Err(CatalogueError::InvalidPosition);
         }
@@ -2358,6 +2404,7 @@ impl PracticeCase {
             72..=75 => return Ok(trick_news::definition(self.index, d)),
             76..=79 => return Ok(follow_suit::definition(self.index, d)),
             80..=83 => return Ok(partner_lead::definition(self.index, d)),
+            84..=87 => return Ok(self.trumpf_range_definition(d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -4194,7 +4241,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 74] = [
+            const DEALS_V1: [u64; 78] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4269,6 +4316,10 @@ mod tests {
                 10808234638820567656,
                 2661084347467161328,
                 12477820776604455920,
+                16701747343347529612,
+                17310878012854250864,
+                15179217453967977384,
+                6009955902362426228,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

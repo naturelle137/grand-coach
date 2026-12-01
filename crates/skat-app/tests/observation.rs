@@ -135,6 +135,12 @@ fn reference(id: &str) -> Vec<O> {
         | "trumpf-standing.changed"
         | "trumpf-standing.boundary"
         | "trumpf-standing.transfer" => vec![],
+        // Trumpf range: the range follows from counting, not from one named
+        // observation.
+        | "trumpf-range.intro"
+        | "trumpf-range.changed"
+        | "trumpf-range.boundary"
+        | "trumpf-range.transfer" => vec![],
         // Opposing Trumpf: the named lead and the tricks are the whole question.
         | "opposing-trumpf.intro"
         | "opposing-trumpf.changed"

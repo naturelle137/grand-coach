@@ -2097,6 +2097,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::PublicReading,
         PracticeFamily::TrickNews,
         PracticeFamily::FollowSuit,
+        PracticeFamily::TrumpfRange,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
@@ -2136,6 +2137,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
                     | PracticeFamily::TrumpfStanding
                     | PracticeFamily::OpposingTrumpf
                     | PracticeFamily::TrickNews
+                    | PracticeFamily::TrumpfRange
             ) {
                 (
                     r#"{"Answer":{"Count":0}}"#,

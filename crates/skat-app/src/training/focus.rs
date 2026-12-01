@@ -238,6 +238,11 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
                 DiscardFact::OpenSuits => e.open_suits.len() as u8,
             })
         }),
+        PracticeFeedback::TrumpfRange {
+            bound, evidence, ..
+        } => evidence
+            .as_ref()
+            .map(|e| FocusAnswer::Count(bound.count(e))),
         PracticeFeedback::Balance { target, balance } => balance
             .as_ref()
             .and_then(|b| target.count(b))
@@ -463,7 +468,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::Balance { .. }
         | PracticeQuestion::TrumpfStanding { .. }
         | PracticeQuestion::Opposing { .. }
-        | PracticeQuestion::TrickNews { .. } => {
+        | PracticeQuestion::TrickNews { .. }
+        | PracticeQuestion::TrumpfRange { .. } => {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),

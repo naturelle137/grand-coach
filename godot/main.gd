@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead", "TrumpfRange": "focus-trumpf-range"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -575,6 +575,10 @@ func _focus_show() -> void:
 	elif question.has("TrickNews"):
 		lines.append(texts.tr_key("godot-focus-question-news"))
 		lines.append(texts.tr_key("godot-focus-news-note"))
+	elif question.has("TrumpfRange"):
+		var asked: Dictionary = question["TrumpfRange"]
+		lines.append(texts.tr_key({"Smallest": "godot-focus-question-range-smallest", "Largest": "godot-focus-question-range-largest"}[asked["bound"]], {"whose": _range_whose(asked["whose"]), "seat": _seat_name(asked["seat"])}))
+		lines.append(texts.tr_key("godot-focus-range-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
@@ -638,6 +642,8 @@ func _focus_show() -> void:
 			lines.append_array(_focus_reading_feedback(feedback["PublicReading"]))
 		elif feedback.has("TrickNews"):
 			lines.append_array(_focus_news_feedback(feedback["TrickNews"]))
+		elif feedback.has("TrumpfRange"):
+			lines.append_array(_focus_range_feedback(feedback["TrumpfRange"], question["TrumpfRange"]["seat"]))
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:
@@ -710,6 +716,23 @@ func _focus_standing_feedback(card: int, standing: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-standing-exact", args))
 	else:
 		lines.append(texts.tr_key("godot-focus-why-standing-skat", args))
+# Trumpf range: the exact range of the asked seat and the public Trumpf counts
+# behind it; no card is recommended.
+func _range_whose(whose: String) -> String:
+	return texts.tr_key({"Declarer": "godot-focus-range-declarer", "Partner": "godot-focus-range-partner"}[whose])
+
+func _focus_range_feedback(feedback: Dictionary, seat: String) -> Array[String]:
+	var lines: Array[String] = []
+	var evidence = feedback["evidence"]
+	if evidence == null:
+		return lines
+	lines.append(texts.tr_key("godot-focus-why-range", {"whose": _range_whose(feedback["whose"]), "seat": _seat_name(seat), "min": int(evidence["min"]), "max": int(evidence["max"]), "own": int(evidence["own"]), "played": int(evidence["played"]), "unseen": int(evidence["unseen"])}))
+	var names: Array[String] = []
+	for index in 3:
+		if evidence["void"][index]:
+			names.append(_seat_name(["Vorhand", "Mittelhand", "Hinterhand"][index]))
+	if not names.is_empty():
+		lines.append(texts.tr_key("godot-focus-range-void", {"seats": ", ".join(names)}))
 	return lines
 
 const SUITS := {"Kreuz": 0, "Pik": 1, "Herz": 2, "Karo": 3}
