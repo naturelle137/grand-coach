@@ -837,6 +837,29 @@ func _focus_follow_feedback(evidence: Variant) -> Array[String]:
 	lines.append(texts.tr_key("godot-focus-reading-skat"))
 	return lines
 
+# Trick news: the voids and Trumpf ranges the last trick newly proved for the
+# two other seats, from the leading seat's view only.
+func _focus_news_feedback(news: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if news == null:
+		return lines
+	var shown := false
+	for shift in news["trumpf"]:
+		var seat: String = shift["seat"]
+		var follow = news["new_voids"][["Vorhand", "Mittelhand", "Hinterhand"].find(seat)]
+		var before: Dictionary = shift["before"]
+		var after: Dictionary = shift["after"]
+		var moved: bool = int(after["min"]) != maxi(int(before["min"]) - int(shift["played_trumpf"]), 0) or int(after["max"]) != maxi(int(before["max"]) - int(shift["played_trumpf"]), 0)
+		if follow != null:
+			lines.append(texts.tr_key("godot-focus-why-news-void", {"seat": _seat_name(seat), "class": _class_name(follow)}))
+			shown = true
+		if moved:
+			lines.append(texts.tr_key("godot-focus-why-news-range", {"seat": _seat_name(seat), "min": int(after["min"]), "max": int(after["max"]), "before": "%d-%d" % [int(before["min"]), int(before["max"])]}))
+			shown = true
+	if not shown:
+		lines.append(texts.tr_key("godot-focus-why-news-none"))
+	return lines
+
 # Hand structure and game value: a permitted pre-play view of one seat, the
 # bidder (Reizen) or the declarer of a Hand game (Ansage). Only the own cards,
 # the bid and the facts skat-app derived; no card is played and no game or bid
