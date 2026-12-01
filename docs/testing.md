@@ -495,7 +495,7 @@ block progress or release. Publication authorisation is separate.
 ### Catalogue focus sessions (D-73)
 
 `skat-app/tests/focus.rs` exercises independently specified count/judgement
-responses across all nine families (including the pre-play hand-structure and game-value families, the next-lead family, the Null overtaking family and the Drücken family, with wrong-answer and wrong-shape cases), answer-before-feedback, the possible/certain
+responses across all ten families (including the pre-play hand-structure and game-value families, the next-lead family, the Null overtaking family, the Drücken family and the Augen balance family, with wrong-answer and wrong-shape cases), answer-before-feedback, the possible/certain
 counterexample, boundaries, unsupported counts, unknown IDs/revisions, durable
 unanswered exposure, retries, sticky assistance, deduplication, reset and lossless
 formats 1/2/3 migration. The original catalogue oracle and hidden-substitution

@@ -10,10 +10,11 @@ pub use reserved::{RESERVED_CASES, ValidationSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
+pub use skat_analysis::mechanism::AugenBalance;
 pub use skat_analysis::mechanism::{
     Certainty, Mechanism, MechanismKind, NextLead, NullOvertake, Overtaking,
 };
-use skat_analysis::mechanism::{absence, mechanisms, next_lead, null_overtake};
+use skat_analysis::mechanism::{absence, augen_balance, mechanisms, next_lead, null_overtake};
 pub use skat_analysis::preplay::DiscardEffect;
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
@@ -22,7 +23,7 @@ use skat_core::{
     RuleConfig, Seat, Suit,
 };
 
-/// The nine bounded practice families. Independent of persisted training topics.
+/// The ten bounded practice families. Independent of persisted training topics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
@@ -46,6 +47,9 @@ pub enum PracticeFamily {
     /// What a named two-card discard fixes: the Augen put into the Skat and
     /// the side suits left without a card (no discard is recommended).
     Druecken,
+    /// The Augen a side still lacks to 61, 60 or 31 after a named last-seat
+    /// card completes the trick (no card is recommended).
+    AugenBalance,
 }
 
 impl PracticeFamily {
@@ -91,8 +95,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// are the Pik-Farbspiel pair of the side-card family; 34..=37 are the
 /// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
-/// hand-structure and game-value families.
-pub const PRACTICE_CASES: [PracticeCase; 40] = [
+/// hand-structure and game-value families; 48..=51 are the Augen balance
+/// family.
+pub const PRACTICE_CASES: [PracticeCase; 44] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -135,6 +140,10 @@ pub const PRACTICE_CASES: [PracticeCase; 40] = [
     PracticeCase { index: 45 },
     PracticeCase { index: 46 },
     PracticeCase { index: 47 },
+    PracticeCase { index: 48 },
+    PracticeCase { index: 49 },
+    PracticeCase { index: 50 },
+    PracticeCase { index: 51 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -186,6 +195,37 @@ pub enum PracticeQuestion {
         /// What is counted.
         fact: DiscardFact,
     },
+    /// Last seat: the Augen a side still lacks after the named legal card
+    /// completes the trick. No card is recommended.
+    Balance {
+        /// The hypothetical `Action::Play` of the last seat.
+        action: Action,
+        /// Which side and threshold is counted.
+        target: BalanceTarget,
+    },
+}
+
+/// What a [`PracticeQuestion::Balance`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BalanceTarget {
+    /// Augen the declarer still lacks to 61.
+    DeclarerTo61,
+    /// Augen the defenders still lack to 60.
+    DefendersTo60,
+    /// Augen the defenders still lack to 31.
+    DefendersTo31,
+}
+
+impl BalanceTarget {
+    /// The count this target asks for, or None when it is not exact: the
+    /// declarer's total without a known own Skat is only a lower bound.
+    pub fn count(self, b: &AugenBalance) -> Option<u8> {
+        match self {
+            Self::DeclarerTo61 => (!b.declarer_lower_bound).then_some(b.declarer_to_61),
+            Self::DefendersTo60 => Some(b.defenders_to_60),
+            Self::DefendersTo31 => Some(b.defenders_to_31),
+        }
+    }
 }
 
 /// What a [`PracticeQuestion::Discard`] counts.
@@ -243,6 +283,14 @@ pub enum PracticeFeedback {
         fact: DiscardFact,
         /// The shared effect of the named discard.
         effect: Option<DiscardEffect>,
+    },
+    /// The proven Augen balance; None means the card is not a legal last-seat
+    /// card of a non-Ouvert Farbspiel or Grand trick.
+    Balance {
+        /// What was counted.
+        target: BalanceTarget,
+        /// The shared balance after the named card.
+        balance: Option<AugenBalance>,
     },
 }
 
@@ -342,6 +390,13 @@ impl PracticePosition {
                 fact,
                 effect: match action {
                     Action::Discard(cards) => preplay::discard_effect(&self.view, game, cards),
+                    _ => None,
+                },
+            },
+            PracticeQuestion::Balance { action, target } => PracticeFeedback::Balance {
+                target,
+                balance: match action {
+                    Action::Play(card) => augen_balance(&self.view, card),
                     _ => None,
                 },
             },
@@ -513,6 +568,7 @@ impl PracticePosition {
             }
             PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
+            | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -585,6 +641,10 @@ impl PracticeCase {
                 "druecken.transfer",
                 "hand-structure.transfer",
                 "game-value.transfer",
+                "augen-balance.intro",
+                "augen-balance.changed",
+                "augen-balance.boundary",
+                "augen-balance.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -626,6 +686,7 @@ impl PracticeCase {
             42..=45 => return Some(Druecken),
             46 => return Some(HandStructure),
             47 => return Some(GameValue),
+            48..=51 => return Some(AugenBalance),
             _ => {}
         }
         if self.index >= 12 {
@@ -650,6 +711,14 @@ impl PracticeCase {
 
     /// Intended role, never proof that a learner has not seen the position.
     pub fn role(self) -> CaseRole {
+        if self.index >= 48 {
+            return [
+                CaseRole::Introduction,
+                CaseRole::Changed,
+                CaseRole::Boundary,
+                CaseRole::Changed,
+            ][usize::from(self.index - 48)];
+        }
         if self.index >= 46 {
             return CaseRole::Changed;
         }
@@ -694,7 +763,9 @@ impl PracticeCase {
         let view = game.view(game.current_seat().ok_or(CatalogueError::InvalidPosition)?);
         // Pre-play positions (hand structure, game value) are the bidder's or
         // declarer's decision before card play; all others are card play.
-        let phase_ok = if definition.preplay.is_some() {
+        let phase_ok = if matches!(definition.question, PracticeQuestion::Balance { .. }) {
+            view.phase == Phase::Spiel
+        } else if definition.preplay.is_some() {
             !preplay::structures(&view).is_empty()
                 && (!matches!(definition.question, PracticeQuestion::Discard { .. })
                     || view.phase == Phase::Druecken)
@@ -707,7 +778,8 @@ impl PracticeCase {
         if let PracticeQuestion::Consequence { action, .. }
         | PracticeQuestion::NextLead { action }
         | PracticeQuestion::NullOvertake { action }
-        | PracticeQuestion::Discard { action, .. } = definition.question
+        | PracticeQuestion::Discard { action, .. }
+        | PracticeQuestion::Balance { action, .. } = definition.question
             && !view.legal_actions.contains(&action)
         {
             return Err(CatalogueError::InvalidPosition);
@@ -1220,6 +1292,147 @@ impl PracticeCase {
         d
     }
 
+    /// Augen balance positions: the last seat of a trick with the named legal
+    /// card. Only the acting seat's hand is fully anchored (plus the cards the
+    /// reference tricks need); the rest comes from the seed and never enters
+    /// the view. Reference answers are written by hand in
+    /// `docs/practice-catalogue.md`.
+    fn augen_balance_definition(self, mut d: Definition) -> Definition {
+        use BalanceTarget::*;
+        use GameType::{Farbe, Grand};
+        use Rank::*;
+        use Seat::*;
+        use Suit::*;
+        let c = Card::new;
+        let set =
+            |cards: &[(Suit, Rank)]| -> CardSet { cards.iter().map(|&(s, r)| c(s, r)).collect() };
+        let (card, target) = match self.index {
+            // Herz, Hand game of V. V leads Kreuz 10, M takes it with the Ass,
+            // H (void in Kreuz) trumps with Herz 7: 10 + 11 + 0 = 21 for H.
+            48 => {
+                d.declarer = Vorhand;
+                d.game = Farbe(Herz);
+                d.anchors[0] = set(&[(Kreuz, Zehn)]);
+                d.anchors[1] = set(&[(Kreuz, Ass)]);
+                d.anchors[2] = set(&[
+                    (Herz, Sieben),
+                    (Herz, Neun),
+                    (Herz, Dame),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                    (Pik, Koenig),
+                    (Karo, Acht),
+                    (Karo, Neun),
+                    (Karo, Dame),
+                    (Kreuz, Bube),
+                ]);
+                d.played = vec![c(Kreuz, Zehn), c(Kreuz, Ass)];
+                (c(Herz, Sieben), DefendersTo31)
+            }
+            // Grand, declarer H with the discard Karo 10 + Dame (13 Augen).
+            // V leads Pik 7, M plays Pik 9, H takes it with the Pik Ass (11).
+            49 => {
+                d.declarer = Hinterhand;
+                d.game = Grand;
+                d.anchors[0] = set(&[(Pik, Sieben)]);
+                d.anchors[1] = set(&[(Pik, Neun)]);
+                d.anchors[2] = set(&[
+                    (Kreuz, Bube),
+                    (Pik, Bube),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Kreuz, Koenig),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                    (Herz, Ass),
+                    (Herz, Sieben),
+                    (Karo, Ass),
+                ]);
+                d.skat = set(&[(Karo, Zehn), (Karo, Dame)]);
+                d.preplay = Some(vec![
+                    Action::Pass,
+                    Action::Bid(18),
+                    Action::Pass,
+                    Action::TakeSkat,
+                    Action::Discard(d.skat),
+                    Action::Announce(Announcement::plain(Grand)),
+                    Action::Play(c(Pik, Sieben)),
+                    Action::Play(c(Pik, Neun)),
+                ]);
+                (c(Pik, Ass), DeclarerTo61)
+            }
+            // Herz, Hand game of V. H wins three tricks (Karo 21, Kreuz 21,
+            // Pik 11 + 4 + 3 = 18) and M plays the Pik Dame last: exactly 60.
+            50 => {
+                d.declarer = Vorhand;
+                d.game = Farbe(Herz);
+                d.anchors[0] = set(&[(Karo, Sieben), (Kreuz, Sieben), (Pik, Koenig)]);
+                d.anchors[1] = set(&[
+                    (Karo, Zehn),
+                    (Kreuz, Zehn),
+                    (Pik, Dame),
+                    (Herz, Sieben),
+                    (Herz, Acht),
+                    (Herz, Neun),
+                    (Herz, Koenig),
+                    (Karo, Acht),
+                    (Kreuz, Acht),
+                    (Pik, Neun),
+                ]);
+                d.anchors[2] = set(&[(Karo, Ass), (Kreuz, Ass), (Pik, Ass)]);
+                d.played = vec![
+                    c(Karo, Sieben),
+                    c(Karo, Zehn),
+                    c(Karo, Ass),
+                    c(Kreuz, Ass),
+                    c(Kreuz, Sieben),
+                    c(Kreuz, Zehn),
+                    c(Pik, Ass),
+                    c(Pik, Koenig),
+                ];
+                (c(Pik, Dame), DefendersTo60)
+            }
+            // Pik, declarer H with the discard Herz 10 + Kreuz König (14).
+            // V leads Kreuz Ass, M plays Kreuz 10, H (void in Kreuz) throws
+            // Karo 8: the defenders take the 21 Augen.
+            _ => {
+                d.declarer = Hinterhand;
+                d.game = Farbe(Pik);
+                d.anchors[0] = set(&[(Kreuz, Ass)]);
+                d.anchors[1] = set(&[(Kreuz, Zehn)]);
+                d.anchors[2] = set(&[
+                    (Kreuz, Bube),
+                    (Karo, Bube),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                    (Pik, Dame),
+                    (Pik, Sieben),
+                    (Herz, Ass),
+                    (Herz, Koenig),
+                    (Karo, Neun),
+                    (Karo, Acht),
+                ]);
+                d.skat = set(&[(Herz, Zehn), (Kreuz, Koenig)]);
+                d.preplay = Some(vec![
+                    Action::Pass,
+                    Action::Bid(18),
+                    Action::Pass,
+                    Action::TakeSkat,
+                    Action::Discard(d.skat),
+                    Action::Announce(Announcement::plain(Farbe(Pik))),
+                    Action::Play(c(Kreuz, Ass)),
+                    Action::Play(c(Kreuz, Zehn)),
+                ]);
+                (c(Karo, Acht), DeclarerTo61)
+            }
+        };
+        d.question = PracticeQuestion::Balance {
+            action: Action::Play(card),
+            target,
+        };
+        d
+    }
+
     fn definition(self) -> Result<Definition, CatalogueError> {
         if (12..20).contains(&self.index) {
             return reserved::definition(self.index);
@@ -1639,6 +1852,7 @@ impl PracticeCase {
             34..=37 => return Ok(self.next_lead_definition(d)),
             38..=41 => return Ok(self.null_overtaking_definition(d)),
             42..=45 => return Ok(self.druecken_definition(d)),
+            48..=51 => return Ok(self.augen_balance_definition(d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -2491,8 +2705,153 @@ mod tests {
         );
     }
 
+    // Independent reference (docs/practice-catalogue.md, Augen balance family):
+    // the answers are written by hand and checked against the real hidden
+    // deals that complete the same anchors: the card is applied through core
+    // and the sides' Augen are summed from the real tricks (and the real Skat).
+    #[test]
+    fn augen_balance_cases_match_reference_and_real_deals() {
+        use BalanceTarget::*;
+        // (index, id, acting seat, declarer, card, target, hand-written answer)
+        let reference = [
+            (
+                48u8,
+                "augen-balance.intro",
+                Hinterhand,
+                Vorhand,
+                Card::new(Herz, Sieben),
+                DefendersTo31,
+                10u8,
+            ),
+            (
+                49,
+                "augen-balance.changed",
+                Hinterhand,
+                Hinterhand,
+                Card::new(Pik, Ass),
+                DeclarerTo61,
+                37,
+            ),
+            (
+                50,
+                "augen-balance.boundary",
+                Mittelhand,
+                Vorhand,
+                Card::new(Pik, Dame),
+                DefendersTo60,
+                0,
+            ),
+            (
+                51,
+                "augen-balance.transfer",
+                Hinterhand,
+                Hinterhand,
+                Card::new(Karo, Acht),
+                DeclarerTo61,
+                47,
+            ),
+        ];
+        let mut wires = Vec::new();
+        for (index, id, seat, declarer, card, target, answer) in reference {
+            let case = PracticeCase { index };
+            let d = case.definition().unwrap();
+            assert_eq!(case.id(), id);
+            assert_eq!((case.seed(), case.version()), (500 + u64::from(index), 1));
+            assert_eq!(case.family(), Some(PracticeFamily::AugenBalance));
+            assert_eq!(PracticeCase::find(id, 1), Some(case));
+            let action = Action::Play(card);
+            assert_eq!(d.question, PracticeQuestion::Balance { action, target });
+            let p = case.position().unwrap();
+            let view = p.view();
+            assert_eq!((view.seat, view.phase), (seat, Phase::Spiel));
+            assert!(view.legal_actions.contains(&action));
+            let PracticeFeedback::Balance {
+                balance: Some(found),
+                ..
+            } = p.feedback()
+            else {
+                panic!("{id}: supported")
+            };
+            assert_eq!(target.count(&found), Some(answer), "{id}");
+            assert_eq!(focus_answer(&p), Some(answer));
+            assert!(p.accepted_observations().is_empty(), "{id}: no step");
+            let skat = view.own_skat.map_or(0, CardSet::augen);
+
+            let mut checked = 0;
+            for seed in 0..300 {
+                let Ok(deal) = d.deal(seed) else { continue };
+                let Ok(mut real) = d.replay_deal(deal) else {
+                    continue;
+                };
+                assert_eq!(real.view(seat), *view);
+                let twin = PracticePosition {
+                    view: real.view(seat),
+                    question: d.question,
+                };
+                assert_eq!(twin.feedback(), p.feedback());
+                real.apply(action).unwrap();
+                let after = real.view(seat);
+                let (mut decl, mut defs) = (0u8, 0u8);
+                for trick in &after.tricks {
+                    if trick.winner == declarer {
+                        decl += trick.augen();
+                    } else {
+                        defs += trick.augen();
+                    }
+                }
+                let real_answer = match target {
+                    DeclarerTo61 => 61 - (decl + skat),
+                    DefendersTo60 => 60 - defs.min(60),
+                    DefendersTo31 => 31 - defs.min(31),
+                };
+                assert_eq!(real_answer, answer, "{id}: seed {seed}");
+                checked += 1;
+            }
+            assert!(checked >= 100, "{id}: {checked}");
+            wires.push(serde_json::to_value(&p).unwrap());
+        }
+        for i in 0..4 {
+            for j in i + 1..4 {
+                assert_ne!(wires[i], wires[j]);
+            }
+        }
+        // A defender with an unknown Skat: the declarer's total of a Hand game
+        // is only a lower bound, so that count is not offered as exact.
+        let p = PracticeCase { index: 48 }.position().unwrap();
+        let ask = |action, target| PracticePosition {
+            view: p.view.clone(),
+            question: PracticeQuestion::Balance { action, target },
+        };
+        let PracticeFeedback::Balance {
+            balance: Some(b), ..
+        } = ask(Action::Play(Card::new(Herz, Sieben)), DeclarerTo61).feedback()
+        else {
+            panic!()
+        };
+        assert!(b.declarer_lower_bound);
+        assert_eq!(DeclarerTo61.count(&b), None);
+        assert_eq!(
+            crate::focus_expected(&PracticeFeedback::Balance {
+                target: DeclarerTo61,
+                balance: Some(b)
+            }),
+            None
+        );
+        // A card that is not legal, or no card, has no balance.
+        for action in [Action::Pass, Action::Play(Card::new(Karo, Ass))] {
+            assert_eq!(
+                ask(action, DefendersTo60).feedback(),
+                PracticeFeedback::Balance {
+                    target: DefendersTo60,
+                    balance: None
+                }
+            );
+        }
+    }
+
     fn focus_answer(p: &PracticePosition) -> Option<u8> {
         match p.feedback() {
+            PracticeFeedback::Balance { target, balance } => balance.and_then(|b| target.count(&b)),
             PracticeFeedback::Discard { fact, effect } => effect.map(|e| match fact {
                 DiscardFact::Augen => e.augen,
                 DiscardFact::OpenSuits => e.open_suits.len() as u8,
@@ -2729,9 +3088,10 @@ mod tests {
                     }
                 }
             }
-            // Drücken: the declarer holds the picked-up Skat, so only the
-            // other hands can be substituted.
-            let skat_known = matches!(original.question, PracticeQuestion::Discard { .. });
+            // Drücken and a declarer who discarded: the Skat is known, so only
+            // the other hands can be substituted.
+            let skat_known = matches!(original.question, PracticeQuestion::Discard { .. })
+                || original.view.own_skat.is_some();
             assert!(
                 hands_checked > 0 && (skat_checked > 0 || skat_known),
                 "{}",
@@ -3174,7 +3534,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 38] = [
+            const DEALS_V1: [u64; 42] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -3213,6 +3573,10 @@ mod tests {
                 13415260900141208488,
                 7562166654683590416,
                 3319815657268985116,
+                3877090056901680000,
+                7834729641014780276,
+                14018627092375083844,
+                5153535956735942112,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
