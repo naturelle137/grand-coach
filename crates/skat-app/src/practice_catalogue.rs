@@ -11,11 +11,13 @@ pub use reserved::{RESERVED_CASES, ValidationSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
-pub use skat_analysis::mechanism::AugenBalance;
+pub use skat_analysis::mechanism::{AugenBalance, TrumpfLeft};
 pub use skat_analysis::mechanism::{
     Certainty, Mechanism, MechanismKind, NextLead, NullOvertake, Overtaking,
 };
-use skat_analysis::mechanism::{absence, augen_balance, mechanisms, next_lead, null_overtake};
+use skat_analysis::mechanism::{
+    absence, augen_balance, mechanisms, next_lead, null_overtake, trumpf_left,
+};
 pub use skat_analysis::preplay::DiscardEffect;
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
@@ -51,6 +53,9 @@ pub enum PracticeFamily {
     /// The Augen a side still lacks to 61, 60 or 31 after a named last-seat
     /// card completes the trick (no card is recommended).
     AugenBalance,
+    /// The fewest and most opposing Trumpf that can remain after the
+    /// declarer's named Trumpf lead (no lead is recommended).
+    OpposingTrumpf,
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
@@ -100,8 +105,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
-/// family; 52..=55 are the higher-Trumpf family.
-pub const PRACTICE_CASES: [PracticeCase; 48] = [
+/// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
+/// opposing-Trumpf family.
+pub const PRACTICE_CASES: [PracticeCase; 52] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -152,6 +158,10 @@ pub const PRACTICE_CASES: [PracticeCase; 48] = [
     PracticeCase { index: 53 },
     PracticeCase { index: 54 },
     PracticeCase { index: 55 },
+    PracticeCase { index: 56 },
+    PracticeCase { index: 57 },
+    PracticeCase { index: 58 },
+    PracticeCase { index: 59 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -217,6 +227,34 @@ pub enum PracticeQuestion {
         /// The own Trumpf as `Action::Play`.
         action: Action,
     },
+    /// The declarer leads: the fewest or most opposing Trumpf that can remain
+    /// in the defenders' hands after the named Trumpf lead. No lead is
+    /// recommended.
+    Opposing {
+        /// The hypothetical `Action::Play` of a legal Trumpf lead.
+        action: Action,
+        /// Which bound is counted.
+        bound: TrumpfBound,
+    },
+}
+
+/// What a [`PracticeQuestion::Opposing`] counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TrumpfBound {
+    /// The fewest opposing Trumpf that can remain.
+    Fewest,
+    /// The most opposing Trumpf that can remain.
+    Most,
+}
+
+impl TrumpfBound {
+    /// The count this bound asks for.
+    pub fn count(self, t: &TrumpfLeft) -> u8 {
+        match self {
+            Self::Fewest => t.min,
+            Self::Most => t.max,
+        }
+    }
 }
 
 /// What a [`PracticeQuestion::Balance`] counts.
@@ -305,6 +343,14 @@ pub enum PracticeFeedback {
         target: BalanceTarget,
         /// The shared balance after the named card.
         balance: Option<AugenBalance>,
+    },
+    /// The proven bounds on the opposing Trumpf left; None means the card is
+    /// not a legal Trumpf lead of a declarer in a non-Ouvert Farbspiel or Grand.
+    Opposing {
+        /// What was counted.
+        bound: TrumpfBound,
+        /// The shared bounds after the named lead.
+        left: Option<TrumpfLeft>,
     },
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
@@ -414,6 +460,13 @@ impl PracticePosition {
                 target,
                 balance: match action {
                     Action::Play(card) => augen_balance(&self.view, card),
+                    _ => None,
+                },
+            },
+            PracticeQuestion::Opposing { action, bound } => PracticeFeedback::Opposing {
+                bound,
+                left: match action {
+                    Action::Play(card) => trumpf_left(&self.view, card),
                     _ => None,
                 },
             },
@@ -589,6 +642,7 @@ impl PracticePosition {
             PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
+            | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrumpfStanding { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
@@ -670,6 +724,10 @@ impl PracticeCase {
                 "trumpf-standing.changed",
                 "trumpf-standing.boundary",
                 "trumpf-standing.transfer",
+                "opposing-trumpf.intro",
+                "opposing-trumpf.changed",
+                "opposing-trumpf.boundary",
+                "opposing-trumpf.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -713,6 +771,7 @@ impl PracticeCase {
             47 => return Some(GameValue),
             48..=51 => return Some(AugenBalance),
             52..=55 => return Some(TrumpfStanding),
+            56..=59 => return Some(OpposingTrumpf),
             _ => {}
         }
         if self.index >= 12 {
@@ -791,7 +850,9 @@ impl PracticeCase {
         // declarer's decision before card play; all others are card play.
         let phase_ok = if matches!(
             definition.question,
-            PracticeQuestion::Balance { .. } | PracticeQuestion::TrumpfStanding { .. }
+            PracticeQuestion::Balance { .. }
+                | PracticeQuestion::Opposing { .. }
+                | PracticeQuestion::TrumpfStanding { .. }
         ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
@@ -809,6 +870,7 @@ impl PracticeCase {
         | PracticeQuestion::NullOvertake { action }
         | PracticeQuestion::Discard { action, .. }
         | PracticeQuestion::Balance { action, .. }
+        | PracticeQuestion::Opposing { action, .. }
         | PracticeQuestion::TrumpfStanding { action } = definition.question
             && !view.legal_actions.contains(&action)
         {
@@ -1463,6 +1525,189 @@ impl PracticeCase {
         d
     }
 
+    /// Opposing-Trumpf positions: the declarer, a Hand game, leads the fifth
+    /// trick with six cards after winning the first four. Every card the four
+    /// tricks and the proven voids need is anchored; the rest comes from the
+    /// seed and never enters the view. Reference answers are written by hand
+    /// in `docs/practice-catalogue.md`.
+    fn opposing_trumpf_definition(self, mut d: Definition) -> Definition {
+        use GameType::{Farbe, Grand};
+        use Rank::*;
+        use Seat::*;
+        use Suit::*;
+        use TrumpfBound::*;
+        let c = Card::new;
+        let set =
+            |cards: &[(Suit, Rank)]| -> CardSet { cards.iter().map(|&(s, r)| c(s, r)).collect() };
+        // (game, anchors V/M/H, four tricks V/M/H, lead, bound)
+        type Layout = (
+            GameType,
+            [&'static [(Suit, Rank)]; 3],
+            [[(Suit, Rank); 3]; 4],
+            Card,
+            TrumpfBound,
+        );
+        let (game, hands, tricks, lead, bound): Layout = match self.index {
+            // Herz, no proof: six of the 14 unseen cards are Trumpf.
+            56 => (
+                Farbe(Herz),
+                [
+                    &[
+                        (Kreuz, Ass),
+                        (Pik, Ass),
+                        (Karo, Ass),
+                        (Kreuz, Zehn),
+                        (Kreuz, Bube),
+                        (Pik, Bube),
+                        (Herz, Ass),
+                        (Herz, Zehn),
+                        (Herz, Koenig),
+                        (Pik, Zehn),
+                    ],
+                    &[
+                        (Kreuz, Sieben),
+                        (Pik, Sieben),
+                        (Karo, Sieben),
+                        (Kreuz, Neun),
+                    ],
+                    &[(Kreuz, Acht), (Pik, Acht), (Karo, Acht), (Kreuz, Dame)],
+                ],
+                [
+                    [(Kreuz, Ass), (Kreuz, Sieben), (Kreuz, Acht)],
+                    [(Pik, Ass), (Pik, Sieben), (Pik, Acht)],
+                    [(Karo, Ass), (Karo, Sieben), (Karo, Acht)],
+                    [(Kreuz, Zehn), (Kreuz, Neun), (Kreuz, Dame)],
+                ],
+                c(Kreuz, Bube),
+                Fewest,
+            ),
+            // Grand: M showed void of Bube in trick 1, so the one unseen
+            // Bube sits with H or in the Skat.
+            57 => (
+                Grand,
+                [
+                    &[
+                        (Kreuz, Bube),
+                        (Pik, Ass),
+                        (Kreuz, Ass),
+                        (Herz, Ass),
+                        (Pik, Bube),
+                        (Herz, Zehn),
+                        (Pik, Zehn),
+                        (Kreuz, Zehn),
+                        (Karo, Ass),
+                        (Karo, Zehn),
+                    ],
+                    &[
+                        (Karo, Sieben),
+                        (Pik, Sieben),
+                        (Kreuz, Sieben),
+                        (Herz, Sieben),
+                    ],
+                    &[
+                        (Karo, Bube),
+                        (Pik, Acht),
+                        (Kreuz, Acht),
+                        (Herz, Acht),
+                        (Herz, Bube),
+                    ],
+                ],
+                [
+                    [(Kreuz, Bube), (Karo, Sieben), (Karo, Bube)],
+                    [(Pik, Ass), (Pik, Sieben), (Pik, Acht)],
+                    [(Kreuz, Ass), (Kreuz, Sieben), (Kreuz, Acht)],
+                    [(Herz, Ass), (Herz, Sieben), (Herz, Acht)],
+                ],
+                c(Pik, Bube),
+                Most,
+            ),
+            // Pik: M is void of Trumpf; the two unseen Trumpf are the two
+            // Buben, so only the Skat decides whether one remains.
+            58 => (
+                Farbe(Pik),
+                [
+                    &[
+                        (Pik, Ass),
+                        (Pik, Zehn),
+                        (Karo, Ass),
+                        (Herz, Ass),
+                        (Kreuz, Bube),
+                        (Pik, Bube),
+                        (Pik, Koenig),
+                        (Pik, Dame),
+                        (Pik, Neun),
+                        (Kreuz, Ass),
+                    ],
+                    &[(Karo, Sieben), (Karo, Acht), (Karo, Neun), (Herz, Sieben)],
+                    &[
+                        (Pik, Acht),
+                        (Pik, Sieben),
+                        (Karo, Dame),
+                        (Herz, Acht),
+                        (Herz, Bube),
+                        (Karo, Bube),
+                    ],
+                ],
+                [
+                    [(Pik, Ass), (Karo, Sieben), (Pik, Acht)],
+                    [(Pik, Zehn), (Karo, Acht), (Pik, Sieben)],
+                    [(Karo, Ass), (Karo, Neun), (Karo, Dame)],
+                    [(Herz, Ass), (Herz, Sieben), (Herz, Acht)],
+                ],
+                c(Pik, Neun),
+                Most,
+            ),
+            // Karo, not used elsewhere in the family: H is void of Trumpf
+            // and M, with the Skat, holds the five unseen Trumpf.
+            _ => (
+                Farbe(Karo),
+                [
+                    &[
+                        (Karo, Ass),
+                        (Pik, Ass),
+                        (Kreuz, Ass),
+                        (Herz, Ass),
+                        (Kreuz, Bube),
+                        (Pik, Bube),
+                        (Karo, Zehn),
+                        (Karo, Koenig),
+                        (Herz, Zehn),
+                        (Kreuz, Zehn),
+                    ],
+                    &[
+                        (Karo, Sieben),
+                        (Pik, Sieben),
+                        (Kreuz, Sieben),
+                        (Herz, Sieben),
+                        (Herz, Bube),
+                        (Karo, Bube),
+                        (Karo, Dame),
+                        (Karo, Neun),
+                        (Karo, Acht),
+                    ],
+                    &[(Pik, Neun), (Pik, Acht), (Kreuz, Acht), (Herz, Acht)],
+                ],
+                [
+                    [(Karo, Ass), (Karo, Sieben), (Pik, Neun)],
+                    [(Pik, Ass), (Pik, Sieben), (Pik, Acht)],
+                    [(Kreuz, Ass), (Kreuz, Sieben), (Kreuz, Acht)],
+                    [(Herz, Ass), (Herz, Sieben), (Herz, Acht)],
+                ],
+                c(Karo, Koenig),
+                Fewest,
+            ),
+        };
+        d.declarer = Vorhand;
+        d.game = game;
+        d.anchors = hands.map(set);
+        d.played = tricks.iter().flatten().map(|&(s, r)| c(s, r)).collect();
+        d.question = PracticeQuestion::Opposing {
+            action: Action::Play(lead),
+            bound,
+        };
+        d
+    }
+
     fn definition(self) -> Result<Definition, CatalogueError> {
         if (12..20).contains(&self.index) {
             return reserved::definition(self.index);
@@ -1884,6 +2129,7 @@ impl PracticeCase {
             42..=45 => return Ok(self.druecken_definition(d)),
             48..=51 => return Ok(self.augen_balance_definition(d)),
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
+            56..=59 => return Ok(self.opposing_trumpf_definition(d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -2880,8 +3126,163 @@ mod tests {
         }
     }
 
+    // Independent reference (docs/practice-catalogue.md, opposing-Trumpf
+    // family): the bounds are written by hand and checked against a direct
+    // enumeration of every distribution of the unseen cards (hand sizes,
+    // proven voids, unknown Skat) and against alternate real deals.
+    #[test]
+    fn opposing_trumpf_cases_match_reference_and_enumeration() {
+        use GameType::{Farbe, Grand};
+        use TrumpfBound::*;
+        // (index, id, game, led card, asked bound, hand-written (fewest, most))
+        let reference = [
+            (
+                56u8,
+                "opposing-trumpf.intro",
+                Farbe(Herz),
+                Card::new(Kreuz, Bube),
+                Fewest,
+                (2u8, 5u8),
+            ),
+            (
+                57,
+                "opposing-trumpf.changed",
+                Grand,
+                Card::new(Pik, Bube),
+                Most,
+                (0, 0),
+            ),
+            (
+                58,
+                "opposing-trumpf.boundary",
+                Farbe(Pik),
+                Card::new(Pik, Neun),
+                Most,
+                (0, 1),
+            ),
+            (
+                59,
+                "opposing-trumpf.transfer",
+                Farbe(Karo),
+                Card::new(Karo, Koenig),
+                Fewest,
+                (2, 4),
+            ),
+        ];
+        let mut wires = Vec::new();
+        for (index, id, game, card, bound, (fewest, most)) in reference {
+            let case = PracticeCase { index };
+            let d = case.definition().unwrap();
+            assert_eq!(case.id(), id);
+            assert_eq!((case.seed(), case.version()), (500 + u64::from(index), 1));
+            assert_eq!(case.family(), Some(PracticeFamily::OpposingTrumpf));
+            assert_eq!(PracticeCase::find(id, 1), Some(case));
+            let action = Action::Play(card);
+            assert_eq!(d.question, PracticeQuestion::Opposing { action, bound });
+            assert_eq!(d.game, game);
+            let p = case.position().unwrap();
+            let view = p.view();
+            assert_eq!((view.seat, view.phase), (Vorhand, Phase::Spiel));
+            assert_eq!(view.hand.len(), 6);
+            assert!(view.legal_actions.contains(&action));
+            assert!(view.own_skat.is_none(), "{id}: Hand game");
+            let PracticeFeedback::Opposing { left: Some(t), .. } = p.feedback() else {
+                panic!("{id}: supported")
+            };
+            assert_eq!((t.min, t.max), (fewest, most), "{id}");
+            assert_eq!(t.none_left, most == 0);
+            assert_eq!(focus_answer(&p), Some(bound.count(&t)));
+            assert!(p.accepted_observations().is_empty(), "{id}: no step");
+
+            // Every distribution of the unseen cards over the two followers
+            // (six cards each) and the Skat (two) that respects proven voids.
+            let mut unseen: Vec<Card> = CardSet::ALL.iter().collect();
+            let mut seen = view.hand;
+            for trick in &view.tricks {
+                seen |= trick.cards.iter().copied().collect::<CardSet>();
+            }
+            unseen.retain(|c| !seen.contains(*c));
+            assert_eq!(unseen.len(), 14);
+            let trumps = game.trumps();
+            let voids = view.proven_voids();
+            let (a, b) = (Mittelhand.index(), Hinterhand.index());
+            let allowed = |seat: usize, mask: u32| {
+                (0..14).all(|i| mask >> i & 1 == 0 || !voids[seat].contains(unseen[i]))
+            };
+            let trumps_in = |mask: u32| {
+                (0..14)
+                    .filter(|i| mask >> i & 1 == 1 && trumps.contains(unseen[*i]))
+                    .count() as u8
+            };
+            let (mut lo, mut hi, mut found) = (u8::MAX, 0, 0u32);
+            for ma in (0u32..1 << 14).filter(|m| m.count_ones() == 6 && allowed(a, *m)) {
+                for mb in
+                    (0u32..1 << 14).filter(|m| m.count_ones() == 6 && m & ma == 0 && allowed(b, *m))
+                {
+                    let left = trumps_in(ma).saturating_sub(1) + trumps_in(mb).saturating_sub(1);
+                    (lo, hi, found) = (lo.min(left), hi.max(left), found + 1);
+                }
+            }
+            assert!(found > 0);
+            assert_eq!((lo, hi), (fewest, most), "{id}: enumeration of {found}");
+
+            let mut checked = 0;
+            for seed in 0..300 {
+                let Ok(deal) = d.deal(seed) else { continue };
+                let Ok(real) = d.replay_deal(deal) else {
+                    continue;
+                };
+                assert_eq!(real.view(Vorhand), *view);
+                let twin = PracticePosition {
+                    view: real.view(Vorhand),
+                    question: d.question,
+                };
+                assert_eq!(twin.feedback(), p.feedback());
+                checked += 1;
+            }
+            assert!(checked >= 100, "{id}: {checked}");
+            wires.push(serde_json::to_value(&p).unwrap());
+        }
+        for i in 0..4 {
+            for j in i + 1..4 {
+                assert_ne!(wires[i], wires[j]);
+            }
+        }
+        // The Skat alone decides in the boundary case: Fewest 0, Most 1.
+        let boundary = PracticeCase { index: 58 }.position().unwrap();
+        let ask = |bound| PracticePosition {
+            view: boundary.view.clone(),
+            question: PracticeQuestion::Opposing {
+                action: Action::Play(Card::new(Pik, Neun)),
+                bound,
+            },
+        };
+        assert_eq!(
+            (focus_answer(&ask(Fewest)), focus_answer(&ask(Most))),
+            (Some(0), Some(1))
+        );
+        // A card that is not a legal Trumpf lead, or no card, has no bounds.
+        for action in [Action::Pass, Action::Play(Card::new(Kreuz, Ass))] {
+            let q = PracticePosition {
+                view: boundary.view.clone(),
+                question: PracticeQuestion::Opposing {
+                    action,
+                    bound: Most,
+                },
+            };
+            assert_eq!(
+                q.feedback(),
+                PracticeFeedback::Opposing {
+                    bound: Most,
+                    left: None
+                }
+            );
+        }
+    }
+
     fn focus_answer(p: &PracticePosition) -> Option<u8> {
         match p.feedback() {
+            PracticeFeedback::Opposing { bound, left } => left.map(|t| bound.count(&t)),
             PracticeFeedback::Balance { target, balance } => balance.and_then(|b| target.count(&b)),
             PracticeFeedback::Discard { fact, effect } => effect.map(|e| match fact {
                 DiscardFact::Augen => e.augen,
@@ -3565,7 +3966,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 46] = [
+            const DEALS_V1: [u64; 50] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -3612,6 +4013,10 @@ mod tests {
                 3969986909874900764,
                 870715729494458032,
                 16081346452495603916,
+                14024549552309445528,
+                2098691705147192364,
+                15960301902783609660,
+                8842415848071700072,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

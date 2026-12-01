@@ -110,6 +110,11 @@ fn reference(id: &str) -> Vec<O> {
         | "trumpf-standing.changed"
         | "trumpf-standing.boundary"
         | "trumpf-standing.transfer" => vec![],
+        // Opposing Trumpf: the named lead and the tricks are the whole question.
+        | "opposing-trumpf.intro"
+        | "opposing-trumpf.changed"
+        | "opposing-trumpf.boundary"
+        | "opposing-trumpf.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }
