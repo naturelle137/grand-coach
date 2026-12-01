@@ -23,6 +23,10 @@ pub struct FreshPosition {
 }
 
 impl FreshPosition {
+    pub(crate) fn new(position: PracticePosition, family: PracticeFamily) -> Self {
+        Self { position, family }
+    }
+
     /// The permitted view and the question; feedback is a separate call.
     pub fn position(&self) -> &PracticePosition {
         &self.position
