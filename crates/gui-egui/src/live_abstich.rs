@@ -93,6 +93,7 @@ pub(crate) fn panel(
                 skat_app::LiveKind::NextLead
                     | skat_app::LiveKind::NullOvertake
                     | skat_app::LiveKind::AugenBalance
+                    | skat_app::LiveKind::NullStay
             )
     }) {
         for (key, answer) in [

@@ -4,8 +4,9 @@
 //! Absence only when proven (version 2); no strategic diagnosis or hidden-deal reconstruction.
 use serde::{Deserialize, Serialize};
 use skat_analysis::mechanism::{
-    Absence, Abstich, AugenBalance, Certainty, Mechanism, NextLead, NullOvertake, Overtake,
-    Overtaking, absence, augen_balance, mechanisms, next_lead, null_overtake,
+    Absence, Abstich, AugenBalance, Certainty, Mechanism, NextLead, NullOvertake, NullStayUnder,
+    Overtake, Overtaking, Staying, absence, augen_balance, mechanisms, next_lead, null_overtake,
+    null_stay_under,
 };
 
 use skat_analysis::mechanism::MechanismKind;
@@ -33,8 +34,11 @@ pub enum LiveKind {
     /// declarer's card, at the first or second seat (format 12).
     NullOvertake,
     /// How many Augen the own side still lacks to 61 (declarer) or 60
-    /// (defender) after a legal card at the last seat (format 13).
+    /// (defender) after a legal card at the last seat (format 14).
     AugenBalance,
+    /// Can the Null declarer, playing after this defender, still stay under
+    /// the trick (format 13).
+    NullStay,
 }
 
 /// Immutable live question identity inside a store-assigned attempt.
@@ -73,6 +77,8 @@ pub(crate) enum Proof {
     /// The Augen balance after the card, whether the acting seat is the
     /// declarer, and the declarer seat.
     Augen(AugenBalance, bool, Seat),
+    /// The Null declarer's ability to stay under after the defender's card.
+    NullStay(Staying, Seat),
 }
 
 /// The Augen the own side still lacks after the card (#569). For the declarer
@@ -120,6 +126,7 @@ impl Proof {
             Proof::NextLead(_, declarer) => declarer,
             Proof::NullOvertake(_, later) => later,
             Proof::Augen(_, _, declarer) => declarer,
+            Proof::NullStay(_, declarer) => declarer,
         }
     }
 }
@@ -173,6 +180,9 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
         }
         LiveKind::AugenBalance => {
             return PracticePosition::live_augen_balance(o.provenance.clone(), o.id.card);
+        }
+        LiveKind::NullStay => {
+            return PracticePosition::live_null_stay(o.provenance.clone(), o.id.card);
         }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
@@ -246,7 +256,7 @@ impl LiveAbstichObservation {
         let evidence = deduction(v, self.id.card, self.id.kind)
             .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
         let null = v.contract.is_some_and(|c| c.game == crate::GameType::Null);
-        if (null != (self.id.kind == LiveKind::NullOvertake))
+        if (null != matches!(self.id.kind, LiveKind::NullOvertake | LiveKind::NullStay))
             || (self.id.kind != LiveKind::Abstich
                 && (self.id.version != 1 || !asks(v, self.id.kind)))
             || evidence.map(Proof::seat) != self.id.opponent
@@ -317,7 +327,8 @@ fn eligible(v: &PlayerView) -> bool {
         && (v
             .contract
             .is_some_and(|c| !c.ouvert && !matches!(c.game, crate::GameType::Null))
-            || null_overtake_seat(v))
+            || null_overtake_seat(v)
+            || null_stay_seat(v))
 }
 
 /// The non-Ouvert Null declarer at the first or second seat of a trick.
@@ -343,6 +354,16 @@ fn asks(v: &PlayerView, kind: LiveKind) -> bool {
         question_kind(v, false) == kind
     }
 }
+/// The non-Ouvert Null defender who plays before the declarer in this trick.
+fn null_stay_seat(v: &PlayerView) -> bool {
+    let Some(declarer) = v.declarer.filter(|&d| d != v.seat) else {
+        return false;
+    };
+    let leader = v.current_trick.leader.unwrap_or(v.seat);
+    v.contract
+        .is_some_and(|c| c.game == crate::GameType::Null && !c.ouvert)
+        && (declarer.index() + 3 - leader.index()) % 3 > v.current_trick.len()
+}
 /// The question a new selection at this decision asks: the partner-overtake
 /// question for a defender answering the declarer's lead, the next-lead
 /// question for a defender playing last, the Augen question where the learner
@@ -353,6 +374,9 @@ fn question_kind(v: &PlayerView, augen: bool) -> LiveKind {
     }
     if augen_seat(v) && augen {
         return LiveKind::AugenBalance;
+    }
+    if null_stay_seat(v) {
+        return LiveKind::NullStay;
     }
     let defender = v.declarer.is_some_and(|d| d != v.seat);
     if defender && v.current_trick.len() == 1 && v.current_trick.leader == v.declarer {
@@ -379,6 +403,11 @@ fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
     if kind == LiveKind::NullOvertake {
         return null_overtake(v, card)
             .and_then(|n| Some(Proof::NullOvertake(n.outcome, *n.later.first()?)));
+    }
+    if kind == LiveKind::NullStay {
+        return null_stay_under(v, card)
+            .zip(v.declarer)
+            .map(|(n, d)| Proof::NullStay(n.outcome, d));
     }
     let found = mechanisms(v, Action::Play(card));
     if kind == LiveKind::Overtake {
@@ -415,6 +444,11 @@ fn expected(p: Proof) -> FocusAnswer {
             Overtaking::Possible => FocusAnswer::Possible,
             Overtaking::Certain => FocusAnswer::Certain,
         },
+        Proof::NullStay(o, _) => match o {
+            Staying::Never => FocusAnswer::Absent,
+            Staying::Possible => FocusAnswer::Possible,
+            Staying::Certain => FocusAnswer::Certain,
+        },
     }
 }
 
@@ -434,6 +468,7 @@ impl LiveAbstichView {
             LiveKind::NextLead => PracticeFamily::NextLead,
             LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
             LiveKind::AugenBalance => PracticeFamily::AugenBalance,
+            LiveKind::NullStay => PracticeFamily::NullDefender,
         })
     }
 }
@@ -460,6 +495,8 @@ pub struct LiveEvidence {
     pub next_lead: Option<NextLead>,
     /// Null declarer against the later defenders.
     pub null_overtake: Option<NullOvertake>,
+    /// Null defender against the declarer staying under.
+    pub null_stay: Option<NullStayUnder>,
 }
 
 /// An optional look back at the trick a settled live question was about
@@ -517,6 +554,8 @@ pub struct LiveAbstichView {
     pub null_overtake: Option<NullOvertake>,
     /// Augen the own side still lacks, revealed like `evidence`.
     pub augen: Option<LiveAugen>,
+    /// Null defender evidence about the declarer staying under, revealed like `evidence`.
+    pub null_stay: Option<NullStayUnder>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -612,6 +651,10 @@ impl Session {
                     Some(Proof::Augen(b, d, _)) => Some(LiveAugen::of(b, d)),
                     _ => None,
                 }),
+            null_stay: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::NullStay(..))))
+                .and_then(|o| null_stay_under(&o.provenance, o.id.card)),
             response: o_shown
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -685,6 +728,7 @@ impl Session {
             Proof::NullOvertake(..) => t.winner != o.provenance.seat,
             // A count has no occurrence to compare with the trick (#569).
             Proof::Augen(..) => return None,
+            Proof::NullStay(_, declarer) => t.winner != declarer,
         };
         Some(LiveCompareView {
             kind: o.id.kind,
@@ -715,6 +759,11 @@ impl Session {
                 },
                 null_overtake: if matches!(proof, Proof::NullOvertake(..)) {
                     null_overtake(&o.provenance, o.id.card)
+                } else {
+                    None
+                },
+                null_stay: if matches!(proof, Proof::NullStay(..)) {
+                    null_stay_under(&o.provenance, o.id.card)
                 } else {
                     None
                 },
@@ -1107,6 +1156,10 @@ impl LearningHistory {
     pub fn live_augen_balance_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::AugenBalance)
     }
+    /// The Null defender stay-under observations with their own denominators.
+    pub fn live_null_stay_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::NullStay)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -1161,6 +1214,7 @@ mod practice_offer_tests {
             next_lead: None,
             null_overtake: None,
             augen: None,
+            null_stay: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,
