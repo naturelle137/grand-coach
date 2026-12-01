@@ -645,6 +645,12 @@ reports the remaining Augen to 61 for the declarer and 60 and 31 for the
 defenders, without recommending a move. With an unknown Skat the declarer
 remainder is an upper bound, since the Skat could reduce it.
 
+`mechanism::declarer_trumpf(view)` gives a leading defender the exact minimum
+and maximum Trumpf currently held by the declarer in non-Ouvert Farbspiel or
+Grand. It respects proven voids, hand sizes and the unknown Skat, and keeps
+the partner's cards separate. It refuses other positions and makes no claim
+about the best lead.
+
 `mechanism::trumpf_left(view, card)` gives, for the declarer's legal Trumpf
 lead in non-Ouvert Farbspiel or Grand, the fewest and most opposing Trumpf
 that can remain in the defenders' hands after both followers have answered,
