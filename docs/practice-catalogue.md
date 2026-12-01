@@ -381,3 +381,22 @@ The separate [reserved validation](validation54.md) uses eight additional
 identities outside `PRACTICE_CASES`. They never enter these public sequences.
 Format 5 retains their explicit protocol/build/exposure/timestamp and verbatim
 response metadata without granting novelty to migrated history.
+
+## Seeded fresh side-Ass positions (#584)
+
+`practice_deals::side_ass_position(seed, trump)` gives practice in a fresh
+deal for the side-Ass theme (`PracticeFamily::SideCardVulnerability`) without
+a catalogue case. It draws the deal of `seed` (then `seed + 1` and so on, at
+most 64 deals), plays it with the baseline opponent on every seat and takes
+the declarer's leads of a non-Trumpf Ass in Farbspiel or Grand (no Null, no
+Ouvert) whose Abstich question is supported: possible or certain by
+`mechanisms`, or absent by `absence`. The seed picks one such lead of the
+deal. `trump` limits the game to one Farbspiel; `None` is returned when no
+deal yields a position, never a guess. The same arguments always give the
+same position.
+
+The result holds only the declarer's permitted view, the Abstich question and
+the family; answer, seed and hidden cards are not stored. Tests compare the
+answer with an enumeration of all compatible distributions (possible,
+certain and absent occur, in several trump suits). Sessions, learning history
+and the catalogue are unchanged; the module is not yet offered in the app.

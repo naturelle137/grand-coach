@@ -63,6 +63,8 @@ mod training;
 
 /// Legal versioned permitted-view cases for future focused practice.
 pub mod practice_catalogue;
+/// Seeded fresh positions for the side-Ass theme.
+pub mod practice_deals;
 mod view;
 
 pub use coach::{
