@@ -363,7 +363,10 @@ fn live_excludes_open_god_practice_ouvert_null_other_phase_forced_and_final_seat
                     d,
                     vec![
                         Action::Hand,
-                        Action::Announce(Announcement::plain(GameType::Null)),
+                        Action::Announce(Announcement {
+                            ouvert: true,
+                            ..Announcement::plain(GameType::Null)
+                        }),
                     ],
                     vec![],
                 );
