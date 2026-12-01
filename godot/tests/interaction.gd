@@ -1848,7 +1848,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "PartnerOvertaking", "NextLead", "NullOvertaking"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "PartnerOvertaking", "NextLead", "NullOvertaking", "PartnerLead"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1874,6 +1874,12 @@ func learning_flow(lang: String) -> void:
 			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
 			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
 			assert(text.text.contains(table.texts.tr_key("godot-focus-null-overtake-prompt-note")))
+			choices[1].pressed.emit()
+		elif focus["entry"]["question"].has("PartnerLead"):
+			# Possible, certain, absent: the changed case (declarer without Trumpf, every unseen Trumpf higher) is certain.
+			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
+			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
+			assert(text.text.contains(table.texts.tr_key("godot-focus-partner-lead-prompt-note")))
 			choices[1].pressed.emit()
 		elif not focus["entry"]["question"].has("Consequence"):
 			# Pre-play families: the hand-derived answers of the changed case.
@@ -1919,6 +1925,11 @@ func learning_flow(lang: String) -> void:
 			assert(overtake["given"] == "Certain" and overtake["given"] == overtake["expected"] and focus["feedback"]["NullOvertake"]["outcome"] == "Certain")
 			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-null-overtake-certain")) and text.text.contains(table.texts.tr_key("godot-focus-null-overtake-note")))
 			assert(not text.text.contains(table.texts.tr_key("godot-focus-null-overtake-absent")))
+		if family == "PartnerLead":
+			var takes: Dictionary = focus["entry"]["action"]["Answer"]
+			assert(takes["given"] == "Certain" and takes["given"] == takes["expected"] and focus["feedback"]["PartnerLead"] == "Certain")
+			assert(focus["observation"] == null and text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-certain")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-note")))
+			assert(not text.text.contains(table.texts.tr_key("godot-focus-partner-lead-absent")))
 		if family == "Druecken":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-druecken-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("suit-karo")) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
@@ -1936,7 +1947,7 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
-		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "Druecken" or family == "AugenBalance") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "Druecken" or family == "AugenBalance" or family == "PartnerLead") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330

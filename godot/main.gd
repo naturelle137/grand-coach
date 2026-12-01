@@ -43,7 +43,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "PartnerLead": "focus-partner-lead"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -465,7 +465,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("PartnerLead"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -495,6 +495,9 @@ func _focus_show() -> void:
 					extra.add_child(choice)
 		if question.has("NullOvertake"):
 			for choice in [["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("PartnerLead"):
+			for choice in [["godot-focus-partner-lead-possible", "Possible"], ["godot-focus-partner-lead-certain", "Certain"], ["godot-focus-partner-lead-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		if question.has("Consequence"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
@@ -538,6 +541,9 @@ func _focus_show() -> void:
 	elif question.has("NullOvertake"):
 		lines.append(texts.tr_key("godot-focus-question-null-overtake", {"card": _card(int(question["NullOvertake"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-null-overtake-prompt-note"))
+	elif question.has("PartnerLead"):
+		lines.append(texts.tr_key("godot-focus-question-partner-lead", {"card": _card(int(question["PartnerLead"]["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-partner-lead-prompt-note"))
 	else:
 		var q: Dictionary = question["Consequence"]
 		lines.append(texts.tr_key("focus-question-abstich" if q["kind"] == "Abstich" else "focus-question-overtake", {"card": _card(int(q["action"]["Play"]))}))
@@ -583,6 +589,11 @@ func _focus_show() -> void:
 				lines.append(texts.tr_key({"Never": "godot-focus-null-overtake-absent", "Possible": "godot-focus-null-overtake-possible", "Certain": "godot-focus-null-overtake-certain"}[overtake["outcome"]]))
 				lines.append(texts.tr_key("godot-focus-null-overtake-evidence", {"unseen": _card_count(overtake["higher_unseen"]), "cards": _card_count(overtake["higher_possible"])}))
 			lines.append(texts.tr_key("godot-focus-null-overtake-note"))
+		elif feedback.has("PartnerLead"):
+			var takes = feedback["PartnerLead"]
+			if takes != null:
+				lines.append(texts.tr_key({"Absent": "godot-focus-partner-lead-absent", "Possible": "godot-focus-partner-lead-possible", "Certain": "godot-focus-partner-lead-certain"}[takes]))
+			lines.append(texts.tr_key("godot-focus-partner-lead-note"))
 		elif feedback.has("Consequences"):
 			if view["expected"] != null:
 				lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[view["expected"]]))
