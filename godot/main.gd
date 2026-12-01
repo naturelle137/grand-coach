@@ -540,6 +540,10 @@ func _focus_show() -> void:
 	elif question.has("TrumpfStanding"):
 		lines.append(texts.tr_key("godot-focus-question-standing", {"card": _card(int(question["TrumpfStanding"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-standing-note"))
+	elif question.has("TrickSafety"):
+		var safety: Dictionary = question["TrickSafety"]
+		lines.append(texts.tr_key({"Any": "godot-focus-question-safety-any", "Higher": "godot-focus-question-safety-higher", "Trumping": "godot-focus-question-safety-trumping"}[safety["aspect"]], {"card": _card(int(safety["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-safety-note"))
 	elif question.has("Opposing"):
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
@@ -589,6 +593,8 @@ func _focus_show() -> void:
 			lines.append_array(_focus_balance_feedback(feedback["Balance"]))
 		elif feedback.has("TrumpfStanding"):
 			lines.append_array(_focus_standing_feedback(int(question["TrumpfStanding"]["action"]["Play"]), feedback["TrumpfStanding"]))
+		elif feedback.has("TrickSafety"):
+			lines.append_array(_focus_safety_feedback(int(question["TrickSafety"]["action"]["Play"]), view["expected"], feedback["TrickSafety"]["facts"]))
 		elif feedback.has("Opposing"):
 			var left = feedback["Opposing"]["left"]
 			if left != null:
@@ -656,6 +662,22 @@ func _focus_standing_feedback(card: int, standing: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-standing-exact", args))
 	else:
 		lines.append(texts.tr_key("godot-focus-why-standing-skat", args))
+	return lines
+
+# Trick safety: the answer and only the unseen cards that could beat the named
+# card; no card is recommended.
+func _focus_safety_feedback(card: int, expected: Variant, facts: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if facts == null:
+		return lines
+	if expected != null:
+		lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[expected]))
+	var args := {"card": _card(card)}
+	args["cards"] = _focus_cards(int(facts["higher_unseen"]))
+	lines.append(texts.tr_key("godot-focus-safety-higher-unseen" if int(facts["higher_unseen"]) != 0 else "godot-focus-safety-higher-none", args))
+	args["cards"] = _focus_cards(int(facts["trumps_unseen"]))
+	lines.append(texts.tr_key("godot-focus-safety-trumps-unseen" if int(facts["trumps_unseen"]) != 0 else "godot-focus-safety-trumps-none", args))
+	lines.append(texts.tr_key("godot-focus-safety-note-after"))
 	return lines
 
 # Hand structure and game value: a permitted pre-play view of one seat, the

@@ -1938,6 +1938,12 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-balance-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-balance-61", {"card": table._card(int(focus["entry"]["question"]["Balance"]["action"]["Play"]))})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-balance-declarer", {"augen": 24, "trick": table.texts.tr_key("godot-focus-balance-trick-won"), "lacks": 37})))
+		if family == "TrickSafety":
+			# Changed case: Karo Ass in a Herz game; nothing is higher, only Stechen is possible.
+			var asked_safety: Dictionary = focus["entry"]["question"]["TrickSafety"]
+			assert(asked_safety["aspect"] == "Trumping" and focus["expected"] == "Possible")
+			assert(text.text.contains(table.texts.tr_key("godot-focus-question-safety-trumping", {"card": table._card(int(asked_safety["action"]["Play"]))})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table.texts.tr_key("focus-possible")) and text.text.contains(table.texts.tr_key("godot-focus-safety-higher-none")) and text.text.contains(table.texts.tr_key("godot-focus-safety-note-after")))
 		if family == "OpposingTrumpf":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-opposing-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-opposing-most", {"card": table._card(int(focus["entry"]["question"]["Opposing"]["action"]["Play"]))})))
