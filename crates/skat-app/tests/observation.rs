@@ -150,6 +150,12 @@ fn reference(id: &str) -> Vec<O> {
         | "trick-news.changed"
         | "trick-news.boundary"
         | "trick-news.transfer" => vec![],
+        // Follow suit: the own hand, the earlier tricks, the voids and the
+        // unknown Skat are the question; no single accepted set follows.
+        | "follow-suit.intro"
+        | "follow-suit.changed"
+        | "follow-suit.boundary"
+        | "follow-suit.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

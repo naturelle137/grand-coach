@@ -434,6 +434,37 @@ position with a card on the table or without a completed trick has no news. The
 observation step is omitted: the trick and the own hand are the whole question,
 so no accepted set follows from the evidence. No efficacy claim is made.
 
+A seventeenth family, follow suit (seeds 576-579, revision 1), is the viewer's
+whole view before a lead in a non-Ouvert Farbspiel or Grand
+(`skat_analysis::following::can_follow`). Every case is a Hand game, so the
+Skat is unknown and counts as a place for the unseen cards. For a named side
+suit and a named seat after the viewer, the question asks whether that seat can
+still follow: **possible**, **certain** or **absent**, over every distribution
+that fits the viewer's own hand, the earlier tricks, the voids they show, the
+hand sizes and the unknown Skat. Unlike the public-reading family the own
+cards are an input. The feedback reports evidence only: the cards of the suit
+the viewer has not seen and the status of both other seats; it recommends no
+lead and says nothing of what a seat will play. The answer reuses
+`FocusAnswer::Possible`, `Certain` and `Absent`, so stored histories need no
+migration and reopen unchanged. The cases are fixed positions, so the same
+case always gives the same prompt and feedback, whichever hidden cards a seed
+completes. The observation step is omitted: the own hand, the earlier tricks,
+the voids and the Skat together are the question, so no accepted set follows
+from the evidence.
+
+| Stable ID | Seed | Role / game / viewer | Independent answer and reason |
+| --- | --- | --- | --- |
+| `follow-suit.intro` | 576 | Introduction / Grand, V leads, Kreuz; asks H | V led Kreuz Ass, M played the 7, H discarded Herz 7 (no Kreuz): H **absent**. V holds 10, König and Dame; the 9 and the 8 are unseen and fit M or the Skat, so M is possible (it may hold both, one or neither). |
+| `follow-suit.changed` | 577 | Changed / Herz, V leads, Pik; asks H | V led Pik Ass, M discarded Karo 8 (no Pik), H played the 7. V holds 10 and König; Dame, 9 and 8 are unseen. M is void and the Skat holds at most two cards, so H holds at least one: **certain**. M is absent. |
+| `follow-suit.boundary` | 578 | Boundary / Kreuz, V leads, Karo; asks H | V led Karo Ass, M discarded Pik 8 (no Karo), H played the 7. V holds 10, König, Dame and 9: a single card, the 8, is unseen. Only H or the Skat can hold it: H **possible**, not certain, because of the Skat. M is absent. |
+| `follow-suit.transfer` | 579 | Changed / Pik (not used elsewhere); M is a defender who won the trick and leads; Karo; asks V | V led Karo 7, M took it with Ass, H discarded Kreuz 8 (no Karo). M holds 10 and König; Dame, 9 and 8 are unseen. H is void and M's hand is known, so only V or the Skat can hold them, the Skat at most two: V **certain**. H is absent. Another game, another seat and another Trumpf suit. |
+
+The tests check the status of both other seats by hand, count every
+distribution of the unseen cards over the two other seats and the Skat that
+respects the proven voids, and replay 300 alternate hidden deals that complete
+the same anchors: view, prompt and feedback are identical, and no real hand
+contradicts an absent or certain status. No efficacy claim is made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -553,6 +584,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Public reading | none: the step is omitted |
 | Null suit exposure | none: the step is omitted |
 | Last trick news | none: the step is omitted |
+| Follow suit | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 

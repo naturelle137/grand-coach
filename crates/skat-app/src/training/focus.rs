@@ -258,6 +258,12 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
         PracticeFeedback::TrickNews(n) => n
             .as_ref()
             .map(|n| FocusAnswer::Count(crate::practice_catalogue::trick_news::seats_with_news(n))),
+        // The named seat's exact status from the leader's whole view.
+        PracticeFeedback::FollowSuit(e) => e.as_ref().map(|e| match e.answer() {
+            Following::Absent => FocusAnswer::Absent,
+            Following::Possible => FocusAnswer::Possible,
+            Following::Certain => FocusAnswer::Certain,
+        }),
         PracticeFeedback::Opposing { bound, left } => {
             left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
         }
@@ -460,7 +466,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::NullOvertake { .. }
         | PracticeQuestion::NullStay { .. }
         | PracticeQuestion::NullExposure { .. }
-        | PracticeQuestion::PublicReading { .. } => !matches!(
+        | PracticeQuestion::PublicReading { .. }
+        | PracticeQuestion::FollowSuit { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

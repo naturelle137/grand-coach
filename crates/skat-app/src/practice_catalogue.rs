@@ -4,12 +4,14 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod follow_suit;
 mod null_defender;
 mod null_exposure;
 mod public_reading;
 mod reserved;
 pub(crate) mod trick_news;
 mod trumpf_standing;
+pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
 pub use reserved::{RESERVED_CASES, ValidationSet};
 
@@ -77,6 +79,9 @@ pub enum PracticeFamily {
     /// What the last completed trick newly proved about the other two seats,
     /// asked of the leading seat (no card is recommended).
     TrickNews,
+    /// Whether a named seat can still follow a named side suit before the
+    /// viewer leads, from the whole permitted view (no card is recommended).
+    FollowSuit,
 }
 
 impl PracticeFamily {
@@ -126,8 +131,8 @@ const SIDE_CERTAIN: u8 = 20;
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
 /// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
 /// the public-reading family; 68..=71 are the Null suit-exposure family;
-/// 72..=75 are the trick-news family.
-pub const PRACTICE_CASES: [PracticeCase; 68] = [
+/// 72..=75 are the trick-news family; 76..=79 are the follow-suit family.
+pub const PRACTICE_CASES: [PracticeCase; 72] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -198,6 +203,10 @@ pub const PRACTICE_CASES: [PracticeCase; 68] = [
     PracticeCase { index: 73 },
     PracticeCase { index: 74 },
     PracticeCase { index: 75 },
+    PracticeCase { index: 76 },
+    PracticeCase { index: 77 },
+    PracticeCase { index: 78 },
+    PracticeCase { index: 79 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -301,6 +310,16 @@ pub enum PracticeQuestion {
     TrickNews {
         /// Number of completed tricks; the trick asked about is the last.
         completed: u8,
+    },
+    /// Before a lead: can the named seat still follow the named side suit,
+    /// from the whole view of the leader (own cards, earlier tricks, voids and
+    /// the unknown Skat)? Answered by ability only (possible, certain or
+    /// absent). No card is recommended.
+    FollowSuit {
+        /// The side suit.
+        suit: Suit,
+        /// The seat asked about.
+        seat: Seat,
     },
 }
 
@@ -433,6 +452,10 @@ pub enum PracticeFeedback {
     /// What the last completed trick newly proved; None means the position is
     /// no lead after a completed trick of a non-Ouvert, non-Null game.
     TrickNews(Option<skat_analysis::trick_news::TrickNews>),
+    /// The exact follow status of both other seats; None means the position
+    /// is not a lead of a non-Ouvert game, the suit is Trumpf, or the named
+    /// seat is the viewer.
+    FollowSuit(Option<follow_suit::FollowEvidence>),
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -597,6 +620,9 @@ impl PracticePosition {
             }
             PracticeQuestion::NullExposure { suit } => {
                 PracticeFeedback::NullExposure(null_exposure::exposure(&self.view, suit))
+            }
+            PracticeQuestion::FollowSuit { suit, seat } => {
+                PracticeFeedback::FollowSuit(follow_suit::evidence(&self.view, suit, seat))
             }
             PracticeQuestion::PublicReading { suit, seat } => {
                 PracticeFeedback::PublicReading(public_reading::evidence(&self.view, suit, seat))
@@ -779,6 +805,7 @@ impl PracticePosition {
             | PracticeQuestion::TrumpfStanding { .. }
             | PracticeQuestion::NullExposure { .. }
             | PracticeQuestion::PublicReading { .. }
+            | PracticeQuestion::FollowSuit { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -879,6 +906,10 @@ impl PracticeCase {
                 "trick-news.changed",
                 "trick-news.boundary",
                 "trick-news.transfer",
+                "follow-suit.intro",
+                "follow-suit.changed",
+                "follow-suit.boundary",
+                "follow-suit.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -927,6 +958,7 @@ impl PracticeCase {
             64..=67 => return Some(PublicReading),
             68..=71 => return Some(NullExposure),
             72..=75 => return Some(TrickNews),
+            76..=79 => return Some(FollowSuit),
             _ => {}
         }
         if self.index >= 12 {
@@ -1011,6 +1043,7 @@ impl PracticeCase {
                 | PracticeQuestion::TrumpfStanding { .. }
                 | PracticeQuestion::NullExposure { .. }
                 | PracticeQuestion::PublicReading { .. }
+                | PracticeQuestion::FollowSuit { .. }
         ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
@@ -2293,6 +2326,7 @@ impl PracticeCase {
             64..=67 => return Ok(public_reading::definition(self.index, d)),
             68..=71 => return Ok(null_exposure::definition(self.index, d)),
             72..=75 => return Ok(trick_news::definition(self.index, d)),
+            76..=79 => return Ok(follow_suit::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -4129,7 +4163,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 66] = [
+            const DEALS_V1: [u64; 70] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4196,6 +4230,10 @@ mod tests {
                 15077173440878831944,
                 6897266020520649228,
                 8742431017377667504,
+                9350223573541463412,
+                2905786605337789104,
+                5631345177157572372,
+                14227680415652353840,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
