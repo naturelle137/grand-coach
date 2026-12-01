@@ -38,6 +38,7 @@ pub mod policy;
 pub mod preplay;
 pub mod sampling;
 mod trick;
+pub mod trick_augen;
 pub mod two_stage;
 
 pub use analysis::{

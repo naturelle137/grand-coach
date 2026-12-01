@@ -645,6 +645,16 @@ reports the remaining Augen to 61 for the declarer and 60 and 31 for the
 defenders, without recommending a move. With an unknown Skat the declarer
 remainder is an upper bound, since the Skat could reduce it.
 
+`trick_augen::trick_augen(view, card)` gives the second seat, for a legal
+hypothetical card in non-Ouvert Farbspiel or Grand, the smallest and largest
+Augen of the completed trick and, separately, for each side that can win it
+(absent when it cannot). The last seat's legal replies (following is forced)
+are enumerated from the permitted view: own cards, played cards, proven voids,
+hand sizes, the own known discard and the unknown Skat decide, by the Hall
+check shared with `mechanism`. It recommends no card and predicts no reply.
+Refused (`None`): other seats, Null, Ouvert, illegal cards, inconsistent
+views. Checked against enumeration of every compatible distribution.
+
 `mechanism::trumpf_left(view, card)` gives, for the declarer's legal Trumpf
 lead in non-Ouvert Farbspiel or Grand, the fewest and most opposing Trumpf
 that can remain in the defenders' hands after both followers have answered,
