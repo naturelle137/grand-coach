@@ -36,7 +36,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
     );
     let (declarer, game, hands, trick): Layout = match index {
         // Herz, V declarer leads the Kreuz Ass: M follows, H does not.
-        68 => (
+        72 => (
             Vorhand,
             Farbe(Herz),
             [
@@ -59,7 +59,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
         ),
         // Herz, V declarer leads the Herz Ass: M follows, H plays Kreuz 7. All
         // eleven Trumpf are anchored with V and M, so H holds none.
-        69 => (
+        73 => (
             Vorhand,
             Farbe(Herz),
             [
@@ -89,7 +89,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             [(Herz, Ass), (Herz, Koenig), (Kreuz, Sieben)],
         ),
         // Grand, V declarer leads the Kreuz Ass and both follow.
-        70 => (
+        74 => (
             Vorhand,
             Grand,
             [
@@ -241,7 +241,7 @@ mod tests {
         // in seat order after the viewer, answer)
         let reference: [Reference; 4] = [
             (
-                68,
+                72,
                 "trick-news.intro",
                 Vorhand,
                 Farbe(Herz),
@@ -250,7 +250,7 @@ mod tests {
                 1,
             ),
             (
-                69,
+                73,
                 "trick-news.changed",
                 Vorhand,
                 Farbe(Herz),
@@ -259,7 +259,7 @@ mod tests {
                 2,
             ),
             (
-                70,
+                74,
                 "trick-news.boundary",
                 Vorhand,
                 Grand,
@@ -268,7 +268,7 @@ mod tests {
                 0,
             ),
             (
-                71,
+                75,
                 "trick-news.transfer",
                 Mittelhand,
                 Farbe(Karo),
@@ -407,13 +407,13 @@ mod tests {
     #[test]
     fn refuses_positions_that_are_not_a_lead_after_a_trick() {
         for pop in [true, false] {
-            let mut d = PracticeCase { index: 68 }.definition().unwrap();
+            let mut d = PracticeCase { index: 72 }.definition().unwrap();
             if pop {
                 d.played.pop();
             } else {
                 d.played.clear();
             }
-            let view = d.replay(568).unwrap().view(Vorhand);
+            let view = d.replay(572).unwrap().view(Vorhand);
             let ask = PracticePosition {
                 view,
                 question: PracticeQuestion::TrickNews { completed: 1 },

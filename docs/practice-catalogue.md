@@ -371,7 +371,37 @@ feedback are identical, and no real hand contradicts an absent or certain
 status. The observation step is omitted: the played cards, the seat order and
 the own hand together are the question, so no accepted set follows from the
 evidence. No efficacy claim is made.
-A fifteenth family, what the last trick newly proved (seeds 568-571,
+A fifteenth family, Null suit exposure (seeds 568-571, revision 1), is the
+non-Ouvert Null declarer's view before the first lead (Vorhand leads; a later
+declarer lead cannot occur, because a Null declarer who wins a trick has lost)
+(`skat_analysis::null_exposure::null_low_lead_exposure`). The question names
+one held suit and asks whether a defender can hold an unseen card lower (Null
+order 7 8 9 10 Bube Dame König Ass) than every own card of that suit:
+**possible** (some compatible distributions), **certain** (every one) or
+**absent** (none). Unseen excludes the own hand and the own known Skat; an
+unknown Skat of a Hand game may hold any two unseen cards. The answer reuses
+`FocusAnswer::{Possible, Certain, Absent}`, so stored histories reopen
+unchanged. The feedback reports only the lowest own card, the unseen lower
+cards and the exposure; it says nothing about the third seat's reply, later
+tricks or losing the game, and recommends no card.
+
+| Stable ID | Seed | Role / game | Independent answer and reason |
+| --- | --- | --- | --- |
+| `null-exposure.intro` | 568 | Introduction / Null, V declarer, Skat known (Pik Ass, Herz Ass); Karo | Lowest own Karo is the 9; Karo 7 and 8 are unseen. The Skat is known, so both lie in the defenders' hands: **certain**. |
+| `null-exposure.changed` | 569 | Changed / Null, V declarer, Skat known (Karo 7, Karo 8); Karo | Lowest own Karo is the 9, and the two lower Karo are the own discard, so nothing lower is unseen: **absent**. |
+| `null-exposure.boundary` | 570 | Boundary / Null Hand, V declarer; Kreuz | Lowest own Kreuz is the 8; only the Kreuz 7 is lower and it may lie in the unknown Skat or with a defender: **possible**. |
+| `null-exposure.transfer` | 571 | Changed / Null Hand (an unknown Skat with a certain answer), V declarer; Pik | Another suit. Lowest own Pik is the 10; Pik 7, 8 and 9 are lower and the Skat holds at most two of them, so at least one lies with a defender: **certain**. |
+
+The tests check the four answers by hand, enumerate every placement of the
+unseen cards the view allows (every pair for an unknown Skat, none for a known
+one) and replay 300 alternate hidden deals that complete the same anchors:
+view, prompt and feedback are identical and the number of lower cards in the
+real defender hands never leaves the enumerated range and reaches both of its
+ends (0 and 1 in the boundary case). The observation step is omitted: the own
+cards and the own discard are the whole question, so no accepted set follows
+from the evidence. No efficacy claim is made.
+
+A sixteenth family, what the last trick newly proved (seeds 572-575,
 revision 1), is the view of the seat that leads after a completed trick
 (`skat_analysis::trick_news::trick_news`). It asks one exact count per case: for
 how many of the **other two seats** the trick proved something new, either a
@@ -390,10 +420,10 @@ and recommends no card.
 
 | Stable ID | Seed | Role / game / viewer | Independent answer and reason |
 | --- | --- | --- | --- |
-| `trick-news.intro` | 568 | Introduction / Herz, V declarer; V leads Kreuz Ass | M plays Kreuz 7, H plays Pik 8 and so has no Kreuz: a new void. V holds Herz Ass, 10, König and the Pik Bube, so seven Trumpf are unseen (three Buben, Herz Dame, 9, 8, 7); each of M and H can hold 0 to 7 before and after the trick (M may still keep a Kreuz, so all seven can lie with it). Only H is news: **1**. |
-| `trick-news.changed` | 569 | Changed / Herz, V declarer; V leads Herz Ass | M follows with the König, H plays Kreuz 7 and so has no Trumpf. Six Trumpf are unseen (Herz Dame, 9, 8, 7, the Herz and Karo Bube) and lie with M or in the Skat (two cards at most), so M holds **4** to 6. Before the trick M could hold 0 to 7; the König alone would make it 0 to 6. H: a new void in Trumpf and 0 to 0. Both seats are news: **2**. |
-| `trick-news.boundary` | 570 | Boundary / Grand, V declarer; V leads Kreuz Ass | M follows with the König, H with the 7: no void is proven. V holds the Kreuz and Pik Bube, so the Herz and Karo Bube are unseen and each of M and H can hold 0 to 2 before and after. Nothing is news: **0**. |
-| `trick-news.transfer` | 571 | Changed / Karo (not used elsewhere in the family), H declarer, viewer M (a defender) | V leads the Pik Ass; M, void in Pik, wins with Karo 7 and leads; H plays Kreuz 7 and so has no Pik. All six unseen Pik lie with V or in the Skat, so V holds at least four of them and at most five of its nine cards are Trumpf (0 to 5 instead of 0 to 7). Seven Trumpf are unseen, and H's nine cards can hold at most seven non-Trumpf non-Pik cards, so H holds at least **2** Trumpf (2 to 7). H is a new void and a moved range, V a moved range: **2**. |
+| `trick-news.intro` | 572 | Introduction / Herz, V declarer; V leads Kreuz Ass | M plays Kreuz 7, H plays Pik 8 and so has no Kreuz: a new void. V holds Herz Ass, 10, König and the Pik Bube, so seven Trumpf are unseen (three Buben, Herz Dame, 9, 8, 7); each of M and H can hold 0 to 7 before and after the trick (M may still keep a Kreuz, so all seven can lie with it). Only H is news: **1**. |
+| `trick-news.changed` | 573 | Changed / Herz, V declarer; V leads Herz Ass | M follows with the König, H plays Kreuz 7 and so has no Trumpf. Six Trumpf are unseen (Herz Dame, 9, 8, 7, the Herz and Karo Bube) and lie with M or in the Skat (two cards at most), so M holds **4** to 6. Before the trick M could hold 0 to 7; the König alone would make it 0 to 6. H: a new void in Trumpf and 0 to 0. Both seats are news: **2**. |
+| `trick-news.boundary` | 574 | Boundary / Grand, V declarer; V leads Kreuz Ass | M follows with the König, H with the 7: no void is proven. V holds the Kreuz and Pik Bube, so the Herz and Karo Bube are unseen and each of M and H can hold 0 to 2 before and after. Nothing is news: **0**. |
+| `trick-news.transfer` | 575 | Changed / Karo (not used elsewhere in the family), H declarer, viewer M (a defender) | V leads the Pik Ass; M, void in Pik, wins with Karo 7 and leads; H plays Kreuz 7 and so has no Pik. All six unseen Pik lie with V or in the Skat, so V holds at least four of them and at most five of its nine cards are Trumpf (0 to 5 instead of 0 to 7). Seven Trumpf are unseen, and H's nine cards can hold at most seven non-Trumpf non-Pik cards, so H holds at least **2** Trumpf (2 to 7). H is a new void and a moved range, V a moved range: **2**. |
 
 The tests check the four answers and the eight ranges by hand, enumerate every
 distribution of the unseen cards over the two hands and the Skat that respects
@@ -454,7 +484,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all fifteen families plus the original fixed
+The existing training entry offers all sixteen families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -521,6 +551,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Opposing Trumpf | none: the step is omitted |
 | Null defender | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Public reading | none: the step is omitted |
+| Null suit exposure | none: the step is omitted |
 | Last trick news | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
@@ -559,7 +590,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance higher-Trumpf, opposing-Trumpf, Null defender, public-reading and trick-news families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf, Null defender, public-reading and Null suit-exposure and trick-news families are Godot-only.
 
 ## Starting from a settled live question
 

@@ -2091,6 +2091,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::AugenBalance,
         PracticeFamily::TrumpfStanding,
         PracticeFamily::OpposingTrumpf,
+        PracticeFamily::NullExposure,
         PracticeFamily::NullDefender,
         PracticeFamily::PublicReading,
         PracticeFamily::TrickNews,
