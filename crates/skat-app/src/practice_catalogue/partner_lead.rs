@@ -27,7 +27,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
     let c = Card::new;
     let set = |cards: &[(Suit, Rank)]| -> CardSet { cards.iter().map(|&(s, r)| c(s, r)).collect() };
     let card = match index {
-        56 => {
+        68 => {
             d.game = Grand;
             d.declarer = Mittelhand;
             d.anchors[0] = set(&[
@@ -80,7 +80,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Kreuz, Acht)
         }
-        57 => {
+        69 => {
             d.game = Farbe(Karo);
             d.declarer = Hinterhand;
             d.anchors[0] = set(&[
@@ -136,7 +136,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Karo, Sieben)
         }
-        58 => {
+        70 => {
             d.game = Farbe(Pik);
             d.declarer = Hinterhand;
             d.anchors[0] = set(&[
@@ -192,7 +192,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Pik, Zehn)
         }
-        59 => {
+        71 => {
             d.game = Farbe(Herz);
             d.declarer = Mittelhand;
             d.anchors[0] = set(&[
@@ -250,7 +250,7 @@ pub(super) fn definition(index: u8, mut d: Definition) -> Definition {
             ];
             c(Herz, Neun)
         }
-        _ => unreachable!("partner-lead cases are 56..=59"),
+        _ => unreachable!("partner-lead cases are 68..=71"),
     };
     d.question = PracticeQuestion::PartnerLead {
         action: Action::Play(card),
@@ -355,7 +355,7 @@ mod tests {
         // (index, id, game, declarer, acting seat, lead, hand-written answer)
         let reference = [
             (
-                56u8,
+                68u8,
                 "partner-lead.intro",
                 GameType::Grand,
                 Mittelhand,
@@ -365,7 +365,7 @@ mod tests {
                 CaseRole::Introduction,
             ),
             (
-                57,
+                69,
                 "partner-lead.changed",
                 GameType::Farbe(Karo),
                 Hinterhand,
@@ -375,7 +375,7 @@ mod tests {
                 CaseRole::Changed,
             ),
             (
-                58,
+                70,
                 "partner-lead.boundary",
                 GameType::Farbe(Pik),
                 Hinterhand,
@@ -385,7 +385,7 @@ mod tests {
                 CaseRole::Boundary,
             ),
             (
-                59,
+                71,
                 "partner-lead.transfer",
                 GameType::Farbe(Herz),
                 Mittelhand,
@@ -502,7 +502,7 @@ mod tests {
     // the partner. The class is Possible only because of that one card.
     #[test]
     fn boundary_is_decided_by_one_unseen_card_in_the_skat() {
-        let case = PracticeCase { index: 58 };
+        let case = PracticeCase { index: 70 };
         let p = case.position().unwrap();
         let view = p.view();
         let game = GameType::Farbe(Pik);
@@ -533,13 +533,13 @@ mod tests {
 
     #[test]
     fn unsupported_questions_have_no_class() {
-        let p = PracticeCase { index: 56 }.position().unwrap();
+        let p = PracticeCase { index: 68 }.position().unwrap();
         let view = p.view();
         assert_eq!(feedback(view, Action::Pass), None);
         // Not in the hand, so not a legal lead.
         assert_eq!(feedback(view, Action::Play(Card::new(Kreuz, Ass))), None);
         // The declarer's own view and a trick already begun have no class.
-        let case = PracticeCase { index: 57 };
+        let case = PracticeCase { index: 69 };
         let d = case.definition().unwrap();
         let game = d.replay(case.seed()).unwrap();
         assert_eq!(
