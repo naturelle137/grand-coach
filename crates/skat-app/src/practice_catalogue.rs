@@ -454,6 +454,16 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a live Null defender stay-under question (#568).
+    pub(crate) fn live_null_stay(view: PlayerView, card: Card) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::NullStay {
+                action: Action::Play(card),
+            },
+        }
+    }
+
     /// Historical acting seat's view. Unknown Skat remains unknown.
     pub fn view(&self) -> &PlayerView {
         &self.view

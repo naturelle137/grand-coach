@@ -25,6 +25,7 @@ func run() -> void:
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
 		await null_overtake_flow(lang)
+		await null_stay_flow(lang)
 		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
@@ -885,6 +886,92 @@ func null_overtake_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-null.cfg", "user://interaction-null-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Null defender decision before the declarer (#568): reached by passing
+# every bid until an opponent declares a non-Ouvert Null, then asked in both
+# languages, answered, with the practice offer and the look back at the trick.
+func null_stay_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-null-stay.cfg"
+	table.learning_path = "user://interaction-null-stay-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = null
+	# Seed 73 of a twelve-game series with Kontra/Re has an opponent's Null
+	# (found with the adapter test of the same question).
+	table.series_free = false
+	table.series_games = 12
+	table.kontra_re = true
+	table.mode = "Levels"
+	table.levels = ["Easy", "Easy"]
+	for seed in [73]:
+		table.seed_value = seed
+		table._start_series()
+		var deadline := Time.get_ticks_msec() + 60000
+		while view == null and Time.get_ticks_msec() < deadline:
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			var now: Dictionary = JSON.parse_string(table.app.view())
+			if now["opponent_to_move"]:
+				continue
+			var plays = now["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if now["declarer"] != null and int(now["declarer"]) != 0 and plays.size() >= 2 and now["contract"] is Dictionary \
+					and str(now["contract"]["game"]) == "Null" and not now["contract"]["ouvert"] \
+					and not now["current_trick"].any(func(t): return int(t["player"]) == int(now["declarer"])):
+				view = now
+			elif not now["legal_actions"].is_empty():
+				table._act({"Act": "Pass" if now["legal_actions"].has("Pass") else now["legal_actions"][0]})
+			elif now["can_next_game"]:
+				table._act("NextGame")
+			else:
+				break
+		if view != null:
+			break
+	assert(view != null, "no Null defender decision in the fixed series")
+	table._show()
+	assert(entry.visible and entry.get_node("Abstich").text == texts.tr_key("godot-null-stay-start"))
+	entry.get_node("Abstich").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "NullStay" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-null-stay-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	assert(abstich["null_stay"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-null-stay-prompt-note")))
+	press(table, texts.tr_key("godot-focus-null-stay-possible"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["response"] != null or abstich["observation"] != null)
+	if abstich["observation"] != null and abstich["observation"]["pending"]:
+		press(table, texts.tr_key("quiz-skip"))
+		abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["response"] != null and abstich["null_stay"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-focus-null-stay-note")) and not shown.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-null-stay-title")))
+	for key in ["godot-null-stay-start", "godot-live-response-null-stay-other", "godot-learning-null-stay", "godot-learning-null-stay-observations", "godot-compare-stay-yes", "godot-compare-stay-no"]:
+		assert(texts.tr_key(key, {"kind": "x", "seat": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "responses": 1, "chosen": 1, "matching": 1, "unaided": 1, "unaided_matching": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-null-stay-" + lang + ".png")
+	await check_live_practice(table, abstich, "NullDefender", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-null-stay.cfg", "user://interaction-null-stay-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
@@ -2522,10 +2609,10 @@ func compare_flow(lang: String) -> void:
 			assert(text.contains(texts.tr_key("godot-compare-winner", {"seat": table._seat_name(compare["winner"])})))
 			assert(text.contains(texts.tr_key("godot-compare-trick", {"cards": played})), text)
 			assert(not text.contains("%"))
-			for kind in ["abstich", "overtake", "next-lead", "null"]:
+			for kind in ["abstich", "overtake", "next-lead", "null", "stay"]:
 				for suffix in ["yes", "no"]:
 					assert(texts.tr_key("godot-compare-%s-%s" % [kind, suffix], {"seat": "x"}) != "godot-compare-%s-%s" % [kind, suffix])
-		var key: String = {"Abstich": "abstich", "Overtake": "overtake", "NextLead": "next-lead", "NullOvertake": "null"}[compare["kind"]]
+		var key: String = {"Abstich": "abstich", "Overtake": "overtake", "NextLead": "next-lead", "NullOvertake": "null", "NullStay": "stay"}[compare["kind"]]
 		var outcome: String = texts.tr_key("godot-compare-%s-%s" % [key, "yes" if compare["occurred"] else "no"], {"seat": table._seat_name(compare["id"]["opponent"])})
 		assert(dialogue.get_node("Text").text.contains(outcome))
 		if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
