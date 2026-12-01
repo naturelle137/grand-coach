@@ -30,7 +30,8 @@
 //! observation responses of catalogue sessions ([`crate::ObservationEntry`]),
 //! stored apart from the answers; format 9 adds the partner-overtake kind of live
 //! observations; format 10 adds the observation responses of live questions
-//! ([`crate::LiveObservationEntry`]); the next save writes version 10.
+//! ([`crate::LiveObservationEntry`]); format 11 adds the next-lead kind of live
+//! questions (older files migrate unchanged); the next save writes version 11.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -48,10 +49,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 10;
+pub const LEARNING_FORMAT: u32 = 11;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, LEARNING_FORMAT];
+pub const LEARNING_FORMATS_READ: [u32; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, LEARNING_FORMAT];
 
 /// Most events one history holds. Further events are refused, never
 /// replacing older ones; [`LearningSummary::full`] reports it.
@@ -413,6 +414,14 @@ impl LearningHistory {
         if self.format < 10 && !self.live_observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
+        if self.format < 11
+            && self
+                .live_abstich
+                .iter()
+                .any(|e| e.observation.id.kind == crate::LiveKind::NextLead)
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
         if self.format < 9
             && self
                 .live_abstich
@@ -468,7 +477,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=9 => {
+            5..=10 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -615,6 +624,9 @@ impl LearningHistory {
             observation_responses: self.observation_counts(),
             live_observation_responses: self.live_observation_counts(crate::LiveKind::Abstich),
             overtake_observation_responses: self.live_observation_counts(crate::LiveKind::Overtake),
+            next_lead_observation_responses: self
+                .live_observation_counts(crate::LiveKind::NextLead),
+            live_next_lead: self.live_next_lead_summary().map(|r| r.1),
             rows,
             totals,
             responses,
@@ -894,6 +906,13 @@ pub struct LearningSummary {
     /// Observation responses of live partner-overtaking questions (#546).
     #[serde(default)]
     pub overtake_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live next-lead questions (#556).
+    #[serde(default)]
+    pub next_lead_observation_responses: crate::training::ObservationCounts,
+    /// Live next-lead answers: unaided, then assisted; own denominators,
+    /// counts only (#556).
+    #[serde(default)]
+    pub live_next_lead: [crate::MechanismCounts; 2],
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.

@@ -280,6 +280,16 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a live next-lead question (#556).
+    pub(crate) fn live_next_lead(view: PlayerView, card: Card) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::NextLead {
+                action: Action::Play(card),
+            },
+        }
+    }
+
     /// Historical acting seat's view. Unknown Skat remains unknown.
     pub fn view(&self) -> &PlayerView {
         &self.view

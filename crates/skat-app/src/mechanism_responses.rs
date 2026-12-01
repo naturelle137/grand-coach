@@ -25,6 +25,9 @@ pub enum MechanismResponse {
     FalsePresence,
     /// Merely possible asserted for certain evidence.
     UnderstatedCertainty,
+    /// A different exact answer than the analysis (who leads next and where
+    /// the declarer plays); no mismatch taxonomy, no diagnosis.
+    Incorrect,
     /// Missing or incompatible evidence; no diagnosis.
     Unsupported,
     /// Presented, not settled.
@@ -94,6 +97,9 @@ pub struct MechanismCounts {
     pub false_presence: u32,
     /// Possible for certain.
     pub understated: u32,
+    /// A different exact next-lead answer (live question only).
+    #[serde(default)]
+    pub incorrect: u32,
     /// Answers without compatible evidence.
     pub unsupported: u32,
     /// No settlement recorded.
@@ -123,6 +129,7 @@ impl MechanismCounts {
                     DeniedPossibility => self.denied += 1,
                     FalsePresence => self.false_presence += 1,
                     UnderstatedCertainty => self.understated += 1,
+                    Incorrect => self.incorrect += 1,
                     _ => unreachable!(),
                 }
             }
