@@ -118,6 +118,42 @@ enumeration of every compatible distribution), in
 `crates/gui-godot/tests/adapter.rs` and in `godot/tests/interaction.gd`
 `null_overtake_flow` (German and English).
 
+## Can the declarer still stay under? (#568)
+
+A fifth question (`LiveKind::NullStay`) is asked of the non-Ouvert Null
+**defender** who plays before the declarer in the trick (first seat, or second
+seat behind the partner's lead): for any legal hypothetical card, can the
+declarer still play a legal card that does not take the trick - possible,
+certain or absent? Entry, selection, help, skip, return, stale-command refusal,
+privacy and the observation step are those above; the answers are the three
+conditional ones (the next-lead and count answers are refused). The exact result
+is `skat_analysis::mechanism::null_stay_under` on the defender's permitted view
+(`Absent` is `Staying::Never`), over every consistent distribution of the hidden
+cards including an unknown Skat, never a sample. When the partner plays between
+the learner's card and the declarer, `outcome` counts the declarer staying under
+after every legal partner card. The identity's target is the declarer. The
+wording states what is able to happen, never a good or bad card; being able is
+not choosing. The declarer, a defender playing after the declarer, Null Ouvert
+and every other mode are unsupported. The practice offer after settlement is the
+`NullDefender` family; the observation step is offered only where the catalogue
+position names observations. Godot asks it with its own start, title and
+response texts; egui offers no answer buttons.
+
+History format 13 adds the `NullStay` kind: its observations persist in the same
+list with their own summary (`LearningHistory::live_null_stay_summary`;
+`LearningSummary::live_null_stay` and `null_stay_observation_responses`) and
+denominators. Older files migrate unchanged and cannot contain the kind; a
+`NullStay` entry in a file older than format 13, or in a non-Null game, is
+refused as provenance. Godot shows one overview line per row without
+percentages. The look back at the played trick covers it: the question's event
+occurred when the declarer did not take the trick.
+
+It is checked in `live_abstich_tests.rs` (fixtures for each defender position,
+help/skip/return/stale, unsupported modes, persistence and migration, and 400
+seeded random positions against the enumeration of every compatible
+distribution), in `crates/gui-godot/tests/adapter.rs` and in
+`godot/tests/interaction.gd` `null_stay_flow` (German and English).
+
 ## Looking back at the played trick (#558)
 
 Live questions end at the answer. After a **settled, supported** question
@@ -129,7 +165,7 @@ learner's answer and its category, the evidence the question had, the trick as
 played (seats and cards) and its winner, and whether what the question asked
 about occurred: the named seat played a Trumpf (Abstich), took the trick from
 the declarer (partner overtaking), the winner is the exact next leader (next
-lead) or a defender took the Null declarer's trick. If any other action is
+lead) or a defender took the Null declarer's trick or the Null declarer stayed under a defender's card. If any other action is
 played, nothing is offered; unsettled, skipped and unsupported questions,
 practice, training, God Mode, open display and recordings never create one.
 
@@ -276,3 +312,21 @@ persisted restart and minimum window size. Godot (`godot/tests/interaction.gd`) 
 `live-abstich-{entry,candidate,answer,help,skip,unsupported,return,overview}-{de,en}`
 scenarios and narrow answer views. These are technical checks, never learner
 research or a release campaign.
+
+## Question from a replayed decision (#576)
+
+In the Godot recording window a recorded own card decision that supports an
+existing live kind (Abstich, partner overtaking, next lead, Null overtaking)
+offers that question on request. `ReplayCoach` builds it from the historical
+permitted view alone (`replay_coach.rs`, `live_abstich.rs::replay_question`)
+with the recorded card; bidding, Skat, forced, Ouvert and every other
+unsupported decision offer nothing. Evidence and settlement are the live
+ones (`LiveEvidence`, `MechanismResponse`) and stay withheld until an answer,
+help or skip. The answer is neither stored in the learning history nor counted
+in any denominator, because the learner may already know the outcome; the
+window says so. Opening, skipping, closing and selecting another decision
+leave the recording, the live series and the scores unchanged. Hidden-deal
+changes with the same view change nothing, and open-display and God Mode
+recordings use the same closed view. Tests: `crates/skat-app/tests/replay_question.rs`,
+`replay_coach.rs` (hidden-deal substitution), `crates/gui-godot/tests/adapter.rs`
+and `godot/tests/replay_question.gd` (German and English).

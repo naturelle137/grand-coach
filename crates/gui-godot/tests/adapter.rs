@@ -1201,6 +1201,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
                 skat_app::LiveKind::NextLead => PracticeFamily::NextLead,
                 skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
+                skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -2662,6 +2663,81 @@ fn live_null_overtake_question_travels_as_plain_data_and_hides_the_outcome_until
 }
 
 #[test]
+fn live_null_stay_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
+    use skat_app::{Action, GameType, LiveAbstichAction, LiveKind};
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // An opponent's non-Ouvert Null, defended by the human before the declarer.
+    let before_declarer = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        v.declarer.is_some_and(|d| d != skat_app::PlayerId::HUMAN)
+            && plays >= 2
+            && v.contract
+                .is_some_and(|c| c.game == GameType::Null && !c.ouvert)
+            && !v.current_trick.iter().any(|t| Some(t.player) == v.declarer)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| before_declarer(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-null-stay"));
+    {
+        let permitted = view(&adapter);
+        assert!(before_declarer(&permitted));
+        adapter
+            .execute_json(&command(Command::StartLiveAbstich))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::NullStay);
+        let mut found = None;
+        for &card in &q.candidates {
+            adapter
+                .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+                .unwrap();
+            let selected = open(&adapter).unwrap();
+            if !selected.unsupported {
+                found = Some(selected);
+                break;
+            }
+        }
+        let selected = found.expect("every legal card of this decision is supported");
+        let id = selected.id.unwrap();
+        assert_eq!(
+            id.opponent,
+            permitted.declarer.map(|_| id.opponent.unwrap())
+        );
+        assert!(selected.null_stay.is_none() && selected.response.is_none());
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        assert!(!adapter.live_abstich_json().contains("\"outcome\""));
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+            .unwrap();
+        let shown = open(&adapter)
+            .unwrap()
+            .null_stay
+            .expect("help reveals the evidence");
+        assert_eq!(shown.card, id.card);
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                id,
+                LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
+            )))
+            .unwrap();
+        assert!(open(&adapter).unwrap().response.is_some());
+        assert_eq!(
+            adapter.live_practice_family_json(),
+            Some("\"NullDefender\"".to_string())
+        );
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_null_stay"][1]["presented"], 1);
+    }
+}
+
+#[test]
 fn live_compare_is_the_session_view_offered_once_the_played_trick_is_complete() {
     use skat_app::{FocusAnswer, LiveAbstichAction, LiveKind};
     let mut found = false;
@@ -2748,4 +2824,71 @@ fn live_compare_is_the_session_view_offered_once_the_played_trick_is_complete() 
         break;
     }
     assert!(found, "no supported live question in 99 seeds");
+}
+
+/// #576: a recorded decision opens its supported question through the
+/// adapter; the wire equals the direct `ReplayCoach` and nothing is stored.
+#[test]
+fn replayed_question_equals_the_direct_result_and_stores_nothing() {
+    let mut recording: skat_app::GameRecording = serde_json::from_str(include_str!(
+        "../../skat-app/tests/fixtures/recordings/herz.json"
+    ))
+    .unwrap();
+    recording.context.number = 2;
+    recording.context.dealer = skat_app::PlayerId(0);
+    let dir = temp_file("replay-question").with_file_name("question.json");
+    std::fs::write(&dir, serde_json::to_vec(&recording).unwrap()).unwrap();
+    let history_path = temp_file("replay-question-history");
+    let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+    adapter.use_learning_file(history_path.clone());
+    adapter.open_recording(&dir).unwrap();
+    let mut direct =
+        skat_app::ReplayCoach::open(&recording, skat_app::Budget::INTERACTIVE).unwrap();
+    let summary = adapter.learning_summary_json();
+    let live = view(&adapter);
+    let mut settled = 0;
+    for i in 0..direct.decisions().len() {
+        adapter.replay_select(Some(i)).unwrap();
+        direct.select(Some(i));
+        let wire = coach_json(&adapter);
+        assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+        if wire["coach"]["question_offer"].is_null() {
+            assert!(!adapter.replay_question_open().unwrap());
+            continue;
+        }
+        assert!(
+            wire["coach"]["question"].is_null(),
+            "closed until requested"
+        );
+        assert!(adapter.replay_question_open().unwrap());
+        assert!(direct.open_question());
+        let answer = if wire["coach"]["question_offer"] == "NextLead" {
+            r#"{"Answer":{"NextLead":{"leader":"Vorhand","declarer_position":1}}}"#
+        } else {
+            r#"{"Answer":"Possible"}"#
+        };
+        assert!(
+            !adapter
+                .replay_question_respond("\"Observe\"")
+                .is_ok_and(|b| b)
+        );
+        assert!(adapter.replay_question_respond(answer).unwrap());
+        assert!(direct.respond_question(serde_json::from_str(answer).unwrap()));
+        let wire = coach_json(&adapter);
+        assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+        assert!(!wire["coach"]["question"]["response"].is_null());
+        assert!(adapter.replay_question_respond("\"Close\"").unwrap());
+        assert!(coach_json(&adapter)["coach"]["question"].is_null());
+        settled += 1;
+    }
+    assert!(settled >= 2, "next lead and Abstich are offered");
+    assert_eq!(adapter.learning_summary_json(), summary);
+    assert_eq!(view(&adapter), live);
+    assert!(
+        !history_path.exists()
+            || skat_app::LearningHistory::open_local(&history_path)
+                .unwrap()
+                .live_abstich_entries()
+                .is_empty()
+    );
 }
