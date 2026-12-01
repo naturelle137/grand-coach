@@ -84,9 +84,14 @@ pub(crate) fn panel(
     if v.assisted {
         ui.label(i.t("live-abstich-assisted"));
     }
-    // The next-lead question is asked in the Godot frontend only.
+    // The next-lead and Null overtaking questions are asked in the Godot frontend only.
     if let Some(id) = v.id.filter(|id| {
-        id.opponent.is_some() && v.response.is_none() && id.kind != skat_app::LiveKind::NextLead
+        id.opponent.is_some()
+            && v.response.is_none()
+            && !matches!(
+                id.kind,
+                skat_app::LiveKind::NextLead | skat_app::LiveKind::NullOvertake
+            )
     }) {
         for (key, answer) in [
             ("focus-possible", FocusAnswer::Possible),

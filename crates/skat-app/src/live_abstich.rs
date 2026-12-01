@@ -4,7 +4,8 @@
 //! Absence only when proven (version 2); no strategic diagnosis or hidden-deal reconstruction.
 use serde::{Deserialize, Serialize};
 use skat_analysis::mechanism::{
-    Absence, Abstich, Certainty, Mechanism, NextLead, Overtake, absence, mechanisms, next_lead,
+    Absence, Abstich, Certainty, Mechanism, NextLead, NullOvertake, Overtake, Overtaking, absence,
+    mechanisms, next_lead, null_overtake,
 };
 
 use skat_analysis::mechanism::MechanismKind;
@@ -28,6 +29,9 @@ pub enum LiveKind {
     /// Which seat leads next and where the declarer plays, for a defender
     /// playing last in the trick (format 11).
     NextLead,
+    /// Can a defender playing later still take the trick from the Null
+    /// declarer's card, at the first or second seat (format 12).
+    NullOvertake,
 }
 
 /// Immutable live question identity inside a store-assigned attempt.
@@ -60,6 +64,9 @@ pub(crate) enum Proof {
     /// The exact next leader and the declarer's position; the seat is the
     /// declarer, never part of the answer.
     NextLead(NextLead, Seat),
+    /// The Null declarer's card against the later defenders: the outcome and
+    /// the first later defender (the full evidence is recomputed for display).
+    NullOvertake(Overtaking, Seat),
 }
 
 impl Proof {
@@ -69,6 +76,7 @@ impl Proof {
             Proof::Absent(a) => a.seat,
             Proof::Overtake(o) => o.partner,
             Proof::NextLead(_, declarer) => declarer,
+            Proof::NullOvertake(_, later) => later,
         }
     }
 }
@@ -116,6 +124,9 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
         LiveKind::Overtake => MechanismKind::Overtake,
         LiveKind::NextLead => {
             return PracticePosition::live_next_lead(o.provenance.clone(), o.id.card);
+        }
+        LiveKind::NullOvertake => {
+            return PracticePosition::live_null_overtake(o.provenance.clone(), o.id.card);
         }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
@@ -181,8 +192,10 @@ impl LiveAbstichObservation {
         }
         let evidence = deduction(v, self.id.card, self.id.kind)
             .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
-        if (self.id.kind != LiveKind::Abstich
-            && (self.id.version != 1 || question_kind(v) != self.id.kind))
+        let null = v.contract.is_some_and(|c| c.game == crate::GameType::Null);
+        if (null != (self.id.kind == LiveKind::NullOvertake))
+            || (self.id.kind != LiveKind::Abstich
+                && (self.id.version != 1 || question_kind(v) != self.id.kind))
             || evidence.map(Proof::seat) != self.id.opponent
             || (evidence.is_none() && (self.given.is_some() || self.assisted || self.skipped))
         {
@@ -246,13 +259,26 @@ fn eligible(v: &PlayerView) -> bool {
             .count()
             > 1
         && v.declarer_cards.is_none()
-        && v.contract
+        && (v
+            .contract
             .is_some_and(|c| !c.ouvert && !matches!(c.game, crate::GameType::Null))
+            || null_overtake_seat(v))
+}
+
+/// The non-Ouvert Null declarer at the first or second seat of a trick.
+fn null_overtake_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game == crate::GameType::Null && !c.ouvert)
+        && v.declarer == Some(v.seat)
+        && v.current_trick.len() < 2
 }
 /// The question a new selection at this decision asks: the partner-overtake
 /// question for a defender answering the declarer's lead, the next-lead
 /// question for a defender playing last, otherwise Abstich.
 fn question_kind(v: &PlayerView) -> LiveKind {
+    if null_overtake_seat(v) {
+        return LiveKind::NullOvertake;
+    }
     let defender = v.declarer.is_some_and(|d| d != v.seat);
     if defender && v.current_trick.len() == 1 && v.current_trick.leader == v.declarer {
         LiveKind::Overtake
@@ -269,6 +295,10 @@ fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
         return next_lead(v, Action::Play(card))
             .zip(v.declarer)
             .map(|(n, d)| Proof::NextLead(n, d));
+    }
+    if kind == LiveKind::NullOvertake {
+        return null_overtake(v, card)
+            .and_then(|n| Some(Proof::NullOvertake(n.outcome, *n.later.first()?)));
     }
     let found = mechanisms(v, Action::Play(card));
     if kind == LiveKind::Overtake {
@@ -299,6 +329,11 @@ fn expected(p: Proof) -> FocusAnswer {
             Certainty::Certain => FocusAnswer::Certain,
         },
         Proof::NextLead(n, _) => FocusAnswer::NextLead(n),
+        Proof::NullOvertake(o, _) => match o {
+            Overtaking::Never => FocusAnswer::Absent,
+            Overtaking::Possible => FocusAnswer::Possible,
+            Overtaking::Certain => FocusAnswer::Certain,
+        },
     }
 }
 
@@ -316,6 +351,7 @@ impl LiveAbstichView {
             LiveKind::Abstich => PracticeFamily::SideCardVulnerability,
             LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
             LiveKind::NextLead => PracticeFamily::NextLead,
+            LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
         })
     }
 }
@@ -341,6 +377,8 @@ pub struct LiveAbstichView {
     pub overtake: Option<Overtake>,
     /// Exact next leader and the declarer's position, revealed like `evidence`.
     pub next_lead: Option<NextLead>,
+    /// Null declarer evidence against the later defenders, revealed like `evidence`.
+    pub null_overtake: Option<NullOvertake>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -418,6 +456,10 @@ impl Session {
                     Some(Proof::NextLead(n, _)) => Some(n),
                     _ => None,
                 }),
+            null_overtake: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::NullOvertake(..))))
+                .and_then(|o| null_overtake(&o.provenance, o.id.card)),
             response: o_shown
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -805,6 +847,10 @@ impl LearningHistory {
     pub fn live_overtake_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::Overtake)
     }
+    /// The Null overtaking observations with their own denominators.
+    pub fn live_null_overtake_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::NullOvertake)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -857,6 +903,7 @@ mod practice_offer_tests {
             absence: None,
             overtake: None,
             next_lead: None,
+            null_overtake: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,
