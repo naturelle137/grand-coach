@@ -939,7 +939,7 @@ func augen_flow(lang: String) -> void:
 		table._show()
 		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-title")))
 	for key in ["godot-augen-start", "godot-augen-amount", "godot-augen-submit", "godot-augen-skat-not-counted", "godot-learning-augen", "godot-augen-question-declarer", "godot-augen-question-defender", "godot-augen-result-declarer", "godot-augen-result-defender"]:
-		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "card": "x", "lacking": 1, "own": 1, "trick": 1}) != key, "missing text " + key + " in " + lang)
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "card": "x", "lacks": 1, "count": 1, "trick": 1}) != key, "missing text " + key + " in " + lang)
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		table.get_node("TrainingWindow").hide()
 		await show_dialogue(table)

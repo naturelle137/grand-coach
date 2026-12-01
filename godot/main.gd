@@ -3399,7 +3399,7 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("godot-focus-next-lead-note"))
 	var augen = abstich["augen"]
 	if augen != null:
-		lines.append(texts.tr_key("godot-augen-result-declarer" if augen["declarer"] else "godot-augen-result-defender", {"lacking": int(augen["lacking"]), "own": int(augen["own_augen"]), "trick": int(augen["trick_augen"])}))
+		lines.append(texts.tr_key("godot-augen-result-declarer" if augen["declarer"] else "godot-augen-result-defender", {"lacks": int(augen["lacking"]), "count": int(augen["own_augen"]), "trick": int(augen["trick_augen"])}))
 		if augen["skat_not_counted"]:
 			lines.append(texts.tr_key("godot-augen-skat-not-counted"))
 		lines.append(texts.tr_key("godot-augen-note"))
