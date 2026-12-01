@@ -307,7 +307,39 @@ anchors: view, prompt and feedback are identical. The observation step is
 omitted: the named lead and the tricks are the whole question, so no accepted
 set follows from the evidence. No efficacy claim is made.
 
-A thirteenth family, declarer trick safety (seeds 560-563, revision 1), has the
+A thirteenth family, Null defender (seeds 560-563, revision 1), is the role
+change of the Null family: the acting seat is a defender of a non-Ouvert Null
+Hand game who plays before the declarer
+(`skat_analysis::mechanism::null_stay_under`; H is the declarer in every case,
+the Skat stays unknown). It asks whether the declarer can still **stay under**,
+that is play a legal card that does not take the trick: **possible** (in some
+distribution that fits the view), **certain** (in every one) or **absent** (in
+none). In Null the declarer must follow suit, so only the led suit's cards
+matter: with no card of it, or with one that does not beat the best card on
+the table, the declarer stays under. The answer reuses the Possible / Certain /
+Absent `FocusAnswer`, so stored histories reopen unchanged. The feedback
+reports the ability only: no card is recommended and every other legal card
+stays valid.
+
+| Stable ID | Seed | Role / position | Independent answer and reason |
+| --- | --- | --- | --- |
+| `null-defender.intro` | 560 | Introduction / V leads Pik 9 in trick 2, M between | Trick 1: V led Pik 10, M discarded Karo 7 (void in Pik), H followed Pik 7. V holds Pik 8 and 9; Bube, Dame, König and Ass are unseen, all higher than the 9. M cannot hold one, the Skat holds at most two, so H holds at least two of them and none stays under: **absent**. |
+| `null-defender.changed` | 561 | Changed / V leads the Pik Ass in trick 1, M between | V holds Pik 8, 9 and Ass; the unseen Pik (7, 10, Bube, Dame, König) are all lower than the Ass. Whatever H holds or whatever M plays, H stays under: **certain**. |
+| `null-defender.boundary` | 562 | Boundary / V leads Pik 9 in trick 2, M between | Same trick 1; V holds Pik 9, Bube and Dame. Unseen are the Pik 8, König and Ass. M is void, so H holds at least one of them. H stays under only if its Pik cards are just the 8 (König and Ass in the Skat); the 8 may equally lie in the Skat, or H may hold a higher card: **possible**. The one lower unseen card, which may be in the Skat, makes it possible rather than absent. |
+| `null-defender.transfer` | 563 | Transfer / other defender M, Herz (not used above), H void | Trick 1: V led Herz 10, M followed Herz 9, H discarded Pik 7 (H is void in Herz); V led Herz 8 and M, playing second, holds Herz 7 and Dame. Whatever Herz the unseen cards are, H has none and stays under: **certain**, because of the void and not because of a high card. |
+
+The tests check the four answers by hand, enumerate every placement of the led
+suit's unseen cards over the partner, the declarer and the Skat (respecting the
+published voids and hand sizes) and require the same answer, then replay 300
+alternate hidden deals that complete the same anchors: view, prompt, feedback
+and accepted observations are identical, and the real declarer hands stay under
+in every deal (certain), in none (absent) or in some (possible). The
+observation step is offered where the answer follows from the shown evidence:
+the seat order, the own cards of the led suit, the led suit's table cards and the
+void-proving pair (the changed case has no table card, so own hand and seat
+order). No efficacy claim is made.
+
+A fourteenth family, declarer trick safety (seeds 564-567, revision 1), has the
 declarer in Farbspiel or Grand name one legal own card, leading or playing
 second, and asks whether a later defender can still beat the trick, from
 `skat_analysis::trick_safety::trick_safety`. Each case asks one aspect: any
@@ -323,10 +355,10 @@ other legal card stays valid.
 
 | Stable ID | Seed | Role / game / acting seat | Asked | Independent answer and reason |
 | --- | --- | --- | --- | --- |
-| `trick-safety.intro` | 560 | Introduction / Grand, V declarer, Skat known; V leads Kreuz Ass | any | V holds all four Buben and the Kreuz Ass: no Kreuz card is higher and no Trumpf is outside, so no defender can beat it: **absent**. |
-| `trick-safety.changed` | 561 | Changed / Herz, V declarer, Skat known; V leads Karo Ass | Stechen | V holds Karo Ass, 10, König, Dame and 9; only Karo 8 and 7 are outside. No Karo card is higher, but one defender may hold neither and then play a Herz or a Bube: **possible**. |
-| `trick-safety.boundary` | 562 | Boundary / Grand Hand game, V declarer; V leads Karo Zehn | higher | All Buben are own, so only a higher Karo card matters. The Karo Ass is the one unseen beating card and may lie in the unknown Skat: **possible**. |
-| `trick-safety.transfer` | 563 | Changed / Karo, M declarer, Skat known; V led Pik 7, M plays Pik Zehn | any | Another Farbspiel and another seat, second position, so only H plays later. The Pik Ass is the one higher Pik card and is in V's or H's hand; H may also be void in Pik and trump: **possible**. |
+| `trick-safety.intro` | 564 | Introduction / Grand, V declarer, Skat known; V leads Kreuz Ass | any | V holds all four Buben and the Kreuz Ass: no Kreuz card is higher and no Trumpf is outside, so no defender can beat it: **absent**. |
+| `trick-safety.changed` | 565 | Changed / Herz, V declarer, Skat known; V leads Karo Ass | Stechen | V holds Karo Ass, 10, König, Dame and 9; only Karo 8 and 7 are outside. No Karo card is higher, but one defender may hold neither and then play a Herz or a Bube: **possible**. |
+| `trick-safety.boundary` | 566 | Boundary / Grand Hand game, V declarer; V leads Karo Zehn | higher | All Buben are own, so only a higher Karo card matters. The Karo Ass is the one unseen beating card and may lie in the unknown Skat: **possible**. |
+| `trick-safety.transfer` | 567 | Changed / Karo, M declarer, Skat known; V led Pik 7, M plays Pik Zehn | any | Another Farbspiel and another seat, second position, so only H plays later. The Pik Ass is the one higher Pik card and is in V's or H's hand; H may also be void in Pik and trump: **possible**. |
 
 The tests check the four answers by hand and replay 300 alternate hidden deals
 that complete the same anchors: the view, prompt and feedback are identical
@@ -386,7 +418,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all thirteen families plus the original fixed
+The existing training entry offers all fourteen families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -451,6 +483,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Augen balance | none: the step is omitted |
 | Higher Trumpf still out | none: the step is omitted |
 | Opposing Trumpf | none: the step is omitted |
+| Null defender | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
@@ -488,8 +521,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance, higher-Trumpf and trick-safety families are Godot-only.
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf and opposing-Trumpf families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf, Null defender and trick-safety families are Godot-only.
 
 ## Starting from a settled live question
 
