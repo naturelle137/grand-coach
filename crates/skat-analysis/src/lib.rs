@@ -23,6 +23,7 @@
 //! Semantics, budgets and measured latency: `docs/analysis.md`.
 
 mod analysis;
+pub mod augen_target;
 pub mod baseline;
 mod budget;
 pub mod counting;
