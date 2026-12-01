@@ -633,3 +633,32 @@ the compatible distributions; for the opening lead (about 43 million
 distributions) they enumerate every possible Skat, since the split of the
 other 20 cards never changes who can beat the card. Sessions, learning history
 and the catalogue are unchanged; the module is not yet offered in the app.
+
+## Seeded fresh Augen balance, next-lead and Drücken positions (#615)
+
+`practice_deals_more::{augen_balance_position, next_lead_position,
+druecken_position}(seed)` give practice in a fresh deal for
+`PracticeFamily::AugenBalance`, `NextLead` and `Druecken` without a catalogue
+case. Each draws the deal of `seed` (then `seed + 1` and so on, at most 64
+deals) and plays it with the baseline opponent on every seat. The seed picks
+one moment of the deal:
+
+- Augen balance and next lead: a seat (declarer or defender) plays the last
+  card of a Farbspiel or Grand trick (no Null, no Ouvert). The question names
+  one legal card; for the balance the seed also names the target (declarer to
+  61, defenders to 60 or to 31) among those with an exact count (the
+  declarer's count is not exact without a known own Skat).
+- Drücken: the declarer's twelve-card view. The question names one legal
+  discard, a game (one of four Farbspiele or Grand) and the fact (Augen of
+  the discard or side suits left open). Hand games have no such view and yield
+  no position. No discard or game is recommended.
+
+A position is only returned when `augen_balance`, `next_lead` or
+`discard_effect` supports the question; otherwise `None`. The same seed always
+gives the same position. The result is the `FreshPosition` of #584: the
+acting seat's permitted view, the question and the family; answer, seed and
+hidden cards are not stored. Tests compare the answers over a fixed seed range
+with independent calculations (hand-written Augen values, trick winner by seat
+order, side suits left in the rest of the hand) and check that the answers,
+targets, seats and games vary. Sessions, learning history and the catalogue
+are unchanged; the module is not yet offered in the app.

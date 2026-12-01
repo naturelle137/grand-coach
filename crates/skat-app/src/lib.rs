@@ -65,6 +65,8 @@ mod training;
 pub mod practice_catalogue;
 /// Seeded fresh positions for the side-Ass theme.
 pub mod practice_deals;
+/// Seeded fresh positions for the Augen balance, next-lead and Drücken families.
+pub mod practice_deals_more;
 /// Seeded fresh positions for the Null declarer's overtake question.
 pub mod practice_deals_null;
 /// Seeded fresh positions for partner overtaking.
