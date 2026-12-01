@@ -90,8 +90,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// 29..=31 are the pre-play hand-structure and game-value families; 32 and 33
 /// are the Pik-Farbspiel pair of the side-card family; 34..=37 are the
 /// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
-/// Drücken family.
-pub const PRACTICE_CASES: [PracticeCase; 38] = [
+/// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
+/// hand-structure and game-value families.
+pub const PRACTICE_CASES: [PracticeCase; 40] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -132,6 +133,8 @@ pub const PRACTICE_CASES: [PracticeCase; 38] = [
     PracticeCase { index: 43 },
     PracticeCase { index: 44 },
     PracticeCase { index: 45 },
+    PracticeCase { index: 46 },
+    PracticeCase { index: 47 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -570,6 +573,8 @@ impl PracticeCase {
                 "druecken.changed",
                 "druecken.boundary",
                 "druecken.transfer",
+                "hand-structure.transfer",
+                "game-value.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -609,6 +614,8 @@ impl PracticeCase {
             34..=37 => return Some(NextLead),
             38..=41 => return Some(NullOvertaking),
             42..=45 => return Some(Druecken),
+            46 => return Some(HandStructure),
+            47 => return Some(GameValue),
             _ => {}
         }
         if self.index >= 12 {
@@ -633,6 +640,9 @@ impl PracticeCase {
 
     /// Intended role, never proof that a learner has not seen the position.
     pub fn role(self) -> CaseRole {
+        if self.index >= 46 {
+            return CaseRole::Changed;
+        }
         if self.index >= 34 {
             return [
                 CaseRole::Introduction,
@@ -765,6 +775,43 @@ impl PracticeCase {
                     (Karo, Neun),
                 ]),
                 structure(Grand, HandFact::Spitzen),
+            ),
+            // Hinterhand answers M's 20 after V passed: Herz Bube only, so
+            // ohne 2 in Pik (a Farbspiel no other case of the family uses).
+            46 => (
+                Hinterhand,
+                vec![Bid(20), Pass],
+                set(&[
+                    (Herz, Bube),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                    (Pik, Koenig),
+                    (Pik, Neun),
+                    (Kreuz, Ass),
+                    (Kreuz, Zehn),
+                    (Karo, Ass),
+                    (Karo, Sieben),
+                    (Herz, Acht),
+                ]),
+                structure(Farbe(Pik), HandFact::Spitzen),
+            ),
+            // Hinterhand plays Pik Hand at 30, ohne 1 (base value 11).
+            47 => (
+                Hinterhand,
+                vec![Pass, Bid(30), Pass, Hand],
+                set(&[
+                    (Pik, Bube),
+                    (Pik, Ass),
+                    (Pik, Zehn),
+                    (Pik, Koenig),
+                    (Pik, Dame),
+                    (Pik, Sieben),
+                    (Kreuz, Ass),
+                    (Karo, Ass),
+                    (Herz, Ass),
+                    (Herz, Zehn),
+                ]),
+                value(Farbe(Pik)),
             ),
             // Vorhand plays Karo Hand at 18, mit 2.
             29 => (
@@ -1582,7 +1629,7 @@ impl PracticeCase {
             34..=37 => return Ok(self.next_lead_definition(d)),
             38..=41 => return Ok(self.null_overtaking_definition(d)),
             42..=45 => return Ok(self.druecken_definition(d)),
-            26..=31 => return self.preplay_definition(d),
+            26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
         Ok(d)
@@ -2528,6 +2575,91 @@ mod tests {
         assert_eq!(PRACTICE_CASES[23].position().unwrap().view().bid, 36);
     }
 
+    // Hand-derived in docs/practice-catalogue.md (transfer cases): Pik, ohne 2
+    // and ohne 1, the latter's Hand value checked against every possible Skat.
+    #[test]
+    fn preplay_transfer_cases_match_references_and_every_skat() {
+        use crate::{FocusAnswer as R, focus_expected};
+        let pik = GameType::Farbe(Suit::Pik);
+        let structure = PracticeCase { index: 46 };
+        let value = PracticeCase { index: 47 };
+        for (case, id, family, answer) in [
+            (
+                structure,
+                "hand-structure.transfer",
+                PracticeFamily::HandStructure,
+                R::Count(2),
+            ),
+            (
+                value,
+                "game-value.transfer",
+                PracticeFamily::GameValue,
+                R::Value(33),
+            ),
+        ] {
+            assert_eq!(case.id(), id);
+            assert_eq!(
+                (case.seed(), case.version()),
+                (500 + u64::from(case.index), 1)
+            );
+            assert_eq!(
+                (case.family(), case.role()),
+                (Some(family), CaseRole::Changed)
+            );
+            assert_eq!(PracticeCase::find(id, 1), Some(case));
+            let p = case.position().unwrap();
+            assert_eq!(p.view().hand.len(), 10);
+            assert_eq!(p.view().own_skat, None);
+            assert_eq!(focus_expected(&p.feedback()), Some(answer), "{id}");
+            // A Farbspiel no other case of the family uses.
+            for other in PRACTICE_CASES {
+                if other != case && other.family() == Some(family) {
+                    let asked = |c: PracticeCase| match c.position().unwrap().question() {
+                        PracticeQuestion::Structure { game, .. }
+                        | PracticeQuestion::LowestValue { game } => game,
+                        _ => panic!("pre-play question"),
+                    };
+                    assert_ne!(asked(other), asked(case), "{id} vs {}", other.id());
+                }
+            }
+        }
+        assert_eq!(
+            structure.position().unwrap().question(),
+            PracticeQuestion::Structure {
+                game: pik,
+                fact: HandFact::Spitzen
+            }
+        );
+        // ohne 2: Herz Bube held, Kreuz and Pik Bube missing.
+        let own = structure.position().unwrap().view().hand;
+        assert_eq!(
+            skat_core::spitzen(pik, own).map(|s| (s.mit, s.count)),
+            Some((false, 2))
+        );
+        // Game value: base 11, Hand 11 x (1 + 1 + 1) = 33 for the worst Skat
+        // (Kreuz Bube stays out), 88 for Hand Ouvert 11 x (1 + 7); every Skat
+        // gives at least 33, so the bid of 30 is reached by Hand for each.
+        let p = value.position().unwrap();
+        let view = p.view();
+        assert_eq!(view.bid, 30);
+        let unseen: Vec<Card> = (Suit::ALL.into_iter())
+            .flat_map(|s| Rank::ALL.into_iter().map(move |r| Card::new(s, r)))
+            .filter(|&c| !view.hand.contains(c))
+            .collect();
+        assert_eq!(unseen.len(), 22);
+        let mut lowest = u16::MAX;
+        let mut skats = 0;
+        for (i, &a) in unseen.iter().enumerate() {
+            for &b in &unseen[i + 1..] {
+                let all = view.hand | CardSet::from_iter([a, b]);
+                let n = skat_core::spitzen(pik, all).map_or(0, |s| u16::from(s.count));
+                lowest = lowest.min(11 * (n + 2));
+                skats += 1;
+            }
+        }
+        assert_eq!((skats, lowest), (231, 33));
+    }
+
     fn swapped(deal: Deal, a: Card, b: Card) -> Deal {
         let swap = |mut cards: CardSet| {
             if cards.contains(a) != cards.contains(b) {
@@ -3032,7 +3164,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 36] = [
+            const DEALS_V1: [u64; 38] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -3069,6 +3201,8 @@ mod tests {
                 18355640177606378432,
                 16177888450332603124,
                 13415260900141208488,
+                7562166654683590416,
+                3319815657268985116,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
