@@ -656,3 +656,12 @@ Trumpf stay out of the defenders' hands. It is exact (checked against
 enumeration of every distribution and reply), claims no best move and
 returns `None` for other seats, phases, Null, Ouvert, non-Trumpf or illegal
 cards and inconsistent views.
+
+### Outstanding higher side cards
+
+`standing::outstanding_higher` reports unseen higher cards of an own side
+card in Farbspiel or Grand and exact minimum and maximum counts in the other
+hands. It accounts for hand sizes, proven voids and the known or unknown Skat;
+`none_above` means the maximum is zero. It uses only the permitted view and
+makes no play recommendation. Null, Ouvert, Trumpf and cards outside the own
+hand are refused.
