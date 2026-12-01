@@ -58,11 +58,11 @@ func run() -> void:
 			table._replay_coach_show()
 			var buttons := _buttons(table)
 			assert(buttons.size() == 1 and buttons.has("QuestionOpen"), str(buttons.keys()))
-			assert(buttons["QuestionOpen"].text == table.texts.tr_key("replay-question-offer"))
+			assert(buttons["QuestionOpen"].text == table.texts.tr_key("godot-replay-question-offer"))
 			buttons["QuestionOpen"].pressed.emit()
 			buttons = _buttons(table)
 			var text := _text(table)
-			assert(text.contains(table.texts.tr_key("replay-question-note")), text)
+			assert(text.contains(table.texts.tr_key("godot-replay-question-note")), text)
 			assert(not text.contains(table.texts.tr_key("focus-boundary-note")), "no evidence before the attempt")
 			assert(not text.contains(table.texts.tr_key("godot-focus-next-lead-note")), text)
 			assert(buttons.has("QuestionHelp") and buttons.has("QuestionSkip") and buttons.has("QuestionClose"))
@@ -73,7 +73,7 @@ func run() -> void:
 			var answer = buttons["AnswerPossible"] if kind == "Abstich" else buttons["AnswerVorhand1"]
 			answer.pressed.emit()
 			text = _text(table)
-			assert(text.contains(table.texts.tr_key("replay-question-note")), text)
+			assert(text.contains(table.texts.tr_key("godot-replay-question-note")), text)
 			assert(text.contains(table.texts.tr_key("godot-focus-next-lead-note" if kind == "NextLead" else "focus-boundary-note")) or text.contains(table.texts.tr_key("godot-abstich-absent-accounted")) or kind == "Abstich", text)
 			assert(not _buttons(table).has("AnswerPossible") and not _buttons(table).has("QuestionHelp"))
 			if OS.has_environment("GODOT_REPLAY_QUESTION_SCREENSHOTS") and kind == "Abstich":

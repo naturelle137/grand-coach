@@ -1045,13 +1045,13 @@ func _replay_question_show(box: Node, coach: Dictionary) -> void:
 		b.pressed.connect(_replay_question_send.bind(action))
 		box.add_child(b)
 	if q == null:
-		button.call("QuestionOpen", texts.tr_key("replay-question-offer"), null)
+		button.call("QuestionOpen", texts.tr_key("godot-replay-question-offer"), null)
 		return
 	var view := {"players": []}
 	for i in range(coach["context"]["seats"].size()):
 		view["players"].append({"seat": coach["context"]["seats"][i], "player": i})
 	var id: Dictionary = q["id"]
-	var lines: Array[String] = [texts.tr_key("replay-question-title"), texts.tr_key("replay-question-note")]
+	var lines: Array[String] = [texts.tr_key("godot-replay-question-title"), texts.tr_key("godot-replay-question-note")]
 	lines.append_array(_question_lines(kind, id, view, true))
 	if q["response"] != null:
 		lines.append(texts.tr_key(_response_key(kind, q["response"])))
@@ -1075,7 +1075,7 @@ func _replay_question_show(box: Node, coach: Dictionary) -> void:
 				button.call("Answer" + answer[1], texts.tr_key(answer[0]), {"Answer": answer[1]})
 		button.call("QuestionHelp", texts.tr_key("live-abstich-help"), "Help")
 		button.call("QuestionSkip", texts.tr_key("quiz-skip"), "Skip")
-	button.call("QuestionClose", texts.tr_key("replay-question-close"), "Close")
+	button.call("QuestionClose", texts.tr_key("godot-replay-question-close"), "Close")
 
 func _replay_question_send(action: Variant) -> void:
 	if action == null:
