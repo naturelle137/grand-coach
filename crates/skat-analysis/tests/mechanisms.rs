@@ -21,7 +21,7 @@ use skat_analysis::lesson::{
 };
 use skat_analysis::mechanism::{
     Abstich, Certainty, Mechanism, MechanismKind, Overtake, Overtaking, Staying, mechanisms,
-    null_overtake, null_stay_under,
+    null_overtake, null_stay_under, trumpf_left,
 };
 use skat_analysis::sampling::HiddenCards;
 use skat_analysis::{Budget, analyze};
@@ -1334,6 +1334,181 @@ fn augen_balance_does_not_depend_on_hidden_deal() {
             assert_eq!(augen_balance(&a, card), augen_balance(&b, card));
         }
     }
+}
+
+// --- Opposing Trumpf left after a Trumpf lead ------------------------------
+
+fn left(view: &PlayerView, card: &str) -> Option<(u8, u8, bool)> {
+    trumpf_left(view, c(card)).map(|t| (t.min, t.max, t.none_left))
+}
+
+fn hand_kreuz() -> [Action; 2] {
+    [Action::Hand, announce(KREUZ)]
+}
+
+/// VH holds eight Trumpf; C9 C8 C7 are out. A follower holding Trumpf plays
+/// one, so the most left is 3 - 1 = 2 (one defender holds all three), the
+/// fewest 0 (a defender holds each of two, or the Skat holds two).
+#[test]
+fn trumpf_left_with_unknown_skat_and_nothing_proven() {
+    let view = to_move(&play(kreuz_low(), &hand_kreuz(), &[]));
+    assert_eq!(left(&view, "CJ"), Some((0, 2, false)));
+    assert_eq!(left(&view, "CA"), Some((0, 2, false)));
+}
+
+/// VH holds ten Trumpf, only C7 is out: whoever holds it must play it.
+#[test]
+fn trumpf_left_one_trumpf_out_is_none() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK CQ C9 C8",
+        "C7 HA HT HK HQ H9 SA SK ST SQ",
+        "S9 S8 S7 H8 H7 DA DT DK DQ D9",
+        "D8 D7",
+    );
+    let view = to_move(&play(deal, &hand_kreuz(), &[]));
+    assert_eq!(left(&view, "CJ"), Some((0, 0, true)));
+}
+
+/// After CJ, D7, D8 both defenders are void: C8 C7 lie in the Skat.
+#[test]
+fn trumpf_left_both_defenders_void() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK CQ C9 SA",
+        "HA HT HK HQ H9 DA DK DQ D7 D9",
+        "ST SQ S9 S8 S7 H8 H7 DT D8 SK",
+        "C8 C7",
+    );
+    let view = to_move(&play(deal, &hand_kreuz(), &["CJ", "D7", "D8"]));
+    assert_eq!(left(&view, "CQ"), Some((0, 0, true)));
+}
+
+/// After CJ, D7, C9 only MH is proven void. C8 C7 are out: HH holds both
+/// (one is left after its reply) or the Skat holds at least one (none left).
+/// The Skat alone decides between one and none.
+#[test]
+fn trumpf_left_one_proven_void_and_the_skat_decides() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK CQ SA SK",
+        "HA HT HK HQ H9 DA DK DQ D7 D9",
+        "C9 ST SQ S9 S8 S7 H8 H7 DT D8",
+        "C8 C7",
+    );
+    let view = to_move(&play(deal, &hand_kreuz(), &["CJ", "D7", "C9"]));
+    assert_eq!(left(&view, "CA"), Some((0, 1, false)));
+}
+
+/// With a known discard the Skat is no hidden place: MH is void, so HH holds
+/// the three Trumpf CQ C8 C7 still out; it plays one to the next lead, two
+/// remain.
+#[test]
+fn trumpf_left_exact_with_a_known_skat() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK SA SK ST",
+        "HA HT HK HQ H9 DA DK DQ D7 D9",
+        "C9 CQ C8 C7 S9 S8 S7 H8 H7 DT",
+        "SQ D8",
+    );
+    // VH takes the Skat (SQ D8) and puts it back.
+    let setup = [
+        Action::TakeSkat,
+        Action::Discard(cards("SQ D8")),
+        announce(KREUZ),
+    ];
+    let view = to_move(&play(deal, &setup, &["CJ", "D7", "C9"]));
+    assert_eq!(left(&view, "CA"), Some((2, 2, false)));
+}
+
+#[test]
+fn trumpf_left_is_refused_outside_its_position() {
+    let g = play(kreuz_low(), &hand_kreuz(), &[]);
+    let view = to_move(&g);
+    assert_eq!(left(&view, "SA"), None); // not a Trumpf
+    assert_eq!(left(&view, "HA"), None); // not in hand
+    assert_eq!(left(&view, "C9"), None); // not in hand
+    // Defender views and a follower's turn.
+    let g = play(kreuz_low(), &hand_kreuz(), &["CJ"]);
+    let view = to_move(&g);
+    for card in Rank::ALL.map(|r| Card::new(Suit::Kreuz, r)) {
+        assert_eq!(trumpf_left(&view, card), None);
+    }
+    // Before card play.
+    let mut early = Game::from_deal(kreuz_low(), RuleConfig::default());
+    for a in VH_AT_18 {
+        early.apply(a).unwrap();
+    }
+    let view = to_move(&early);
+    assert_eq!(left(&view, "CJ"), None);
+}
+
+#[test]
+fn trumpf_left_does_not_depend_on_hidden_deal() {
+    let a = to_move(&play(kreuz_low(), &hand_kreuz(), &[]));
+    let b = to_move(&play(kreuz_low_swapped(), &hand_kreuz(), &[]));
+    assert_eq!(a, b);
+    assert_eq!(left(&a, "CJ"), left(&b, "CJ"));
+}
+
+/// The specification in plain code: over every compatible distribution and
+/// every legal reply of both followers, the Trumpf left in the defenders'
+/// hands.
+fn trumpf_reference(
+    view: &PlayerView,
+    card: Card,
+    worlds: &[skat_analysis::sampling::World],
+) -> (u8, u8) {
+    let game = view.contract.unwrap().game;
+    let mut min = u8::MAX;
+    let mut max = 0;
+    for w in worlds {
+        let f1 = Seat::from_index(view.seat.index() + 1);
+        let f2 = Seat::from_index(view.seat.index() + 2);
+        let (h1, h2) = (w.hands[f1.index()], w.hands[f2.index()]);
+        for r1 in legal_cards(game, h1, Some(card)).iter() {
+            for r2 in legal_cards(game, h2, Some(card)).iter() {
+                let rest = ((h1 | h2) - CardSet::single(r1)) - CardSet::single(r2);
+                let n = (rest & game.trumps()).len() as u8;
+                min = min.min(n);
+                max = max.max(n);
+            }
+        }
+    }
+    (min, max)
+}
+
+#[test]
+fn trumpf_left_matches_an_exhaustive_reference() {
+    let mut checked = 0;
+    for seed in 0..400 {
+        for cards in [0, 3, 6, 9, 12, 15, 18, 21, 24] {
+            let Some(g) = random_position(seed, cards) else {
+                continue;
+            };
+            let view = to_move(&g);
+            let Ok(hidden) = HiddenCards::from_view(&view) else {
+                panic!("seed {seed}: inconsistent view");
+            };
+            let Some(worlds) = hidden.enumerate(20_000) else {
+                continue;
+            };
+            for &action in &view.legal_actions {
+                let Action::Play(card) = action else { continue };
+                let got = trumpf_left(&view, card);
+                let lead = view.declarer == Some(view.seat) && view.current_trick.is_empty();
+                let trump = view
+                    .contract
+                    .is_some_and(|k| k.game.trumps().contains(card));
+                if !(lead && trump) {
+                    assert_eq!(got, None, "seed {seed}, {cards} cards, {card:?}");
+                    continue;
+                }
+                let (min, max) = trumpf_reference(&view, card, &worlds);
+                let got = got.unwrap_or_else(|| panic!("seed {seed}, {cards} cards: refused"));
+                assert_eq!((got.min, got.max, got.none_left), (min, max, max == 0));
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 50, "only {checked} positions checked");
 }
 
 // --- Null: can the declarer, still to play, stay under? -------------------
