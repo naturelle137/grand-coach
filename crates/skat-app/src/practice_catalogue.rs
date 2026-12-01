@@ -4,15 +4,18 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod null_defender;
+mod public_reading;
 mod reserved;
 pub(crate) mod trick_news;
 mod trumpf_standing;
+pub use public_reading::PublicEvidence;
 pub use reserved::{RESERVED_CASES, ValidationSet};
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
 use skat_analysis::counting::{Derivation, QuestionKind, derive};
-pub use skat_analysis::mechanism::{AugenBalance, TrumpfLeft};
+pub use skat_analysis::mechanism::{AugenBalance, NullStayUnder, Staying, TrumpfLeft};
 pub use skat_analysis::mechanism::{
     Certainty, Mechanism, MechanismKind, NextLead, NullOvertake, Overtaking,
 };
@@ -57,9 +60,15 @@ pub enum PracticeFamily {
     /// The fewest and most opposing Trumpf that can remain after the
     /// declarer's named Trumpf lead (no lead is recommended).
     OpposingTrumpf,
+    /// Whether the Null declarer can still stay under after a defender's named
+    /// card (no card is recommended).
+    NullDefender,
     /// How many higher Trumpf can still be out above a named own Trumpf of
     /// the leading declarer (no card is recommended).
     TrumpfStanding,
+    /// What public cards prove about a named seat following a named side suit,
+    /// and what the own cards sharpen (no card is recommended).
+    PublicReading,
     /// What the last completed trick newly proved about the other two seats,
     /// asked of the leading seat (no card is recommended).
     TrickNews,
@@ -110,8 +119,9 @@ const SIDE_CERTAIN: u8 = 20;
 /// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
 /// hand-structure and game-value families; 48..=51 are the Augen balance
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family; 68..=71 are the trick-news family.
-pub const PRACTICE_CASES: [PracticeCase; 56] = [
+/// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
+/// the public-reading family; 68..=71 are the trick-news family.
+pub const PRACTICE_CASES: [PracticeCase; 64] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -166,6 +176,14 @@ pub const PRACTICE_CASES: [PracticeCase; 56] = [
     PracticeCase { index: 57 },
     PracticeCase { index: 58 },
     PracticeCase { index: 59 },
+    PracticeCase { index: 60 },
+    PracticeCase { index: 61 },
+    PracticeCase { index: 62 },
+    PracticeCase { index: 63 },
+    PracticeCase { index: 64 },
+    PracticeCase { index: 65 },
+    PracticeCase { index: 66 },
+    PracticeCase { index: 67 },
     PracticeCase { index: 68 },
     PracticeCase { index: 69 },
     PracticeCase { index: 70 },
@@ -211,6 +229,13 @@ pub enum PracticeQuestion {
         /// The hypothetical card.
         action: Action,
     },
+    /// Null defender playing before the declarer: can the declarer still stay
+    /// under after this hypothetical legal card? Answered by ability only
+    /// (possible, certain or absent), never by a best card.
+    NullStay {
+        /// The hypothetical card.
+        action: Action,
+    },
     /// Declarer's twelve cards: what the named legal discard puts into the
     /// Skat or leaves open for the named game. No discard or game advice.
     Discard {
@@ -243,6 +268,15 @@ pub enum PracticeQuestion {
         action: Action,
         /// Which bound is counted.
         bound: TrumpfBound,
+    },
+    /// Before a lead: can the named seat still follow the named side suit,
+    /// from public cards alone? Answered by ability only (possible, certain or
+    /// absent). No card is recommended.
+    PublicReading {
+        /// The side suit.
+        suit: Suit,
+        /// The seat asked about.
+        seat: Seat,
     },
     /// The leading seat: for how many of the other two seats the completed
     /// trick newly proved a void or moved the Trumpf range beyond that seat's
@@ -343,6 +377,9 @@ pub enum PracticeFeedback {
     /// The later defenders' ability to take the trick; None means the card
     /// is not a legal, so-far winning declarer card in Null with a later seat.
     NullOvertake(Option<NullOvertake>),
+    /// Whether the Null declarer can still stay under; None means the card is
+    /// not a legal defender card before the declarer in a non-Ouvert Null.
+    NullStay(Option<NullStayUnder>),
     /// The discard's effect; None means the action is no discard of the
     /// declarer's twelve cards for a suit game or Grand.
     Discard {
@@ -370,6 +407,9 @@ pub enum PracticeFeedback {
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
     TrumpfStanding(Option<skat_analysis::standing::Standing>),
+    /// The public and own-card answers for all seats; None means the position
+    /// is not a lead of a non-Ouvert Farbspiel or Grand, or the suit is Trumpf.
+    PublicReading(Option<PublicEvidence>),
     /// What the last completed trick newly proved; None means the position is
     /// no lead after a completed trick of a non-Ouvert, non-Null game.
     TrickNews(Option<skat_analysis::trick_news::TrickNews>),
@@ -467,6 +507,9 @@ impl PracticePosition {
                 action: Action::Play(card),
             } => PracticeFeedback::NullOvertake(null_overtake(&self.view, card)),
             PracticeQuestion::NullOvertake { .. } => PracticeFeedback::NullOvertake(None),
+            PracticeQuestion::NullStay { action } => {
+                PracticeFeedback::NullStay(null_defender::stay(&self.view, action))
+            }
             PracticeQuestion::Discard { action, game, fact } => PracticeFeedback::Discard {
                 fact,
                 effect: match action {
@@ -493,6 +536,9 @@ impl PracticePosition {
             }
             PracticeQuestion::TrumpfStanding { action } => {
                 PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
+            }
+            PracticeQuestion::PublicReading { suit, seat } => {
+                PracticeFeedback::PublicReading(public_reading::evidence(&self.view, suit, seat))
             }
             PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
                 preplay::commitment(&self.view)
@@ -660,12 +706,17 @@ impl PracticePosition {
                     found.extend(self.void_evidence(class, [true; 3]));
                 }
             }
-            PracticeQuestion::NullOvertake { .. }
+            PracticeQuestion::NullStay {
+                action: Action::Play(card),
+            } => found.extend(null_defender::observations(self, card)),
+            PracticeQuestion::NullStay { .. }
+            | PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrickNews { .. }
             | PracticeQuestion::TrumpfStanding { .. }
+            | PracticeQuestion::PublicReading { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -750,6 +801,14 @@ impl PracticeCase {
                 "opposing-trumpf.changed",
                 "opposing-trumpf.boundary",
                 "opposing-trumpf.transfer",
+                "null-defender.intro",
+                "null-defender.changed",
+                "null-defender.boundary",
+                "null-defender.transfer",
+                "public-reading.intro",
+                "public-reading.changed",
+                "public-reading.boundary",
+                "public-reading.transfer",
                 "trick-news.intro",
                 "trick-news.changed",
                 "trick-news.boundary",
@@ -798,6 +857,8 @@ impl PracticeCase {
             48..=51 => return Some(AugenBalance),
             52..=55 => return Some(TrumpfStanding),
             56..=59 => return Some(OpposingTrumpf),
+            60..=63 => return Some(NullDefender),
+            64..=67 => return Some(PublicReading),
             68..=71 => return Some(TrickNews),
             _ => {}
         }
@@ -881,6 +942,7 @@ impl PracticeCase {
                 | PracticeQuestion::Opposing { .. }
                 | PracticeQuestion::TrickNews { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
+                | PracticeQuestion::PublicReading { .. }
         ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
@@ -896,6 +958,7 @@ impl PracticeCase {
         if let PracticeQuestion::Consequence { action, .. }
         | PracticeQuestion::NextLead { action }
         | PracticeQuestion::NullOvertake { action }
+        | PracticeQuestion::NullStay { action }
         | PracticeQuestion::Discard { action, .. }
         | PracticeQuestion::Balance { action, .. }
         | PracticeQuestion::Opposing { action, .. }
@@ -2158,6 +2221,8 @@ impl PracticeCase {
             48..=51 => return Ok(self.augen_balance_definition(d)),
             52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
             56..=59 => return Ok(self.opposing_trumpf_definition(d)),
+            60..=63 => return Ok(null_defender::definition(self.index, d)),
+            64..=67 => return Ok(public_reading::definition(self.index, d)),
             68..=71 => return Ok(trick_news::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
@@ -3995,7 +4060,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 54] = [
+            const DEALS_V1: [u64; 62] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4046,10 +4111,18 @@ mod tests {
                 2098691705147192364,
                 15960301902783609660,
                 8842415848071700072,
-                14225443994446313668,
-                8456017091617866944,
-                3397326900904664756,
-                45015009316295000,
+                3147952877480848424,
+                12728437818229092708,
+                10020349221013517556,
+                13357901441447025768,
+                4172792786129236876,
+                14065898351282553908,
+                17848451835696192344,
+                13383343920047961696,
+                6547502608410174452,
+                14457439723117722072,
+                3423752225005188224,
+                5805533710772343024,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12
