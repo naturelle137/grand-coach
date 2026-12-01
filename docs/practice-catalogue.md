@@ -433,3 +433,24 @@ the family; answer, seed and hidden cards are not stored. Tests compare the
 answer with an enumeration of all compatible distributions (possible,
 certain and absent occur, in several trump suits). Sessions, learning history
 and the catalogue are unchanged; the module is not yet offered in the app.
+
+## Seeded fresh partner-overtaking positions (#600)
+
+`practice_deals_partner::partner_overtaking_position(seed, trump)` gives
+practice in a fresh deal for `PracticeFamily::PartnerOvertaking` without a
+catalogue case. It draws the deal of `seed` (then `seed + 1` and so on, at
+most 64 deals), plays it with the baseline opponent on every seat and takes
+the moments a defender answers the declarer's lead (Farbspiel or Grand, no
+Null, no Ouvert) with a legal card that does not beat it. The answer is then
+proven by the exact `mechanisms`: possible or certain when it lists an
+overtake by the partner behind, absent when it lists none (no unseen card of
+the led class beats the lead and the partner cannot trump). The seed picks one
+such decision of the deal; `trump` limits the game to one Farbspiel. `None` is
+returned when no deal yields a position. The same arguments always give the
+same position.
+
+The result is the `FreshPosition` of #584: the defender's permitted view, the
+overtaking question and the family; answer, seed and hidden cards are not
+stored. Tests compare all three answers with an enumeration of the compatible
+distributions. Sessions, learning history and the catalogue are unchanged;
+the module is not yet offered in the app.
