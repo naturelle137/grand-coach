@@ -141,6 +141,12 @@ fn reference(id: &str) -> Vec<O> {
         | "trumpf-range.changed"
         | "trumpf-range.boundary"
         | "trumpf-range.transfer" => vec![],
+        // Trick safety: what a later defender holds is the question; the
+        // evidence is the unseen cards, so no single accepted set follows.
+        | "trick-safety.intro"
+        | "trick-safety.changed"
+        | "trick-safety.boundary"
+        | "trick-safety.transfer" => vec![],
         // Opposing Trumpf: the named lead and the tricks are the whole question.
         | "opposing-trumpf.intro"
         | "opposing-trumpf.changed"

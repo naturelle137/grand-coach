@@ -535,6 +535,35 @@ not hold the asked role have no range. The observation step is omitted: the
 range follows from counting the whole view, so no accepted set follows from one
 named observation. No efficacy claim is made.
 
+A twentieth family, declarer trick safety (seeds 588-591, revision 1), has the
+declarer in Farbspiel or Grand name one legal own card, leading or playing
+second, and asks whether a later defender can still beat the trick, from
+`skat_analysis::trick_safety::trick_safety`. Each case asks one aspect: any
+way of beating the card, a higher card of the led class, or Stechen (a Trumpf
+played by a defender who cannot follow the led class). Following the led class
+is mandatory, so a defender who holds the led class cannot trump. The answer
+is `Possible` (some compatible distributions), `Certain` (every one) or
+`Absent` (none), reusing the existing judgement answers, so stored histories
+need no migration and reopen unchanged. The feedback reports this evidence
+only: the answer, the unseen higher cards of the led class and the unseen
+Trumpf that could beat the card by Stechen. No card is recommended and every
+other legal card stays valid.
+
+| Stable ID | Seed | Role / game / acting seat | Asked | Independent answer and reason |
+| --- | --- | --- | --- | --- |
+| `trick-safety.intro` | 588 | Introduction / Grand, V declarer, Skat known; V leads Kreuz Ass | any | V holds all four Buben and the Kreuz Ass: no Kreuz card is higher and no Trumpf is outside, so no defender can beat it: **absent**. |
+| `trick-safety.changed` | 589 | Changed / Herz, V declarer, Skat known; V leads Karo Ass | Stechen | V holds Karo Ass, 10, König, Dame and 9; only Karo 8 and 7 are outside. No Karo card is higher, but one defender may hold neither and then play a Herz or a Bube: **possible**. |
+| `trick-safety.boundary` | 590 | Boundary / Grand Hand game, V declarer; V leads Karo Zehn | higher | All Buben are own, so only a higher Karo card matters. The Karo Ass is the one unseen beating card and may lie in the unknown Skat: **possible**. |
+| `trick-safety.transfer` | 591 | Changed / Karo, M declarer, Skat known; V led Pik 7, M plays Pik Zehn | any | Another Farbspiel and another seat, second position, so only H plays later. The Pik Ass is the one higher Pik card and is in V's or H's hand; H may also be void in Pik and trump: **possible**. |
+
+The tests check the four answers by hand and replay 300 alternate hidden deals
+that complete the same anchors: the view, prompt and feedback are identical
+and, from the real hands of the later defenders with the played cards removed,
+an absent answer never has a beating play, and a possible answer has both
+deals with and without one. Cards that do not win the trick so far and
+non-card actions have no answer. The observation step is omitted: the unseen
+cards and the hidden hands are the question, so no single accepted set follows
+from the evidence. No efficacy claim is made.
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -657,6 +686,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Follow suit | none: the step is omitted |
 | Partner lead | none: the step is omitted |
 | Trumpf range | none: the step is omitted |
+| Declarer trick safety | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 

@@ -601,6 +601,7 @@ fn family_message(family: PracticeFamily) -> &'static str {
         PracticeFamily::PartnerLead => "focus-partner-lead",
         PracticeFamily::TrumpfStanding => "focus-trumpf-standing",
         PracticeFamily::TrumpfRange => "focus-trumpf-range",
+        PracticeFamily::TrickSafety => "focus-trick-safety",
         PracticeFamily::OpposingTrumpf => "focus-opposing-trumpf",
         PracticeFamily::NullExposure => "focus-null-exposure",
         PracticeFamily::NullDefender => "focus-null-defender",
@@ -800,6 +801,7 @@ impl TrainingUi {
                 | PracticeFeedback::TrumpfStanding(_)
                 | PracticeFeedback::PartnerLead(_)
                 | PracticeFeedback::TrumpfRange { .. }
+                | PracticeFeedback::TrickSafety { .. }
                 | PracticeFeedback::Opposing { .. }
                 | PracticeFeedback::NullExposure(_)
                 | PracticeFeedback::PublicReading(_)

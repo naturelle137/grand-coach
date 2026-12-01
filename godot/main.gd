@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead", "TrumpfRange": "focus-trumpf-range"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead", "TrumpfRange": "focus-trumpf-range", "TrickSafety": "focus-trick-safety"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -467,7 +467,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure") or question.has("FollowSuit") or question.has("PartnerLead"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure") or question.has("FollowSuit") or question.has("PartnerLead") or question.has("TrickSafety"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -520,7 +520,7 @@ func _focus_show() -> void:
 		if question.has("PartnerLead"):
 			for choice in [["godot-focus-partner-lead-possible", "Possible"], ["godot-focus-partner-lead-certain", "Certain"], ["godot-focus-partner-lead-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
-		if question.has("Consequence"):
+		if question.has("Consequence") or question.has("TrickSafety"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		for level in [["retrieval-visible", "VisibleAid"], ["retrieval-request", "RevealOnRequest"], ["retrieval-answer", "AnswerBeforeReveal"]]:
@@ -559,6 +559,10 @@ func _focus_show() -> void:
 	elif question.has("TrumpfStanding"):
 		lines.append(texts.tr_key("godot-focus-question-standing", {"card": _card(int(question["TrumpfStanding"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-standing-note"))
+	elif question.has("TrickSafety"):
+		var safety: Dictionary = question["TrickSafety"]
+		lines.append(texts.tr_key({"Any": "godot-focus-question-safety-any", "Higher": "godot-focus-question-safety-higher", "Trumping": "godot-focus-question-safety-trumping"}[safety["aspect"]], {"card": _card(int(safety["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-safety-note"))
 	elif question.has("Opposing"):
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
@@ -630,6 +634,8 @@ func _focus_show() -> void:
 			lines.append_array(_focus_balance_feedback(feedback["Balance"]))
 		elif feedback.has("TrumpfStanding"):
 			lines.append_array(_focus_standing_feedback(int(question["TrumpfStanding"]["action"]["Play"]), feedback["TrumpfStanding"]))
+		elif feedback.has("TrickSafety"):
+			lines.append_array(_focus_safety_feedback(int(question["TrickSafety"]["action"]["Play"]), view["expected"], feedback["TrickSafety"]["facts"]))
 		elif feedback.has("Opposing"):
 			var left = feedback["Opposing"]["left"]
 			if left != null:
@@ -752,6 +758,21 @@ func _focus_reading_feedback(evidence: Variant) -> Array[String]:
 		if evidence["sharpened"][index]:
 			lines.append(texts.tr_key("godot-focus-why-reading-sharpened", {"seat": seat, "status": texts.tr_key(status[evidence["private"][index]])}))
 	lines.append(texts.tr_key("godot-focus-reading-skat"))
+
+# Trick safety: the answer and only the unseen cards that could beat the named
+# card; no card is recommended.
+func _focus_safety_feedback(card: int, expected: Variant, facts: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if facts == null:
+		return lines
+	if expected != null:
+		lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[expected]))
+	var args := {"card": _card(card)}
+	args["cards"] = _focus_cards(int(facts["higher_unseen"]))
+	lines.append(texts.tr_key("godot-focus-safety-higher-unseen" if int(facts["higher_unseen"]) != 0 else "godot-focus-safety-higher-none", args))
+	args["cards"] = _focus_cards(int(facts["trumps_unseen"]))
+	lines.append(texts.tr_key("godot-focus-safety-trumps-unseen" if int(facts["trumps_unseen"]) != 0 else "godot-focus-safety-trumps-none", args))
+	lines.append(texts.tr_key("godot-focus-safety-note-after"))
 	return lines
 
 # Trick news: the voids and Trumpf ranges the last trick newly proved for the

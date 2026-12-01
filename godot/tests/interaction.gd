@@ -1936,7 +1936,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfStanding", "OpposingTrumpf", "PublicReading", "NullExposure", "TrickNews", "FollowSuit", "PartnerLead", "TrumpfRange", "PartnerOvertaking", "NextLead", "NullOvertaking", "NullDefender"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfStanding", "OpposingTrumpf", "PublicReading", "NullExposure", "TrickNews", "FollowSuit", "PartnerLead", "TrumpfRange", "TrickSafety", "PartnerOvertaking", "NextLead", "NullOvertaking", "NullDefender"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1993,7 +1993,7 @@ func learning_flow(lang: String) -> void:
 			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
 			assert(text.text.contains(table.texts.tr_key("godot-focus-partner-lead-prompt-note")))
 			choices[1].pressed.emit()
-		elif not focus["entry"]["question"].has("Consequence"):
+		elif not focus["entry"]["question"].has("Consequence") and not focus["entry"]["question"].has("TrickSafety"):
 			# Pre-play families: the hand-derived answers of the changed case.
 			if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "TrickNews" or family == "TrumpfRange":
 				# Opposing Trumpf changed case: the one unseen Bube leaves nothing, 0; Trumpf range: the partner holds at least 7 - 4 - 2 = 1; Druecken changed case: only Karo is left without a card; Augen balance: 61 - (13 + 11).
@@ -2071,6 +2071,12 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-follow-note", {"seat": table._seat_name("Hinterhand")})) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-follow-seat", {"seat": table._seat_name("Mittelhand"), "status": table.texts.tr_key("godot-focus-reading-status-absent")})))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-follow-seat", {"seat": table._seat_name("Hinterhand"), "status": table.texts.tr_key("godot-focus-reading-status-certain")})))
+		if family == "TrickSafety":
+			# Changed case: Karo Ass in a Herz game; nothing is higher, only Stechen is possible.
+			var asked_safety: Dictionary = focus["entry"]["question"]["TrickSafety"]
+			assert(asked_safety["aspect"] == "Trumping" and focus["expected"] == "Possible")
+			assert(text.text.contains(table.texts.tr_key("godot-focus-question-safety-trumping", {"card": table._card(int(asked_safety["action"]["Play"]))})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table.texts.tr_key("focus-possible")) and text.text.contains(table.texts.tr_key("godot-focus-safety-higher-none")) and text.text.contains(table.texts.tr_key("godot-focus-safety-note-after")))
 		if family == "OpposingTrumpf":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-opposing-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-opposing-most", {"card": table._card(int(focus["entry"]["question"]["Opposing"]["action"]["Play"]))})))

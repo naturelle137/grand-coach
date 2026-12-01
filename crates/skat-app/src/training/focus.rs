@@ -13,7 +13,7 @@ use crate::AssistanceLevel;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
-    CaseRole, Certainty, DiscardFact, HandFact, Mechanism, Observation, PRACTICE_CASES,
+    CaseRole, Certainty, DiscardFact, Facet, HandFact, Mechanism, Observation, PRACTICE_CASES,
     PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
 use skat_analysis::following::Following;
@@ -275,6 +275,13 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
             Following::Possible => FocusAnswer::Possible,
             Following::Certain => FocusAnswer::Certain,
         }),
+        PracticeFeedback::TrickSafety { aspect, facts } => {
+            facts.as_ref().map(|f| match f.of(*aspect) {
+                Facet::Absent => FocusAnswer::Absent,
+                Facet::Possible => FocusAnswer::Possible,
+                Facet::Certain => FocusAnswer::Certain,
+            })
+        }
         PracticeFeedback::Opposing { bound, left } => {
             left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
         }
@@ -480,7 +487,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::NullExposure { .. }
         | PracticeQuestion::PublicReading { .. }
         | PracticeQuestion::FollowSuit { .. }
-        | PracticeQuestion::PartnerLead { .. } => !matches!(
+        | PracticeQuestion::PartnerLead { .. }
+        | PracticeQuestion::TrickSafety { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),
