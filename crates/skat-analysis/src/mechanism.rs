@@ -735,6 +735,46 @@ impl Places {
         })
     }
 
+    /// The places as an outside observer sees them: only played cards, hand
+    /// sizes and proven voids are used; no hand and no discard is known, so
+    /// the Skat is an unknown place for every seat. `None` for Ouvert, outside
+    /// card play, or if no distribution fits.
+    pub(crate) fn public(view: &PlayerView) -> Option<Places> {
+        let contract = view.contract?;
+        if contract.ouvert || view.phase != Phase::Spiel {
+            return None;
+        }
+        let mut played = CardSet::EMPTY;
+        for trick in &view.tricks {
+            for card in trick.cards {
+                played.insert(card);
+            }
+        }
+        for card in view.current_trick.cards.into_iter().flatten() {
+            played.insert(card);
+        }
+        let unseen = CardSet::ALL - played;
+        let voids = view.proven_voids();
+        let mut slots: Vec<Slot> = Seat::ALL
+            .into_iter()
+            .map(|seat| Slot {
+                place: Place::Seat(seat),
+                size: view.hand_sizes[seat.index()],
+                allowed: unseen - voids[seat.index()],
+            })
+            .collect();
+        slots.push(Slot {
+            place: Place::Skat,
+            size: 2,
+            allowed: unseen,
+        });
+        hall(&slots, unseen).then_some(Places {
+            slots,
+            known: [CardSet::EMPTY; 3],
+            unseen,
+        })
+    }
+
     /// Whether some consistent distribution gives `seat` no card of
     /// `forbid` and, if `require` is given, at least one card of it.
     pub(crate) fn feasible(&self, seat: Seat, forbid: CardSet, require: Option<CardSet>) -> bool {
@@ -870,6 +910,63 @@ pub struct TrumpfLeft {
     pub max: u8,
     /// Whether every compatible distribution leaves none (`max == 0`).
     pub none_left: bool,
+}
+
+/// Bounds on the Trumpf currently held by the declarer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DeclarerTrumpf {
+    /// Fewest Trumpf in any compatible distribution.
+    pub min: u8,
+    /// Most Trumpf in any compatible distribution.
+    pub max: u8,
+}
+
+/// Exact declarer Trumpf range from a leading defender's permitted view.
+/// The unknown Skat and partner are separate places. This makes no claim
+/// about the best lead. Refuses other roles, phases, Null, Ouvert, non-leads
+/// and inconsistent views.
+pub fn declarer_trumpf(view: &PlayerView) -> Option<DeclarerTrumpf> {
+    let contract = view.contract?;
+    let declarer = view.declarer?;
+    if contract.ouvert
+        || contract.game == GameType::Null
+        || view.phase != Phase::Spiel
+        || declarer == view.seat
+        || view.current_seat != Some(view.seat)
+        || view.current_trick.leader.is_some_and(|s| s != view.seat)
+        || !view.current_trick.is_empty()
+    {
+        return None;
+    }
+    let places = Places::of(view)?;
+    let index = places
+        .slots
+        .iter()
+        .position(|s| s.place == Place::Seat(declarer))?;
+    let slot = places.slots[index];
+    let trumps = contract.game.trumps();
+    let known = (places.known[declarer.index()] & trumps).len() as u8;
+    let mut min = u8::MAX;
+    let mut max = 0;
+    for n in 0..=slot.size {
+        let mut slots = places.slots.clone();
+        slots[index] = Slot {
+            size: n,
+            allowed: slot.allowed & trumps,
+            ..slot
+        };
+        slots.push(Slot {
+            size: slot.size - n,
+            allowed: slot.allowed - trumps,
+            ..slot
+        });
+        if hall(&slots, places.unseen) {
+            min = min.min(known + n);
+            max = max.max(known + n);
+        }
+    }
+    (min != u8::MAX).then_some(DeclarerTrumpf { min, max })
 }
 
 /// Bounds on the opposing Trumpf left in the defenders' hands once both
