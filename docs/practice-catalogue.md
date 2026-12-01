@@ -216,6 +216,38 @@ real hands and equal the hand-written answers. The observation step is omitted:
 the named cards and the own twelve are the whole question, so no accepted set
 follows from the evidence.
 
+A tenth family, Augen balance (seeds 548-551, revision 1), starts at the last
+seat of a trick in a non-Ouvert Farbspiel or Grand, with a named legal card. It
+asks one exact count per case: the Augen a side still lacks after that card
+completes the trick, to **61** for the declarer or to **60** or **31** for the
+defenders. Counted are the Augen of the completed earlier tricks, of this trick
+(won by the highest card; Augen: 7, 8, 9: 0; Zehn 10, Bube 2, Dame 3, König 4,
+Ass 11) and, for the declarer, the own discarded Skat. The unknown Skat is not
+counted for a defender, who does not know it; a declarer in a Hand game has no
+known Skat, so that count is not exact and is not asked.
+
+`skat_analysis::mechanism::augen_balance` computes the balance from the view
+alone; the answer reuses `FocusAnswer::Count`, so stored histories need no
+migration and reopen unchanged. The feedback reports the balance only: no card
+is recommended, every other legal card stays valid and nothing is said about
+later tricks.
+
+| Stable ID | Seed | Role / game / acting seat | Independent answer and reason |
+| --- | --- | --- | --- |
+| `augen-balance.intro` | 548 | Introduction / Herz, V declarer, H defender; to 31 | V leads Kreuz 10, M plays the Ass, H trumps with Herz 7: 10 + 11 + 0 = 21 for the defenders, 31 − 21 = **10**. |
+| `augen-balance.changed` | 549 | Changed / Grand, H declarer; to 61 | Discarded Karo 10 and Dame: 13. V leads Pik 7, M plays Pik 9, H wins with the Pik Ass (11): 13 + 11 = 24, 61 − 24 = **37**. |
+| `augen-balance.boundary` | 550 | Boundary / Herz, V declarer, M defender; to 60 | H wins three tricks (Karo 0 + 10 + 11, Kreuz 11 + 0 + 10, Pik 11 + 4 + 3): 21 + 21 + 18 = 60 with M's Pik Dame. The defenders have exactly 60, so nothing is missing: **0**; the declarer cannot reach 61. |
+| `augen-balance.transfer` | 551 | Changed / Pik, H declarer; to 61 | Another Trumpf suit, same role as the changed case with the trick lost. Discarded Herz 10 and Kreuz König: 14. V leads the Kreuz Ass, M plays Kreuz 10, H (void in Kreuz) throws Karo 8: the defenders take the 21, so the declarer stays at 14 and 61 − 14 = **47**. |
+
+The tests check the four answers by hand and replay 300 alternate hidden deals
+that complete the same anchors: the view, prompt and feedback are identical
+and, after applying the card through core, the real tricks (and the real
+Skat) give the same hand-written numbers. They also check that the declarer's
+count of a Hand game is not offered and that non-legal cards have no balance.
+The observation step is omitted: the named card and the tricks are the whole
+question, so no accepted set follows from the evidence. No efficacy claim is
+made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -266,7 +298,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all nine families plus the original fixed
+The existing training entry offers all ten families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -328,6 +360,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Abstich / proven absence | own hand, Trumpf count, seat order, played cards of the card's suit or Trumpf, and void-proving cards of that suit |
 | Next lead | the two table cards and the seat order |
 | Drücken | none: the step is omitted |
+| Augen balance | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
@@ -365,7 +398,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking and Drücken families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken and Augen balance families are Godot-only.
 
 ## Starting from a settled live question
 

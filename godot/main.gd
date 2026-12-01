@@ -43,7 +43,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -524,9 +524,14 @@ func _focus_show() -> void:
 	var played: Array = current["cards"].filter(func(card): return card != null)
 	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
 	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
-	lines.append(texts.tr_key("training-skat-unknown"))
+	if pos["own_skat"] == null:
+		lines.append(texts.tr_key("training-skat-unknown"))
 	if question.has("Count"):
 		lines.append(_question_text(question["Count"]))
+	elif question.has("Balance"):
+		var asked: Dictionary = question["Balance"]
+		lines.append(texts.tr_key({"DeclarerTo61": "godot-focus-question-balance-61", "DefendersTo60": "godot-focus-question-balance-60", "DefendersTo31": "godot-focus-question-balance-31"}[asked["target"]], {"card": _card(int(asked["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-balance-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
@@ -565,6 +570,8 @@ func _focus_show() -> void:
 						names.append(_seat_name(["Vorhand", "Mittelhand", "Hinterhand"][index]))
 				if not names.is_empty():
 					lines.append(texts.tr_key("training-void-seats", {"seats": ", ".join(names)}))
+		elif feedback.has("Balance"):
+			lines.append_array(_focus_balance_feedback(feedback["Balance"]))
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:
@@ -590,6 +597,21 @@ func _focus_show() -> void:
 	if entry["assisted"]:
 		lines.append(texts.tr_key("training-was-assisted"))
 	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+
+# Augen balance: only the sides' proven Augen after the named last-seat card;
+# the defenders' count never includes the unknown Skat.
+func _focus_balance_feedback(feedback: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var balance = feedback["balance"]
+	if balance == null:
+		return lines
+	var won := texts.tr_key("godot-focus-balance-trick-won" if balance["declarer_wins"] == (feedback["target"] == "DeclarerTo61") else "godot-focus-balance-trick-lost")
+	if feedback["target"] == "DeclarerTo61":
+		lines.append(texts.tr_key("godot-focus-why-balance-declarer", {"augen": int(balance["declarer_augen"]), "trick": won, "lacks": int(balance["declarer_to_61"])}))
+	else:
+		var to60: bool = feedback["target"] == "DefendersTo60"
+		lines.append(texts.tr_key("godot-focus-why-balance-defenders", {"augen": int(balance["defenders_augen"]), "trick": won, "goal": 60 if to60 else 31, "lacks": int(balance["defenders_to_60" if to60 else "defenders_to_31"])}))
+	return lines
 
 # Hand structure and game value: a permitted pre-play view of one seat, the
 # bidder (Reizen) or the declarer of a Hand game (Ansage). Only the own cards,
