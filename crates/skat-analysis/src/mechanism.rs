@@ -735,6 +735,46 @@ impl Places {
         })
     }
 
+    /// The places as an outside observer sees them: only played cards, hand
+    /// sizes and proven voids are used; no hand and no discard is known, so
+    /// the Skat is an unknown place for every seat. `None` for Ouvert, outside
+    /// card play, or if no distribution fits.
+    pub(crate) fn public(view: &PlayerView) -> Option<Places> {
+        let contract = view.contract?;
+        if contract.ouvert || view.phase != Phase::Spiel {
+            return None;
+        }
+        let mut played = CardSet::EMPTY;
+        for trick in &view.tricks {
+            for card in trick.cards {
+                played.insert(card);
+            }
+        }
+        for card in view.current_trick.cards.into_iter().flatten() {
+            played.insert(card);
+        }
+        let unseen = CardSet::ALL - played;
+        let voids = view.proven_voids();
+        let mut slots: Vec<Slot> = Seat::ALL
+            .into_iter()
+            .map(|seat| Slot {
+                place: Place::Seat(seat),
+                size: view.hand_sizes[seat.index()],
+                allowed: unseen - voids[seat.index()],
+            })
+            .collect();
+        slots.push(Slot {
+            place: Place::Skat,
+            size: 2,
+            allowed: unseen,
+        });
+        hall(&slots, unseen).then_some(Places {
+            slots,
+            known: [CardSet::EMPTY; 3],
+            unseen,
+        })
+    }
+
     /// Whether some consistent distribution gives `seat` no card of
     /// `forbid` and, if `require` is given, at least one card of it.
     pub(crate) fn feasible(&self, seat: Seat, forbid: CardSet, require: Option<CardSet>) -> bool {

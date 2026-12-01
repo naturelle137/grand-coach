@@ -157,6 +157,16 @@ It reuses one `Analysis`; it runs no search of its own.
   and the unseen cards of the suit. Refused (`None`): the seat is not to
   lead, Ouvert, the Trumpf suit of a Farbspiel, inconsistent views. It claims
   no best lead and says nothing about what a seat will play.
+- `public_reading::public_following(view, suit)` answers, before any seat
+  leads in a non-Ouvert Farbspiel or Grand, what the public cards alone settle
+  about each of the three seats holding the suit: `Certain`, `Possible` or
+  `Absent`. Only played cards, seat order, proven voids, hand sizes and the
+  public contract are used; no hand and no discard, so the Skat is unknown for
+  every seat and the answer is identical from all three seats' views.
+  `sharpened_by_own_cards` adds the viewing seat's own answers and which seats
+  they differ for. Exact by the Hall check, tested against full enumeration.
+  Refused (`None`): a card on the table, Null, Ouvert, the Trumpf suit,
+  inconsistent positions. No best lead, nothing about what a seat will play.
 - `preplay` (D-57) gives the bidder or declarer before card play exact
   observations, from the view and the rules only: per Farbspiel and
   Grand the own Buben, Trumpf and Spitzen (`Structure`), per game type
