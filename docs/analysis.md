@@ -665,3 +665,15 @@ hands. It accounts for hand sizes, proven voids and the known or unknown Skat;
 `none_above` means the maximum is zero. It uses only the permitted view and
 makes no play recommendation. Null, Ouvert, Trumpf and cards outside the own
 hand are refused.
+
+### Outstanding higher Trumpf above an own Trumpf
+
+`trump_standing::outstanding_higher_trump` is the Trumpf counterpart of
+`outstanding_higher`: before the viewing seat leads in Farbspiel or Grand, it
+reports the unseen Trumpf above an own legal Trumpf in the Bube and suit order
+and their exact minimum and maximum number in the other hands, reusing the
+`Standing` result. Hand sizes, proven voids, the own discard and the known or
+unknown Skat decide; a single higher Trumpf that may lie in the unknown Skat
+gives `0..=1`. It uses only the permitted view and makes no play
+recommendation. Null, Ouvert, non-lead positions, side cards and cards
+outside the own legal plays return `None`.

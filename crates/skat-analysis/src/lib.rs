@@ -39,6 +39,7 @@ pub mod preplay;
 pub mod sampling;
 pub mod standing;
 mod trick;
+pub mod trump_standing;
 pub mod two_stage;
 
 pub use analysis::{
