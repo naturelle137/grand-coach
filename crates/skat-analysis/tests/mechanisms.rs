@@ -20,8 +20,8 @@ use skat_analysis::lesson::{
     TRUMPF_VULNERABILITY, Unmet, catalogue, compare, gather,
 };
 use skat_analysis::mechanism::{
-    Abstich, Certainty, Mechanism, MechanismKind, Overtake, Overtaking, Staying, mechanisms,
-    null_overtake, null_stay_under, trumpf_left,
+    Abstich, Certainty, Mechanism, MechanismKind, Overtake, Overtaking, Staying, declarer_trumpf,
+    mechanisms, null_overtake, null_stay_under, trumpf_left,
 };
 use skat_analysis::sampling::HiddenCards;
 use skat_analysis::{Budget, analyze};
@@ -1337,6 +1337,136 @@ fn augen_balance_does_not_depend_on_hidden_deal() {
 }
 
 // --- Opposing Trumpf left after a Trumpf lead ------------------------------
+
+#[test]
+fn declarer_trumpf_grand_defender_leads() {
+    // VH leads S7, MH wins with SA, HH follows SK. MH holds no Buben;
+    // all four unseen Buben can be in VH's hand, or elsewhere (including
+    // the two-card Skat). The partner's Buben do not count for VH.
+    let view = to_move(&play(
+        grand_deal(),
+        &[Action::Hand, announce(GameType::Grand)],
+        &["S7", "SA", "SK"],
+    ));
+    let range = declarer_trumpf(&view).unwrap();
+    assert_eq!((range.min, range.max), (0, 4));
+    let mut refused = view.clone();
+    refused.contract.as_mut().unwrap().game = GameType::Null;
+    assert_eq!(declarer_trumpf(&refused), None);
+    refused.contract.as_mut().unwrap().game = GameType::Grand;
+    refused.contract.as_mut().unwrap().ouvert = true;
+    assert_eq!(declarer_trumpf(&refused), None);
+}
+
+#[test]
+fn declarer_trumpf_proven_void() {
+    // MH wins with CJ and leads SJ. VH cannot follow Trumpf; MH leads again.
+    let deal = deal(
+        "SA ST HA HT CA CT CK S7 DA DT",
+        "CJ SJ HJ DJ HK D7 D8 C7 C8 C9",
+        "SK SQ S9 S8 HQ H9 H8 H7 DK DQ",
+        "CQ D9",
+    );
+    let view = to_move(&play(
+        deal,
+        &[Action::Hand, announce(GameType::Grand)],
+        &["S7", "CJ", "SK", "SJ", "SQ", "SA"],
+    ));
+    let range = declarer_trumpf(&view).unwrap();
+    assert_eq!((range.min, range.max), (0, 0));
+}
+
+#[test]
+fn declarer_trumpf_partner_void_and_unknown_skat() {
+    // MH wins with CJ and leads SJ. HH cannot follow, VH plays HJ.
+    // DJ is the only unseen Bube and must be with VH or in the Skat.
+    let first = deal(
+        "HJ DJ SA ST HA HT CA CT CK S7",
+        "CJ SJ HK D7 D8 C7 C8 C9 DA DT",
+        "SK SQ S9 S8 HQ H9 H8 H7 DK DQ",
+        "CQ D9",
+    );
+    let second = deal(
+        "HJ CQ SA ST HA HT CA CT CK S7",
+        "CJ SJ HK D7 D8 C7 C8 C9 DA DT",
+        "SK SQ S9 S8 HQ H9 H8 H7 DK DQ",
+        "DJ D9",
+    );
+    let setup = [Action::Hand, announce(GameType::Grand)];
+    let plays = ["S7", "CJ", "SK", "SJ", "SQ", "HJ"];
+    let a = to_move(&play(first, &setup, &plays));
+    let b = to_move(&play(second, &setup, &plays));
+    assert_eq!(a, b);
+    let range = declarer_trumpf(&a).unwrap();
+    assert_eq!((range.min, range.max), (0, 1));
+    assert_eq!(declarer_trumpf(&a), declarer_trumpf(&b));
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn declarer_trumpf_matches_every_compatible_distribution() {
+    let mut checked = 0;
+    for seed in 0..400 {
+        for cards in [3, 6, 9, 12, 15, 18, 21, 24] {
+            let Some(g) = random_position(seed, cards) else {
+                continue;
+            };
+            let view = to_move(&g);
+            let got = declarer_trumpf(&view);
+            if view.declarer == Some(view.seat) {
+                assert_eq!(got, None);
+                continue;
+            }
+            let hidden = HiddenCards::from_view(&view).unwrap();
+            let Some(worlds) = hidden.enumerate(20_000) else {
+                continue;
+            };
+            let declarer = view.declarer.unwrap();
+            let trumps = view.contract.unwrap().game.trumps();
+            let counts = worlds
+                .iter()
+                .map(|w| (w.hands[declarer.index()] & trumps).len() as u8);
+            let min = counts.clone().min().unwrap();
+            let max = counts.max().unwrap();
+            let result = got.unwrap();
+            assert_eq!(
+                (result.min, result.max),
+                (min, max),
+                "seed {seed}, cards {cards}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 50, "only {checked} positions checked");
+}
+
+#[test]
+fn declarer_trumpf_refuses_other_positions() {
+    let g = play(kreuz_low(), &hand_kreuz(), &[]);
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+    let g = play(kreuz_low(), &hand_kreuz(), &["CJ"]);
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+    let g = play(
+        grand_ouvert(),
+        &[
+            Action::Hand,
+            Action::Announce(Announcement {
+                ouvert: true,
+                schneider: true,
+                schwarz: true,
+                ..Announcement::plain(GameType::Grand)
+            }),
+        ],
+        &["S7"],
+    );
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+    let g = play(
+        kreuz_low(),
+        &[Action::Hand, announce(GameType::Null)],
+        &["SA"],
+    );
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+}
 
 fn left(view: &PlayerView, card: &str) -> Option<(u8, u8, bool)> {
     trumpf_left(view, c(card)).map(|t| (t.min, t.max, t.none_left))

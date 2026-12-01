@@ -655,6 +655,12 @@ check shared with `mechanism`. It recommends no card and predicts no reply.
 Refused (`None`): other seats, Null, Ouvert, illegal cards, inconsistent
 views. Checked against enumeration of every compatible distribution.
 
+`mechanism::declarer_trumpf(view)` gives a leading defender the exact minimum
+and maximum Trumpf currently held by the declarer in non-Ouvert Farbspiel or
+Grand. It respects proven voids, hand sizes and the unknown Skat, and keeps
+the partner's cards separate. It refuses other positions and makes no claim
+about the best lead.
+
 `mechanism::trumpf_left(view, card)` gives, for the declarer's legal Trumpf
 lead in non-Ouvert Farbspiel or Grand, the fewest and most opposing Trumpf
 that can remain in the defenders' hands after both followers have answered,
@@ -666,3 +672,12 @@ Trumpf stay out of the defenders' hands. It is exact (checked against
 enumeration of every distribution and reply), claims no best move and
 returns `None` for other seats, phases, Null, Ouvert, non-Trumpf or illegal
 cards and inconsistent views.
+
+### Outstanding higher side cards
+
+`standing::outstanding_higher` reports unseen higher cards of an own side
+card in Farbspiel or Grand and exact minimum and maximum counts in the other
+hands. It accounts for hand sizes, proven voids and the known or unknown Skat;
+`none_above` means the maximum is zero. It uses only the permitted view and
+makes no play recommendation. Null, Ouvert, Trumpf and cards outside the own
+hand are refused.
