@@ -75,6 +75,8 @@ pub mod practice_deals_null_more;
 pub mod practice_deals_partner;
 /// Seeded fresh positions for what the public cards prove about following.
 pub mod practice_deals_public;
+/// Seeded fresh positions for the opposing-Trumpf and higher-Trumpf families.
+pub mod practice_deals_trumpf;
 mod view;
 
 pub use coach::{

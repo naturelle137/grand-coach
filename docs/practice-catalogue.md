@@ -865,6 +865,29 @@ order, side suits left in the rest of the hand) and check that the answers,
 targets, seats and games vary. Sessions, learning history and the catalogue
 are unchanged; the module is not yet offered in the app.
 
+## Seeded fresh opposing-Trumpf and higher-Trumpf positions (#635)
+
+`practice_deals_trumpf::{trumpf_left_position, trump_standing_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::OpposingTrumpf` and
+`TrumpfStanding` without a catalogue case. Each draws the deal of `seed` (then
+`seed + 1` and so on, at most 64 deals) and plays it with the baseline
+opponent on every seat. The seed picks one moment of the deal: the declarer of
+a Farbspiel or Grand (no Null, no Ouvert) leads to an empty trick, and the
+question names one legal own Trumpf. For the opposing family the seed also
+names the bound (fewest or most Trumpf left in the defenders' hands after the
+trick); for the higher-Trumpf family the question counts the higher Trumpf
+that can still be in the other two hands.
+
+A position is only returned when `trumpf_left` or `outstanding_higher_trump`
+supports the question; otherwise `None`. The same seed always gives the same
+position. The result is the `FreshPosition` of #584: the declarer's permitted
+view, the question and the family; answer, seed and hidden cards are not
+stored. Tests compare fewest and most over a fixed seed range with an
+enumeration of the compatible distributions (a defender holding Trumpf keeps
+one fewer after following; the higher Trumpf from a hand-written ladder) and
+check that answers, bounds and games vary. Sessions, learning history and the
+catalogue are unchanged; the module is not yet offered in the app.
+
 ## Seeded fresh Null defender and suit-exposure positions (#636)
 
 `practice_deals_null_more::{null_stay_under_position,
