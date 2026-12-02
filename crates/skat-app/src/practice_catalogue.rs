@@ -687,6 +687,27 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh trick-safety question (#639).
+    pub(crate) fn live_trick_safety(view: PlayerView, card: Card, aspect: SafetyAspect) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::TrickSafety {
+                action: Action::Play(card),
+                aspect,
+            },
+        }
+    }
+
+    /// The position of a fresh partner-lead question (#639).
+    pub(crate) fn live_partner_lead(view: PlayerView, card: Card) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::PartnerLead {
+                action: Action::Play(card),
+            },
+        }
+    }
+
     /// Historical acting seat's view. Unknown Skat remains unknown.
     pub fn view(&self) -> &PlayerView {
         &self.view

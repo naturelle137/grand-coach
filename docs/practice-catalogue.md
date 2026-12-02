@@ -889,3 +889,27 @@ answers over a fixed seed range with an enumeration of the compatible
 distributions (for the opening lead, of every possible Skat) and check that
 the answers, partner positions and suits vary. Sessions, learning history and
 the catalogue are unchanged; the module is not yet offered in the app.
+
+## Seeded fresh trick-safety and partner-lead positions (#639)
+
+`practice_deals_safety::{trick_safety_position, partner_lead_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::TrickSafety` and
+`PartnerLead` without a catalogue case. Each draws the deal of `seed` (then
+`seed + 1` and so on, at most 64 deals) and the baseline opponent plays every
+card. The seed picks one moment of the deal:
+
+- Trick safety: the declarer of a non-Ouvert Farbspiel or Grand who leads or
+  plays second, a legal own card and a way of beating it (any, higher card,
+  Stechen) for which the exact `trick_safety` has an answer.
+- Partner lead: a defender of a non-Ouvert Farbspiel or Grand who leads a
+  fresh trick and a legal card for which the exact `partner_takes` has an
+  answer.
+
+Otherwise `None`; the same seed always gives the same position. The result is
+the `FreshPosition` of #584: the acting seat's permitted view, the question and
+the family; answer, seed and hidden cards are not stored. Tests compare the
+answers over a fixed seed range with an independent enumeration of the
+compatible distributions (higher card or Stechen by later defenders; every
+legal pair of plays of the two later seats) and check that the answers, ways
+of beating, trick positions and seats vary. Sessions, learning history and the
+catalogue are unchanged; the module is not yet offered in the app.

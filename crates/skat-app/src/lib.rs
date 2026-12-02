@@ -73,6 +73,8 @@ pub mod practice_deals_null;
 pub mod practice_deals_null_more;
 /// Seeded fresh positions for partner overtaking.
 pub mod practice_deals_partner;
+/// Seeded fresh positions for trick safety and leading to the partner.
+pub mod practice_deals_safety;
 mod view;
 
 pub use coach::{
