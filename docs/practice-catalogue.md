@@ -889,3 +889,25 @@ answers over a fixed seed range with an enumeration of the compatible
 distributions (for the opening lead, of every possible Skat) and check that
 the answers, partner positions and suits vary. Sessions, learning history and
 the catalogue are unchanged; the module is not yet offered in the app.
+
+## Seeded fresh public-reading positions (#637)
+
+`practice_deals_public::{public_following_position, sharpened_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::PublicReading` without a
+catalogue case. Each draws the deal of `seed` (then `seed + 1` and so on, at
+most 64 deals) and the baseline opponent plays every seat. The seed picks one
+moment of the deal before a lead in a non-Ouvert Farbspiel or Grand, a side
+suit and a seat:
+
+- `public_following_position`: any seat for which `public_following` has an
+  answer (absent, possible or certain).
+- `sharpened_position`: only a seat whose answer the viewer's own cards (for a
+  declarer, also the own discard) change, per `sharpened_by_own_cards`.
+
+Otherwise `None`; the same seed always gives the same position. The result is
+the `FreshPosition` of #584: the acting seat's permitted view, the question and
+the family; answer, seed and hidden cards are not stored. Tests compare the
+public and own-card answers over a fixed seed range with a plain enumeration of
+every compatible distribution (Skat or discard as an unknown place) and check
+that games, suits, seats and answers vary. Sessions, learning history and the
+catalogue are unchanged; the module is not yet offered in the app.
