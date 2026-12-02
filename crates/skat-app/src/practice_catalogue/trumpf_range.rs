@@ -6,6 +6,20 @@
 //! `skat_analysis::partner_trumpf::partner_trumpf`. Cases 84..=87; the
 //! reference answers are written by hand in `docs/practice-catalogue.md`.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::TrumpfRange,
+    text_key: "focus-trumpf-range",
+    ids: &[
+        "trumpf-range.intro",
+        "trumpf-range.changed",
+        "trumpf-range.boundary",
+        "trumpf-range.transfer",
+    ],
+    seed_base: 584,
+    definition: Some(|i, d| PracticeCase { index: i }.trumpf_range_definition(d)),
+};
 use skat_analysis::mechanism::declarer_trumpf;
 use skat_analysis::partner_trumpf::partner_trumpf;
 
