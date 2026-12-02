@@ -123,12 +123,30 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.changed"
         | "augen-balance.boundary"
         | "augen-balance.transfer"
+        // Partner lead: the unseen cards, voids and the Skat decide the class,
+        // not a table card; no accepted set follows from the evidence.
+        | "partner-lead.intro"
+        | "partner-lead.changed"
+        | "partner-lead.boundary"
+        | "partner-lead.transfer" => vec![],
         // Higher Trumpf still out: the own hand, the Skat and the seen Trumpf
         // together are the question; no single accepted set follows.
         | "trumpf-standing.intro"
         | "trumpf-standing.changed"
         | "trumpf-standing.boundary"
         | "trumpf-standing.transfer" => vec![],
+        // Trumpf range: the range follows from counting, not from one named
+        // observation.
+        | "trumpf-range.intro"
+        | "trumpf-range.changed"
+        | "trumpf-range.boundary"
+        | "trumpf-range.transfer" => vec![],
+        // Trick safety: what a later defender holds is the question; the
+        // evidence is the unseen cards, so no single accepted set follows.
+        | "trick-safety.intro"
+        | "trick-safety.changed"
+        | "trick-safety.boundary"
+        | "trick-safety.transfer" => vec![],
         // Opposing Trumpf: the named lead and the tricks are the whole question.
         | "opposing-trumpf.intro"
         | "opposing-trumpf.changed"
@@ -150,6 +168,18 @@ fn reference(id: &str) -> Vec<O> {
         | "trick-news.changed"
         | "trick-news.boundary"
         | "trick-news.transfer" => vec![],
+        // Follow suit: the own hand, the earlier tricks, the voids and the
+        // unknown Skat are the question; no single accepted set follows.
+        | "follow-suit.intro"
+        | "follow-suit.changed"
+        | "follow-suit.boundary"
+        | "follow-suit.transfer" => vec![],
+        // Augen target: the completed tricks and the unknown Skat are the whole
+        // question, so no single accepted set follows from the evidence.
+        | "augen-target.intro"
+        | "augen-target.changed"
+        | "augen-target.boundary"
+        | "augen-target.transfer" => vec![],
         other => panic!("no reference for {other}"),
     }
 }

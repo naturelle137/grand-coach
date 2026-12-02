@@ -291,6 +291,8 @@ impl SessionConfig {
 pub enum Command {
     /// Enter the optional hypothetical live Abstich question.
     StartLiveAbstich,
+    /// Enter the Augen question at the last seat instead of the default one.
+    StartLiveAugen,
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1010,6 +1012,7 @@ impl Session {
     pub fn execute(&mut self, command: Command) -> Result<Vec<AppEvent>, AppError> {
         match command {
             Command::StartLiveAbstich => return self.start_live_abstich(),
+            Command::StartLiveAugen => return self.start_live_augen(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1084,6 +1087,7 @@ impl Session {
         }
         match command {
             Command::StartLiveAbstich
+            | Command::StartLiveAugen
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),

@@ -26,6 +26,7 @@ func run() -> void:
 		await dialogue_flow(lang)
 		await null_overtake_flow(lang)
 		await null_stay_flow(lang)
+		await augen_flow(lang)
 		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
@@ -604,7 +605,7 @@ func show_dialogue(table: Node) -> void:
 
 func press(table: Node, text: String) -> void:
 	for button in dialogue_buttons(table):
-		if button.text == text:
+		if button is BaseButton and button.text == text:
 			button.pressed.emit()
 			return
 	assert(false, "no dialogue button: " + text)
@@ -886,6 +887,71 @@ func null_overtake_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-null.cfg", "user://interaction-null-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Augen question at a defender's last seat: the learner chooses between it
+# and the question of who leads next; the answer is a number.
+func augen_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-augen.cfg"
+	table.learning_path = "user://interaction-augen-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.series_games = 12
+	table._start_series()
+	var view: Variant = await next_card_choice(table, false, true)
+	while view != null:
+		if view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2 \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+			break
+		view = await next_card_choice(table, true, true)
+	assert(view != null, "no defender last-seat decision")
+	table._show()
+	assert(entry.visible and entry.get_node("Augen").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("godot-next-lead-start"))
+	assert(entry.get_node("Augen").text == texts.tr_key("godot-augen-start"))
+	entry.get_node("Augen").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "AugenBalance" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	assert(abstich["augen"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-prompt-note")))
+	var amount = dialogue.get_node("Buttons").find_child("AugenAmount", false, false)
+	assert(amount != null and amount.accessibility_name == texts.tr_key("godot-augen-amount"))
+	amount.value = 60
+	press(table, texts.tr_key("godot-augen-submit"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	# No observation names the count, so the answer settles at once.
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["augen"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-augen-note")) and not shown.contains("%"))
+	assert(dialogue.get_node("Buttons").find_child("AugenAmount", false, false) == null)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-title")))
+	for key in ["godot-augen-start", "godot-augen-amount", "godot-augen-submit", "godot-augen-skat-not-counted", "godot-learning-augen", "godot-augen-question-declarer", "godot-augen-question-defender", "godot-augen-result-declarer", "godot-augen-result-defender"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "card": "x", "lacks": 1, "count": 1, "trick": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-augen-" + lang + ".png")
+	await check_live_practice(table, abstich, "AugenBalance", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-augen.cfg", "user://interaction-augen-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
@@ -1936,7 +2002,7 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfStanding", "OpposingTrumpf", "PublicReading", "NullExposure", "TrickNews", "PartnerOvertaking", "NextLead", "NullOvertaking", "NullDefender"]:
+	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfStanding", "OpposingTrumpf", "PublicReading", "NullExposure", "TrickNews", "FollowSuit", "PartnerLead", "TrumpfRange", "TrickSafety", "AugenTarget", "PartnerOvertaking", "NextLead", "NullOvertaking", "NullDefender"]:
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
@@ -1975,17 +2041,34 @@ func learning_flow(lang: String) -> void:
 			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
 			assert(text.text.contains(table.texts.tr_key("godot-focus-null-stay-prompt-note")))
 			choices[1].pressed.emit()
+		elif focus["entry"]["question"].has("FollowSuit"):
+			# Possible, certain, absent: the changed case (H, Pik) is certain.
+			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
+			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
+			assert(text.text.contains(table.texts.tr_key("godot-focus-follow-note", {"seat": table._seat_name("Hinterhand")})))
+			choices[1].pressed.emit()
 		elif focus["entry"]["question"].has("PublicReading"):
 			# Possible, certain, absent: the changed case (rearhand, Karo) is possible.
 			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
 			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
 			assert(text.text.contains(table.texts.tr_key("godot-focus-reading-note")))
 			choices[0].pressed.emit()
-		elif not focus["entry"]["question"].has("Consequence"):
+		elif focus["entry"]["question"].has("PartnerLead"):
+			# Possible, certain, absent: the changed case (declarer without Trumpf, every unseen Trumpf higher) is certain.
+			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
+			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
+			assert(text.text.contains(table.texts.tr_key("godot-focus-partner-lead-prompt-note")))
+			choices[1].pressed.emit()
+		elif focus["entry"]["question"].has("AugenTarget"):
+			# Reached, open, out of reach: the changed case (the defenders hold 63 Augen) is out of reach for 61.
+			var choices: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children()
+			assert(choices.size() == 6 and not table.get_node("TrainingWindow/Content/Controls/Value").visible)
+			choices[2].pressed.emit()
+		elif not focus["entry"]["question"].has("Consequence") and not focus["entry"]["question"].has("TrickSafety"):
 			# Pre-play families: the hand-derived answers of the changed case.
-			if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "TrickNews":
-				# Opposing Trumpf changed case: the one unseen Bube leaves nothing, 0; Druecken changed case: only Karo is left without a card; Augen balance: 61 - (13 + 11).
-				table.get_node("TrainingWindow/Content/Controls/Value").value = {"HandStructure": 2, "GameValue": 72, "Druecken": 1, "AugenBalance": 37, "TrumpfStanding": 1, "OpposingTrumpf": 0, "TrickNews": 2}[family]
+			if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "TrickNews" or family == "TrumpfRange":
+				# Opposing Trumpf changed case: the one unseen Bube leaves nothing, 0; Trumpf range: the partner holds at least 7 - 4 - 2 = 1; Druecken changed case: only Karo is left without a card; Augen balance: 61 - (13 + 11).
+				table.get_node("TrainingWindow/Content/Controls/Value").value = {"HandStructure": 2, "GameValue": 72, "Druecken": 1, "AugenBalance": 37, "TrumpfStanding": 1, "OpposingTrumpf": 0, "TrickNews": 2, "TrumpfRange": 1}[family]
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		else:
 			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
@@ -2036,6 +2119,11 @@ func learning_flow(lang: String) -> void:
 			assert(stay["given"] == "Certain" and stay["given"] == stay["expected"] and focus["feedback"]["NullStay"]["outcome"] == "Certain")
 			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-null-stay-certain")) and text.text.contains(table.texts.tr_key("godot-focus-null-stay-note")))
 			assert(not text.text.contains(table.texts.tr_key("godot-focus-null-stay-absent")))
+		if family == "PartnerLead":
+			var takes: Dictionary = focus["entry"]["action"]["Answer"]
+			assert(takes["given"] == "Certain" and takes["given"] == takes["expected"] and focus["feedback"]["PartnerLead"] == "Certain")
+			assert(focus["observation"] == null and text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-certain")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-note")))
+			assert(not text.text.contains(table.texts.tr_key("godot-focus-partner-lead-absent")))
 		if family == "Druecken":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-druecken-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("suit-karo")) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
@@ -2049,6 +2137,17 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-reading-public", {"seat": table._seat_name("Mittelhand"), "status": table.texts.tr_key("godot-focus-reading-status-absent")})))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-reading-sharpened", {"seat": table._seat_name("Vorhand"), "status": table.texts.tr_key("godot-focus-reading-status-certain")})))
 			assert(not text.text.contains(table.texts.tr_key("godot-focus-why-reading-sharpened", {"seat": table._seat_name("Hinterhand"), "status": table.texts.tr_key("godot-focus-reading-status-possible")})))
+		if family == "FollowSuit":
+			# Changed case: Herz game, M proven void in Pik; H must hold one of the three unseen cards.
+			assert(text.text.contains(table.texts.tr_key("godot-focus-follow-note", {"seat": table._seat_name("Hinterhand")})) and text.text.contains(table.texts.tr_key("focus-correct")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-follow-seat", {"seat": table._seat_name("Mittelhand"), "status": table.texts.tr_key("godot-focus-reading-status-absent")})))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-follow-seat", {"seat": table._seat_name("Hinterhand"), "status": table.texts.tr_key("godot-focus-reading-status-certain")})))
+		if family == "TrickSafety":
+			# Changed case: Karo Ass in a Herz game; nothing is higher, only Stechen is possible.
+			var asked_safety: Dictionary = focus["entry"]["question"]["TrickSafety"]
+			assert(asked_safety["aspect"] == "Trumping" and focus["expected"] == "Possible")
+			assert(text.text.contains(table.texts.tr_key("godot-focus-question-safety-trumping", {"card": table._card(int(asked_safety["action"]["Play"]))})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table.texts.tr_key("focus-possible")) and text.text.contains(table.texts.tr_key("godot-focus-safety-higher-none")) and text.text.contains(table.texts.tr_key("godot-focus-safety-note-after")))
 		if family == "OpposingTrumpf":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-opposing-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-opposing-most", {"card": table._card(int(focus["entry"]["question"]["Opposing"]["action"]["Play"]))})))
@@ -2058,25 +2157,35 @@ func learning_flow(lang: String) -> void:
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-news")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-news-void", {"seat": table._seat_name("Hinterhand"), "class": table._class_name("Trumpf")})))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-news-range", {"seat": table._seat_name("Mittelhand"), "min": 4, "max": 6, "before": "0-7"})))
+		if family == "TrumpfRange":
+			assert(text.text.contains(table.texts.tr_key("godot-focus-range-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-question-range-smallest", {"whose": table.texts.tr_key("godot-focus-range-partner"), "seat": table._seat_name("Hinterhand")})) and text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-range", {"whose": table.texts.tr_key("godot-focus-range-partner"), "seat": table._seat_name("Hinterhand"), "min": 1, "max": 4, "own": 1, "played": 3, "unseen": 7})))
+		if family == "AugenTarget":
+			assert(text.text.contains(table.texts.tr_key("godot-focus-target-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-question-target-declarer", {"threshold": 61})) and text.text.contains(table.texts.tr_key("godot-focus-target-missed")))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-target-declarer", {"threshold": 61, "proven": 11, "min": 11, "max": 57})))
+			assert(focus["entry"]["action"]["Answer"]["given"] == "Absent")
 		if family == "TrumpfStanding":
 			# Changed case: own Herz 10 in a Herz game; only the Herz Bube is unseen above it.
 			var asked: int = int(focus["entry"]["question"]["TrumpfStanding"]["action"]["Play"])
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-standing", {"card": table._card(asked)})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-why-standing-exact", {"card": table._card(asked), "cards": table._card(20), "max": 1})))
-		if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "TrickNews":
+		if family == "HandStructure" or family == "GameValue" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "TrickNews" or family == "TrumpfRange":
 			var given: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(given["given"] == given["expected"])
-			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key({"Druecken": "godot-focus-druecken-note", "AugenBalance": "godot-focus-balance-note", "TrumpfStanding": "godot-focus-standing-note", "OpposingTrumpf": "godot-focus-opposing-note", "TrickNews": "godot-focus-news-note"}.get(family, "godot-focus-preplay-note"))))
+			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key({"Druecken": "godot-focus-druecken-note", "AugenBalance": "godot-focus-balance-note", "TrumpfRange": "godot-focus-range-note", "TrumpfStanding": "godot-focus-standing-note", "OpposingTrumpf": "godot-focus-opposing-note", "TrickNews": "godot-focus-news-note"}.get(family, "godot-focus-preplay-note"))))
 		if family == "SideCardVulnerability" and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 500
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + lang + ".png")) == OK)
-		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "NullDefender" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "PublicReading" or family == "NullExposure" or family == "TrickNews") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+		if (family == "HandStructure" or family == "GameValue" or family == "NextLead" or family == "NullOvertaking" or family == "NullDefender" or family == "Druecken" or family == "AugenBalance" or family == "TrumpfStanding" or family == "OpposingTrumpf" or family == "PublicReading" or family == "NullExposure" or family == "TrickNews" or family == "FollowSuit" or family == "PartnerLead" or family == "TrumpfRange" or family == "TrickSafety" or family == "AugenTarget") and OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 			table.get_node("TrainingWindow").popup_centered()
 			await process_frame
-			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 330
+			await process_frame
+			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 4000 if family == "PartnerLead" else 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
 	assert(observed_steps == 6, "proven void, side card, partner overtaking, next lead, Null overtaking and Null defender offer the step; remaining Trumpf does not")

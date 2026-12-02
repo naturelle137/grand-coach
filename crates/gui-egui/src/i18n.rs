@@ -468,7 +468,9 @@ mod tests {
                     "goal",
                     "min",
                     "max",
+                    "whose",
                     "status",
+                    "proven",
                 ] {
                     args.set(name, "x");
                 }

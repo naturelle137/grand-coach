@@ -598,12 +598,17 @@ fn family_message(family: PracticeFamily) -> &'static str {
         PracticeFamily::NullOvertaking => "focus-null-overtaking",
         PracticeFamily::Druecken => "focus-druecken",
         PracticeFamily::AugenBalance => "focus-augen-balance",
+        PracticeFamily::PartnerLead => "focus-partner-lead",
         PracticeFamily::TrumpfStanding => "focus-trumpf-standing",
+        PracticeFamily::TrumpfRange => "focus-trumpf-range",
+        PracticeFamily::TrickSafety => "focus-trick-safety",
         PracticeFamily::OpposingTrumpf => "focus-opposing-trumpf",
         PracticeFamily::NullExposure => "focus-null-exposure",
         PracticeFamily::NullDefender => "focus-null-defender",
         PracticeFamily::PublicReading => "focus-public-reading",
         PracticeFamily::TrickNews => "focus-trick-news",
+        PracticeFamily::FollowSuit => "focus-follow-suit",
+        PracticeFamily::AugenTarget => "focus-augen-target",
     }
 }
 
@@ -795,10 +800,15 @@ impl TrainingUi {
                 | PracticeFeedback::Discard { .. }
                 | PracticeFeedback::Balance { .. }
                 | PracticeFeedback::TrumpfStanding(_)
+                | PracticeFeedback::PartnerLead(_)
+                | PracticeFeedback::TrumpfRange { .. }
+                | PracticeFeedback::TrickSafety { .. }
                 | PracticeFeedback::Opposing { .. }
                 | PracticeFeedback::NullExposure(_)
                 | PracticeFeedback::PublicReading(_)
-                | PracticeFeedback::TrickNews(_) => {}
+                | PracticeFeedback::TrickNews(_)
+                | PracticeFeedback::FollowSuit(_)
+                | PracticeFeedback::AugenTarget { .. } => {}
                 PracticeFeedback::Consequences(ms) => {
                     for m in ms {
                         match m {

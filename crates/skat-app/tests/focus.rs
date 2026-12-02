@@ -696,6 +696,42 @@ fn opposing_trumpf_family_scores_hand_derived_counts_and_rejects_other_shapes() 
     assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
 }
 
+// Hand-derived references: docs/practice-catalogue.md (Trumpf range family).
+#[test]
+fn trumpf_range_family_scores_hand_derived_counts_and_rejects_other_shapes() {
+    let answers = [6, 1, 4, 9];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::TrumpfRange, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::TrumpfRange { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(R::Count(answer + 1)));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        for other in [R::Possible, R::Absent, R::Value(answer.into())] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(R::Count(answer)));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(R::Count(answer))
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
+
 // Hand-derived references: docs/practice-catalogue.md (Null defender family).
 #[test]
 fn null_defender_family_scores_hand_derived_answers_and_rejects_other_shapes() {
@@ -720,6 +756,45 @@ fn null_defender_family_scores_hand_derived_answers_and_rejects_other_shapes() {
         for other in [R::Count(1), R::Value(1)] {
             assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
         }
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
+
+// Hand-derived references: docs/practice-catalogue.md (partner-lead family).
+#[test]
+fn partner_lead_family_scores_hand_derived_answers_and_rejects_other_shapes() {
+    let answers = [R::Possible, R::Certain, R::Possible, R::Absent];
+    let wrong = [R::Absent, R::Possible, R::Certain, R::Possible];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::PartnerLead, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::PartnerLead { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        assert_eq!(v.position.hand.len(), 4);
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(wrong[i]));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        for other in [R::Count(1), R::Value(1)] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        // No observation step: the accepted set does not follow from evidence.
+        assert!(s.focus_view().unwrap().observation.is_none());
         run(&mut s, &mut h, C::Answer(answer));
         let after = s.focus_view().unwrap();
         assert_eq!(after.entry.correct(), Some(true));
@@ -843,6 +918,125 @@ fn trick_news_family_scores_hand_derived_counts_and_rejects_other_shapes() {
         assert_eq!(
             focus_expected(after.feedback.as_ref().unwrap()),
             Some(R::Count(answer))
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
+
+// Hand-derived references: docs/practice-catalogue.md (follow-suit family).
+#[test]
+fn follow_suit_family_scores_hand_derived_statuses_and_rejects_other_shapes() {
+    let answers = [R::Absent, R::Certain, R::Possible, R::Certain];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::FollowSuit, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::FollowSuit { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        for wrong in [R::Absent, R::Possible, R::Certain]
+            .into_iter()
+            .filter(|w| *w != answer)
+        {
+            let (mut wrong_h, mut wrong_s) = (h.clone(), s.clone());
+            run(&mut wrong_s, &mut wrong_h, C::Answer(wrong));
+            assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        }
+        for other in [R::Count(0), R::Value(1)] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
+
+// Hand-derived references: docs/practice-catalogue.md (trick safety family).
+#[test]
+fn trick_safety_family_scores_hand_derived_judgements_and_rejects_other_shapes() {
+    let answers = [R::Absent, R::Possible, R::Possible, R::Possible];
+    let wrong = [R::Possible, R::Absent, R::Absent, R::Certain];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::TrickSafety, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::TrickSafety { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(wrong[i]));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        for other in [R::Count(0), R::Value(0)] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
+        );
+        run(&mut s, &mut h, C::Next);
+    }
+    assert_eq!(s.focus_view().unwrap().number, 1);
+    assert_eq!(roundtrip(&h).focus_entries(), h.focus_entries());
+}
+
+// Hand-derived references: docs/practice-catalogue.md (Augen target family).
+#[test]
+fn augen_target_family_scores_hand_derived_statuses_and_rejects_counts() {
+    // Open (intro), out of reach (changed), open only by the Skat (boundary),
+    // reached (transfer): possible, absent, possible, certain.
+    let answers = [R::Possible, R::Absent, R::Possible, R::Certain];
+    let mut h = LearningHistory::new();
+    let mut s = start(F::AugenTarget, &mut h);
+    for (i, answer) in answers.into_iter().enumerate() {
+        let v = s.focus_view().unwrap();
+        assert_eq!((v.number, v.count), (i + 1, 4));
+        assert!(matches!(
+            v.entry.question,
+            PracticeQuestion::AugenTarget { .. }
+        ));
+        assert!(v.feedback.is_none() && !v.settled);
+        assert_eq!(v.entry.eligible, i % 2 == 1);
+        let wrong = [R::Possible, R::Absent, R::Certain]
+            .into_iter()
+            .find(|&a| a != answer)
+            .unwrap();
+        let mut wrong_h = h.clone();
+        let mut wrong_s = s.clone();
+        run(&mut wrong_s, &mut wrong_h, C::Answer(wrong));
+        assert_eq!(wrong_s.focus_view().unwrap().entry.correct(), Some(false));
+        for other in [R::Count(0), R::Value(61)] {
+            assert!(s.execute_focus(C::Answer(other), &mut h, true).is_err());
+        }
+        assert!(s.focus_view().unwrap().observation.is_none());
+        run(&mut s, &mut h, C::Answer(answer));
+        let after = s.focus_view().unwrap();
+        assert_eq!(after.entry.correct(), Some(true));
+        assert_eq!(
+            focus_expected(after.feedback.as_ref().unwrap()),
+            Some(answer)
         );
         run(&mut s, &mut h, C::Next);
     }
