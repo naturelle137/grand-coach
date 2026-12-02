@@ -399,6 +399,16 @@ impl Adapter {
             .map(|f| serde_json::to_string(&f).expect("family serialises")))
     }
 
+    /// The practice families in their fixed menu order as JSON
+    /// `[{"family": <PracticeFamily>, "text": <Fluent key>}, ...]`.
+    pub fn focus_families_json() -> String {
+        let list: Vec<_> = skat_app::practice_catalogue::families()
+            .into_iter()
+            .map(|(family, text)| serde_json::json!({"family": family, "text": text}))
+            .collect();
+        serde_json::to_string(&list).expect("families serialise")
+    }
+
     /// Enters the catalogue session of a moment's family exactly as the
     /// menu does; a concept without a family is refused and changes nothing.
     pub fn start_focus_from_moment(&mut self, concept_json: &str) -> Result<(), AdapterError> {
@@ -446,6 +456,27 @@ impl Adapter {
             attempt: None,
             presented: None,
         });
+        Ok(())
+    }
+
+    /// Offers a fresh side-Ass position after a settled side-Ass catalogue
+    /// session, in a trump suit that session did not use. Refused without
+    /// changing anything otherwise, and when no position is found
+    /// (`Learning(NoFreshPosition)`); the catalogue session then stays.
+    pub fn start_fresh_side_ass(&mut self) -> Result<(), AdapterError> {
+        let training = self.training.as_ref().ok_or(AdapterError::NoTraining)?;
+        let fresh = training
+            .session
+            .fresh_side_ass(&mut self.learning.history)
+            .map_err(AdapterError::Learning)?;
+        let previous = std::mem::replace(
+            &mut self.training.as_mut().expect("training exists").session,
+            fresh,
+        );
+        if let Err(error) = self.save_focus() {
+            self.training.as_mut().expect("training exists").session = previous;
+            return Err(error);
+        }
         Ok(())
     }
 
@@ -509,14 +540,16 @@ impl Adapter {
     /// Permitted position and feedback only after explicit reveal.
     pub fn focus_view_json(&self) -> Option<String> {
         let view = self.training.as_ref()?.session.focus_view()?;
-        Some(
-            serde_json::json!({"entry": view.entry, "position": view.position,
+        let mut json = serde_json::json!({"entry": view.entry, "position": view.position,
             "family": view.family, "number": view.number, "count": view.count,
             "expected": view.feedback.as_ref().and_then(skat_app::focus_expected),
             "feedback": view.feedback, "settled": view.settled,
-            "observation": view.observation})
-            .to_string(),
-        )
+            "observation": view.observation});
+        // Only a fresh position names its source; catalogue views stay as before.
+        if let Some(source) = view.fresh {
+            json["fresh"] = serde_json::json!(source);
+        }
+        Some(json.to_string())
     }
 
     /// Leaves the training; the history keeps its events.

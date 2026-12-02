@@ -40,7 +40,7 @@ pub enum LiveKind {
     /// the trick (format 13).
     NullStay,
     /// How many opposing Trumpf can remain after the leading declarer's
-    /// Trumpf lead (format 15).
+    /// Trumpf lead (format 16).
     TrumpfLeft,
 }
 

@@ -775,6 +775,33 @@ identities outside `PRACTICE_CASES`. They never enter these public sequences.
 Format 5 retains their explicit protocol/build/exposure/timestamp and verbatim
 response metadata without granting novelty to migrated history.
 
+## Adding a family (#641)
+
+Case lists derive from one registry, `practice_catalogue/registry.rs`
+(`ENTRIES`). `PRACTICE_CASES`, `PracticeCase::find`, ID, seed, family and
+the authoring function of a case all come from it; indices are the case's
+position in the registry, skipping only the reserved validation indices
+12–19. To add a family:
+
+1. Add a `PracticeFamily` variant (and its `match` arms the compiler asks
+   for; egui keeps its own text table until it is removed).
+2. Create `practice_catalogue/<family>.rs` with `pub(super) fn definition(index,
+   d)` and `pub(super) const ENTRY: Entry` — family, Fluent `text_key`, the
+   stable case IDs (their number is the case count), `seed_base` of the first
+   case (each next case adds one) and `definition: Some(definition)`.
+3. Add `mod <family>;` and append `<family>::ENTRY` to `ENTRIES`. Never insert
+   before an existing entry: that would renumber stored cases.
+4. Add `<text_key> = ...` to `assets/i18n/de.ftl` and `en.ftl`.
+5. Extend `crates/skat-app/tests/fixtures/practice_registry_golden.txt`
+   (`UPDATE_PRACTICE_GOLDEN=1 cargo test -p skat-app --test practice_registry`);
+   the diff must only add lines for the new cases.
+
+The adapter lists the families in registry order with their text key
+(`Adapter::focus_families_json`, `focus_families()` in Godot); the family
+buttons of `godot/main.gd` are built from that list, so no Godot edit is
+needed. Tests fail for a family without German or English text
+(`fluent_keys.rs`) or without a button (`godot/tests/interaction.gd`).
+
 ## Seeded fresh side-Ass positions (#584)
 
 `practice_deals::side_ass_position(seed, trump)` gives practice in a fresh
@@ -791,8 +818,33 @@ same position.
 The result holds only the declarer's permitted view, the Abstich question and
 the family; answer, seed and hidden cards are not stored. Tests compare the
 answer with an enumeration of all compatible distributions (possible,
-certain and absent occur, in several trump suits). Sessions, learning history
-and the catalogue are unchanged; the module is not yet offered in the app.
+certain and absent occur, in several trump suits). The catalogue is
+unchanged; the app offers the position as described in the next section.
+
+## Fresh side-Ass practice session (#587)
+
+After a settled answer or skip in a side-Ass catalogue session
+(`TrainingSession::fresh_side_ass`, adapter `start_fresh_side_ass`), Godot
+offers one fresh position in a Farbspiel suit no side-Ass catalogue case uses.
+It is never forced: the catalogue session continues unchanged without it. The
+position comes from `side_ass_position` with seed `7000 + 64 n` (`n` earlier
+fresh presentations in the history, so Next gives a disjoint deal window) and
+the first unused suit (rotated by `n`) that yields a position. The session
+reuses the catalogue's commands (answer unaided or with help, skip, retry,
+next) and the same exact feedback; its Retry shows the same position again,
+Next moves on. No observation step is offered.
+
+Answers are stored in the history's own `fresh` list (format 15; older files
+migrate unchanged). Each `FreshEntry` holds the `FreshSource` (seed, trump
+suit, `practice_deals::FRESH_REVISION`) and the catalogue's entry shape
+(question, action, assistance) with the fixed task ID `fresh-side-ass`. An
+entry reopens by regenerating its position; loading refuses an unknown
+revision, a position that no longer gives the stored question, a changed
+answer or any eligibility flag. Fresh entries never enter `focus`, so they
+are no catalogue exposure, no unseen changed case and no catalogue
+denominator. If no position is found (`LearningError::NoFreshPosition`), the
+window says so and the unchanged catalogue session stays. No efficacy or
+mastery claim.
 
 ## Seeded fresh partner-overtaking positions (#600)
 
@@ -888,6 +940,30 @@ one fewer after following; the higher Trumpf from a hand-written ladder) and
 check that answers, bounds and games vary. Sessions, learning history and the
 catalogue are unchanged; the module is not yet offered in the app.
 
+## Seeded fresh Augen-target and Trumpf-range positions (#640)
+
+`practice_deals_ranges::{augen_target_position, trumpf_range_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::AugenTarget` and
+`TrumpfRange` without a catalogue case. Each draws the deal of `seed` (then
+`seed + 1` and so on, at most 64 deals) and plays it with the baseline
+opponent on every seat. The seed picks one supported moment and question of
+the deal. Augen: any seat leads a fresh trick of a non-Ouvert Farbspiel or
+Grand; the question names a side and a threshold (31, 61 or 90). Trumpf
+range: a defender leads an empty trick of such a game; the question names the
+declarer or the other defender and the smallest or largest Trumpf count.
+
+A position is only returned when the shared analysis (`augen_target`,
+`declarer_trumpf`, `partner_trumpf`) supports the question; otherwise `None`.
+The same seed always gives the same position. The result is the
+`FreshPosition` of #584: the acting seat's permitted view, the question and
+the family; answer, seed and hidden cards are not stored. Tests compare the
+answers over a fixed seed range with independent calculations (hand-written
+Augen values and the smallest Skat over the enumerated distributions; Trumpf
+counts over the enumerated distributions) and check that answers, sides,
+thresholds and bounds vary. Sessions, learning history and the catalogue are
+unchanged (one additive `pub(crate)` constructor each); the module is not yet
+offered in the app.
+
 ## Seeded fresh Null defender and suit-exposure positions (#636)
 
 `practice_deals_null_more::{null_stay_under_position,
@@ -912,6 +988,28 @@ answers over a fixed seed range with an enumeration of the compatible
 distributions (for the opening lead, of every possible Skat) and check that
 the answers, partner positions and suits vary. Sessions, learning history and
 the catalogue are unchanged; the module is not yet offered in the app.
+
+## Seeded fresh public-reading positions (#637)
+
+`practice_deals_public::{public_following_position, sharpened_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::PublicReading` without a
+catalogue case. Each draws the deal of `seed` (then `seed + 1` and so on, at
+most 64 deals) and the baseline opponent plays every seat. The seed picks one
+moment of the deal before a lead in a non-Ouvert Farbspiel or Grand, a side
+suit and a seat:
+
+- `public_following_position`: any seat for which `public_following` has an
+  answer (absent, possible or certain).
+- `sharpened_position`: only a seat whose answer the viewer's own cards (for a
+  declarer, also the own discard) change, per `sharpened_by_own_cards`.
+
+Otherwise `None`; the same seed always gives the same position. The result is
+the `FreshPosition` of #584: the acting seat's permitted view, the question and
+the family; answer, seed and hidden cards are not stored. Tests compare the
+public and own-card answers over a fixed seed range with a plain enumeration of
+every compatible distribution (Skat or discard as an unknown place) and check
+that games, suits, seats and answers vary. Sessions, learning history and the
+catalogue are unchanged; the module is not yet offered in the app.
 
 ## Seeded fresh trick-news and follow-suit positions (#638)
 

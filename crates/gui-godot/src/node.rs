@@ -238,6 +238,13 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The practice families in menu order, with their Fluent text keys, as
+    /// JSON `[{"family": ..., "text": ...}]`.
+    #[func]
+    fn focus_families(&self) -> GString {
+        GString::from(Adapter::focus_families_json().as_str())
+    }
+
     /// Starts a catalogue family.
     #[func]
     fn start_focus(&mut self, family: GString) -> GString {
@@ -246,6 +253,19 @@ impl SkatApp {
         };
         adapter
             .start_focus(&family.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// Starts a fresh side-Ass position after a settled side-Ass session.
+    #[func]
+    fn start_fresh_side_ass(&mut self) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_fresh_side_ass()
             .err()
             .map(|e| error_text(&e))
             .unwrap_or_default()

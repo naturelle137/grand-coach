@@ -6,6 +6,20 @@
 //! are written by hand in `docs/practice-catalogue.md`; feedback reports
 //! evidence only and recommends no lead.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::FollowSuit,
+    text_key: "focus-follow-suit",
+    ids: &[
+        "follow-suit.intro",
+        "follow-suit.changed",
+        "follow-suit.boundary",
+        "follow-suit.transfer",
+    ],
+    seed_base: 576,
+    definition: Some(definition),
+};
 use serde::{Deserialize, Serialize};
 use skat_analysis::following::{Following, can_follow};
 

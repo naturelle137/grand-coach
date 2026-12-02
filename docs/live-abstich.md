@@ -210,7 +210,7 @@ and is omitted where it is empty. The practice offer after settlement is the
 `OpposingTrumpf` family (#566). The look back at the trick (#558) offers nothing
 for a count. Null, Ouvert, other seats and ineligible modes are unsupported.
 
-History format 15 adds the `TrumpfLeft` kind with its own summary
+History format 16 adds the `TrumpfLeft` kind with its own summary
 (`LearningHistory::live_trumpf_left_summary`, `LearningSummary::live_trumpf_left`)
 and denominators; older files migrate unchanged and cannot contain the kind.
 egui offers no answer buttons.

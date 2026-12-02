@@ -3129,3 +3129,51 @@ fn replayed_question_equals_the_direct_result_and_stores_nothing() {
                 .is_empty()
     );
 }
+
+/// Fresh side-Ass position (#587): offered only after a settled side-Ass
+/// catalogue session, answered through the same commands, stored apart from
+/// the catalogue and reopened from the saved file.
+#[test]
+fn fresh_side_ass_position_is_offered_after_the_catalogue_session() {
+    let path = temp_file("fresh-side-ass");
+    let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+    adapter.use_learning_file(path.clone());
+    let wire =
+        serde_json::to_string(&skat_app::practice_catalogue::PracticeFamily::SideCardVulnerability)
+            .unwrap();
+    assert!(matches!(
+        adapter.start_fresh_side_ass(),
+        Err(AdapterError::NoTraining)
+    ));
+    adapter.start_focus(&wire).unwrap();
+    let catalogue = adapter.focus_view_json().unwrap();
+    // Unsettled: refused, the catalogue position stays.
+    assert!(adapter.start_fresh_side_ass().is_err());
+    assert_eq!(adapter.focus_view_json().unwrap(), catalogue);
+    adapter.focus_command_json(r#""Skip""#).unwrap();
+    adapter.start_fresh_side_ass().unwrap();
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert!(view["fresh"]["seed"].is_u64() && view["feedback"].is_null());
+    assert_eq!(view["family"], "SideCardVulnerability");
+    adapter.focus_command_json(r#""Help""#).unwrap();
+    adapter.focus_command_json(r#""Skip""#).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["fresh"].as_array().unwrap().len(), 3);
+    assert_eq!(saved["fresh"][0]["source"], view["fresh"]);
+    // A fresh session offers no further fresh session; Next moves on.
+    assert!(adapter.start_fresh_side_ass().is_err());
+    adapter.focus_command_json(r#""Next""#).unwrap();
+    let next: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_ne!(next["fresh"], view["fresh"]);
+    // The saved entries load and reopen.
+    let history = skat_app::LearningHistory::open_local(&path).unwrap();
+    assert!(
+        history
+            .fresh_entries()
+            .iter()
+            .all(|e| e.source.reopen().is_some())
+    );
+}
