@@ -517,7 +517,7 @@ aid-exact = Jede Angabe ist exakt und folgt aus dem, was du gesehen hast.
 aid-withheld = Verborgen, solange die Zählfrage offen ist.
 aid-played = Bisher gespielt (mit dem Stich auf dem Tisch): { $count } von 32 Karten
 aid-played-cards = Gespielte Karten: { $cards }
-aid-trumpf = Trümpfe draußen: { $outside } von { $total } (deine { $count }, gespielt { $played })
+aid-trumpf = Trümpfe draußen: { $outside } von { $total } (deine { $own }, gespielt { $played })
 aid-trumpf-discard = Dein eigener Drück enthielt { $discarded } Trümpfe.
 aid-trumpf-skat = Den Skat kennst du nicht; ein Teil davon kann dort liegen.
 aid-trumpf-null = Null hat keine Trümpfe.
@@ -549,7 +549,7 @@ quiz-feedback-title = Letzte Zählfrage
 quiz-correct = Richtig: { $expected }.
 quiz-incorrect = Nicht ganz: Du hast { $given } geantwortet, richtig sind { $expected }.
 quiz-skipped = Übersprungen. Richtig sind { $expected }.
-quiz-why-trumpf = { $total } Trümpfe − { $count } in deiner Hand − { $played } gespielt − { $discarded } in deinem Drück = { $outside }.
+quiz-why-trumpf = { $total } Trümpfe − { $own } in deiner Hand − { $played } gespielt − { $discarded } in deinem Drück = { $outside }.
 quiz-why-trumpf-skat = Ein unbekannter Skat kann einen Teil davon enthalten.
 quiz-why-augen = Diese Seite hat { $augen } Augen gewonnen, die andere { $other }.
 quiz-why-played = { $played } der { $size } Karten der Gruppe { $class } sind gespielt, { $unplayed } noch nicht.
@@ -730,7 +730,7 @@ guided-early-trumpf = Easys gewählte Karte ist Trumpf. Im Grand sind nur die vi
 guided-early-master = Easys gewählte Karte ist Meister ihrer Bedienklasse: Höhere Karten sind bekannt oder auf deiner Hand. Der verbleibende Spieler kann trotzdem abstechen, wenn er die Seitenfarbe nicht bedienen muss. Im Grand sind nur die vier Buben Trumpf; ihre aufgedruckte Farbe wird nie bedient.
 guided-memory = Kartenwissen aufklappen
 guided-memory-hide = Kartenwissen einklappen
-guided-memory-counts = Eingefrorenes Wissen: eigene Karten { $count }, gespielt { $played }, ungesehen { $unseen }.
+guided-memory-counts = Eingefrorenes Wissen: eigene Karten { $own }, gespielt { $played }, ungesehen { $unseen }.
 guided-known-skat = Eigener bekannter Skat: { $count } Karten.
 guided-unknown-skat = Der Skat ist unbekannt. Ungesehene Karten werden keinem Besitzer zugeordnet.
 guided-trumpf = Trumpf außerhalb: { $count } (weder eigene Hand, gespielt noch eigener bekannter Skat).

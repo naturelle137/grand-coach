@@ -744,6 +744,8 @@ func _focus_standing_feedback(card: int, standing: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-standing-exact", args))
 	else:
 		lines.append(texts.tr_key("godot-focus-why-standing-skat", args))
+	return lines
+
 # Trumpf range: the exact range of the asked seat and the public Trumpf counts
 # behind it; no card is recommended.
 func _range_whose(whose: String) -> String:
@@ -780,6 +782,7 @@ func _focus_reading_feedback(evidence: Variant) -> Array[String]:
 		if evidence["sharpened"][index]:
 			lines.append(texts.tr_key("godot-focus-why-reading-sharpened", {"seat": seat, "status": texts.tr_key(status[evidence["private"][index]])}))
 	lines.append(texts.tr_key("godot-focus-reading-skat"))
+	return lines
 
 # Trick safety: the answer and only the unseen cards that could beat the named
 # card; no card is recommended.
@@ -835,29 +838,6 @@ func _focus_follow_feedback(evidence: Variant) -> Array[String]:
 	for entry in evidence["seats"]:
 		lines.append(texts.tr_key("godot-focus-why-follow-seat", {"seat": _seat_name(entry[0]), "status": texts.tr_key(status[entry[1]])}))
 	lines.append(texts.tr_key("godot-focus-reading-skat"))
-	return lines
-
-# Trick news: the voids and Trumpf ranges the last trick newly proved for the
-# two other seats, from the leading seat's view only.
-func _focus_news_feedback(news: Variant) -> Array[String]:
-	var lines: Array[String] = []
-	if news == null:
-		return lines
-	var shown := false
-	for shift in news["trumpf"]:
-		var seat: String = shift["seat"]
-		var follow = news["new_voids"][["Vorhand", "Mittelhand", "Hinterhand"].find(seat)]
-		var before: Dictionary = shift["before"]
-		var after: Dictionary = shift["after"]
-		var moved: bool = int(after["min"]) != maxi(int(before["min"]) - int(shift["played_trumpf"]), 0) or int(after["max"]) != maxi(int(before["max"]) - int(shift["played_trumpf"]), 0)
-		if follow != null:
-			lines.append(texts.tr_key("godot-focus-why-news-void", {"seat": _seat_name(seat), "class": _class_name(follow)}))
-			shown = true
-		if moved:
-			lines.append(texts.tr_key("godot-focus-why-news-range", {"seat": _seat_name(seat), "min": int(after["min"]), "max": int(after["max"]), "before": "%d-%d" % [int(before["min"]), int(before["max"])]}))
-			shown = true
-	if not shown:
-		lines.append(texts.tr_key("godot-focus-why-news-none"))
 	return lines
 
 # Hand structure and game value: a permitted pre-play view of one seat, the
@@ -1230,7 +1210,7 @@ func _replay_question_show(box: Node, coach: Dictionary) -> void:
 	if q["response"] != null:
 		lines.append(texts.tr_key(_response_key(kind, q["response"])))
 	lines.append_array(_evidence_lines({"evidence": q["abstich"], "absence": q["absence"], "overtake": q["overtake"],
-		"next_lead": q["next_lead"], "null_overtake": q["null_overtake"], "null_stay": q["null_stay"]}, id))
+		"next_lead": q["next_lead"], "null_overtake": q["null_overtake"], "augen": q["augen"], "null_stay": q["null_stay"]}, id))
 	if q["assisted"]:
 		lines.append(texts.tr_key("live-abstich-assisted"))
 	var label := Label.new()
@@ -3758,7 +3738,7 @@ func _compare_lines(compare: Dictionary, view: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key(_response_key(kind, compare["response"])))
 	var proof: Dictionary = compare["evidence"]
 	lines.append_array(_evidence_lines({"evidence": proof["abstich"], "absence": proof["absence"],
-		"overtake": proof["overtake"], "next_lead": proof["next_lead"], "null_overtake": proof["null_overtake"], "null_stay": proof["null_stay"]}, identity))
+		"overtake": proof["overtake"], "next_lead": proof["next_lead"], "null_overtake": proof["null_overtake"], "augen": proof["augen"], "null_stay": proof["null_stay"]}, identity))
 	var played: Array[String] = []
 	for entry in compare["trick"]:
 		played.append("%s: %s" % [_seat_name(entry[0]), _card(int(entry[1]))])

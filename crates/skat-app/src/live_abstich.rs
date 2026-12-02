@@ -292,6 +292,10 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
             Proof::NullOvertake(..) => null_overtake(&o.provenance, o.id.card),
             _ => None,
         },
+        augen: match proof {
+            Proof::Augen(b, d, _) => Some(LiveAugen::of(b, d)),
+            _ => None,
+        },
         null_stay: match proof {
             Proof::NullStay(..) => null_stay_under(&o.provenance, o.id.card),
             _ => None,
@@ -618,6 +622,8 @@ pub struct LiveEvidence {
     pub next_lead: Option<NextLead>,
     /// Null declarer against the later defenders.
     pub null_overtake: Option<NullOvertake>,
+    /// Augen the own side still lacks.
+    pub augen: Option<LiveAugen>,
     /// Null defender against the declarer staying under.
     pub null_stay: Option<NullStayUnder>,
 }

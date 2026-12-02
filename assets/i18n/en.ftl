@@ -517,7 +517,7 @@ aid-exact = Every figure is exact and follows from what you have seen.
 aid-withheld = Hidden while the counting question is open.
 aid-played = Played so far (with the trick on the table): { $count } of 32 cards
 aid-played-cards = Played cards: { $cards }
-aid-trumpf = Trumpf outside: { $outside } of { $total } (yours { $count }, played { $played })
+aid-trumpf = Trumpf outside: { $outside } of { $total } (yours { $own }, played { $played })
 aid-trumpf-discard = Your own discard held { $discarded } Trumpf.
 aid-trumpf-skat = The Skat is unknown to you; some of them may lie in it.
 aid-trumpf-null = Null has no Trumpf.
@@ -549,7 +549,7 @@ quiz-feedback-title = Last counting question
 quiz-correct = Correct: { $expected }.
 quiz-incorrect = Not quite: you answered { $given }, the exact count is { $expected }.
 quiz-skipped = Skipped. The exact count is { $expected }.
-quiz-why-trumpf = { $total } Trumpf − { $count } in your hand − { $played } played − { $discarded } in your discard = { $outside }.
+quiz-why-trumpf = { $total } Trumpf − { $own } in your hand − { $played } played − { $discarded } in your discard = { $outside }.
 quiz-why-trumpf-skat = An unknown Skat may hold some of them.
 quiz-why-augen = This side won { $augen } Augen, the other side { $other }.
 quiz-why-played = { $played } of the { $size } { $class } cards are played, { $unplayed } are not yet.
@@ -730,7 +730,7 @@ guided-early-trumpf = Easy's selected card is trump. In Grand only the four Jack
 guided-early-master = Easy's selected card is a master of its follow class: higher cards are known or in your hand. The remaining player can still trump if they need not follow the side suit. In Grand only the four Jacks are trumps; they never follow their printed suit.
 guided-memory = Open card memory
 guided-memory-hide = Close card memory
-guided-memory-counts = Frozen knowledge: own cards { $count }, played { $played }, unseen { $unseen }.
+guided-memory-counts = Frozen knowledge: own cards { $own }, played { $played }, unseen { $unseen }.
 guided-known-skat = Your known Skat: { $count } cards.
 guided-unknown-skat = The Skat is unknown. No holder is assigned to unseen cards.
 guided-trumpf = Trumpf outside: { $count } (neither your hand, played cards nor your known Skat).
