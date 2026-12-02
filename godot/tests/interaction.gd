@@ -2194,6 +2194,8 @@ func learning_flow(lang: String) -> void:
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
 	assert(observed_steps == 6, "proven void, side card, partner overtaking, next lead, Null overtaking and Null defender offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
+	table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
+	table.get_node("TrainingWindow/Content/Families/NullDefender").pressed.emit()
 	table.get_node("TrainingWindow/Content/Controls/Retry").pressed.emit()
 	table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
 	table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
