@@ -721,6 +721,22 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh trick-news question (#638).
+    pub(crate) fn live_trick_news(view: PlayerView, completed: u8) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::TrickNews { completed },
+        }
+    }
+
+    /// The position of a fresh follow-suit question (#638).
+    pub(crate) fn live_follow_suit(view: PlayerView, suit: Suit, seat: Seat) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::FollowSuit { suit, seat },
+        }
+    }
+
     /// The position of a fresh Null suit-exposure question (#636).
     pub(crate) fn live_null_exposure(view: PlayerView, suit: Suit) -> Self {
         Self {

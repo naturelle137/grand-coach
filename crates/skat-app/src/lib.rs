@@ -75,6 +75,8 @@ pub mod practice_deals_null_more;
 pub mod practice_deals_partner;
 /// Seeded fresh positions for the reachable-Augen and defender Trumpf-range families.
 pub mod practice_deals_ranges;
+/// Seeded fresh positions for the trick-news and follow-suit questions.
+pub mod practice_deals_reading;
 /// Seeded fresh positions for the opposing-Trumpf and higher-Trumpf families.
 pub mod practice_deals_trumpf;
 mod view;
