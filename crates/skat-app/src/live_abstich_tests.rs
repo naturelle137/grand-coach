@@ -992,8 +992,7 @@ fn live_overtake_persists_with_its_own_denominators_and_migrates() {
     assert!(load(&old).is_err());
     // Tampered target or version is refused.
     let mut bad = value.clone();
-    bad["live_abstich"][0]["observation"]["id"]["opponent"] =
-        serde_json::to_value(s.game.view(human_seat(&s)).declarer).unwrap();
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Vorhand");
     assert!(load(&bad).is_err());
     let mut bad = value.clone();
     bad["live_abstich"][0]["observation"]["id"]["version"] = serde_json::json!(2);
@@ -1944,8 +1943,7 @@ fn live_null_overtake_persists_with_its_own_denominators_and_migrates() {
     bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("Abstich");
     assert!(load(&bad).is_err());
     let mut bad = value.clone();
-    bad["live_abstich"][0]["observation"]["id"]["opponent"] =
-        serde_json::to_value(s.game.view(human_seat(&s)).declarer).unwrap();
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Vorhand");
     assert!(load(&bad).is_err());
 }
 
@@ -2204,7 +2202,7 @@ fn live_null_stay_matches_enumeration_of_every_distribution() {
                 kontra_re: false,
                 ..SessionConfig::default()
             });
-            s.dealer = crate::PlayerId(if seed.is_multiple_of(2) { 1 } else { 0 });
+            s.dealer = crate::PlayerId(if seed % 2 == 0 { 1 } else { 0 });
             let human = crate::PlayerId::HUMAN.seat(s.dealer);
             s.game = Game::new(seed, RuleConfig { kontra_re: false });
             let (mut played, mut step, mut stop) = (0, seed, false);
