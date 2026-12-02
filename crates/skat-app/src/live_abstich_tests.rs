@@ -83,6 +83,16 @@ fn at_position(deal: Deal, setup: Vec<Action>, plays: Vec<&str>) -> Session {
 }
 /// The human sits on `human`; Vorhand is always the declarer's seat in `setup`.
 fn at_position_as(human: Seat, deal: Deal, setup: Vec<Action>, plays: Vec<&str>) -> Session {
+    let bids = vec![Action::Bid(18), Action::Hold, Action::Pass, Action::Pass];
+    at_position_bids(human, deal, bids, setup, plays)
+}
+fn at_position_bids(
+    human: Seat,
+    deal: Deal,
+    bids: Vec<Action>,
+    setup: Vec<Action>,
+    plays: Vec<&str>,
+) -> Session {
     let mut s = Session::new(SessionConfig {
         kontra_re: false,
         ..SessionConfig::default()
@@ -91,7 +101,7 @@ fn at_position_as(human: Seat, deal: Deal, setup: Vec<Action>, plays: Vec<&str>)
     assert_eq!(crate::PlayerId::HUMAN.seat(s.dealer), human);
     s.game = Game::from_deal(deal, RuleConfig { kontra_re: false });
     s.recording.deal = deal;
-    let actions = [Action::Bid(18), Action::Hold, Action::Pass, Action::Pass]
+    let actions = bids
         .into_iter()
         .chain(setup)
         .chain(plays.into_iter().map(|s| Action::Play(c(s))));
@@ -2333,6 +2343,261 @@ fn live_null_stay_persists_with_its_own_denominators_and_migrates() {
     assert!(load(&bad).is_err());
 }
 
+// The Augen question (#569) at the last seat. Expected counts are summed by
+// hand from the tricks of the fixed deals, not from `augen_balance`.
+fn augen_defender() -> Session {
+    next_lead_fixture()
+}
+
+/// Hinterhand declares a hand Herz game and plays last in the second trick.
+fn augen_declarer() -> Session {
+    at_position_bids(
+        Seat::Hinterhand,
+        deal(
+            "CJ SJ HJ DJ CA CT CK CQ SA SK",
+            "C9 HA HT HK HQ H9 DA DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+            "C8 C7",
+        ),
+        vec![Action::Bid(18), Action::Pass, Action::Bid(20), Action::Pass],
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Herz))),
+        ],
+        vec!["CJ", "HA", "H8", "SK", "D7"],
+    )
+}
+
+fn count(n: u8) -> A {
+    A::Count(n)
+}
+
+fn open_augen(s: &mut Session) {
+    s.execute(Command::StartLiveAugen).unwrap();
+    assert_eq!(
+        s.live_abstich().unwrap().kind,
+        crate::LiveKind::AugenBalance
+    );
+}
+
+#[test]
+fn live_augen_defender_chooses_between_the_two_questions() {
+    let mut s = augen_defender();
+    let view = s.game.view(Seat::Hinterhand);
+    // Neither question is shown automatically; entry decides.
+    assert!(s.live_abstich().is_none());
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::NextLead);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_augen(&mut s);
+    // The defenders hold 0 Augen before; ST takes 14, SK wins otherwise.
+    for (card, lacking, right) in [("ST", 46, true), ("SQ", 60, false), ("S9", 60, true)] {
+        let boundary = s.live_abstich().unwrap().boundary;
+        s.execute(Command::SelectLiveAbstich(boundary, c(card)))
+            .unwrap();
+        let id = s.live_abstich().unwrap().id.unwrap();
+        assert_eq!(id.kind, crate::LiveKind::AugenBalance);
+        let v = s.live_abstich().unwrap();
+        assert!(v.augen.is_none() && v.response.is_none() && !v.unsupported);
+        let given = if right { lacking } else { lacking - 1 };
+        let want = if right { R::Correct } else { R::Incorrect };
+        assert_eq!(answer(&mut s, id, count(given)), want);
+        let shown = s.live_abstich().unwrap().augen.unwrap();
+        assert_eq!((shown.lacking, shown.declarer), (lacking, false));
+        assert!(!shown.skat_not_counted);
+    }
+    assert_eq!(
+        s.live_abstich().unwrap().practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::AugenBalance)
+    );
+    // Only numbers are answers; the conditional and lead answers are refused.
+    let id = select_open(&mut s, "S8");
+    for bad in [A::Possible, A::Certain, A::Absent, A::Value(3), count(121)] {
+        assert_eq!(
+            s.execute(Command::LiveAbstich(id, L::Answer(bad))),
+            Err(AppError::StaleLiveAbstich)
+        );
+    }
+    // Nothing was played, and the kind of #556 refuses a number.
+    assert_eq!(s.game.view(Seat::Hinterhand), view);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::StartLiveAbstich).unwrap();
+    let id = select_open(&mut s, "S7");
+    assert_eq!(id.kind, crate::LiveKind::NextLead);
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(count(60)))),
+        Err(AppError::StaleLiveAbstich)
+    );
+}
+
+fn select_open(s: &mut Session, card: &str) -> LiveAbstichId {
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveAbstich(boundary, c(card)))
+        .unwrap();
+    s.live_abstich().unwrap().id.unwrap()
+}
+
+#[test]
+fn live_augen_declarer_without_a_known_skat_states_it_is_not_counted() {
+    let mut s = augen_declarer();
+    // The plain start keeps asking Abstich (no later target); Augen is opened apart.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::Abstich);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_augen(&mut s);
+    // ST wins 4 + 10 for the declarer; SQ loses the trick to the king.
+    let id = select_open(&mut s, "ST");
+    assert_eq!(answer(&mut s, id, count(47)), R::Correct);
+    let shown = s.live_abstich().unwrap().augen.unwrap();
+    assert_eq!(
+        (shown.lacking, shown.own_augen, shown.trick_augen),
+        (47, 14, 14)
+    );
+    assert!(shown.declarer && shown.skat_not_counted);
+    let id = select_open(&mut s, "SQ");
+    assert_eq!(answer(&mut s, id, count(61)), R::Correct);
+    // Help reveals the number and marks the answer assisted; skip settles.
+    let id = select_open(&mut s, "S9");
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().augen.unwrap().lacking, 61);
+    assert!(s.live_abstich().unwrap().assisted);
+    let id = select_open(&mut s, "S8");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    // Return, then a stale boundary and a card that is not held are refused.
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(boundary, c("S7"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    s.execute(Command::StartLiveAugen).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich((0, 0, 0), c("S7"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(boundary, c("CA"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+}
+
+#[test]
+fn live_augen_is_unsupported_elsewhere() {
+    // Other seats of a Farbspiel: first and second seat have no last-seat card.
+    let mut s = fixture(1, false);
+    s.execute(Command::StartLiveAugen).unwrap();
+    assert_ne!(
+        s.live_abstich().unwrap().kind,
+        crate::LiveKind::AugenBalance
+    );
+    // Null and Null Ouvert never ask it.
+    for mut s in [null_first_seat(), null_second_seat()] {
+        s.execute(Command::StartLiveAugen).unwrap();
+        assert_ne!(
+            s.live_abstich().unwrap().kind,
+            crate::LiveKind::AugenBalance
+        );
+    }
+}
+
+#[test]
+fn live_augen_hidden_deal_changes_nothing_with_the_same_view() {
+    let mut a = augen_defender();
+    // Swap the two hidden Skat cards: the acting seat's view is unchanged.
+    let mut b = at_position_as(
+        Seat::Hinterhand,
+        deal(
+            "CJ SJ HJ DJ CA CT CK CQ SA SK",
+            "C9 HA HT HK HQ H9 DA DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+            "C7 C8",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Kreuz))),
+        ],
+        vec!["CJ", "C9", "D8", "SK", "D7"],
+    );
+    open_augen(&mut a);
+    open_augen(&mut b);
+    for card in ["ST", "SQ", "S8"] {
+        let (ia, ib) = (select_open(&mut a, card), select_open(&mut b, card));
+        assert_eq!(
+            (ia.card, ia.opponent, ia.kind),
+            (ib.card, ib.opponent, ib.kind)
+        );
+        assert_eq!(answer(&mut a, ia, count(46)), answer(&mut b, ib, count(46)));
+        let (va, vb) = (a.live_abstich().unwrap(), b.live_abstich().unwrap());
+        assert_eq!((va.augen, va.response), (vb.augen, vb.response));
+    }
+}
+
+#[test]
+fn live_augen_persists_with_its_own_denominators_and_migrates() {
+    let mut s = with_step(augen_defender());
+    open_augen(&mut s);
+    let id = select_open(&mut s, "ST");
+    assert_eq!(answer(&mut s, id, count(46)), R::Correct);
+    // No observation names the count, so the step is omitted.
+    assert!(s.live_abstich().unwrap().observation.is_none());
+    let id = select_open(&mut s, "SQ");
+    assert_eq!(answer(&mut s, id, count(59)), R::Incorrect);
+    let id = select_open(&mut s, "S9");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    select_open(&mut s, "S8");
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_augen_balance_summary(),
+        h.live_augen_balance_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!(
+            (c.presented, c.scored, c.correct, c.incorrect, c.skipped),
+            (4, 2, 1, 1, 1)
+        );
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_next_lead_summary(),
+        reload(&h).live_null_overtake_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    let summary = reload(&h).summary();
+    assert_eq!(summary.live_augen_balance[0].presented, 4);
+    assert_eq!(summary.live_next_lead[0].presented, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the kind; older files still load.
+    for older in [8, 11, 12, 13] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(13);
+    assert_eq!(
+        load(&empty).unwrap().live_augen_balance_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The answer must belong to the kind, and the kind to the decision.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] = serde_json::json!("Possible");
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("NullOvertake");
+    assert!(load(&bad).is_err());
+}
+
 // Comparison with the trick that was actually played (#558).
 
 fn human_seat(s: &Session) -> Seat {
@@ -2385,6 +2650,7 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
         crate::LiveKind::NextLead => v.evidence.next_lead.is_some_and(|n| n.leader == v.winner),
         crate::LiveKind::NullOvertake => v.winner != me,
         crate::LiveKind::NullStay => Some(v.winner) != v.id.opponent,
+        crate::LiveKind::AugenBalance => unreachable!("a count has no compare view"),
     }
 }
 

@@ -4,14 +4,22 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod augen_target;
+mod follow_suit;
 mod null_defender;
 mod null_exposure;
+mod partner_lead;
 mod public_reading;
 mod reserved;
 pub(crate) mod trick_news;
+mod trick_safety;
+mod trumpf_range;
 mod trumpf_standing;
+pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
 pub use reserved::{RESERVED_CASES, ValidationSet};
+pub use trick_safety::{Facet, SafetyAspect, SafetyFacts};
+pub use trumpf_range::{RangeBound, RangeSeat, TrumpfEvidence};
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;
@@ -23,6 +31,7 @@ pub use skat_analysis::mechanism::{
 use skat_analysis::mechanism::{
     absence, augen_balance, mechanisms, next_lead, null_overtake, trumpf_left,
 };
+pub use skat_analysis::partner_takes::PartnerTakes;
 pub use skat_analysis::preplay::DiscardEffect;
 use skat_analysis::preplay::{self, ContractValue, Structure};
 pub use skat_coach::Concept;
@@ -31,7 +40,7 @@ use skat_core::{
     RuleConfig, Seat, Suit,
 };
 
-/// The eleven bounded practice families. Independent of persisted training topics.
+/// The bounded practice families. Independent of persisted training topics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
@@ -77,6 +86,22 @@ pub enum PracticeFamily {
     /// What the last completed trick newly proved about the other two seats,
     /// asked of the leading seat (no card is recommended).
     TrickNews,
+    /// Whether a named seat can still follow a named side suit before the
+    /// viewer leads, from the whole permitted view (no card is recommended).
+    FollowSuit,
+    /// Whether the partner can take a named lead of the leading defender
+    /// (possible, certain or absent; no card is recommended).
+    PartnerLead,
+    /// The smallest or largest number of Trumpf the declarer or the partner
+    /// can hold, for a leading defender (no card is recommended).
+    TrumpfRange,
+    /// Whether a later defender can still beat a named own card of the
+    /// declarer, by a higher card of the led class or by Stechen (no card is
+    /// recommended).
+    TrickSafety,
+    /// Whether 31, 61 or 90 Augen are still open, certain or out of reach for
+    /// a side before the viewer leads (no card is recommended).
+    AugenTarget,
 }
 
 impl PracticeFamily {
@@ -126,8 +151,11 @@ const SIDE_CERTAIN: u8 = 20;
 /// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
 /// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
 /// the public-reading family; 68..=71 are the Null suit-exposure family;
-/// 72..=75 are the trick-news family.
-pub const PRACTICE_CASES: [PracticeCase; 68] = [
+/// 72..=75 are the trick-news family; 76..=79 are the follow-suit family;
+/// 80..=83 are the partner-lead family; 84..=87 are the Trumpf-range family;
+/// 88..=91 are the declarer trick-safety family; 92..=95 are the Augen-target
+/// family.
+pub const PRACTICE_CASES: [PracticeCase; 88] = [
     PracticeCase { index: 0 },
     PracticeCase { index: 1 },
     PracticeCase { index: 2 },
@@ -198,6 +226,26 @@ pub const PRACTICE_CASES: [PracticeCase; 68] = [
     PracticeCase { index: 73 },
     PracticeCase { index: 74 },
     PracticeCase { index: 75 },
+    PracticeCase { index: 76 },
+    PracticeCase { index: 77 },
+    PracticeCase { index: 78 },
+    PracticeCase { index: 79 },
+    PracticeCase { index: 80 },
+    PracticeCase { index: 81 },
+    PracticeCase { index: 82 },
+    PracticeCase { index: 83 },
+    PracticeCase { index: 84 },
+    PracticeCase { index: 85 },
+    PracticeCase { index: 86 },
+    PracticeCase { index: 87 },
+    PracticeCase { index: 88 },
+    PracticeCase { index: 89 },
+    PracticeCase { index: 90 },
+    PracticeCase { index: 91 },
+    PracticeCase { index: 92 },
+    PracticeCase { index: 93 },
+    PracticeCase { index: 94 },
+    PracticeCase { index: 95 },
 ];
 
 /// A factual question, without its answer or an option-quality judgement.
@@ -256,6 +304,13 @@ pub enum PracticeQuestion {
         /// What is counted.
         fact: DiscardFact,
     },
+    /// Leading defender: can the partner take the trick from this
+    /// hypothetical legal lead? Answered by ability only (possible, certain
+    /// or absent), never by a best card.
+    PartnerLead {
+        /// The hypothetical lead.
+        action: Action,
+    },
     /// Last seat: the Augen a side still lacks after the named legal card
     /// completes the trick. No card is recommended.
     Balance {
@@ -276,6 +331,24 @@ pub enum PracticeQuestion {
     NullExposure {
         /// The held suit.
         suit: Suit,
+    },
+    /// Declarer leading or playing second in Farbspiel or Grand: can a later
+    /// defender still beat the named legal card in the asked way? Answered by
+    /// ability only (possible, certain or absent), never by a best card.
+    TrickSafety {
+        /// The own card as `Action::Play`.
+        action: Action,
+        /// Which way of beating the card is asked.
+        aspect: SafetyAspect,
+    },
+    /// The viewer is to lead a fresh trick: is the named threshold (31, 61 or
+    /// 90) of the named side already reached, still open or out of reach? No
+    /// card is recommended.
+    AugenTarget {
+        /// Whose final Augen are asked about.
+        side: TargetSide,
+        /// One of `skat_analysis::augen_target::THRESHOLDS`.
+        threshold: u8,
     },
     /// The declarer leads: the fewest or most opposing Trumpf that can remain
     /// in the defenders' hands after the named Trumpf lead. No lead is
@@ -302,6 +375,26 @@ pub enum PracticeQuestion {
         /// Number of completed tricks; the trick asked about is the last.
         completed: u8,
     },
+    /// Before a lead: can the named seat still follow the named side suit,
+    /// from the whole view of the leader (own cards, earlier tricks, voids and
+    /// the unknown Skat)? Answered by ability only (possible, certain or
+    /// absent). No card is recommended.
+    FollowSuit {
+        /// The side suit.
+        suit: Suit,
+        /// The seat asked about.
+        seat: Seat,
+    },
+    /// Leading defender: the smallest or largest number of Trumpf one named
+    /// seat can hold. No card is recommended.
+    TrumpfRange {
+        /// The declarer or the partner.
+        whose: RangeSeat,
+        /// The seat asked about, named in the prompt.
+        seat: Seat,
+        /// Which end of the range is asked.
+        bound: RangeBound,
+    },
 }
 
 /// What a [`PracticeQuestion::Opposing`] counts.
@@ -321,6 +414,15 @@ impl TrumpfBound {
             Self::Most => t.max,
         }
     }
+}
+
+/// Which side a [`PracticeQuestion::AugenTarget`] asks about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TargetSide {
+    /// The declarer's side.
+    Declarer,
+    /// The two defenders together.
+    Defenders,
 }
 
 /// What a [`PracticeQuestion::Balance`] counts.
@@ -405,6 +507,9 @@ pub enum PracticeFeedback {
         /// The shared effect of the named discard.
         effect: Option<DiscardEffect>,
     },
+    /// The partner's ability to take the lead; None means the card is not a
+    /// legal lead of a defender in a non-Ouvert Farbspiel or Grand.
+    PartnerLead(Option<PartnerTakes>),
     /// The proven Augen balance; None means the card is not a legal last-seat
     /// card of a non-Ouvert Farbspiel or Grand trick.
     Balance {
@@ -412,6 +517,16 @@ pub enum PracticeFeedback {
         target: BalanceTarget,
         /// The shared balance after the named card.
         balance: Option<AugenBalance>,
+    },
+    /// The proven Augen range of the asked side; None means the position or the
+    /// threshold is not supported.
+    AugenTarget {
+        /// The side asked about.
+        side: TargetSide,
+        /// The threshold asked about.
+        threshold: u8,
+        /// The counting bound for that side from the permitted view.
+        range: Option<skat_analysis::augen_target::AugenRange>,
     },
     /// The proven bounds on the opposing Trumpf left; None means the card is
     /// not a legal Trumpf lead of a declarer in a non-Ouvert Farbspiel or Grand.
@@ -424,6 +539,17 @@ pub enum PracticeFeedback {
     /// The proven bounds; None means the card is not an own Trumpf of a
     /// leading non-Ouvert Farbspiel or Grand declarer.
     TrumpfStanding(Option<skat_analysis::standing::Standing>),
+    /// The proven Trumpf range of the asked seat; None means the view is not
+    /// a defender's lead of an empty trick in a Farbspiel or Grand, or the
+    /// named seat is not that role.
+    TrumpfRange {
+        /// Which seat and end were asked.
+        whose: RangeSeat,
+        /// Which end of the range was asked.
+        bound: RangeBound,
+        /// The public evidence and the exact range.
+        evidence: Option<TrumpfEvidence>,
+    },
     /// The exposure of the named suit; None means the suit is not held or the
     /// position is not a non-Ouvert Null declarer's lead.
     NullExposure(Option<skat_analysis::null_exposure::SuitExposure>),
@@ -433,6 +559,18 @@ pub enum PracticeFeedback {
     /// What the last completed trick newly proved; None means the position is
     /// no lead after a completed trick of a non-Ouvert, non-Null game.
     TrickNews(Option<skat_analysis::trick_news::TrickNews>),
+    /// The exact follow status of both other seats; None means the position
+    /// is not a lead of a non-Ouvert game, the suit is Trumpf, or the named
+    /// seat is the viewer.
+    FollowSuit(Option<follow_suit::FollowEvidence>),
+    /// The exact answers and unseen beating cards; None means the position or
+    /// card is not supported.
+    TrickSafety {
+        /// The way of beating the card that was asked.
+        aspect: SafetyAspect,
+        /// The exact answers; None when unsupported.
+        facts: Option<SafetyFacts>,
+    },
 }
 
 /// One observation the learner can name as what mattered. Plain typed choices,
@@ -501,6 +639,17 @@ impl PracticePosition {
                 target,
             },
         }
+    }
+
+    /// The position of a live Augen balance question (#569); the target is
+    /// the own side's, and no observation names it.
+    pub(crate) fn live_augen_balance(view: PlayerView, card: Card) -> Self {
+        let target = if view.declarer == Some(view.seat) {
+            BalanceTarget::DeclarerTo61
+        } else {
+            BalanceTarget::DefendersTo60
+        };
+        Self::live_balance(view, card, target)
     }
 
     /// The position of a fresh Drücken question (#615).
@@ -604,12 +753,20 @@ impl PracticePosition {
                     _ => None,
                 },
             },
+            PracticeQuestion::PartnerLead { action } => {
+                PracticeFeedback::PartnerLead(partner_lead::feedback(&self.view, action))
+            }
             PracticeQuestion::Balance { action, target } => PracticeFeedback::Balance {
                 target,
                 balance: match action {
                     Action::Play(card) => augen_balance(&self.view, card),
                     _ => None,
                 },
+            },
+            PracticeQuestion::AugenTarget { side, threshold } => PracticeFeedback::AugenTarget {
+                side,
+                threshold,
+                range: augen_target::range(&self.view, side, threshold),
             },
             PracticeQuestion::Opposing { action, bound } => PracticeFeedback::Opposing {
                 bound,
@@ -624,12 +781,24 @@ impl PracticePosition {
             PracticeQuestion::TrumpfStanding { action } => {
                 PracticeFeedback::TrumpfStanding(trumpf_standing::standing(&self.view, action))
             }
+            PracticeQuestion::TrumpfRange { whose, seat, bound } => PracticeFeedback::TrumpfRange {
+                whose,
+                bound,
+                evidence: TrumpfEvidence::of(&self.view, whose, seat),
+            },
             PracticeQuestion::NullExposure { suit } => {
                 PracticeFeedback::NullExposure(null_exposure::exposure(&self.view, suit))
+            }
+            PracticeQuestion::FollowSuit { suit, seat } => {
+                PracticeFeedback::FollowSuit(follow_suit::evidence(&self.view, suit, seat))
             }
             PracticeQuestion::PublicReading { suit, seat } => {
                 PracticeFeedback::PublicReading(public_reading::evidence(&self.view, suit, seat))
             }
+            PracticeQuestion::TrickSafety { action, aspect } => PracticeFeedback::TrickSafety {
+                aspect,
+                facts: trick_safety::facts(&self.view, action),
+            },
             PracticeQuestion::LowestValue { game } => PracticeFeedback::Value(
                 preplay::commitment(&self.view)
                     .and_then(|bid| {
@@ -803,11 +972,16 @@ impl PracticePosition {
             | PracticeQuestion::NullOvertake { .. }
             | PracticeQuestion::Discard { .. }
             | PracticeQuestion::Balance { .. }
+            | PracticeQuestion::PartnerLead { .. }
             | PracticeQuestion::Opposing { .. }
             | PracticeQuestion::TrickNews { .. }
+            | PracticeQuestion::AugenTarget { .. }
             | PracticeQuestion::TrumpfStanding { .. }
+            | PracticeQuestion::TrumpfRange { .. }
             | PracticeQuestion::NullExposure { .. }
             | PracticeQuestion::PublicReading { .. }
+            | PracticeQuestion::FollowSuit { .. }
+            | PracticeQuestion::TrickSafety { .. }
             | PracticeQuestion::Consequence { .. }
             | PracticeQuestion::Structure { .. }
             | PracticeQuestion::LowestValue { .. } => {}
@@ -908,6 +1082,26 @@ impl PracticeCase {
                 "trick-news.changed",
                 "trick-news.boundary",
                 "trick-news.transfer",
+                "follow-suit.intro",
+                "follow-suit.changed",
+                "follow-suit.boundary",
+                "follow-suit.transfer",
+                "partner-lead.intro",
+                "partner-lead.changed",
+                "partner-lead.boundary",
+                "partner-lead.transfer",
+                "trumpf-range.intro",
+                "trumpf-range.changed",
+                "trumpf-range.boundary",
+                "trumpf-range.transfer",
+                "trick-safety.intro",
+                "trick-safety.changed",
+                "trick-safety.boundary",
+                "trick-safety.transfer",
+                "augen-target.intro",
+                "augen-target.changed",
+                "augen-target.boundary",
+                "augen-target.transfer",
             ]
             .get(usize::from(self.index - 21))
             .copied()
@@ -956,6 +1150,11 @@ impl PracticeCase {
             64..=67 => return Some(PublicReading),
             68..=71 => return Some(NullExposure),
             72..=75 => return Some(TrickNews),
+            76..=79 => return Some(FollowSuit),
+            80..=83 => return Some(PartnerLead),
+            84..=87 => return Some(TrumpfRange),
+            88..=91 => return Some(TrickSafety),
+            92..=95 => return Some(AugenTarget),
             _ => {}
         }
         if self.index >= 12 {
@@ -1037,9 +1236,12 @@ impl PracticeCase {
             PracticeQuestion::Balance { .. }
                 | PracticeQuestion::Opposing { .. }
                 | PracticeQuestion::TrickNews { .. }
+                | PracticeQuestion::AugenTarget { .. }
                 | PracticeQuestion::TrumpfStanding { .. }
                 | PracticeQuestion::NullExposure { .. }
                 | PracticeQuestion::PublicReading { .. }
+                | PracticeQuestion::FollowSuit { .. }
+                | PracticeQuestion::TrickSafety { .. }
         ) {
             view.phase == Phase::Spiel
         } else if definition.preplay.is_some() {
@@ -1058,9 +1260,16 @@ impl PracticeCase {
         | PracticeQuestion::NullStay { action }
         | PracticeQuestion::Discard { action, .. }
         | PracticeQuestion::Balance { action, .. }
+        | PracticeQuestion::TrumpfStanding { action }
         | PracticeQuestion::Opposing { action, .. }
-        | PracticeQuestion::TrumpfStanding { action } = definition.question
+        | PracticeQuestion::PartnerLead { action }
+        | PracticeQuestion::TrickSafety { action, .. } = definition.question
             && !view.legal_actions.contains(&action)
+        {
+            return Err(CatalogueError::InvalidPosition);
+        }
+        if let PracticeQuestion::TrumpfRange { whose, seat, .. } = definition.question
+            && TrumpfEvidence::of(&view, whose, seat).is_none()
         {
             return Err(CatalogueError::InvalidPosition);
         }
@@ -2322,6 +2531,11 @@ impl PracticeCase {
             64..=67 => return Ok(public_reading::definition(self.index, d)),
             68..=71 => return Ok(null_exposure::definition(self.index, d)),
             72..=75 => return Ok(trick_news::definition(self.index, d)),
+            76..=79 => return Ok(follow_suit::definition(self.index, d)),
+            80..=83 => return Ok(partner_lead::definition(self.index, d)),
+            84..=87 => return Ok(self.trumpf_range_definition(d)),
+            88..=91 => return Ok(trick_safety::definition(self.index, d)),
+            92..=95 => return Ok(augen_target::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }
@@ -4158,7 +4372,7 @@ mod tests {
                         })
                 });
             // Mechanical version-1 deal fingerprints, not strategic oracles.
-            const DEALS_V1: [u64; 66] = [
+            const DEALS_V1: [u64; 86] = [
                 6603650931012932804,
                 16396792070140690284,
                 6120153699476858896,
@@ -4225,6 +4439,26 @@ mod tests {
                 15077173440878831944,
                 6897266020520649228,
                 8742431017377667504,
+                9350223573541463412,
+                2905786605337789104,
+                5631345177157572372,
+                14227680415652353840,
+                3110365421079266432,
+                10808234638820567656,
+                2661084347467161328,
+                12477820776604455920,
+                16701747343347529612,
+                17310878012854250864,
+                15179217453967977384,
+                6009955902362426228,
+                6243279673871557520,
+                5557515840314229792,
+                11763842036531444288,
+                3181994714161038160,
+                16204615581349075308,
+                3700992931803266028,
+                9361169670727070792,
+                16997778422178141088,
             ];
             let slot = if case.index == SIDE_CERTAIN {
                 12

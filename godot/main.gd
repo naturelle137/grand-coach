@@ -44,7 +44,7 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news"}
+const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead", "TrumpfRange": "focus-trumpf-range", "TrickSafety": "focus-trick-safety", "AugenTarget": "focus-augen-target"}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -188,6 +188,7 @@ func _ready() -> void:
 	$Layout/CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
 	$Layout/DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	$Layout/DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
+	$Layout/DialogueEntry/Augen.pressed.connect(_act.bind("StartLiveAugen"))
 	$Layout/CompareEntry.pressed.connect(_toggle_compare)
 	for key in MODE_KEYS:
 		$Layout/Mode.add_item(texts.tr_key(key))
@@ -467,7 +468,7 @@ func _focus_show() -> void:
 	var observing: bool = step != null and step["pending"]
 	var controls := $TrainingWindow/Content/Controls
 	controls.visible = true
-	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure"))
+	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure") or question.has("FollowSuit") or question.has("PartnerLead") or question.has("TrickSafety") or question.has("AugenTarget"))
 	controls.get_node("Value").visible = numeric
 	controls.get_node("Answer").visible = numeric
 	controls.get_node("Value").editable = not settled and not observing
@@ -509,7 +510,21 @@ func _focus_show() -> void:
 				button.text = texts.tr_key(choice[0], names)
 				button.pressed.connect(_training_command.bind({"Answer": choice[1]}))
 				extra.add_child(button)
-		if question.has("Consequence"):
+		if question.has("FollowSuit"):
+			var asked: Dictionary = question["FollowSuit"]
+			var names := {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}
+			for choice in [["godot-focus-follow-possible", "Possible"], ["godot-focus-follow-certain", "Certain"], ["godot-focus-follow-absent", "Absent"]]:
+				var button := Button.new()
+				button.text = texts.tr_key(choice[0], names)
+				button.pressed.connect(_training_command.bind({"Answer": choice[1]}))
+				extra.add_child(button)
+		if question.has("PartnerLead"):
+			for choice in [["godot-focus-partner-lead-possible", "Possible"], ["godot-focus-partner-lead-certain", "Certain"], ["godot-focus-partner-lead-absent", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("AugenTarget"):
+			for choice in [["godot-focus-target-reached", "Certain"], ["godot-focus-target-open", "Possible"], ["godot-focus-target-missed", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("Consequence") or question.has("TrickSafety"):
 			for choice in [["focus-possible", "Possible"], ["focus-certain", "Certain"], ["focus-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		for level in [["retrieval-visible", "VisibleAid"], ["retrieval-request", "RevealOnRequest"], ["retrieval-answer", "AnswerBeforeReveal"]]:
@@ -548,10 +563,23 @@ func _focus_show() -> void:
 	elif question.has("TrumpfStanding"):
 		lines.append(texts.tr_key("godot-focus-question-standing", {"card": _card(int(question["TrumpfStanding"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-standing-note"))
+	elif question.has("TrickSafety"):
+		var safety: Dictionary = question["TrickSafety"]
+		lines.append(texts.tr_key({"Any": "godot-focus-question-safety-any", "Higher": "godot-focus-question-safety-higher", "Trumping": "godot-focus-question-safety-trumping"}[safety["aspect"]], {"card": _card(int(safety["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-safety-note"))
+	elif question.has("AugenTarget"):
+		var asked: Dictionary = question["AugenTarget"]
+		lines.append(texts.tr_key("godot-focus-question-target-declarer" if asked["side"] == "Declarer" else "godot-focus-question-target-defenders", {"threshold": int(asked["threshold"])}))
+		lines.append(texts.tr_key("godot-focus-target-note"))
 	elif question.has("Opposing"):
 		var asked: Dictionary = question["Opposing"]
 		lines.append(texts.tr_key({"Fewest": "godot-focus-question-opposing-fewest", "Most": "godot-focus-question-opposing-most"}[asked["bound"]], {"card": _card(int(asked["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-opposing-note"))
+	elif question.has("FollowSuit"):
+		var asked: Dictionary = question["FollowSuit"]
+		var names := {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}
+		lines.append(texts.tr_key("godot-focus-question-follow", names))
+		lines.append(texts.tr_key("godot-focus-follow-note", names))
 	elif question.has("PublicReading"):
 		var asked: Dictionary = question["PublicReading"]
 		lines.append(texts.tr_key("godot-focus-question-reading", {"seat": _seat_name(asked["seat"]), "suit": _suit_name(SUITS[asked["suit"]])}))
@@ -559,6 +587,10 @@ func _focus_show() -> void:
 	elif question.has("TrickNews"):
 		lines.append(texts.tr_key("godot-focus-question-news"))
 		lines.append(texts.tr_key("godot-focus-news-note"))
+	elif question.has("TrumpfRange"):
+		var asked: Dictionary = question["TrumpfRange"]
+		lines.append(texts.tr_key({"Smallest": "godot-focus-question-range-smallest", "Largest": "godot-focus-question-range-largest"}[asked["bound"]], {"whose": _range_whose(asked["whose"]), "seat": _seat_name(asked["seat"])}))
+		lines.append(texts.tr_key("godot-focus-range-note"))
 	elif question.has("NextLead"):
 		lines.append(texts.tr_key("godot-focus-question-next-lead", {"card": _card(int(question["NextLead"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-prompt-note"))
@@ -571,6 +603,9 @@ func _focus_show() -> void:
 	elif question.has("NullOvertake"):
 		lines.append(texts.tr_key("godot-focus-question-null-overtake", {"card": _card(int(question["NullOvertake"]["action"]["Play"]))}))
 		lines.append(texts.tr_key("godot-focus-null-overtake-prompt-note"))
+	elif question.has("PartnerLead"):
+		lines.append(texts.tr_key("godot-focus-question-partner-lead", {"card": _card(int(question["PartnerLead"]["action"]["Play"]))}))
+		lines.append(texts.tr_key("godot-focus-partner-lead-prompt-note"))
 	else:
 		var q: Dictionary = question["Consequence"]
 		lines.append(texts.tr_key("focus-question-abstich" if q["kind"] == "Abstich" else "focus-question-overtake", {"card": _card(int(q["action"]["Play"]))}))
@@ -607,16 +642,24 @@ func _focus_show() -> void:
 			lines.append_array(_focus_balance_feedback(feedback["Balance"]))
 		elif feedback.has("TrumpfStanding"):
 			lines.append_array(_focus_standing_feedback(int(question["TrumpfStanding"]["action"]["Play"]), feedback["TrumpfStanding"]))
+		elif feedback.has("TrickSafety"):
+			lines.append_array(_focus_safety_feedback(int(question["TrickSafety"]["action"]["Play"]), view["expected"], feedback["TrickSafety"]["facts"]))
+		elif feedback.has("AugenTarget"):
+			lines.append_array(_focus_target_feedback(feedback["AugenTarget"]))
 		elif feedback.has("Opposing"):
 			var left = feedback["Opposing"]["left"]
 			if left != null:
 				lines.append(texts.tr_key("godot-focus-why-opposing", {"min": int(left["min"]), "max": int(left["max"])}))
 				if left["none_left"]:
 					lines.append(texts.tr_key("godot-focus-opposing-none"))
+		elif feedback.has("FollowSuit"):
+			lines.append_array(_focus_follow_feedback(feedback["FollowSuit"]))
 		elif feedback.has("PublicReading"):
 			lines.append_array(_focus_reading_feedback(feedback["PublicReading"]))
 		elif feedback.has("TrickNews"):
 			lines.append_array(_focus_news_feedback(feedback["TrickNews"]))
+		elif feedback.has("TrumpfRange"):
+			lines.append_array(_focus_range_feedback(feedback["TrumpfRange"], question["TrumpfRange"]["seat"]))
 		elif feedback.has("NextLead"):
 			var lead = feedback["NextLead"]
 			if lead != null:
@@ -641,6 +684,11 @@ func _focus_show() -> void:
 				lines.append(texts.tr_key({"Never": "godot-focus-null-overtake-absent", "Possible": "godot-focus-null-overtake-possible", "Certain": "godot-focus-null-overtake-certain"}[overtake["outcome"]]))
 				lines.append(texts.tr_key("godot-focus-null-overtake-evidence", {"unseen": _card_count(overtake["higher_unseen"]), "cards": _card_count(overtake["higher_possible"])}))
 			lines.append(texts.tr_key("godot-focus-null-overtake-note"))
+		elif feedback.has("PartnerLead"):
+			var takes = feedback["PartnerLead"]
+			if takes != null:
+				lines.append(texts.tr_key({"Absent": "godot-focus-partner-lead-absent", "Possible": "godot-focus-partner-lead-possible", "Certain": "godot-focus-partner-lead-certain"}[takes]))
+			lines.append(texts.tr_key("godot-focus-partner-lead-note"))
 		elif feedback.has("Consequences"):
 			if view["expected"] != null:
 				lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[view["expected"]]))
@@ -671,6 +719,18 @@ func _focus_balance_feedback(feedback: Dictionary) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-balance-defenders", {"augen": int(balance["defenders_augen"]), "trick": won, "goal": 60 if to60 else 31, "lacks": int(balance["defenders_to_60" if to60 else "defenders_to_31"])}))
 	return lines
 
+# Reachable Augen target: the asked side's counting bound from the permitted
+# view; reached, open or out of reach, with the totals it rests on.
+func _focus_target_feedback(feedback: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var range = feedback["range"]
+	if range == null:
+		return lines
+	var at: int = [31, 61, 90].find(int(feedback["threshold"]))
+	lines.append(texts.tr_key({"Reached": "godot-focus-target-reached", "Open": "godot-focus-target-open", "Missed": "godot-focus-target-missed"}[range["settled"][at]]))
+	lines.append(texts.tr_key("godot-focus-why-target-declarer" if feedback["side"] == "Declarer" else "godot-focus-why-target-defenders", {"threshold": int(feedback["threshold"]), "proven": int(range["proven"]), "min": int(range["min"]), "max": int(range["max"])}))
+	return lines
+
 # Higher Trumpf still out: the unseen Trumpf above the named own card and how
 # many can be in the other two hands; an unknown Skat may hold some of them.
 func _focus_standing_feedback(card: int, standing: Variant) -> Array[String]:
@@ -684,6 +744,25 @@ func _focus_standing_feedback(card: int, standing: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-why-standing-exact", args))
 	else:
 		lines.append(texts.tr_key("godot-focus-why-standing-skat", args))
+	return lines
+
+# Trumpf range: the exact range of the asked seat and the public Trumpf counts
+# behind it; no card is recommended.
+func _range_whose(whose: String) -> String:
+	return texts.tr_key({"Declarer": "godot-focus-range-declarer", "Partner": "godot-focus-range-partner"}[whose])
+
+func _focus_range_feedback(feedback: Dictionary, seat: String) -> Array[String]:
+	var lines: Array[String] = []
+	var evidence = feedback["evidence"]
+	if evidence == null:
+		return lines
+	lines.append(texts.tr_key("godot-focus-why-range", {"whose": _range_whose(feedback["whose"]), "seat": _seat_name(seat), "min": int(evidence["min"]), "max": int(evidence["max"]), "own": int(evidence["own"]), "played": int(evidence["played"]), "unseen": int(evidence["unseen"])}))
+	var names: Array[String] = []
+	for index in 3:
+		if evidence["void"][index]:
+			names.append(_seat_name(["Vorhand", "Mittelhand", "Hinterhand"][index]))
+	if not names.is_empty():
+		lines.append(texts.tr_key("godot-focus-range-void", {"seats": ", ".join(names)}))
 	return lines
 
 const SUITS := {"Kreuz": 0, "Pik": 1, "Herz": 2, "Karo": 3}
@@ -703,6 +782,22 @@ func _focus_reading_feedback(evidence: Variant) -> Array[String]:
 		if evidence["sharpened"][index]:
 			lines.append(texts.tr_key("godot-focus-why-reading-sharpened", {"seat": seat, "status": texts.tr_key(status[evidence["private"][index]])}))
 	lines.append(texts.tr_key("godot-focus-reading-skat"))
+	return lines
+
+# Trick safety: the answer and only the unseen cards that could beat the named
+# card; no card is recommended.
+func _focus_safety_feedback(card: int, expected: Variant, facts: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if facts == null:
+		return lines
+	if expected != null:
+		lines.append(texts.tr_key({"Possible": "focus-possible", "Certain": "focus-certain", "Absent": "focus-absent"}[expected]))
+	var args := {"card": _card(card)}
+	args["cards"] = _focus_cards(int(facts["higher_unseen"]))
+	lines.append(texts.tr_key("godot-focus-safety-higher-unseen" if int(facts["higher_unseen"]) != 0 else "godot-focus-safety-higher-none", args))
+	args["cards"] = _focus_cards(int(facts["trumps_unseen"]))
+	lines.append(texts.tr_key("godot-focus-safety-trumps-unseen" if int(facts["trumps_unseen"]) != 0 else "godot-focus-safety-trumps-none", args))
+	lines.append(texts.tr_key("godot-focus-safety-note-after"))
 	return lines
 
 # Trick news: the voids and Trumpf ranges the last trick newly proved for the
@@ -726,6 +821,23 @@ func _focus_news_feedback(news: Variant) -> Array[String]:
 			shown = true
 	if not shown:
 		lines.append(texts.tr_key("godot-focus-why-news-none"))
+	return lines
+
+# Follow suit: the cards of the suit the leader has not seen and the status of
+# both other seats. Evidence only; no card is recommended.
+func _focus_follow_feedback(evidence: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if evidence == null:
+		return lines
+	var suit := _suit_name(SUITS[evidence["suit"]])
+	if int(evidence["unseen"]) == 0:
+		lines.append(texts.tr_key("godot-focus-why-follow-none", {"suit": suit}))
+	else:
+		lines.append(texts.tr_key("godot-focus-why-follow-unseen", {"suit": suit, "cards": _focus_cards(int(evidence["unseen"]))}))
+	var status := {"Possible": "godot-focus-reading-status-possible", "Certain": "godot-focus-reading-status-certain", "Absent": "godot-focus-reading-status-absent"}
+	for entry in evidence["seats"]:
+		lines.append(texts.tr_key("godot-focus-why-follow-seat", {"seat": _seat_name(entry[0]), "status": texts.tr_key(status[entry[1]])}))
+	lines.append(texts.tr_key("godot-focus-reading-skat"))
 	return lines
 
 # Hand structure and game value: a permitted pre-play view of one seat, the
@@ -910,6 +1022,11 @@ func _history() -> void:
 		var null_live: Dictionary = summary["live_null_overtake"][row[0]]
 		if null_live["presented"] > 0:
 			lines.append(texts.tr_key("godot-learning-null-overtake", {"kind": texts.tr_key(row[1]), "presented": int(null_live["presented"]), "answered": int(null_live["answered"]), "correct": int(null_live["correct"]), "other": int(null_live["overstated"]) + int(null_live["denied"]) + int(null_live["false_presence"]) + int(null_live["understated"]), "skipped": int(null_live["skipped"])}))
+	var augen_live: Dictionary
+	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
+		augen_live = summary["live_augen_balance"][row[0]]
+		if augen_live["presented"] > 0:
+			lines.append(texts.tr_key("godot-learning-augen", {"kind": texts.tr_key(row[1]), "presented": int(augen_live["presented"]), "answered": int(augen_live["answered"]), "correct": int(augen_live["correct"]), "other": int(augen_live["incorrect"]), "skipped": int(augen_live["skipped"])}))
 	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
 		var stay_live: Dictionary = summary["live_null_stay"][row[0]]
 		if stay_live["presented"] > 0:
@@ -1093,7 +1210,7 @@ func _replay_question_show(box: Node, coach: Dictionary) -> void:
 	if q["response"] != null:
 		lines.append(texts.tr_key(_response_key(kind, q["response"])))
 	lines.append_array(_evidence_lines({"evidence": q["abstich"], "absence": q["absence"], "overtake": q["overtake"],
-		"next_lead": q["next_lead"], "null_overtake": q["null_overtake"], "null_stay": q["null_stay"]}, id))
+		"next_lead": q["next_lead"], "null_overtake": q["null_overtake"], "augen": q["augen"], "null_stay": q["null_stay"]}, id))
 	if q["assisted"]:
 		lines.append(texts.tr_key("live-abstich-assisted"))
 	var label := Label.new()
@@ -2834,6 +2951,10 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	var asks_lead: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2
 	var asks_null: bool = view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
 		and str(view["contract"]["game"]) == "Null" and not view["contract"]["ouvert"] and view["current_trick"].size() < 2
+	var last_seat: bool = view["declarer"] != null and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" \
+		and not view["contract"]["ouvert"] and view["current_trick"].size() == 2
+	$Layout/DialogueEntry/Augen.text = texts.tr_key("godot-augen-start")
+	$Layout/DialogueEntry/Augen.visible = last_seat
 	var asks_stay: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["contract"] is Dictionary \
 		and str(view["contract"]["game"]) == "Null" and not view["contract"]["ouvert"] \
 		and not view["current_trick"].any(func(t): return int(t["player"]) == int(view["declarer"]))
@@ -3520,6 +3641,9 @@ func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes
 		if info["seat"] == identity["opponent"]:
 			player = int(info["player"])
 	var card := {"card": _card(int(identity["card"]))}
+	if kind == "AugenBalance":
+		lines.append(texts.tr_key("godot-augen-question-declarer" if int(view["declarer"]) == 0 else "godot-augen-question-defender", card))
+		if notes: lines.append(texts.tr_key("godot-augen-prompt-note"))
 	if kind == "NullStay":
 		lines.append(texts.tr_key("godot-focus-question-null-stay", card))
 		if notes: lines.append(texts.tr_key("godot-focus-null-stay-prompt-note"))
@@ -3536,8 +3660,8 @@ func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes
 	return lines
 
 func _response_key(kind: String, response: Variant) -> String:
-	if kind in ["NullOvertake", "NullStay"] and str(response) not in ["Correct", "Skipped", "Unsupported"]:
-		response = "NullOther" if kind == "NullOvertake" else "NullStayOther"
+	if kind in ["NullOvertake", "NullStay", "AugenBalance"] and str(response) not in ["Correct", "Skipped", "Unsupported"]:
+		response = "NullStayOther" if kind == "NullStay" else "NullOther"
 	return {"NullOther": "godot-live-response-null-other", "NullStayOther": "godot-live-response-null-stay-other", "Correct": "live-response-correct",
 		"OverstatedCertainty": "live-response-overstated", "DeniedPossibility": "live-response-denied",
 		"UnderstatedCertainty": "live-response-understated", "FalsePresence": "live-response-false-presence",
@@ -3562,6 +3686,12 @@ func _evidence_lines(abstich: Dictionary, identity: Variant) -> Array[String]:
 	if lead != null:
 		lines.append(texts.tr_key("godot-focus-next-lead-result", {"seat": _seat_name(lead["leader"]), "declarer": _seat_name(identity["opponent"]), "position": _next_lead_position(int(lead["declarer_position"]))}))
 		lines.append(texts.tr_key("godot-focus-next-lead-note"))
+	var augen = abstich["augen"]
+	if augen != null:
+		lines.append(texts.tr_key("godot-augen-result-declarer" if augen["declarer"] else "godot-augen-result-defender", {"lacks": int(augen["lacking"]), "count": int(augen["own_augen"]), "trick": int(augen["trick_augen"])}))
+		if augen["skat_not_counted"]:
+			lines.append(texts.tr_key("godot-augen-skat-not-counted"))
+		lines.append(texts.tr_key("godot-augen-note"))
 	var null_overtake = abstich["null_overtake"]
 	if null_overtake != null:
 		lines.append(texts.tr_key({"Never": "godot-focus-null-overtake-absent", "Possible": "godot-focus-null-overtake-possible", "Certain": "godot-focus-null-overtake-certain"}[null_overtake["outcome"]]))
@@ -3608,7 +3738,7 @@ func _compare_lines(compare: Dictionary, view: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key(_response_key(kind, compare["response"])))
 	var proof: Dictionary = compare["evidence"]
 	lines.append_array(_evidence_lines({"evidence": proof["abstich"], "absence": proof["absence"],
-		"overtake": proof["overtake"], "next_lead": proof["next_lead"], "null_overtake": proof["null_overtake"], "null_stay": proof["null_stay"]}, identity))
+		"overtake": proof["overtake"], "next_lead": proof["next_lead"], "null_overtake": proof["null_overtake"], "augen": proof["augen"], "null_stay": proof["null_stay"]}, identity))
 	var played: Array[String] = []
 	for entry in compare["trick"]:
 		played.append("%s: %s" % [_seat_name(entry[0]), _card(int(entry[1]))])
@@ -3631,8 +3761,9 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 	var partner: bool = abstich["kind"] == "Overtake"
 	var asks_lead: bool = abstich["kind"] == "NextLead"
 	var asks_null: bool = abstich["kind"] == "NullOvertake"
+	var asks_augen: bool = abstich["kind"] == "AugenBalance"
 	var asks_stay: bool = abstich["kind"] == "NullStay"
-	var lines: Array[String] = [texts.tr_key("godot-null-stay-title" if asks_stay else "godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
+	var lines: Array[String] = [texts.tr_key("godot-augen-title" if asks_augen else "godot-null-stay-title" if asks_stay else "godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
 	var identity = abstich["id"]
 	if abstich["unsupported"]:
 		lines.append(texts.tr_key("live-abstich-unsupported"))
@@ -3663,7 +3794,19 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		for option in step["options"]:
 			_dialogue_button(_observation_label(option), {"LiveAbstich": [identity, {"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}]})
 	if identity != null and identity["opponent"] != null and response == null and not observing:
-		if asks_lead:
+		if asks_augen:
+			var amount := SpinBox.new()
+			amount.name = "AugenAmount"
+			amount.min_value = 0
+			amount.max_value = 120
+			amount.accessibility_name = texts.tr_key("godot-augen-amount")
+			$Layout/Dialogue/Buttons.add_child(amount)
+			var submit := Button.new()
+			submit.name = "AugenSubmit"
+			submit.text = texts.tr_key("godot-augen-submit")
+			submit.pressed.connect(func(): _act({"LiveAbstich": [identity, {"Answer": {"Count": int(amount.value)}}]}))
+			$Layout/Dialogue/Buttons.add_child(submit)
+		elif asks_lead:
 			for leader in ["Vorhand", "Mittelhand", "Hinterhand"]:
 				for position in [1, 2, 3]:
 					_dialogue_button(texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)}),

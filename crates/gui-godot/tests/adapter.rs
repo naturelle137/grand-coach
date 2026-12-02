@@ -1201,6 +1201,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
                 skat_app::LiveKind::NextLead => PracticeFamily::NextLead,
                 skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
+                skat_app::LiveKind::AugenBalance => PracticeFamily::AugenBalance,
                 skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
             };
             let wire = serde_json::to_string(&family).unwrap();
@@ -2089,12 +2090,17 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::NullOvertaking,
         PracticeFamily::Druecken,
         PracticeFamily::AugenBalance,
+        PracticeFamily::PartnerLead,
         PracticeFamily::TrumpfStanding,
+        PracticeFamily::TrickSafety,
         PracticeFamily::OpposingTrumpf,
         PracticeFamily::NullExposure,
         PracticeFamily::NullDefender,
         PracticeFamily::PublicReading,
         PracticeFamily::TrickNews,
+        PracticeFamily::FollowSuit,
+        PracticeFamily::TrumpfRange,
+        PracticeFamily::AugenTarget,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
@@ -2134,6 +2140,7 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
                     | PracticeFamily::TrumpfStanding
                     | PracticeFamily::OpposingTrumpf
                     | PracticeFamily::TrickNews
+                    | PracticeFamily::TrumpfRange
             ) {
                 (
                     r#"{"Answer":{"Count":0}}"#,
@@ -2661,6 +2668,121 @@ fn live_null_overtake_question_travels_as_plain_data_and_hides_the_outcome_until
         break;
     }
     assert!(asked, "no Null declarer decision reached");
+}
+
+#[test]
+fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered() {
+    // The wire shape of the numeric answer the Godot frontend sends.
+    assert_eq!(
+        serde_json::to_value(skat_app::FocusAnswer::Count(46)).unwrap(),
+        serde_json::json!({"Count": 46})
+    );
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveAugen).unwrap(),
+        "\"StartLiveAugen\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 21..60 {
+        let long = SessionConfig {
+            series: SeriesLength::Fixed(12),
+            ..config(seed)
+        };
+        let mut adapter = Adapter::new(&json(&long)).unwrap();
+        adapter.use_learning_file(temp_file("live-augen"));
+        for _ in 0..40 {
+            for _ in 0..2000 {
+                let v = view(&adapter);
+                if v.opponent_to_move {
+                    assert!(adapter.start_opponent());
+                    finish_opponent(&mut adapter).expect("move applied");
+                    continue;
+                }
+                let plays = v
+                    .legal_actions
+                    .iter()
+                    .filter(|a| matches!(a, skat_app::Action::Play(_)))
+                    .count();
+                if plays >= 2 {
+                    break;
+                }
+                let next = if v.legal_actions.contains(&skat_app::Action::Pass) {
+                    Command::Act(skat_app::Action::Pass)
+                } else {
+                    match v.legal_actions.first() {
+                        Some(&a) => Command::Act(a),
+                        None => Command::NextGame,
+                    }
+                };
+                if adapter.execute_json(&command(next)).is_err() {
+                    break 'seeds;
+                }
+            }
+            // The choice at a defender's last seat: the plain entry asks
+            // who leads next, the Augen entry the count.
+            adapter
+                .execute_json(&command(Command::StartLiveAbstich))
+                .unwrap();
+            let v = open(&adapter).unwrap();
+            if v.kind == skat_app::LiveKind::NextLead && !v.unsupported {
+                adapter
+                    .execute_json(&command(Command::CloseLiveAbstich))
+                    .unwrap();
+                adapter
+                    .execute_json(&command(Command::StartLiveAugen))
+                    .unwrap();
+                let q = open(&adapter).unwrap();
+                assert_eq!(q.kind, skat_app::LiveKind::AugenBalance);
+                let permitted = view(&adapter);
+                adapter
+                    .execute_json(&command(Command::SelectLiveAbstich(
+                        q.boundary,
+                        q.candidates[0],
+                    )))
+                    .unwrap();
+                let selected = open(&adapter).unwrap();
+                let id = selected.id.unwrap();
+                assert!(selected.augen.is_none() && selected.response.is_none());
+                assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+                assert!(!adapter.live_abstich_json().contains("\"lacking\""));
+                adapter
+                    .execute_json(&command(Command::LiveAbstich(
+                        id,
+                        skat_app::LiveAbstichAction::Answer(skat_app::FocusAnswer::Count(0)),
+                    )))
+                    .unwrap();
+                // No observation names the count: the answer settles at once.
+                let settled = open(&adapter).unwrap();
+                assert!(settled.observation.is_none() && settled.response.is_some());
+                assert!(settled.augen.is_some_and(|a| !a.declarer));
+                let summary: serde_json::Value =
+                    serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+                assert_eq!(summary["live_augen_balance"][0]["presented"], 1);
+                assert_eq!(summary["live_next_lead"][0]["presented"], 0);
+                assert_eq!(
+                    adapter.live_practice_family_json(),
+                    Some("\"AugenBalance\"".to_string())
+                );
+                asked = true;
+                break 'seeds;
+            }
+            adapter
+                .execute_json(&command(Command::CloseLiveAbstich))
+                .unwrap();
+            let v = view(&adapter);
+            let Some(&play) = v
+                .legal_actions
+                .iter()
+                .find(|a| matches!(a, skat_app::Action::Play(_)))
+            else {
+                break;
+            };
+            adapter.execute_json(&command(Command::Act(play))).unwrap();
+        }
+    }
+    assert!(asked, "no defender last-seat decision reached");
 }
 
 #[test]

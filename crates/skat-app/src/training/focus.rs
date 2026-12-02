@@ -13,12 +13,13 @@ use crate::AssistanceLevel;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
-    CaseRole, Certainty, DiscardFact, HandFact, Mechanism, Observation, PRACTICE_CASES,
+    CaseRole, Certainty, DiscardFact, Facet, HandFact, Mechanism, Observation, PRACTICE_CASES,
     PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
 };
 use skat_analysis::following::Following;
 use skat_analysis::mechanism::{NextLead, Overtaking, Staying};
 use skat_analysis::null_exposure::Exposure;
+use skat_analysis::partner_takes::PartnerTakes;
 use skat_analysis::preplay::Reach;
 
 /// An immutable catalogue reference, resolved without upgrading revisions.
@@ -237,10 +238,20 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
                 DiscardFact::OpenSuits => e.open_suits.len() as u8,
             })
         }),
+        PracticeFeedback::TrumpfRange {
+            bound, evidence, ..
+        } => evidence
+            .as_ref()
+            .map(|e| FocusAnswer::Count(bound.count(e))),
         PracticeFeedback::Balance { target, balance } => balance
             .as_ref()
             .and_then(|b| target.count(b))
             .map(FocusAnswer::Count),
+        PracticeFeedback::PartnerLead(t) => t.map(|t| match t {
+            PartnerTakes::Absent => FocusAnswer::Absent,
+            PartnerTakes::Possible => FocusAnswer::Possible,
+            PartnerTakes::Certain => FocusAnswer::Certain,
+        }),
         // The most higher Trumpf that can still be out in the other two hands.
         PracticeFeedback::TrumpfStanding(s) => s.as_ref().map(|s| FocusAnswer::Count(s.max)),
         // The named seat's status from public cards alone.
@@ -258,6 +269,32 @@ pub fn focus_expected(feedback: &PracticeFeedback) -> Option<FocusAnswer> {
         PracticeFeedback::TrickNews(n) => n
             .as_ref()
             .map(|n| FocusAnswer::Count(crate::practice_catalogue::trick_news::seats_with_news(n))),
+        // The named seat's exact status from the leader's whole view.
+        PracticeFeedback::FollowSuit(e) => e.as_ref().map(|e| match e.answer() {
+            Following::Absent => FocusAnswer::Absent,
+            Following::Possible => FocusAnswer::Possible,
+            Following::Certain => FocusAnswer::Certain,
+        }),
+        PracticeFeedback::TrickSafety { aspect, facts } => {
+            facts.as_ref().map(|f| match f.of(*aspect) {
+                Facet::Absent => FocusAnswer::Absent,
+                Facet::Possible => FocusAnswer::Possible,
+                Facet::Certain => FocusAnswer::Certain,
+            })
+        }
+        // Reached, open or missed, as certain, possible or absent.
+        PracticeFeedback::AugenTarget {
+            threshold, range, ..
+        } => range.as_ref().and_then(|r| {
+            let at = skat_analysis::augen_target::THRESHOLDS
+                .iter()
+                .position(|t| t == threshold)?;
+            Some(match r.settled[at] {
+                skat_analysis::augen_target::Settled::Reached => FocusAnswer::Certain,
+                skat_analysis::augen_target::Settled::Open => FocusAnswer::Possible,
+                skat_analysis::augen_target::Settled::Missed => FocusAnswer::Absent,
+            })
+        }),
         PracticeFeedback::Opposing { bound, left } => {
             left.as_ref().map(|t| FocusAnswer::Count(bound.count(t)))
         }
@@ -451,7 +488,8 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::Balance { .. }
         | PracticeQuestion::TrumpfStanding { .. }
         | PracticeQuestion::Opposing { .. }
-        | PracticeQuestion::TrickNews { .. } => {
+        | PracticeQuestion::TrickNews { .. }
+        | PracticeQuestion::TrumpfRange { .. } => {
             matches!(given, FocusAnswer::Count(_))
         }
         PracticeQuestion::LowestValue { .. } => matches!(given, FocusAnswer::Value(_)),
@@ -460,7 +498,11 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::NullOvertake { .. }
         | PracticeQuestion::NullStay { .. }
         | PracticeQuestion::NullExposure { .. }
-        | PracticeQuestion::PublicReading { .. } => !matches!(
+        | PracticeQuestion::PublicReading { .. }
+        | PracticeQuestion::FollowSuit { .. }
+        | PracticeQuestion::PartnerLead { .. }
+        | PracticeQuestion::TrickSafety { .. }
+        | PracticeQuestion::AugenTarget { .. } => !matches!(
             given,
             FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
         ),

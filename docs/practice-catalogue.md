@@ -434,6 +434,169 @@ position with a card on the table or without a completed trick has no news. The
 observation step is omitted: the trick and the own hand are the whole question,
 so no accepted set follows from the evidence. No efficacy claim is made.
 
+A seventeenth family, follow suit (seeds 576-579, revision 1), is the viewer's
+whole view before a lead in a non-Ouvert Farbspiel or Grand
+(`skat_analysis::following::can_follow`). Every case is a Hand game, so the
+Skat is unknown and counts as a place for the unseen cards. For a named side
+suit and a named seat after the viewer, the question asks whether that seat can
+still follow: **possible**, **certain** or **absent**, over every distribution
+that fits the viewer's own hand, the earlier tricks, the voids they show, the
+hand sizes and the unknown Skat. Unlike the public-reading family the own
+cards are an input. The feedback reports evidence only: the cards of the suit
+the viewer has not seen and the status of both other seats; it recommends no
+lead and says nothing of what a seat will play. The answer reuses
+`FocusAnswer::Possible`, `Certain` and `Absent`, so stored histories need no
+migration and reopen unchanged. The cases are fixed positions, so the same
+case always gives the same prompt and feedback, whichever hidden cards a seed
+completes. The observation step is omitted: the own hand, the earlier tricks,
+the voids and the Skat together are the question, so no accepted set follows
+from the evidence.
+
+| Stable ID | Seed | Role / game / viewer | Independent answer and reason |
+| --- | --- | --- | --- |
+| `follow-suit.intro` | 576 | Introduction / Grand, V leads, Kreuz; asks H | V led Kreuz Ass, M played the 7, H discarded Herz 7 (no Kreuz): H **absent**. V holds 10, König and Dame; the 9 and the 8 are unseen and fit M or the Skat, so M is possible (it may hold both, one or neither). |
+| `follow-suit.changed` | 577 | Changed / Herz, V leads, Pik; asks H | V led Pik Ass, M discarded Karo 8 (no Pik), H played the 7. V holds 10 and König; Dame, 9 and 8 are unseen. M is void and the Skat holds at most two cards, so H holds at least one: **certain**. M is absent. |
+| `follow-suit.boundary` | 578 | Boundary / Kreuz, V leads, Karo; asks H | V led Karo Ass, M discarded Pik 8 (no Karo), H played the 7. V holds 10, König, Dame and 9: a single card, the 8, is unseen. Only H or the Skat can hold it: H **possible**, not certain, because of the Skat. M is absent. |
+| `follow-suit.transfer` | 579 | Changed / Pik (not used elsewhere); M is a defender who won the trick and leads; Karo; asks V | V led Karo 7, M took it with Ass, H discarded Kreuz 8 (no Karo). M holds 10 and König; Dame, 9 and 8 are unseen. H is void and M's hand is known, so only V or the Skat can hold them, the Skat at most two: V **certain**. H is absent. Another game, another seat and another Trumpf suit. |
+
+The tests check the status of both other seats by hand, count every
+distribution of the unseen cards over the two other seats and the Skat that
+respects the proven voids, and replay 300 alternate hidden deals that complete
+the same anchors: view, prompt and feedback are identical, and no real hand
+contradicts an absent or certain status. No efficacy claim is made.
+
+An eighteenth family, partner lead (seeds 580-583, revision 1), starts at the lead
+of a defender in a non-Ouvert Farbspiel or Grand after six played tricks (four
+cards each), with a named legal lead. It asks one exact class per case: can the
+partner take the trick from that lead, in **some** distribution of the hidden
+cards consistent with the view (possible), in **every** one (certain) or in
+**none** (absent). `skat_analysis::partner_takes::partner_takes` computes the
+class from the leader's view alone: hand sizes, seen cards, proven voids, the
+unknown two-card Skat and the forced-following rule decide each pair of later
+plays. The answer reuses the Possible/Certain/Absent focus answers, so stored
+histories need no migration and reopen unchanged. The feedback states the class
+and that it is an ability, not what the partner will play, whether the partner
+should take the trick or which lead is best; no card is recommended and every
+other legal card stays valid.
+
+| Stable ID | Seed | Role / game / seats | Independent answer and reason |
+| --- | --- | --- | --- |
+| `partner-lead.intro` | 580 | Introduction / Grand, H leads, V partner, M declarer | Lead Kreuz 8 (own Kreuz Dame). Unseen Kreuz: Ass and König, both higher; no void is proven. **Possible**: V holds the Ass and takes the trick; or V holds neither Kreuz nor a Bube (the four non-Kreuz, non-Bube unseen cards Herz 8, Herz Dame, Karo König, Pik 8) and cannot. Not certain. |
+| `partner-lead.changed` | 581 | Changed / Karo, V leads, M partner, H declarer | Lead Karo 7, the lowest Trumpf. H did not follow Karo Dame (Kreuz König): H has no Trumpf. Unseen Trumpf: Karo 8, Karo König, Herz Bube, Karo Bube; all beat the 7. The Skat holds at most two, so M holds at least two Trumpf, must follow with one and takes the trick; H cannot beat it. **Certain**. |
+| `partner-lead.boundary` | 582 | Boundary / Pik, M leads, V partner, H declarer | Lead Pik 10. H did not follow Pik König (Herz 9): H has no Trumpf. The Pik Bube is the one unseen Trumpf. If V holds it, it is V's only Trumpf, V must play it and takes the trick; if it lies in the unknown Skat nobody can beat the 10. **Possible**, and only the Skat decides: without the Bube in the Skat the class would be certain, with it absent. |
+| `partner-lead.transfer` | 583 | Changed / Herz, V leads, M declarer, H partner | Lead Herz 9, a Trumpf. H did not follow Herz Bube (Kreuz König): H has no Trumpf and cannot take a Trumpf lead. Higher Trumpf (Herz König, Herz Dame, Karo Bube) are unseen, but only M or the Skat can hold them. **Absent**. Another Farbspiel and another seat order than the other cases. |
+
+The tests check the four answers by hand and enumerate every distribution of
+the unseen cards compatible with the view (hand sizes, proven voids, a
+two-card Skat; 3,150 or fewer per case) against every legal pair of later
+plays under the forced-following rule, for every legal lead of the position,
+not only the named one. They check that the boundary class is possible only
+because of the Skat (with the Pik Bube in the Skat: absent; elsewhere:
+certain), replay 300 alternate hidden deals that complete the same anchors
+(identical view, prompt and feedback; the real hands show the same ability)
+and check that a card outside the hand, a non-play and a seat that does not
+lead have no class. Two positions pin the last four cards of the seat that
+proved its Trumpf void, so that no seed gives it a Trumpf. The observation step
+is omitted: the unseen cards, the voids and the Skat decide the class, not a
+table card, so no accepted set follows from the evidence. No efficacy claim is
+made.
+
+A nineteenth family, Trumpf range (seeds 584-587, revision 1), starts at the
+lead of a defender in a non-Ouvert Farbspiel or Grand (Hand game, so the Skat
+is unknown). It asks one exact count per case, and every prompt names the seat
+asked about: the **smallest** or **largest** number of Trumpf the declarer
+(`mechanism::declarer_trumpf`) or the other defender
+(`partner_trumpf::partner_trumpf`) can hold over every distribution of the
+unseen cards that fits the view. The unseen Trumpf are the eleven (Farbspiel)
+minus the own, the played ones; the two hands and the two-card Skat are
+separate places, so a hand holds at most as many Trumpf as it has cards and the
+others can absorb at most their cards plus the Skat. A seat that failed to
+follow a Trumpf lead holds none.
+
+The answer reuses `FocusAnswer::Count`, so stored histories need no migration
+and reopen unchanged. The feedback reports the range and the public counts
+(own, played, unseen, seats shown without Trumpf) only: no card is recommended
+and nothing is said about the best lead.
+
+| Stable ID | Seed | Role / game / question | Independent answer and reason |
+| --- | --- | --- | --- |
+| `trumpf-range.intro` | 584 | Introduction / Herz, H declarer, V leads; declarer, largest | V holds five Trumpf (Kreuz Bube, Herz Ass, 10, Dame, 7), so 11 − 5 = 6 are unseen (three Buben, Herz König, 9, 8). H has ten cards, so all six can be with the declarer: **6**. |
+| `trumpf-range.changed` | 585 | Changed / Karo, M declarer, V leads after six tricks; partner (H), smallest | V won all six tricks and holds Karo Ass; played Trumpf: Kreuz Bube, Karo 8, Karo 7. Unseen: 11 − 1 − 3 = 7 (three Buben, Karo 10, König, Dame, 9). M holds four cards, the Skat two, so at most 4 + 2 = 6 sit outside H and H holds at least 7 − 6 = **1**. |
+| `trumpf-range.boundary` | 586 | Boundary / Kreuz, M declarer, V leads after trick 1; declarer, smallest | V led the Kreuz Bube, M played Kreuz 7, H played Pik 7: H has no Trumpf. V holds three Trumpf (Karo Bube, Kreuz Ass, 10), two are played: 11 − 3 − 2 = 6 unseen. Only M or the Skat can hold them; the Skat takes at most two, so M holds at least 6 − 2 = **4** (and at most 6). |
+| `trumpf-range.transfer` | 587 | Changed / Pik, V declarer, M leads after trick 1; partner (H), largest | A Farbspiel and role not used above. M won with the Kreuz Ass and holds no Trumpf, none is played: 11 are unseen. H has nine cards left, so H holds at most **9**, although 11 are unseen. |
+
+Across the four cases both seats and both ends of the range are asked. The
+tests check the four answers by hand, enumerate every compatible distribution
+of the unseen cards independently of `skat-analysis` (a Trumpf-void seat gets no
+Trumpf) and replay 300 alternate hidden deals that complete the same anchors:
+the view, prompt and feedback are identical and the real declarer and partner
+Trumpf counts lie inside the computed ranges. Positions whose named seat does
+not hold the asked role have no range. The observation step is omitted: the
+range follows from counting the whole view, so no accepted set follows from one
+named observation. No efficacy claim is made.
+
+A twentieth family, declarer trick safety (seeds 588-591, revision 1), has the
+declarer in Farbspiel or Grand name one legal own card, leading or playing
+second, and asks whether a later defender can still beat the trick, from
+`skat_analysis::trick_safety::trick_safety`. Each case asks one aspect: any
+way of beating the card, a higher card of the led class, or Stechen (a Trumpf
+played by a defender who cannot follow the led class). Following the led class
+is mandatory, so a defender who holds the led class cannot trump. The answer
+is `Possible` (some compatible distributions), `Certain` (every one) or
+`Absent` (none), reusing the existing judgement answers, so stored histories
+need no migration and reopen unchanged. The feedback reports this evidence
+only: the answer, the unseen higher cards of the led class and the unseen
+Trumpf that could beat the card by Stechen. No card is recommended and every
+other legal card stays valid.
+
+| Stable ID | Seed | Role / game / acting seat | Asked | Independent answer and reason |
+| --- | --- | --- | --- | --- |
+| `trick-safety.intro` | 588 | Introduction / Grand, V declarer, Skat known; V leads Kreuz Ass | any | V holds all four Buben and the Kreuz Ass: no Kreuz card is higher and no Trumpf is outside, so no defender can beat it: **absent**. |
+| `trick-safety.changed` | 589 | Changed / Herz, V declarer, Skat known; V leads Karo Ass | Stechen | V holds Karo Ass, 10, König, Dame and 9; only Karo 8 and 7 are outside. No Karo card is higher, but one defender may hold neither and then play a Herz or a Bube: **possible**. |
+| `trick-safety.boundary` | 590 | Boundary / Grand Hand game, V declarer; V leads Karo Zehn | higher | All Buben are own, so only a higher Karo card matters. The Karo Ass is the one unseen beating card and may lie in the unknown Skat: **possible**. |
+| `trick-safety.transfer` | 591 | Changed / Karo, M declarer, Skat known; V led Pik 7, M plays Pik Zehn | any | Another Farbspiel and another seat, second position, so only H plays later. The Pik Ass is the one higher Pik card and is in V's or H's hand; H may also be void in Pik and trump: **possible**. |
+
+The tests check the four answers by hand and replay 300 alternate hidden deals
+that complete the same anchors: the view, prompt and feedback are identical
+and, from the real hands of the later defenders with the played cards removed,
+an absent answer never has a beating play, and a possible answer has both
+deals with and without one. Cards that do not win the trick so far and
+non-card actions have no answer. The observation step is omitted: the unseen
+cards and the hidden hands are the question, so no single accepted set follows
+from the evidence. No efficacy claim is made.
+
+A twenty-first family, Augen target (seeds 592-595, revision 1), is the view of
+the seat that is to lead a fresh trick in a Hand game (the Skat stays
+unknown). It asks whether 31, 61 or 90 Augen of a named side are **reached**,
+**open** or **out of reach**, using exactly the three states of
+`skat_analysis::augen_target::augen_target`. The status is a counting bound,
+not a forecast: every remaining trick counts as winnable by either side and the
+Skat counts for the declarer. With `won_d`/`won_f` the Augen of the declarer's
+and the defenders' tricks and `s` the Skat's Augen (smallest compatible value
+`s_min`), the declarer ends with at least `won_d + s_min` and at most
+`120 - won_f`; the defenders with at least `won_f` and at most
+`120 - won_d - s_min`. The answer reuses the stored `FocusAnswer` values
+Certain (reached), Possible (open) and Absent (out of reach), so histories
+reopen unchanged. The feedback reports the side's Augen so far and the smallest
+and largest final total; it recommends no card.
+
+| Stable ID | Seed | Role / game | Independent answer and reason |
+| --- | --- | --- | --- |
+| `augen-target.intro` | 592 | Introduction / Grand; V (declarer) leads; declarer, 61 | V won four tricks with an Ass each (4 x 11): 44 Augen. The Skat can hold no Augen (the Kreuz 9 and Pik 9 are unseen), so the declarer ends with at least 44 and at most 120: **open**. |
+| `augen-target.changed` | 593 | Changed / Grand; V leads after taking the fourth trick; declarer, 61 | M and H took three tricks with Ass and 10 (3 x 21 = 63), V took the fourth with the Karo Ass (11). The declarer can reach at most 120 - 63 = 57: **out of reach**. (The defenders have 61 reached.) |
+| `augen-target.boundary` | 594 | Boundary / Grand; V leads; declarer, 61 | V holds exactly 60 Augen (25 + 25 + 10 + 0). Only the unknown Skat decides: two blanks (e.g. the unseen Kreuz 8 and Kreuz 9) leave 60, any Augen in the Skat gives 61 or more. The smallest total is 60, the largest 120: **open** because of the Skat alone. |
+| `augen-target.transfer` | 595 | Changed / Karo (not used elsewhere in the family); H is a defender and leads; defenders, 31 | M took the first trick with the Pik Ass (11) over V's 7 and H's 10 (21), H took the second with the Herz Ass (11) over M's 7 and V's 8: the defenders hold 32 Augen, so 31 is **reached** whatever the Skat and the remaining tricks bring. (Their largest total is 120.) |
+
+The tests write each case's smallest and largest total by hand, enumerate every
+pair of unseen cards as the Skat (no case shows a void, so every pair is
+compatible) and derive the status from all pairs independently of the
+analysis, and replay 300 alternate hidden deals that complete the same anchors:
+view, prompt and feedback are identical, the real final range always lies in
+the bound, and both extremes of the Skat occur. A threshold other than 31, 61
+or 90 has no answer. The observation step is omitted: the completed tricks and
+the unknown Skat are the whole question, so no accepted set follows from the
+evidence. No efficacy claim is made.
+
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
 answer of the value family is a separate `FocusAnswer::Value` (it can exceed a
@@ -484,7 +647,7 @@ oracles. Actual learner observations remain #50/#54 work.
 
 ## Session behaviour and conservative exposure
 
-The existing training entry offers all sixteen families plus the original fixed
+The existing training entry offers all twenty-one families plus the original fixed
 counting training. Each catalogue family presents intro, changed and boundary
 in order; the side-card family continues with its five later cases, and the remaining-trumpf, proven-void and partner-overtaking families end with their transfer case; no preview shows a changed case. Tasks contain only the acting
 `PlayerView` and question. Answers, explicit help and skip reveal feedback from
@@ -553,6 +716,11 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Public reading | none: the step is omitted |
 | Null suit exposure | none: the step is omitted |
 | Last trick news | none: the step is omitted |
+| Follow suit | none: the step is omitted |
+| Partner lead | none: the step is omitted |
+| Trumpf range | none: the step is omitted |
+| Declarer trick safety | none: the step is omitted |
+| Augen target | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
 
@@ -590,7 +758,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf, Null defender, public-reading and Null suit-exposure and trick-news families are Godot-only.
+learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf, Null defender, public-reading, Null suit-exposure, trick-news, follow-suit, partner-lead, Trumpf-range, declarer trick-safety and Augen-target families are Godot-only.
 
 ## Starting from a settled live question
 
