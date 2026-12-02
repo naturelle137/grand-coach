@@ -73,6 +73,8 @@ pub mod practice_deals_null;
 pub mod practice_deals_null_more;
 /// Seeded fresh positions for partner overtaking.
 pub mod practice_deals_partner;
+/// Seeded fresh positions for the opposing-Trumpf and higher-Trumpf families.
+pub mod practice_deals_trumpf;
 mod view;
 
 pub use coach::{

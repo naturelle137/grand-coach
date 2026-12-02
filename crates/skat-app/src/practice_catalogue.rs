@@ -669,6 +669,27 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh opposing-Trumpf question (#635).
+    pub(crate) fn live_opposing(view: PlayerView, card: Card, bound: TrumpfBound) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::Opposing {
+                action: Action::Play(card),
+                bound,
+            },
+        }
+    }
+
+    /// The position of a fresh higher-Trumpf question (#635).
+    pub(crate) fn live_trumpf_standing(view: PlayerView, card: Card) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::TrumpfStanding {
+                action: Action::Play(card),
+            },
+        }
+    }
+
     /// The position of a live Null defender stay-under question (#568).
     pub(crate) fn live_null_stay(view: PlayerView, card: Card) -> Self {
         Self {
