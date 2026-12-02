@@ -888,6 +888,30 @@ one fewer after following; the higher Trumpf from a hand-written ladder) and
 check that answers, bounds and games vary. Sessions, learning history and the
 catalogue are unchanged; the module is not yet offered in the app.
 
+## Seeded fresh Augen-target and Trumpf-range positions (#640)
+
+`practice_deals_ranges::{augen_target_position, trumpf_range_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::AugenTarget` and
+`TrumpfRange` without a catalogue case. Each draws the deal of `seed` (then
+`seed + 1` and so on, at most 64 deals) and plays it with the baseline
+opponent on every seat. The seed picks one supported moment and question of
+the deal. Augen: any seat leads a fresh trick of a non-Ouvert Farbspiel or
+Grand; the question names a side and a threshold (31, 61 or 90). Trumpf
+range: a defender leads an empty trick of such a game; the question names the
+declarer or the other defender and the smallest or largest Trumpf count.
+
+A position is only returned when the shared analysis (`augen_target`,
+`declarer_trumpf`, `partner_trumpf`) supports the question; otherwise `None`.
+The same seed always gives the same position. The result is the
+`FreshPosition` of #584: the acting seat's permitted view, the question and
+the family; answer, seed and hidden cards are not stored. Tests compare the
+answers over a fixed seed range with independent calculations (hand-written
+Augen values and the smallest Skat over the enumerated distributions; Trumpf
+counts over the enumerated distributions) and check that answers, sides,
+thresholds and bounds vary. Sessions, learning history and the catalogue are
+unchanged (one additive `pub(crate)` constructor each); the module is not yet
+offered in the app.
+
 ## Seeded fresh Null defender and suit-exposure positions (#636)
 
 `practice_deals_null_more::{null_stay_under_position,
@@ -934,3 +958,25 @@ public and own-card answers over a fixed seed range with a plain enumeration of
 every compatible distribution (Skat or discard as an unknown place) and check
 that games, suits, seats and answers vary. Sessions, learning history and the
 catalogue are unchanged; the module is not yet offered in the app.
+
+## Seeded fresh trick-news and follow-suit positions (#638)
+
+`practice_deals_reading::{trick_news_position, follow_suit_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::TrickNews` and
+`FollowSuit` without a catalogue case. Each draws the deal of `seed` (then
+`seed + 1` and so on, at most 64 deals); the baseline opponent bids and plays
+every card, so any non-Ouvert Farbspiel or Grand can arise. The seed picks one
+moment of the deal at which the seat to move leads a trick:
+
+- Trick news: at least one trick is completed and the exact `trick_news` has
+  an answer; the question names the number of completed tricks.
+- Follow suit: a side suit and one of the two other seats for which the exact
+  `can_follow` has an answer (absent, possible or certain).
+
+Otherwise `None`; the same seed always gives the same position. The result is
+the `FreshPosition` of #584: the leader's permitted view, the question and the
+family; answer, seed and hidden cards are not stored. Tests compare the answers
+over a fixed seed range with an enumeration of the compatible distributions
+(voids from the trick cards, Trumpf ranges before and after the trick) and
+check that the answers, suits and seats vary. Sessions, learning history and
+the catalogue are unchanged; the module is not yet offered in the app.
