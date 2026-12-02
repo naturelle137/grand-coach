@@ -44,7 +44,8 @@ var recording_save := false
 var training_active := false
 var focus_active := false
 var replay_hidden := false
-const FOCUS_FAMILIES := {"RemainingTrumpf": "focus-trumpf", "ProvenVoid": "focus-void", "SideCardVulnerability": "focus-side", "PartnerOvertaking": "focus-partner", "HandStructure": "focus-hand-structure", "GameValue": "focus-game-value", "NextLead": "focus-next-lead", "NullOvertaking": "focus-null-overtaking", "Druecken": "focus-druecken", "AugenBalance": "focus-augen-balance", "TrumpfStanding": "focus-trumpf-standing", "OpposingTrumpf": "focus-opposing-trumpf", "NullDefender": "focus-null-defender", "PublicReading": "focus-public-reading", "NullExposure": "focus-null-exposure", "TrickNews": "focus-trick-news", "FollowSuit": "focus-follow-suit", "PartnerLead": "focus-partner-lead", "TrumpfRange": "focus-trumpf-range", "TrickSafety": "focus-trick-safety", "AugenTarget": "focus-augen-target"}
+# Family -> Fluent key, from skat-app's registry (see _ready).
+var FOCUS_FAMILIES := {}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -239,6 +240,8 @@ func _ready() -> void:
 	$TrainingWindow/Content/Controls/Skip.pressed.connect(_training_command.bind("Skip"))
 	$TrainingWindow/Content/Controls/Retry.pressed.connect(_training_command.bind("Retry"))
 	$TrainingWindow/Content/Controls/Next.pressed.connect(_training_command.bind("Next"))
+	for entry in JSON.parse_string(app.focus_families()):
+		FOCUS_FAMILIES[entry["family"]] = entry["text"]
 	for family in FOCUS_FAMILIES:
 		var button := Button.new()
 		button.name = family

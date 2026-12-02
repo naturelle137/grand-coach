@@ -5,6 +5,20 @@
 //! certain or absent) states ability only; no card is recommended. Positions
 //! have six played tricks so that the hidden cards can be enumerated in tests.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::PartnerLead,
+    text_key: "focus-partner-lead",
+    ids: &[
+        "partner-lead.intro",
+        "partner-lead.changed",
+        "partner-lead.boundary",
+        "partner-lead.transfer",
+    ],
+    seed_base: 580,
+    definition: Some(definition),
+};
 use skat_analysis::partner_takes::{PartnerTakes, partner_takes};
 
 /// The partner's ability for a named lead; `None` for anything but a legal

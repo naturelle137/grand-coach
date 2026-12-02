@@ -238,6 +238,13 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The practice families in menu order, with their Fluent text keys, as
+    /// JSON `[{"family": ..., "text": ...}]`.
+    #[func]
+    fn focus_families(&self) -> GString {
+        GString::from(Adapter::focus_families_json().as_str())
+    }
+
     /// Starts a catalogue family.
     #[func]
     fn start_focus(&mut self, family: GString) -> GString {
