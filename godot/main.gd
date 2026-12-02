@@ -3813,12 +3813,12 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 	if identity != null and identity["opponent"] != null and response == null and not observing:
 		if asks_trumpf:
 			var bounds := []
-			for bound in ["min", "max"]:
+			for bound in [["TrumpfMin", "godot-trumpf-min"], ["TrumpfMax", "godot-trumpf-max"]]:
 				var spin := SpinBox.new()
-				spin.name = "Trumpf" + bound.capitalize()
+				spin.name = bound[0]
 				spin.min_value = 0
 				spin.max_value = 11
-				spin.accessibility_name = texts.tr_key("godot-trumpf-" + bound)
+				spin.accessibility_name = texts.tr_key(bound[1])
 				$Layout/Dialogue/Buttons.add_child(spin)
 				bounds.append(spin)
 			var send := Button.new()
