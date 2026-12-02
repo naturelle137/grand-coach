@@ -73,6 +73,8 @@ pub mod practice_deals_null;
 pub mod practice_deals_null_more;
 /// Seeded fresh positions for partner overtaking.
 pub mod practice_deals_partner;
+/// Seeded fresh positions for what the public cards prove about following.
+pub mod practice_deals_public;
 /// Seeded fresh positions for the reachable-Augen and defender Trumpf-range families.
 pub mod practice_deals_ranges;
 /// Seeded fresh positions for the trick-news and follow-suit questions.
@@ -162,7 +164,8 @@ pub use guided::{
 };
 
 pub use training::{
-    FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, ObservationCounts,
-    ObservationEntry, ObservationResponse, ObservationView, PriorExposure, ValidationCounts,
-    ValidationEvidence, ValidationResponse, ValidationSummary, focus_expected,
+    FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, FreshEntry,
+    FreshSource, ObservationCounts, ObservationEntry, ObservationResponse, ObservationView,
+    PriorExposure, ValidationCounts, ValidationEvidence, ValidationResponse, ValidationSummary,
+    focus_expected,
 };

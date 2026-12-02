@@ -633,6 +633,14 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh public-reading question (#637).
+    pub(crate) fn live_public_reading(view: PlayerView, suit: Suit, seat: Seat) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::PublicReading { suit, seat },
+        }
+    }
+
     /// The position of a fresh trick-news question (#638).
     pub(crate) fn live_trick_news(view: PlayerView, completed: u8) -> Self {
         Self {

@@ -212,7 +212,7 @@ other mode are unsupported. The practice offer after settlement is the
 `TrickSafety` family. The played-trick comparison reports whether a defender
 took the trick (a possibility that did not occur is not refuted).
 
-History format 15 adds the `TrickSafety` kind with its own summary
+History format 16 adds the `TrickSafety` kind with its own summary
 (`LearningHistory::live_trick_safety_summary`, `LearningSummary::live_trick_safety`)
 and denominators; older files migrate unchanged and cannot contain the kind.
 egui offers no answer buttons.

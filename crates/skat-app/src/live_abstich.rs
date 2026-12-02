@@ -41,7 +41,7 @@ pub enum LiveKind {
     /// the trick (format 13).
     NullStay,
     /// Can a defender playing later still beat the declarer's card, at the
-    /// first or second seat of a non-Ouvert Farbspiel or Grand (format 15).
+    /// first or second seat of a non-Ouvert Farbspiel or Grand (format 16).
     TrickSafety,
 }
 
