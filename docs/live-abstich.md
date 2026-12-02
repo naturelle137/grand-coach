@@ -187,6 +187,39 @@ declarer without a known Skat, unsupported modes, hidden-deal substitution,
 persistence and migration), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `augen_flow` (German and English).
 
+## How many opposing Trumpf can remain? (#577)
+
+A seventh question (`LiveKind::TrumpfLeft`) is asked where the declarer of a
+non-Ouvert Farbspiel or Grand leads a trick: for any legal hypothetical Trumpf
+lead, what is the fewest and what is the most opposing Trumpf that can remain
+in the defenders' hands once both have followed? The answer is two numbers
+(`FocusAnswer::Bounds { min, max }`, `min <= max <= 11`; every other answer is
+refused) and is scored exactly against `skat_analysis::mechanism::trumpf_left`
+on the acting seat's permitted view: `Correct` only if both bounds match,
+otherwise `Incorrect`; no mismatch taxonomy. No lead is recommended; a card that
+is not a Trumpf is unsupported. An unknown Skat (a Hand game) is a hidden place
+whose Trumpf stay out of the defenders' hands, as the analysis defines it.
+
+Entry is a separate command, `Command::StartLiveTrumpf`, beside
+`StartLiveAbstich`, which keeps opening the Abstich question at a declarer lead;
+the learner chooses and nothing is shown automatically. Selection, help, skip,
+return, stale-command refusal and privacy are those above; the bounds are
+revealed only after an answer or help. The catalogue names no observation for
+the bounds, so the observation step follows the shared accepted-set derivation
+and is omitted where it is empty. The practice offer after settlement is the
+`OpposingTrumpf` family (#566). The look back at the trick (#558) offers nothing
+for a count. Null, Ouvert, other seats and ineligible modes are unsupported.
+
+History format 15 adds the `TrumpfLeft` kind with its own summary
+(`LearningHistory::live_trumpf_left_summary`, `LearningSummary::live_trumpf_left`)
+and denominators; older files migrate unchanged and cannot contain the kind.
+egui offers no answer buttons.
+
+It is checked in `live_abstich_tests.rs` (`live_trumpf_*`: hand-counted bounds,
+unsupported seats and modes, hidden-deal substitution, persistence and
+migration), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`trumpf_flow` (German and English).
+
 ## Looking back at the played trick (#558)
 
 Live questions end at the answer. After a **settled, supported** question

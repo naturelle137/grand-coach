@@ -54,6 +54,13 @@ pub enum FocusAnswer {
     Value(u16),
     /// Next leader and the declarer's position in the following trick.
     NextLead(NextLead),
+    /// The fewest and the most (inclusive bounds, `min <= max`) of a count.
+    Bounds {
+        /// Smallest count that can occur.
+        min: u8,
+        /// Largest count that can occur.
+        max: u8,
+    },
     /// At least one permitted hidden distribution, but not every one.
     Possible,
     /// Every permitted hidden distribution has this narrow mechanism.

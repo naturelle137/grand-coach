@@ -2650,7 +2650,9 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
         crate::LiveKind::NextLead => v.evidence.next_lead.is_some_and(|n| n.leader == v.winner),
         crate::LiveKind::NullOvertake => v.winner != me,
         crate::LiveKind::NullStay => Some(v.winner) != v.id.opponent,
-        crate::LiveKind::AugenBalance => unreachable!("a count has no compare view"),
+        crate::LiveKind::AugenBalance | crate::LiveKind::TrumpfLeft => {
+            unreachable!("a count has no compare view")
+        }
     }
 }
 
@@ -2833,4 +2835,226 @@ fn live_compare_changes_nothing_and_is_discarded_with_a_new_game() {
     assert!(s.live_compare().is_none());
     s.forget_live_abstich();
     assert!(s.live_compare().is_none());
+}
+
+// The Trumpf question (#577) at the declarer's lead. The unseen Trumpf are
+// counted by hand: HJ DJ HK HQ H8 H7 are out, the Skat is unknown (a Hand
+// game) and no void is proven, so after any Trumpf lead the defenders keep at
+// least 2 (4 Trumpf over both defenders, 2 in the Skat) and at most 5 (all 6
+// with one defender, who follows with one).
+fn trumpf_declarer(skat_swapped: bool) -> Session {
+    let (vorhand, skat) = if skat_swapped {
+        ("HJ HK H8 C7 CK SK S7 DT D9 D8", "S9 D7")
+    } else {
+        ("HJ HK H8 C7 CK SK S9 DT D9 D8", "S7 D7")
+    };
+    at_position_bids(
+        Seat::Hinterhand,
+        deal(
+            vorhand,
+            "DJ HQ H7 C8 CQ C9 SQ S8 DK DQ",
+            "CJ SJ HA HT H9 CA CT SA ST DA",
+            skat,
+        ),
+        vec![Action::Bid(18), Action::Pass, Action::Bid(20), Action::Pass],
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Herz))),
+        ],
+        vec!["C7", "C8", "CA"],
+    )
+}
+
+fn bounds(min: u8, max: u8) -> A {
+    A::Bounds { min, max }
+}
+
+fn open_trumpf(s: &mut Session) {
+    s.execute(Command::StartLiveTrumpf).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::TrumpfLeft);
+}
+
+#[test]
+fn live_trumpf_declarer_chooses_and_answers_two_numbers() {
+    let mut s = trumpf_declarer(false);
+    let view = s.game.view(Seat::Hinterhand);
+    assert!(s.live_abstich().is_none());
+    // The plain entry keeps asking Abstich; the Trumpf question is opened apart.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::Abstich);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_trumpf(&mut s);
+    for (card, given, want) in [
+        ("HA", bounds(2, 5), R::Correct),
+        ("CJ", bounds(2, 4), R::Incorrect),
+        ("H9", bounds(4, 5), R::Incorrect),
+    ] {
+        let id = select_open(&mut s, card);
+        assert_eq!(
+            (id.kind, id.opponent),
+            (crate::LiveKind::TrumpfLeft, Some(Seat::Hinterhand))
+        );
+        let v = s.live_abstich().unwrap();
+        assert!(v.trumpf_left.is_none() && v.response.is_none() && !v.unsupported);
+        assert_eq!(answer(&mut s, id, given), want);
+        let shown = s.live_abstich().unwrap().trumpf_left.unwrap();
+        assert_eq!((shown.min, shown.max, shown.none_left), (2, 5, false));
+    }
+    assert_eq!(
+        s.live_abstich().unwrap().practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::OpposingTrumpf)
+    );
+    // A card that is not a Trumpf is unsupported, and answers are refused.
+    let id = select_open(&mut s, "CT");
+    assert!(s.live_abstich().unwrap().unsupported && id.opponent.is_none());
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(bounds(0, 0)))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Only two ordered bounds are answers.
+    let id = select_open(&mut s, "SJ");
+    for bad in [
+        A::Possible,
+        A::Certain,
+        A::Absent,
+        A::Value(3),
+        count(2),
+        bounds(4, 2),
+        bounds(0, 12),
+    ] {
+        assert_eq!(
+            s.execute(Command::LiveAbstich(id, L::Answer(bad))),
+            Err(AppError::StaleLiveAbstich)
+        );
+    }
+    // Help reveals the bounds and marks assistance; skip settles; nothing is played.
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.trumpf_left.is_some_and(|t| (t.min, t.max) == (2, 5)));
+    let id = select_open(&mut s, "HT");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    assert_eq!(s.game.view(Seat::Hinterhand), view);
+    // Return, then a stale boundary is refused.
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(boundary, c("HA"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    s.execute(Command::StartLiveTrumpf).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich((0, 0, 0), c("HA"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // The other kind refuses the pair.
+    let mut s = trumpf_declarer(false);
+    s.execute(Command::StartLiveAbstich).unwrap();
+    let id = select_open(&mut s, "HA");
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(bounds(2, 5)))),
+        Err(AppError::StaleLiveAbstich)
+    );
+}
+
+#[test]
+fn live_trumpf_is_unsupported_elsewhere() {
+    // Defender seats, the declarer's last seat and Null never ask it.
+    for mut s in [
+        augen_defender(),
+        augen_declarer(),
+        null_first_seat(),
+        null_second_seat(),
+    ] {
+        s.execute(Command::StartLiveTrumpf).unwrap();
+        assert_ne!(s.live_abstich().unwrap().kind, crate::LiveKind::TrumpfLeft);
+    }
+}
+
+#[test]
+fn live_trumpf_hidden_deal_changes_nothing_with_the_same_view() {
+    let (mut a, mut b) = (trumpf_declarer(false), trumpf_declarer(true));
+    assert_eq!(a.game.view(Seat::Hinterhand), b.game.view(Seat::Hinterhand));
+    open_trumpf(&mut a);
+    open_trumpf(&mut b);
+    for card in ["HA", "CJ", "CT"] {
+        let (ia, ib) = (select_open(&mut a, card), select_open(&mut b, card));
+        assert_eq!(
+            (ia.card, ia.opponent, ia.kind),
+            (ib.card, ib.opponent, ib.kind)
+        );
+        if ia.opponent.is_some() {
+            assert_eq!(
+                answer(&mut a, ia, bounds(2, 5)),
+                answer(&mut b, ib, bounds(2, 5))
+            );
+            let (va, vb) = (a.live_abstich().unwrap(), b.live_abstich().unwrap());
+            assert_eq!((va.trumpf_left, va.response), (vb.trumpf_left, vb.response));
+        }
+    }
+}
+
+#[test]
+fn live_trumpf_persists_with_its_own_denominators_and_migrates() {
+    let mut s = trumpf_declarer(false);
+    open_trumpf(&mut s);
+    let id = select_open(&mut s, "HA");
+    assert_eq!(answer(&mut s, id, bounds(2, 5)), R::Correct);
+    let id = select_open(&mut s, "CJ");
+    assert_eq!(answer(&mut s, id, bounds(0, 4)), R::Incorrect);
+    let id = select_open(&mut s, "SJ");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    select_open(&mut s, "HT");
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_trumpf_left_summary(),
+        h.live_trumpf_left_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!(
+            (c.presented, c.scored, c.correct, c.incorrect, c.skipped),
+            (4, 2, 1, 1, 1)
+        );
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_augen_balance_summary(),
+        reload(&h).live_next_lead_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    assert_eq!(reload(&h).summary().live_trumpf_left[0].presented, 4);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the kind; older files still load.
+    for older in [8, 13, 14] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(14);
+    assert_eq!(
+        load(&empty).unwrap().live_trumpf_left_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The answer must belong to the kind, and the kind to the decision.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] = serde_json::json!("Possible");
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] =
+        serde_json::json!({"Bounds": {"min": 5, "max": 4}});
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("AugenBalance");
+    assert!(load(&bad).is_err());
 }
