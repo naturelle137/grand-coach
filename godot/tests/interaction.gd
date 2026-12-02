@@ -210,12 +210,12 @@ func fresh_side_ass_flow(lang: String) -> void:
 	assert(text.text.contains(tr.tr_key("godot-focus-fresh-note")))
 	# Never forced: the catalogue continues without it.
 	table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
-	assert(JSON.parse_string(table.app.focus_view())["fresh"] == null and extra.find_child("FreshSideAss", false, false) == null)
+	assert(JSON.parse_string(table.app.focus_view()).get("fresh") == null and extra.find_child("FreshSideAss", false, false) == null)
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
 	extra.find_child("FreshSideAss", false, false).pressed.emit()
 	var focus: Dictionary = JSON.parse_string(table.app.focus_view())
 	assert(focus["fresh"] != null and focus["family"] == "SideCardVulnerability" and focus["feedback"] == null and not focus["settled"])
-	assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "revision": int(focus["fresh"]["revision"])})))
+	assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
 	assert(extra.find_child("FreshSideAss", false, false) == null)
 	assert(table.get_node("TrainingWindow/Content/Error").text == "")
 	# Unaided answer with the same typed buttons as in the catalogue.

@@ -552,7 +552,7 @@ func _focus_show() -> void:
 		button.pressed.connect(_fresh_start)
 		extra.add_child(button)
 	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
-		texts.tr_key("focus-position", {"number": int(view["number"]), "count": int(view["count"])}) if fresh == null else texts.tr_key("godot-focus-fresh-position", {"seed": int(fresh["seed"]), "revision": int(fresh["revision"])}),
+		texts.tr_key("focus-position", {"number": int(view["number"]), "count": int(view["count"])}) if fresh == null else texts.tr_key("godot-focus-fresh-position", {"seed": int(fresh["seed"]), "number": int(fresh["revision"])}),
 		texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
 		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
