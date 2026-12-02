@@ -547,7 +547,9 @@ is `Possible` (some compatible distributions), `Certain` (every one) or
 need no migration and reopen unchanged. The feedback reports this evidence
 only: the answer, the unseen higher cards of the led class and the unseen
 Trumpf that could beat the card by Stechen. No card is recommended and every
-other legal card stays valid.
+other legal card stays valid. The live question of the same name
+([live-abstich](live-abstich.md#can-a-later-defender-beat-the-card-656)) offers this
+family after settlement.
 
 | Stable ID | Seed | Role / game / acting seat | Asked | Independent answer and reason |
 | --- | --- | --- | --- | --- |

@@ -8,6 +8,7 @@ use skat_analysis::mechanism::{
     Overtake, Overtaking, Staying, absence, augen_balance, mechanisms, next_lead, null_overtake,
     null_stay_under,
 };
+use skat_analysis::trick_safety::{Safety, TrickSafety, trick_safety};
 
 use skat_analysis::mechanism::MechanismKind;
 
@@ -39,6 +40,9 @@ pub enum LiveKind {
     /// Can the Null declarer, playing after this defender, still stay under
     /// the trick (format 13).
     NullStay,
+    /// Can a defender playing later still beat the declarer's card, at the
+    /// first or second seat of a non-Ouvert Farbspiel or Grand (format 15).
+    TrickSafety,
 }
 
 /// Immutable live question identity inside a store-assigned attempt.
@@ -79,6 +83,10 @@ pub(crate) enum Proof {
     Augen(AugenBalance, bool, Seat),
     /// The Null declarer's ability to stay under after the defender's card.
     NullStay(Staying, Seat),
+    /// The declarer's card against the later defenders: the frequency of a
+    /// beating play and the first later defender (the full evidence is
+    /// recomputed for display).
+    Safety(Safety, Seat),
 }
 
 /// The Augen the own side still lacks after the card (#569). For the declarer
@@ -127,6 +135,7 @@ impl Proof {
             Proof::NullOvertake(_, later) => later,
             Proof::Augen(_, _, declarer) => declarer,
             Proof::NullStay(_, declarer) => declarer,
+            Proof::Safety(_, later) => later,
         }
     }
 }
@@ -183,6 +192,9 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
         }
         LiveKind::NullStay => {
             return PracticePosition::live_null_stay(o.provenance.clone(), o.id.card);
+        }
+        LiveKind::TrickSafety => {
+            return PracticePosition::live_trick_safety(o.provenance.clone(), o.id.card);
         }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
@@ -300,6 +312,10 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
             Proof::NullStay(..) => null_stay_under(&o.provenance, o.id.card),
             _ => None,
         },
+        trick_safety: match proof {
+            Proof::Safety(..) => trick_safety(&o.provenance, o.id.card),
+            _ => None,
+        },
     }
 }
 
@@ -319,7 +335,7 @@ pub(crate) fn replay_question(
     if !eligible(view) || !valid_provenance(view) {
         return None;
     }
-    let kind = question_kind(view, false);
+    let kind = question_kind(view, None);
     let evidence = deduction(view, card, kind)?;
     Some(LiveAbstichObservation {
         id: LiveAbstichId {
@@ -475,11 +491,19 @@ fn augen_seat(v: &PlayerView) -> bool {
 /// Whether the view asks this kind: the Augen question is asked at every last
 /// seat of a Farbspiel or Grand, beside the kind of #556 at a defender's last seat.
 fn asks(v: &PlayerView, kind: LiveKind) -> bool {
-    if kind == LiveKind::AugenBalance {
-        augen_seat(v)
-    } else {
-        question_kind(v, false) == kind
+    match kind {
+        LiveKind::AugenBalance => augen_seat(v),
+        LiveKind::TrickSafety => safety_seat(v),
+        _ => question_kind(v, None) == kind,
     }
+}
+/// The declarer at the first or second seat of a non-Ouvert Farbspiel or Grand
+/// trick (#656).
+fn safety_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
+        && v.declarer == Some(v.seat)
+        && v.current_trick.len() < 2
 }
 /// The non-Ouvert Null defender who plays before the declarer in this trick.
 fn null_stay_seat(v: &PlayerView) -> bool {
@@ -493,14 +517,17 @@ fn null_stay_seat(v: &PlayerView) -> bool {
 }
 /// The question a new selection at this decision asks: the partner-overtake
 /// question for a defender answering the declarer's lead, the next-lead
-/// question for a defender playing last, the Augen question where the learner
-/// opened it at the last seat, otherwise Abstich.
-fn question_kind(v: &PlayerView, augen: bool) -> LiveKind {
+/// question for a defender playing last, the Augen or trick-safety question
+/// where the learner opened it, otherwise Abstich.
+fn question_kind(v: &PlayerView, choice: Option<LiveKind>) -> LiveKind {
     if null_overtake_seat(v) {
         return LiveKind::NullOvertake;
     }
-    if augen_seat(v) && augen {
+    if augen_seat(v) && choice == Some(LiveKind::AugenBalance) {
         return LiveKind::AugenBalance;
+    }
+    if safety_seat(v) && choice == Some(LiveKind::TrickSafety) {
+        return LiveKind::TrickSafety;
     }
     if null_stay_seat(v) {
         return LiveKind::NullStay;
@@ -535,6 +562,11 @@ fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
         return null_stay_under(v, card)
             .zip(v.declarer)
             .map(|(n, d)| Proof::NullStay(n.outcome, d));
+    }
+    if kind == LiveKind::TrickSafety {
+        // The first later defender, in play order.
+        let first = v.current_trick.leader.unwrap_or(v.seat).index() + v.current_trick.len() + 1;
+        return trick_safety(v, card).map(|t| Proof::Safety(t.any, Seat::from_index(first)));
     }
     let found = mechanisms(v, Action::Play(card));
     if kind == LiveKind::Overtake {
@@ -571,6 +603,11 @@ fn expected(p: Proof) -> FocusAnswer {
             Overtaking::Possible => FocusAnswer::Possible,
             Overtaking::Certain => FocusAnswer::Certain,
         },
+        Proof::Safety(o, _) => match o {
+            Safety::Absent => FocusAnswer::Absent,
+            Safety::Possible => FocusAnswer::Possible,
+            Safety::Certain => FocusAnswer::Certain,
+        },
         Proof::NullStay(o, _) => match o {
             Staying::Never => FocusAnswer::Absent,
             Staying::Possible => FocusAnswer::Possible,
@@ -596,6 +633,7 @@ impl LiveAbstichView {
             LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
             LiveKind::AugenBalance => PracticeFamily::AugenBalance,
             LiveKind::NullStay => PracticeFamily::NullDefender,
+            LiveKind::TrickSafety => PracticeFamily::TrickSafety,
         })
     }
 }
@@ -626,6 +664,8 @@ pub struct LiveEvidence {
     pub augen: Option<LiveAugen>,
     /// Null defender against the declarer staying under.
     pub null_stay: Option<NullStayUnder>,
+    /// Declarer card against the later defenders.
+    pub trick_safety: Option<TrickSafety>,
 }
 
 /// An optional look back at the trick a settled live question was about
@@ -685,6 +725,8 @@ pub struct LiveAbstichView {
     pub augen: Option<LiveAugen>,
     /// Null defender evidence about the declarer staying under, revealed like `evidence`.
     pub null_stay: Option<NullStayUnder>,
+    /// Declarer evidence about a later defender beating the card, revealed like `evidence`.
+    pub trick_safety: Option<TrickSafety>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -699,8 +741,9 @@ pub struct LiveAbstichView {
 pub(crate) struct LiveAbstichState {
     pub(crate) open: bool,
     selected: Option<usize>,
-    /// The learner opened the Augen question rather than the other one (#569).
-    augen: bool,
+    /// The question the learner opened where two apply: the Augen question
+    /// at the last seat (#569) or the trick-safety question (#656).
+    choice: Option<LiveKind>,
     pub(crate) observations: Vec<LiveAbstichObservation>,
 }
 
@@ -735,7 +778,7 @@ impl Session {
                 || {
                     question_kind(
                         &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
-                        self.live_abstich.augen,
+                        self.live_abstich.choice,
                     )
                 },
                 |o| o.id.kind,
@@ -784,6 +827,10 @@ impl Session {
                 .filter(|o| o.assisted || o.given.is_some())
                 .filter(|o| matches!(o.evidence, Some(Proof::NullStay(..))))
                 .and_then(|o| null_stay_under(&o.provenance, o.id.card)),
+            trick_safety: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::Safety(..))))
+                .and_then(|o| trick_safety(&o.provenance, o.id.card)),
             response: o_shown
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -858,6 +905,7 @@ impl Session {
             // A count has no occurrence to compare with the trick (#569).
             Proof::Augen(..) => return None,
             Proof::NullStay(_, declarer) => t.winner != declarer,
+            Proof::Safety(..) => t.winner != o.provenance.seat,
         };
         Some(LiveCompareView {
             kind: o.id.kind,
@@ -897,13 +945,21 @@ impl Session {
         }
         self.live_abstich.open = true;
         self.live_abstich.selected = None;
-        self.live_abstich.augen = false;
+        self.live_abstich.choice = None;
         Ok(Vec::new())
     }
     /// Open the Augen question instead of the default one of this decision.
     pub(crate) fn start_live_augen(&mut self) -> Result<Vec<crate::AppEvent>, crate::AppError> {
         let events = self.start_live_abstich()?;
-        self.live_abstich.augen = true;
+        self.live_abstich.choice = Some(LiveKind::AugenBalance);
+        Ok(events)
+    }
+    /// Open the trick-safety question instead of the default one (#656).
+    pub(crate) fn start_live_trick_safety(
+        &mut self,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.choice = Some(LiveKind::TrickSafety);
         Ok(events)
     }
     pub(crate) fn select_live_abstich(
@@ -932,7 +988,7 @@ impl Session {
             self.live_abstich.selected = Some(i);
         } else {
             let provenance = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
-            let kind = question_kind(&provenance, self.live_abstich.augen);
+            let kind = question_kind(&provenance, self.live_abstich.choice);
             let evidence = deduction(&provenance, card, kind);
             let id = LiveAbstichId {
                 lineage: key.lineage,
@@ -1258,6 +1314,10 @@ impl LearningHistory {
     pub fn live_null_stay_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NullStay)
     }
+    /// The declarer trick-safety observations with their own denominators.
+    pub fn live_trick_safety_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::TrickSafety)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -1313,6 +1373,7 @@ mod practice_offer_tests {
             null_overtake: None,
             augen: None,
             null_stay: None,
+            trick_safety: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,

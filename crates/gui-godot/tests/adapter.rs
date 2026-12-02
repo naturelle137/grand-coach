@@ -1203,6 +1203,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
                 skat_app::LiveKind::AugenBalance => PracticeFamily::AugenBalance,
                 skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
+                skat_app::LiveKind::TrickSafety => PracticeFamily::TrickSafety,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -2858,6 +2859,89 @@ fn live_null_stay_question_travels_as_plain_data_and_hides_the_outcome_until_ans
             serde_json::from_str(&adapter.learning_summary_json()).unwrap();
         assert_eq!(summary["live_null_stay"][1]["presented"], 1);
     }
+}
+
+#[test]
+fn live_trick_safety_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrickSafety).unwrap(),
+        "\"StartLiveTrickSafety\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // The human declares a non-Ouvert Farbspiel or Grand and plays first or second.
+    let declarer_early = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        v.declarer == Some(skat_app::PlayerId::HUMAN)
+            && plays >= 2
+            && v.current_trick.len() < 2
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| declarer_early(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-safety"));
+    let permitted = view(&adapter);
+    assert!(declarer_early(&permitted));
+    // The default question stays Abstich; the learner chooses the other one.
+    adapter
+        .execute_json(&command(Command::StartLiveAbstich))
+        .unwrap();
+    assert_eq!(open(&adapter).unwrap().kind, LiveKind::Abstich);
+    adapter
+        .execute_json(&command(Command::CloseLiveAbstich))
+        .unwrap();
+    adapter
+        .execute_json(&command(Command::StartLiveTrickSafety))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrickSafety);
+    let mut found = None;
+    for &card in &q.candidates {
+        adapter
+            .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+            .unwrap();
+        let selected = open(&adapter).unwrap();
+        if !selected.unsupported {
+            found = Some(selected);
+            break;
+        }
+    }
+    let id = found.expect("a supported candidate").id.unwrap();
+    let selected = open(&adapter).unwrap();
+    assert!(selected.trick_safety.is_none() && selected.response.is_none());
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    assert!(!adapter.live_abstich_json().contains("\"higher\""));
+    adapter
+        .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+        .unwrap();
+    assert!(open(&adapter).unwrap().trick_safety.is_some());
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Possible),
+        )))
+        .unwrap();
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrickSafety\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale = Command::SelectLiveAbstich(
+        (q.boundary.0, q.boundary.1, q.boundary.2 + 1),
+        q.candidates[0],
+    );
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trick_safety"][1]["presented"], 1);
 }
 
 #[test]

@@ -187,6 +187,43 @@ declarer without a known Skat, unsupported modes, hidden-deal substitution,
 persistence and migration), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `augen_flow` (German and English).
 
+## Can a later defender beat the card? (#656)
+
+A seventh question (`LiveKind::TrickSafety`) is asked of the declarer at the
+first or second seat of a non-Ouvert Farbspiel or Grand trick, for a legal
+hypothetical card that takes the trick so far: can a defender playing later
+still beat it, by a higher card of the led class or by Stechen - possible,
+certain or absent? The answers are the three conditional ones; the exact result
+is `skat_analysis::trick_safety::trick_safety` (`any`) on the declarer's
+permitted view, over every consistent distribution of the hidden cards, never a
+sample. The identity's target is the first later defender. The evidence view
+also states the two mechanisms (`higher`, `trumping`). The wording says what is
+asked and what can happen, never a good or bad card; being able is not choosing.
+No card is recommended.
+
+Entry is a separate command, `Command::StartLiveTrickSafety`, beside
+`StartLiveAbstich`; at the declarer's first or second seat `StartLiveAbstich`
+keeps opening the Abstich question and Godot offers both entries, so the learner
+chooses. Selection, help, skip, return, stale-command refusal and privacy are
+those above; the evidence is revealed only after an answer or help. No catalogue
+observation names the finding, so the observation step is omitted. A card that
+does not take the trick so far, the last seat, defenders, Null, Ouvert and every
+other mode are unsupported. The practice offer after settlement is the
+`TrickSafety` family. The played-trick comparison reports whether a defender
+took the trick (a possibility that did not occur is not refuted).
+
+History format 15 adds the `TrickSafety` kind with its own summary
+(`LearningHistory::live_trick_safety_summary`, `LearningSummary::live_trick_safety`)
+and denominators; older files migrate unchanged and cannot contain the kind.
+egui offers no answer buttons.
+
+It is checked in `live_abstich_tests.rs` (`live_trick_safety_*`: fixed Absent
+and Possible cards, the choice beside Abstich, help/skip/return/stale, the
+comparison, persistence and migration, and 400 seeded Farbspiel and Grand games
+against the enumeration of every compatible distribution at the first and second
+seat), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`trick_safety_flow` (German and English; screenshots: [German](screenshots/pr-656/trick-safety-de.png), [English](screenshots/pr-656/trick-safety-en.png)).
+
 ## Looking back at the played trick (#558)
 
 Live questions end at the answer. After a **settled, supported** question

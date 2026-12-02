@@ -293,6 +293,9 @@ pub enum Command {
     StartLiveAbstich,
     /// Enter the Augen question at the last seat instead of the default one.
     StartLiveAugen,
+    /// Enter the trick-safety question at the declarer's first or second seat
+    /// instead of the default one.
+    StartLiveTrickSafety,
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1013,6 +1016,7 @@ impl Session {
         match command {
             Command::StartLiveAbstich => return self.start_live_abstich(),
             Command::StartLiveAugen => return self.start_live_augen(),
+            Command::StartLiveTrickSafety => return self.start_live_trick_safety(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1088,6 +1092,7 @@ impl Session {
         match command {
             Command::StartLiveAbstich
             | Command::StartLiveAugen
+            | Command::StartLiveTrickSafety
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),
