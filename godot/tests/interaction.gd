@@ -2002,7 +2002,11 @@ func learning_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("training-" + lang + ".png")) == OK)
 	var observed_steps := 0
-	for family in ["RemainingTrumpf", "ProvenVoid", "SideCardVulnerability", "HandStructure", "GameValue", "Druecken", "AugenBalance", "TrumpfStanding", "OpposingTrumpf", "PublicReading", "NullExposure", "TrickNews", "FollowSuit", "PartnerLead", "TrumpfRange", "TrickSafety", "AugenTarget", "PartnerOvertaking", "NextLead", "NullOvertaking", "NullDefender"]:
+	var registered: Array = JSON.parse_string(table.app.focus_families()).map(func(e): return e["family"])
+	assert(registered.size() == table.FOCUS_FAMILIES.size())
+	for family in registered:
+		assert(table.get_node("TrainingWindow/Content/Families").has_node(family))
+		assert(table.texts.tr_key(table.FOCUS_FAMILIES[family]) != table.FOCUS_FAMILIES[family])
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())

@@ -93,3 +93,20 @@ fn every_key_named_by_godot_exists_in_both_languages() {
         missing.join("\n")
     );
 }
+
+/// Godot builds one button per family of the adapter's list and labels it
+/// with the family's text key, so every registered family needs a German and
+/// an English text (the button itself is checked by godot/tests/interaction.gd).
+#[test]
+fn every_registered_family_has_german_and_english_text() {
+    let list: Vec<serde_json::Value> =
+        serde_json::from_str(&gui_godot::adapter::Adapter::focus_families_json()).unwrap();
+    assert!(list.len() >= 21, "family list shrank: {}", list.len());
+    let (de, en) = (messages("de.ftl"), messages("en.ftl"));
+    for entry in list {
+        let key = entry["text"].as_str().expect("text key");
+        assert!(entry["family"].is_string(), "family name missing");
+        assert!(de.contains(key), "no German text {key}");
+        assert!(en.contains(key), "no English text {key}");
+    }
+}

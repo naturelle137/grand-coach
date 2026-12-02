@@ -5,6 +5,20 @@
 //! class or by Stechen. The reference answers are written by hand in
 //! `docs/practice-catalogue.md`.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::TrickSafety,
+    text_key: "focus-trick-safety",
+    ids: &[
+        "trick-safety.intro",
+        "trick-safety.changed",
+        "trick-safety.boundary",
+        "trick-safety.transfer",
+    ],
+    seed_base: 588,
+    definition: Some(definition),
+};
 use skat_analysis::trick_safety::{Safety, trick_safety};
 
 /// What a [`PracticeQuestion::TrickSafety`] asks about.

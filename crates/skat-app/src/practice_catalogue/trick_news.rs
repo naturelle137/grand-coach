@@ -4,6 +4,20 @@
 //! about which the completed trick newly proved something. The reference
 //! answers are written by hand in `docs/practice-catalogue.md`.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::TrickNews,
+    text_key: "focus-trick-news",
+    ids: &[
+        "trick-news.intro",
+        "trick-news.changed",
+        "trick-news.boundary",
+        "trick-news.transfer",
+    ],
+    seed_base: 572,
+    definition: Some(definition),
+};
 use skat_analysis::trick_news::TrickNews;
 
 /// The number of other seats the trick newly proved a void for or whose
