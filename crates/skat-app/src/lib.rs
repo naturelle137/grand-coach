@@ -69,6 +69,8 @@ pub mod practice_deals;
 pub mod practice_deals_more;
 /// Seeded fresh positions for the Null declarer's overtake question.
 pub mod practice_deals_null;
+/// Seeded fresh positions for the Null stay-under and suit-exposure questions.
+pub mod practice_deals_null_more;
 /// Seeded fresh positions for partner overtaking.
 pub mod practice_deals_partner;
 /// Seeded fresh positions for the opposing-Trumpf and higher-Trumpf families.
