@@ -194,7 +194,11 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
             return PracticePosition::live_null_stay(o.provenance.clone(), o.id.card);
         }
         LiveKind::TrickSafety => {
-            return PracticePosition::live_trick_safety(o.provenance.clone(), o.id.card);
+            return PracticePosition::live_trick_safety(
+                o.provenance.clone(),
+                o.id.card,
+                crate::practice_catalogue::SafetyAspect::Any,
+            );
         }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)

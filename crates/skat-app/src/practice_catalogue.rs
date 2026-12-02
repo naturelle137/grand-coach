@@ -621,18 +621,6 @@ impl PracticePosition {
         }
     }
 
-    /// The position of a live declarer trick-safety question (#656): either
-    /// way of beating the card, with no observation naming it.
-    pub(crate) fn live_trick_safety(view: PlayerView, card: Card) -> Self {
-        Self {
-            view,
-            question: PracticeQuestion::TrickSafety {
-                action: Action::Play(card),
-                aspect: trick_safety::SafetyAspect::Any,
-            },
-        }
-    }
-
     /// The position of a fresh public-reading question (#637).
     pub(crate) fn live_public_reading(view: PlayerView, suit: Suit, seat: Seat) -> Self {
         Self {
