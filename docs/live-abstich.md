@@ -187,6 +187,45 @@ declarer without a known Skat, unsupported modes, hidden-deal substitution,
 persistence and migration), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `augen_flow` (German and English).
 
+## Can my partner take my lead? (#657)
+
+A seventh question (`LiveKind::PartnerLead`) is asked where the learner
+**leads** a trick as a defender in a non-Ouvert Farbspiel or Grand: for any legal
+hypothetical lead, can the partner take the trick - possible, certain or
+absent? The answers are the three conditional ones (`Possible`, `Certain`,
+`Absent`; the count and next-lead answers are refused). The exact result is
+`skat_analysis::partner_takes::partner_takes` (#596) on the defender's permitted
+view, over every consistent distribution of the hidden cards including an
+unknown Skat, never a sample; the declarer's and the partner's replies follow
+the forced-following rule. The identity's target is the partner's seat. The
+wording states what is able to happen, never whether the partner will or should
+take the trick or which lead is best; no card is recommended.
+
+Entry is a separate command, `Command::StartLivePartnerLead`, beside
+`StartLiveAbstich`: at a defender's lead `StartLiveAbstich` keeps opening the
+Abstich question and Godot offers both entries, so the learner chooses; neither
+is shown automatically. A selected card belongs to the question it was opened
+for, so the same card can be selected for both. Selection, help, skip, return,
+stale-command refusal and privacy are those above; the class is revealed only
+after an answer or help. No catalogue observation names the evidence, so the
+observation step is omitted. The declarer, other seats, Null, Ouvert and
+ineligible modes are unsupported (the entry then opens the default question).
+The practice offer after settlement is the `PartnerLead` family
+([practice catalogue](practice-catalogue.md)).
+
+History format 15 adds the `PartnerLead` kind with its own summary
+(`LearningHistory::live_partner_lead_summary`, `LearningSummary::live_partner_lead`)
+and denominators; older files migrate unchanged and cannot contain the kind. The
+look back at the played trick covers it: the question's event occurred when the
+partner took the trick. egui offers no answer buttons.
+
+It is checked in `live_abstich_tests.rs` (`live_partner_lead_*`: entry beside
+Abstich, evidence compared with the enumeration of every compatible
+distribution on late positions and in 1,500 seeded random games, help, skip,
+return, stale commands, hidden-deal substitution, persistence and migration,
+and the played-trick comparison), `crates/gui-godot/tests/adapter.rs` and
+`godot/tests/interaction.gd` `partner_lead_flow` (German and English).
+
 ## Looking back at the played trick (#558)
 
 Live questions end at the answer. After a **settled, supported** question

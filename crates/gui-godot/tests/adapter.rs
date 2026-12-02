@@ -1203,6 +1203,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
                 skat_app::LiveKind::AugenBalance => PracticeFamily::AugenBalance,
                 skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
+                skat_app::LiveKind::PartnerLead => PracticeFamily::PartnerLead,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -3014,4 +3015,116 @@ fn replayed_question_equals_the_direct_result_and_stores_nothing() {
                 .live_abstich_entries()
                 .is_empty()
     );
+}
+
+#[test]
+fn live_partner_lead_question_travels_as_plain_data_and_hides_the_class_until_answered() {
+    assert_eq!(
+        serde_json::to_string(&Command::StartLivePartnerLead).unwrap(),
+        "\"StartLivePartnerLead\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 21..80 {
+        let long = SessionConfig {
+            series: SeriesLength::Fixed(12),
+            ..config(seed)
+        };
+        let mut adapter = Adapter::new(&json(&long)).unwrap();
+        adapter.use_learning_file(temp_file("live-partner-lead"));
+        for _ in 0..40 {
+            for _ in 0..2000 {
+                let v = view(&adapter);
+                if v.opponent_to_move {
+                    assert!(adapter.start_opponent());
+                    finish_opponent(&mut adapter).expect("move applied");
+                    continue;
+                }
+                let plays = v
+                    .legal_actions
+                    .iter()
+                    .filter(|a| matches!(a, skat_app::Action::Play(_)))
+                    .count();
+                if plays >= 2 {
+                    break;
+                }
+                let next = if v.legal_actions.contains(&skat_app::Action::Pass) {
+                    Command::Act(skat_app::Action::Pass)
+                } else {
+                    match v.legal_actions.first() {
+                        Some(&a) => Command::Act(a),
+                        None => Command::NextGame,
+                    }
+                };
+                if adapter.execute_json(&command(next)).is_err() {
+                    break 'seeds;
+                }
+            }
+            let table = view(&adapter);
+            let leads = table.current_trick.is_empty()
+                && table
+                    .declarer
+                    .is_some_and(|d| d != skat_app::PlayerId::HUMAN)
+                && table
+                    .contract
+                    .is_some_and(|c| !c.ouvert && c.game != skat_app::GameType::Null);
+            if leads {
+                // The plain entry keeps asking Abstich; the partner entry the lead.
+                adapter
+                    .execute_json(&command(Command::StartLiveAbstich))
+                    .unwrap();
+                assert_eq!(open(&adapter).unwrap().kind, skat_app::LiveKind::Abstich);
+                adapter
+                    .execute_json(&command(Command::CloseLiveAbstich))
+                    .unwrap();
+                adapter
+                    .execute_json(&command(Command::StartLivePartnerLead))
+                    .unwrap();
+                let q = open(&adapter).unwrap();
+                assert_eq!(q.kind, skat_app::LiveKind::PartnerLead);
+                adapter
+                    .execute_json(&command(Command::SelectLiveAbstich(
+                        q.boundary,
+                        q.candidates[0],
+                    )))
+                    .unwrap();
+                let selected = open(&adapter).unwrap();
+                let id = selected.id.unwrap();
+                assert!(selected.partner_lead.is_none() && selected.response.is_none());
+                assert_eq!(view(&adapter).legal_actions, table.legal_actions);
+                assert!(!adapter.live_abstich_json().contains("\"partner_lead\":\""));
+                adapter
+                    .execute_json(&command(Command::LiveAbstich(
+                        id,
+                        skat_app::LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
+                    )))
+                    .unwrap();
+                let settled = open(&adapter).unwrap();
+                assert!(settled.observation.is_none() && settled.response.is_some());
+                assert!(settled.partner_lead.is_some());
+                let summary: serde_json::Value =
+                    serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+                assert_eq!(summary["live_partner_lead"][0]["presented"], 1);
+                assert_eq!(summary["live_next_lead"][0]["presented"], 0);
+                assert_eq!(
+                    adapter.live_practice_family_json(),
+                    Some("\"PartnerLead\"".to_string())
+                );
+                asked = true;
+                break 'seeds;
+            }
+            let v = view(&adapter);
+            let Some(&play) = v
+                .legal_actions
+                .iter()
+                .find(|a| matches!(a, skat_app::Action::Play(_)))
+            else {
+                break;
+            };
+            adapter.execute_json(&command(Command::Act(play))).unwrap();
+        }
+    }
+    assert!(asked, "no defender lead decision reached");
 }

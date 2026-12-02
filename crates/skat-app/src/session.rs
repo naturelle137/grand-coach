@@ -293,6 +293,8 @@ pub enum Command {
     StartLiveAbstich,
     /// Enter the Augen question at the last seat instead of the default one.
     StartLiveAugen,
+    /// Enter the partner-lead question at a defender's lead instead of the default one.
+    StartLivePartnerLead,
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1013,6 +1015,7 @@ impl Session {
         match command {
             Command::StartLiveAbstich => return self.start_live_abstich(),
             Command::StartLiveAugen => return self.start_live_augen(),
+            Command::StartLivePartnerLead => return self.start_live_partner_lead(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1088,6 +1091,7 @@ impl Session {
         match command {
             Command::StartLiveAbstich
             | Command::StartLiveAugen
+            | Command::StartLivePartnerLead
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),

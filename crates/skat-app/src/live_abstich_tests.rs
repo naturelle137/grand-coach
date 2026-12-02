@@ -992,7 +992,8 @@ fn live_overtake_persists_with_its_own_denominators_and_migrates() {
     assert!(load(&old).is_err());
     // Tampered target or version is refused.
     let mut bad = value.clone();
-    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Vorhand");
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] =
+        serde_json::to_value(s.game.view(human_seat(&s)).declarer).unwrap();
     assert!(load(&bad).is_err());
     let mut bad = value.clone();
     bad["live_abstich"][0]["observation"]["id"]["version"] = serde_json::json!(2);
@@ -1943,7 +1944,8 @@ fn live_null_overtake_persists_with_its_own_denominators_and_migrates() {
     bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("Abstich");
     assert!(load(&bad).is_err());
     let mut bad = value.clone();
-    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Vorhand");
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] =
+        serde_json::to_value(s.game.view(human_seat(&s)).declarer).unwrap();
     assert!(load(&bad).is_err());
 }
 
@@ -2202,7 +2204,7 @@ fn live_null_stay_matches_enumeration_of_every_distribution() {
                 kontra_re: false,
                 ..SessionConfig::default()
             });
-            s.dealer = crate::PlayerId(if seed % 2 == 0 { 1 } else { 0 });
+            s.dealer = crate::PlayerId(if seed.is_multiple_of(2) { 1 } else { 0 });
             let human = crate::PlayerId::HUMAN.seat(s.dealer);
             s.game = Game::new(seed, RuleConfig { kontra_re: false });
             let (mut played, mut step, mut stop) = (0, seed, false);
@@ -2650,6 +2652,7 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
         crate::LiveKind::NextLead => v.evidence.next_lead.is_some_and(|n| n.leader == v.winner),
         crate::LiveKind::NullOvertake => v.winner != me,
         crate::LiveKind::NullStay => Some(v.winner) != v.id.opponent,
+        crate::LiveKind::PartnerLead => Some(v.winner) == v.id.opponent,
         crate::LiveKind::AugenBalance => unreachable!("a count has no compare view"),
     }
 }
@@ -2833,4 +2836,414 @@ fn live_compare_changes_nothing_and_is_discarded_with_a_new_game() {
     assert!(s.live_compare().is_none());
     s.forget_live_abstich();
     assert!(s.live_compare().is_none());
+}
+
+// The partner-lead question (#657). Expected results are enumerated over every
+// compatible distribution of the hidden cards, not taken from `partner_takes`.
+
+/// Vorhand declares a hand Kreuz game and leads SK; Mittelhand discards D7 (void
+/// in Spades), the human Hinterhand takes with ST and leads the second trick.
+fn partner_lead_fixture() -> Session {
+    at_position_as(
+        Seat::Hinterhand,
+        deal(
+            "CJ SJ HJ DJ CA CT CK CQ SA SK",
+            "C9 HA HT HK HQ H9 DA DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+            "C8 C7",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Kreuz))),
+        ],
+        vec!["SK", "D7", "ST"],
+    )
+}
+
+fn open_partner_lead(s: &mut Session) {
+    s.execute(Command::StartLivePartnerLead).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::PartnerLead);
+}
+
+/// Whether the partner can take the trick after `card`, by enumeration; `None`
+/// where the hidden cards allow too many distributions.
+fn enumerated_partner(
+    s: &Session,
+    card: Card,
+) -> Option<skat_analysis::partner_takes::PartnerTakes> {
+    use skat_analysis::partner_takes::PartnerTakes;
+    use skat_analysis::sampling::HiddenCards;
+    let me = human_seat(s);
+    let view = s.game.view(me);
+    let game = view.contract.unwrap().game;
+    let declarer = view.declarer.unwrap();
+    let worlds = HiddenCards::from_view(&view).unwrap().enumerate(100_000)?;
+    let order = [
+        Seat::from_index(me.index() + 1),
+        Seat::from_index(me.index() + 2),
+    ];
+    let (mut takes, mut other) = (false, false);
+    for w in &worlds {
+        let legal = |seat: Seat| skat_core::legal_cards(game, w.hands[seat.index()], Some(card));
+        for x in legal(order[0]).iter() {
+            for y in legal(order[1]).iter() {
+                let winner = skat_core::trick_winner(game, [card, x, y]);
+                if winner > 0 && order[winner - 1] != declarer {
+                    takes = true;
+                } else {
+                    other = true;
+                }
+            }
+        }
+    }
+    Some(match (takes, other) {
+        (false, _) => PartnerTakes::Absent,
+        (true, true) => PartnerTakes::Possible,
+        (true, false) => PartnerTakes::Certain,
+    })
+}
+
+fn partner_answer(t: skat_analysis::partner_takes::PartnerTakes) -> A {
+    use skat_analysis::partner_takes::PartnerTakes;
+    match t {
+        PartnerTakes::Absent => A::Absent,
+        PartnerTakes::Possible => A::Possible,
+        PartnerTakes::Certain => A::Certain,
+    }
+}
+
+fn pick(s: &mut Session, card: Card) -> LiveAbstichId {
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveAbstich(boundary, card))
+        .unwrap();
+    s.live_abstich().unwrap().id.unwrap()
+}
+
+fn lead_cards(s: &Session) -> Vec<Card> {
+    s.game
+        .view(human_seat(s))
+        .legal_actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::Play(card) => Some(*card),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn live_partner_lead_is_chosen_beside_abstich_and_matches_enumeration() {
+    let mut s = late_partner_lead();
+    assert!(s.live_abstich().is_none());
+    // The plain entry keeps asking Abstich; the learner chooses the other.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::Abstich);
+    let cards = lead_cards(&s);
+    let abstich = pick(&mut s, cards[0]);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_partner_lead(&mut s);
+    let mut seen = std::collections::HashSet::new();
+    for card in s.live_abstich().unwrap().candidates {
+        let id = pick(&mut s, card);
+        // The Abstich selection of the same card stays a separate question.
+        assert_ne!(id, abstich);
+        let view = s.game.view(human_seat(&s));
+        let partner = Seat::ALL
+            .into_iter()
+            .find(|&x| x != view.seat && Some(x) != view.declarer);
+        assert_eq!(
+            (id.kind, id.opponent),
+            (crate::LiveKind::PartnerLead, partner)
+        );
+        let v = s.live_abstich().unwrap();
+        assert!(v.partner_lead.is_none() && v.response.is_none() && !v.unsupported);
+        let want = enumerated_partner(&s, card).expect("late enough to enumerate");
+        seen.insert(want);
+        assert_eq!(answer(&mut s, id, partner_answer(want)), R::Correct);
+        assert_eq!(s.live_abstich().unwrap().partner_lead, Some(want));
+        assert_eq!(pick(&mut s, card), id);
+    }
+    assert!(!seen.is_empty());
+    assert_eq!(
+        s.live_abstich().unwrap().practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::PartnerLead)
+    );
+    // A different class is a different answer, never Correct; counts and
+    // lead answers are refused for this kind; nothing was played.
+    let mut s = late_partner_lead();
+    let view = s.game.view(human_seat(&s));
+    open_partner_lead(&mut s);
+    let id = pick(&mut s, cards[1]);
+    let want = partner_answer(enumerated_partner(&s, cards[1]).unwrap());
+    let wrong = [A::Possible, A::Certain, A::Absent]
+        .into_iter()
+        .find(|a| *a != want)
+        .unwrap();
+    assert_ne!(answer(&mut s, id, wrong), R::Correct);
+    let id = pick(&mut s, cards[2]);
+    for bad in [count(3), A::Value(3)] {
+        assert_eq!(
+            s.execute(Command::LiveAbstich(id, L::Answer(bad))),
+            Err(AppError::StaleLiveAbstich)
+        );
+    }
+    assert_eq!(s.game.view(human_seat(&s)), view);
+}
+
+#[test]
+fn live_partner_lead_help_skip_return_stale_and_unsupported_modes() {
+    let mut s = late_partner_lead();
+    open_partner_lead(&mut s);
+    let cards = lead_cards(&s);
+    let foreign = s.game.view(human_seat(&s)).tricks[0].cards[0];
+    let id = pick(&mut s, cards[0]);
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let want = enumerated_partner(&s, cards[0]).unwrap();
+    assert_eq!(s.live_abstich().unwrap().partner_lead, Some(want));
+    assert!(s.live_abstich().unwrap().assisted);
+    let id = pick(&mut s, cards[1]);
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    assert!(s.live_abstich().unwrap().partner_lead.is_none());
+    // Return keeps the settled state; a stale boundary or foreign card is refused.
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(boundary, cards[2])),
+        Err(AppError::StaleLiveAbstich)
+    );
+    open_partner_lead(&mut s);
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich((0, 0, 0), cards[2])),
+        Err(AppError::StaleLiveAbstich)
+    );
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(boundary, foreign)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    let id = pick(&mut s, cards[1]);
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    // Playing on invalidates the old identity.
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(cards[1]))).unwrap();
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(A::Possible))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Other seats and modes never ask it: the choice falls back to Abstich.
+    for mut other in [fixture(1, false), next_lead_fixture(), null_defender_lead()] {
+        other.execute(Command::StartLivePartnerLead).unwrap();
+        assert_ne!(
+            other.live_abstich().unwrap().kind,
+            crate::LiveKind::PartnerLead
+        );
+    }
+}
+
+#[test]
+fn live_partner_lead_hidden_deal_changes_nothing_with_the_same_view() {
+    let mut a = partner_lead_fixture();
+    // Swap the two hidden Skat cards: the acting seat's view is unchanged.
+    let mut b = at_position_as(
+        Seat::Hinterhand,
+        deal(
+            "CJ SJ HJ DJ CA CT CK CQ SA SK",
+            "C9 HA HT HK HQ H9 DA DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+            "C7 C8",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Kreuz))),
+        ],
+        vec!["SK", "D7", "ST"],
+    );
+    open_partner_lead(&mut a);
+    open_partner_lead(&mut b);
+    for card in a.live_abstich().unwrap().candidates {
+        let (ia, ib) = (pick(&mut a, card), pick(&mut b, card));
+        assert_eq!((ia.opponent, ia.kind), (ib.opponent, ib.kind));
+        let given = A::Possible;
+        assert_eq!(answer(&mut a, ia, given), answer(&mut b, ib, given));
+        let (va, vb) = (a.live_abstich().unwrap(), b.live_abstich().unwrap());
+        assert_eq!(
+            (va.partner_lead, va.response),
+            (vb.partner_lead, vb.response)
+        );
+    }
+}
+
+/// A seeded Farbspiel or Grand game, played randomly (declarer Hand) until the
+/// human defender leads a trick with a choice after `cards_played` cards.
+fn partner_lead_position(seed: u64, cards_played: usize) -> Option<Session> {
+    let mut s = Session::new(SessionConfig {
+        kontra_re: false,
+        ..SessionConfig::default()
+    });
+    s.dealer = crate::PlayerId(if seed.is_multiple_of(2) { 1 } else { 0 });
+    let human = crate::PlayerId::HUMAN.seat(s.dealer);
+    s.game = Game::new(seed, RuleConfig { kontra_re: false });
+    let game_type = [GameType::Farbe(Suit::Herz), GameType::Grand][(seed % 2) as usize];
+    let (mut played, mut step) = (0, seed);
+    while !s.game.legal_actions().is_empty() {
+        let legal = s.game.legal_actions();
+        let a = match s.game.phase() {
+            Phase::Reizen if legal.contains(&Action::Bid(23)) && s.game.bid() == 0 => {
+                Action::Bid(23)
+            }
+            Phase::Reizen => Action::Pass,
+            Phase::SkatAufnahme => Action::Hand,
+            Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+            _ => {
+                let view = s.game.view(human);
+                if played >= cards_played
+                    && s.game.current_seat() == Some(human)
+                    && view.current_trick.is_empty()
+                    && view.declarer.is_some_and(|d| d != human)
+                    && legal.len() > 1
+                {
+                    return Some(s);
+                }
+                step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                played += 1;
+                legal[(step >> 33) as usize % legal.len()]
+            }
+        };
+        if s.game.current_seat() == Some(human) {
+            s.execute(Command::Act(a)).unwrap();
+        } else {
+            s.apply(a).unwrap();
+        }
+    }
+    None
+}
+
+/// The first late position whose every lead can be enumerated.
+fn late_partner_lead() -> Session {
+    (0..)
+        .filter_map(|seed| partner_lead_position(seed, 18))
+        .find(|s| {
+            let leads = lead_cards(s);
+            leads.len() >= 3
+                && leads
+                    .iter()
+                    .all(|&card| enumerated_partner(s, card).is_some())
+        })
+        .unwrap()
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn live_partner_lead_matches_enumeration_of_every_distribution() {
+    let (mut checked, mut seen) = (0, [0usize; 3]);
+    for seed in 0..1500u64 {
+        for cards_played in [18, 21, 24] {
+            let Some(mut s) = partner_lead_position(seed, cards_played) else {
+                continue;
+            };
+            s.execute(Command::StartLivePartnerLead).unwrap();
+            for card in s.live_abstich().unwrap().candidates {
+                let id = pick(&mut s, card);
+                assert_eq!(id.kind, crate::LiveKind::PartnerLead);
+                let Some(outcome) = enumerated_partner(&s, card) else {
+                    continue;
+                };
+                seen[outcome as usize] += 1;
+                assert_eq!(
+                    answer(&mut s, id, partner_answer(outcome)),
+                    R::Correct,
+                    "seed {seed} {card:?}"
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(
+        checked > 100 && seen.iter().all(|&n| n > 0),
+        "{checked} {seen:?}"
+    );
+}
+
+#[test]
+fn live_partner_lead_persists_with_its_own_denominators_and_migrates() {
+    let mut s = with_step(late_partner_lead());
+    open_partner_lead(&mut s);
+    let cards = lead_cards(&s);
+    let id = pick(&mut s, cards[0]);
+    let right = partner_answer(enumerated_partner(&s, cards[0]).unwrap());
+    assert_eq!(answer(&mut s, id, right), R::Correct);
+    let id = pick(&mut s, cards[1]);
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    pick(&mut s, cards[2]);
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_partner_lead_summary(),
+        h.live_partner_lead_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!((c.presented, c.scored, c.correct, c.skipped), (3, 1, 1, 1));
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_overtake_summary(),
+        reload(&h).live_next_lead_summary(),
+        reload(&h).live_augen_balance_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    let summary = reload(&h).summary();
+    assert_eq!(summary.live_partner_lead[0].presented, 3);
+    assert_eq!(summary.live_next_lead[0].presented, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the kind; older files still load unchanged.
+    for older in [8, 11, 13, 14] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(14);
+    assert_eq!(
+        load(&empty).unwrap().live_partner_lead_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The answer must belong to the kind, and the kind to the decision.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] = serde_json::json!({"Count": 3});
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("NullStay");
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] =
+        serde_json::to_value(s.game.view(human_seat(&s)).declarer).unwrap();
+    assert!(load(&bad).is_err());
+}
+
+#[test]
+fn live_partner_lead_compares_with_the_played_trick() {
+    for index in [0, 1] {
+        let mut s = late_partner_lead();
+        open_partner_lead(&mut s);
+        let card = lead_cards(&s)[index];
+        let id = pick(&mut s, card);
+        let want = enumerated_partner(&s, card);
+        answer(&mut s, id, partner_answer(want.unwrap()));
+        s.execute(Command::CloseLiveAbstich).unwrap();
+        s.execute(Command::Act(Action::Play(card))).unwrap();
+        s.run_opponents();
+        let v = s.live_compare().expect("a settled question offers it");
+        assert_eq!(v.kind, crate::LiveKind::PartnerLead);
+        assert_eq!(v.evidence.partner_lead, want);
+        assert_eq!(v.occurred, Some(v.winner) == v.id.opponent);
+    }
 }

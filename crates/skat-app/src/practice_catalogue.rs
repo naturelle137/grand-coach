@@ -611,6 +611,16 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a live partner-lead question (#657).
+    pub(crate) fn live_partner_lead(view: PlayerView, card: Card) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::PartnerLead {
+                action: Action::Play(card),
+            },
+        }
+    }
+
     /// The position of a live Null defender stay-under question (#568).
     pub(crate) fn live_null_stay(view: PlayerView, card: Card) -> Self {
         Self {
