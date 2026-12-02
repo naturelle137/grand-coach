@@ -3719,8 +3719,9 @@ func _evidence_lines(abstich: Dictionary, identity: Variant) -> Array[String]:
 		lines.append(texts.tr_key("godot-focus-null-stay-note"))
 	var safety = abstich.get("trick_safety")
 	if safety != null:
+		var facets := {"Absent": "godot-live-safety-facet-absent", "Possible": "godot-live-safety-facet-possible", "Certain": "godot-live-safety-facet-certain"}
 		lines.append(texts.tr_key({"Absent": "godot-live-safety-absent", "Possible": "godot-live-safety-possible", "Certain": "godot-live-safety-certain"}[safety["any"]]))
-		lines.append(texts.tr_key("godot-live-safety-facets", {"higher": texts.tr_key("godot-live-safety-facet-" + str(safety["higher"]).to_lower()), "trumping": texts.tr_key("godot-live-safety-facet-" + str(safety["trumping"]).to_lower())}))
+		lines.append(texts.tr_key("godot-live-safety-facets", {"higher": texts.tr_key(facets[str(safety["higher"])]), "trumping": texts.tr_key(facets[str(safety["trumping"])])}))
 		lines.append(texts.tr_key("godot-focus-safety-note-after"))
 	var absence = abstich["absence"]
 	if absence != null:
