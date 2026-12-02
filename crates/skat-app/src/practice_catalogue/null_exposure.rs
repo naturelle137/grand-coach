@@ -5,6 +5,20 @@
 //! lower than every own card of it. The reference answers are written by hand
 //! in `docs/practice-catalogue.md`.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::NullExposure,
+    text_key: "focus-null-exposure",
+    ids: &[
+        "null-exposure.intro",
+        "null-exposure.changed",
+        "null-exposure.boundary",
+        "null-exposure.transfer",
+    ],
+    seed_base: 568,
+    definition: Some(definition),
+};
 use skat_analysis::null_exposure::{SuitExposure, null_low_lead_exposure};
 
 /// Adapter to the shared analysis: the exposure of the named suit, from the

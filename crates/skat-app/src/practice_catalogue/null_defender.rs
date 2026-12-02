@@ -5,6 +5,20 @@
 //! stay under (possible, certain or absent). The reference answers are written
 //! by hand in `docs/practice-catalogue.md`.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::NullDefender,
+    text_key: "focus-null-defender",
+    ids: &[
+        "null-defender.intro",
+        "null-defender.changed",
+        "null-defender.boundary",
+        "null-defender.transfer",
+    ],
+    seed_base: 560,
+    definition: Some(definition),
+};
 use skat_analysis::mechanism::null_stay_under;
 
 /// Adapter to the shared analysis: the declarer's ability to stay under after
