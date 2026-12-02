@@ -889,3 +889,25 @@ answers over a fixed seed range with an enumeration of the compatible
 distributions (for the opening lead, of every possible Skat) and check that
 the answers, partner positions and suits vary. Sessions, learning history and
 the catalogue are unchanged; the module is not yet offered in the app.
+
+## Seeded fresh trick-news and follow-suit positions (#638)
+
+`practice_deals_reading::{trick_news_position, follow_suit_position}(seed)`
+give practice in a fresh deal for `PracticeFamily::TrickNews` and
+`FollowSuit` without a catalogue case. Each draws the deal of `seed` (then
+`seed + 1` and so on, at most 64 deals); the baseline opponent bids and plays
+every card, so any non-Ouvert Farbspiel or Grand can arise. The seed picks one
+moment of the deal at which the seat to move leads a trick:
+
+- Trick news: at least one trick is completed and the exact `trick_news` has
+  an answer; the question names the number of completed tricks.
+- Follow suit: a side suit and one of the two other seats for which the exact
+  `can_follow` has an answer (absent, possible or certain).
+
+Otherwise `None`; the same seed always gives the same position. The result is
+the `FreshPosition` of #584: the leader's permitted view, the question and the
+family; answer, seed and hidden cards are not stored. Tests compare the answers
+over a fixed seed range with an enumeration of the compatible distributions
+(voids from the trick cards, Trumpf ranges before and after the trick) and
+check that the answers, suits and seats vary. Sessions, learning history and
+the catalogue are unchanged; the module is not yet offered in the app.
