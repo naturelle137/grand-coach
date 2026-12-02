@@ -160,7 +160,8 @@ pub use guided::{
 };
 
 pub use training::{
-    FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, ObservationCounts,
-    ObservationEntry, ObservationResponse, ObservationView, PriorExposure, ValidationCounts,
-    ValidationEvidence, ValidationResponse, ValidationSummary, focus_expected,
+    FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, FreshEntry,
+    FreshSource, ObservationCounts, ObservationEntry, ObservationResponse, ObservationView,
+    PriorExposure, ValidationCounts, ValidationEvidence, ValidationResponse, ValidationSummary,
+    focus_expected,
 };

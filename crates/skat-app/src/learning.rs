@@ -32,8 +32,10 @@
 //! observations; format 10 adds the observation responses of live questions
 //! ([`crate::LiveObservationEntry`]); format 11 adds the next-lead kind of live
 //! questions; format 12 adds the Null overtaking kind; format 13 adds the Null
-//! defender stay-under kind; format 14 adds the Augen balance kind (older files
-//! migrate unchanged); the next save writes version 14.
+//! defender stay-under kind; format 14 adds the Augen balance kind; format 15 adds
+//! the fresh-position answers ([`crate::FreshEntry`]), kept apart from the
+//! catalogue entries (older files migrate unchanged); the next save writes
+//! version 15.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -51,11 +53,26 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 14;
+pub const LEARNING_FORMAT: u32 = 15;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 14] =
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, LEARNING_FORMAT];
+pub const LEARNING_FORMATS_READ: [u32; 15] = [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    LEARNING_FORMAT,
+];
 
 /// Most events one history holds. Further events are refused, never
 /// replacing older ones; [`LearningSummary::full`] reports it.
@@ -161,6 +178,8 @@ pub enum LearningError {
     InvalidProvenance,
     /// The history is full; nothing was recorded.
     Full,
+    /// No fresh position was found; nothing was recorded.
+    NoFreshPosition,
 }
 
 /// The store. Plain data; file access is in [`LearningHistory::open_local`]
@@ -180,6 +199,8 @@ pub struct LearningHistory {
     pub(crate) live_keys: HashMap<(AttemptId, crate::LiveAbstichId), usize>,
     #[serde(default)]
     pub(crate) focus: Vec<crate::training::FocusEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) fresh: Vec<crate::training::FreshEntry>,
     #[serde(default)]
     pub(crate) exposure_complete: bool,
     /// Next attempt ID; survives [`LearningHistory::reset`].
@@ -291,6 +312,7 @@ impl LearningHistory {
             live_observations: Vec::new(),
             live_keys: HashMap::new(),
             focus: Vec::new(),
+            fresh: Vec::new(),
             exposure_complete: true,
             next_attempt: 1,
             attempts: Vec::new(),
@@ -369,6 +391,7 @@ impl LearningHistory {
     pub(crate) fn total_stored(&self) -> usize {
         self.events.len()
             + self.focus.len()
+            + self.fresh.len()
             + self.live_abstich.len()
             + self.strategic.len()
             + self.observations.len()
@@ -379,6 +402,7 @@ impl LearningHistory {
     /// kept, so no identity issued before is ever issued again.
     pub fn reset(&mut self) {
         self.focus.clear();
+        self.fresh.clear();
         self.live_abstich.clear();
         self.strategic.clear();
         self.observations.clear();
@@ -415,6 +439,9 @@ impl LearningHistory {
     /// training content in it is [`LearningError::InvalidContext`].
     pub(crate) fn validate(&mut self) -> Result<(), LearningError> {
         if self.format < 10 && !self.live_observations.is_empty() {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 15 && !self.fresh.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 14
@@ -504,7 +531,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=13 => {
+            5..=14 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -537,6 +564,7 @@ impl LearningHistory {
             }
         }
         self.validate_focus()?;
+        self.validate_fresh()?;
         self.validate_live_abstich()?;
         self.validate_strategic()?;
         self.validate_observations()?;
@@ -642,6 +670,7 @@ impl LearningHistory {
             });
         }
         used.extend(self.focus.iter().map(|e| e.attempt));
+        used.extend(self.fresh.iter().map(|e| e.entry.attempt));
         let observations = match totals.opportunities {
             0 => Observations::None,
             n if n < LIMITED_OBSERVATIONS => Observations::Limited,

@@ -791,8 +791,33 @@ same position.
 The result holds only the declarer's permitted view, the Abstich question and
 the family; answer, seed and hidden cards are not stored. Tests compare the
 answer with an enumeration of all compatible distributions (possible,
-certain and absent occur, in several trump suits). Sessions, learning history
-and the catalogue are unchanged; the module is not yet offered in the app.
+certain and absent occur, in several trump suits). The catalogue is
+unchanged; the app offers the position as described in the next section.
+
+## Fresh side-Ass practice session (#587)
+
+After a settled answer or skip in a side-Ass catalogue session
+(`TrainingSession::fresh_side_ass`, adapter `start_fresh_side_ass`), Godot
+offers one fresh position in a Farbspiel suit no side-Ass catalogue case uses.
+It is never forced: the catalogue session continues unchanged without it. The
+position comes from `side_ass_position` with seed `7000 + 64 n` (`n` earlier
+fresh presentations in the history, so Next gives a disjoint deal window) and
+the first unused suit (rotated by `n`) that yields a position. The session
+reuses the catalogue's commands (answer unaided or with help, skip, retry,
+next) and the same exact feedback; its Retry shows the same position again,
+Next moves on. No observation step is offered.
+
+Answers are stored in the history's own `fresh` list (format 15; older files
+migrate unchanged). Each `FreshEntry` holds the `FreshSource` (seed, trump
+suit, `practice_deals::FRESH_REVISION`) and the catalogue's entry shape
+(question, action, assistance) with the fixed task ID `fresh-side-ass`. An
+entry reopens by regenerating its position; loading refuses an unknown
+revision, a position that no longer gives the stored question, a changed
+answer or any eligibility flag. Fresh entries never enter `focus`, so they
+are no catalogue exposure, no unseen changed case and no catalogue
+denominator. If no position is found (`LearningError::NoFreshPosition`), the
+window says so and the unchanged catalogue session stays. No efficacy or
+mastery claim.
 
 ## Seeded fresh partner-overtaking positions (#600)
 
