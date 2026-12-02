@@ -6,8 +6,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ObservationEntry, ObservationResponse, ObservationView, PriorExposure, TrainingMode,
-    TrainingSession, ValidationEvidence, ValidationResponse,
+    FreshEntry, FreshSource, ObservationEntry, ObservationResponse, ObservationView, PriorExposure,
+    TrainingMode, TrainingSession, ValidationEvidence, ValidationResponse,
 };
 use crate::AssistanceLevel;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
@@ -195,6 +195,8 @@ pub struct FocusView {
     pub settled: bool,
     /// The observation step, when this session offers it for the answer.
     pub observation: Option<ObservationView>,
+    /// A fresh position of the generator, not a catalogue case.
+    pub fresh: Option<FreshSource>,
 }
 
 #[derive(Clone, Debug)]
@@ -212,6 +214,8 @@ pub(super) struct FocusSession {
     /// Help was used during the step.
     observation_help: bool,
     observed: Option<(ObservationResponse, bool)>,
+    /// A fresh position; its transitions go to the fresh history (#587).
+    fresh: Option<FreshSource>,
 }
 
 /// Shared scoring over the exact bounded catalogue question, not a card ranking.
@@ -403,22 +407,7 @@ impl LearningHistory {
         {
             return Err(LearningError::InvalidProvenance);
         }
-        let valid = match &entry.action {
-            FocusAction::Answer {
-                given,
-                expected,
-                feedback,
-            } => {
-                answer_fits(&entry.question, *given)
-                    && *feedback == position.feedback()
-                    && *expected == focus_expected(feedback)
-            }
-            FocusAction::Skip(feedback) => entry.assisted && *feedback == position.feedback(),
-            FocusAction::Help => entry.assisted,
-            FocusAction::Presented => true,
-            FocusAction::Unclear | FocusAction::Stopped => reserved,
-        };
-        if !valid || (entry.assistance == AssistanceLevel::VisibleAid && !entry.assisted) {
+        if !action_fits(entry, &position, reserved) {
             return Err(LearningError::InvalidProvenance);
         }
         Ok(())
@@ -477,6 +466,26 @@ impl LearningHistory {
         }
         Ok(())
     }
+}
+
+/// Whether the recorded transition and its provenance fit the position.
+pub(super) fn action_fits(entry: &FocusEntry, position: &PracticePosition, reserved: bool) -> bool {
+    let valid = match &entry.action {
+        FocusAction::Answer {
+            given,
+            expected,
+            feedback,
+        } => {
+            answer_fits(&entry.question, *given)
+                && *feedback == position.feedback()
+                && *expected == focus_expected(feedback)
+        }
+        FocusAction::Skip(feedback) => entry.assisted && *feedback == position.feedback(),
+        FocusAction::Help => entry.assisted,
+        FocusAction::Presented => true,
+        FocusAction::Unclear | FocusAction::Stopped => reserved,
+    };
+    valid && !(entry.assistance == AssistanceLevel::VisibleAid && !entry.assisted)
 }
 
 /// Whether a response has the shape the question asks for.
@@ -575,9 +584,104 @@ impl FocusSession {
             observing: false,
             observation_help: false,
             observed: None,
+            fresh: None,
+        })
+    }
+
+    /// Present a fresh position of `source`, recorded apart from the catalogue.
+    fn present_fresh(
+        source: FreshSource,
+        assistance: AssistanceLevel,
+        history: &mut LearningHistory,
+    ) -> Result<Self, LearningError> {
+        let fresh = source.reopen().ok_or(LearningError::NoFreshPosition)?;
+        let position = fresh.position().clone();
+        let presentation = 1 + history
+            .fresh
+            .iter()
+            .filter(|e| e.source == source && matches!(e.entry.action, FocusAction::Presented))
+            .count() as u32;
+        let attempt = history.begin_attempt(AttemptKind::Training {
+            attempt: presentation,
+        })?;
+        let entry = FocusEntry {
+            attempt,
+            task: source.task(),
+            question: position.question(),
+            action: FocusAction::Presented,
+            assistance,
+            assisted: assistance == AssistanceLevel::VisibleAid,
+            eligible: false,
+            validation: None,
+        };
+        history.record_fresh(&FreshEntry {
+            source,
+            entry: entry.clone(),
+        })?;
+        Ok(Self {
+            family: fresh.family(),
+            index: 0,
+            revealed: assistance == AssistanceLevel::VisibleAid,
+            entry,
+            position,
+            settled: false,
+            observation: false,
+            observing: false,
+            observation_help: false,
+            observed: None,
+            fresh: Some(source),
+        })
+    }
+
+    /// Record a transition where this session's position lives.
+    fn record(
+        &self,
+        entry: &FocusEntry,
+        history: &mut LearningHistory,
+    ) -> Result<(), LearningError> {
+        match self.fresh {
+            Some(source) => history.record_fresh(&FreshEntry {
+                source,
+                entry: entry.clone(),
+            }),
+            None => history.record_focus(entry),
+        }
+    }
+
+    /// The source of the next fresh position after `previous` presentations:
+    /// disjoint deal windows and a trump suit no catalogue case of the
+    /// family uses; `None` when every suit is used or no deal gives one.
+    fn next_source(history: &LearningHistory) -> Option<FreshSource> {
+        let used: Vec<_> = PRACTICE_CASES
+            .into_iter()
+            .filter(|c| c.family() == Some(PracticeFamily::SideCardVulnerability))
+            .filter_map(|c| c.position().ok()?.view().contract)
+            .filter_map(|c| match c.game {
+                skat_core::GameType::Farbe(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        let suits: Vec<_> = skat_core::Suit::ALL
+            .into_iter()
+            .filter(|s| !used.contains(s))
+            .collect();
+        let n = history
+            .fresh
+            .iter()
+            .filter(|e| matches!(e.entry.action, FocusAction::Presented))
+            .count();
+        (0..suits.len()).find_map(|i| {
+            let source = FreshSource::new(
+                FRESH_SEED_BASE + (n as u64) * crate::practice_deals::ATTEMPTS,
+                Some(suits[(n + i) % suits.len()]),
+            );
+            source.reopen().map(|_| source)
         })
     }
 }
+
+/// First seed of the fresh positions; each presentation moves on by one window.
+const FRESH_SEED_BASE: u64 = 7000;
 
 impl TrainingSession {
     /// Deliberate validation entry. Same reconstruction, session and history;
@@ -613,6 +717,28 @@ impl TrainingSession {
         reliable: bool,
     ) -> Result<Self, LearningError> {
         let focus = FocusSession::present(family, 0, assistance, history, reliable, None, false)?;
+        Ok(Self {
+            mode: TrainingMode::Catalogue(focus),
+        })
+    }
+
+    /// The fresh side-Ass position offered after a settled side-Ass catalogue
+    /// session: a trump suit that session did not use. Never forced; refused
+    /// without changing anything unless the session is settled, `None`-free.
+    pub fn fresh_side_ass(&self, history: &mut LearningHistory) -> Result<Self, LearningError> {
+        let TrainingMode::Catalogue(s) = &self.mode else {
+            return Err(LearningError::InvalidContext);
+        };
+        if s.fresh.is_some()
+            || s.family != PracticeFamily::SideCardVulnerability
+            || s.entry.validation.is_some()
+            || !s.settled
+            || s.observing
+        {
+            return Err(LearningError::InvalidContext);
+        }
+        let source = FocusSession::next_source(history).ok_or(LearningError::NoFreshPosition)?;
+        let focus = FocusSession::present_fresh(source, s.entry.assistance, history)?;
         Ok(Self {
             mode: TrainingMode::Catalogue(focus),
         })
@@ -661,9 +787,14 @@ impl TrainingSession {
                 .and_then(|c| c.family())
                 .unwrap_or(s.family),
             number: s.index + 1,
-            count: family_len(s.family),
+            count: if s.fresh.is_some() {
+                1
+            } else {
+                family_len(s.family)
+            },
             feedback: s.revealed.then(|| s.position.feedback()),
             settled: s.settled && !s.observing,
+            fresh: s.fresh,
         })
     }
 
@@ -732,7 +863,7 @@ impl TrainingSession {
                     } else {
                         FocusAction::Stopped
                     };
-                    history.record_focus(&entry)?;
+                    s.record(&entry, history)?;
                     s.entry = entry;
                     s.settled = true;
                     return Ok(());
@@ -757,6 +888,15 @@ impl TrainingSession {
                         && matches!(s.entry.action, FocusAction::Stopped))
                 {
                     return Err(LearningError::InvalidContext);
+                }
+                if let Some(source) = s.fresh {
+                    let source = if command == FocusCommand::Next {
+                        FocusSession::next_source(history).ok_or(LearningError::NoFreshPosition)?
+                    } else {
+                        source
+                    };
+                    *s = FocusSession::present_fresh(source, s.entry.assistance, history)?;
+                    return Ok(());
                 }
                 let index = if command == FocusCommand::Next {
                     if s.entry.validation.is_some() {
@@ -820,7 +960,7 @@ impl TrainingSession {
             }
             _ => unreachable!(),
         }
-        history.record_focus(&entry)?;
+        s.record(&entry, history)?;
         let offer = s.observation
             && matches!(entry.action, FocusAction::Answer { .. })
             && !s.position.accepted_observations().is_empty();

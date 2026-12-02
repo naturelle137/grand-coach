@@ -258,6 +258,19 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Starts a fresh side-Ass position after a settled side-Ass session.
+    #[func]
+    fn start_fresh_side_ass(&mut self) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_fresh_side_ass()
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
     /// The `PracticeFamily` JSON a moment's concept (`Concept` JSON) can
     /// practise; `""` when none, so no practice is offered.
     #[func]
