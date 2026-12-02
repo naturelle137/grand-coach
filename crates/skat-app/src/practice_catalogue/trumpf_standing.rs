@@ -4,6 +4,20 @@
 //! counts the higher Trumpf that can still be in the other two hands. The
 //! reference answers are written by hand in `docs/practice-catalogue.md`.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::TrumpfStanding,
+    text_key: "focus-trumpf-standing",
+    ids: &[
+        "trumpf-standing.intro",
+        "trumpf-standing.changed",
+        "trumpf-standing.boundary",
+        "trumpf-standing.transfer",
+    ],
+    seed_base: 552,
+    definition: Some(definition),
+};
 use skat_analysis::standing::Standing;
 use skat_analysis::trump_standing::outstanding_higher_trump;
 

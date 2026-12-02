@@ -10,6 +10,7 @@ mod null_defender;
 mod null_exposure;
 mod partner_lead;
 mod public_reading;
+mod registry;
 mod reserved;
 pub(crate) mod trick_news;
 mod trick_safety;
@@ -17,6 +18,8 @@ mod trumpf_range;
 mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
+pub use registry::families;
+use registry::{CASE_COUNT, Entry};
 pub use reserved::{RESERVED_CASES, ValidationSet};
 pub use trick_safety::{Facet, SafetyAspect, SafetyFacts};
 pub use trumpf_range::{RangeBound, RangeSeat, TrumpfEvidence};
@@ -140,113 +143,10 @@ pub struct PracticeCase {
 /// Internal index of the certain-Abstich case; 12..=19 are reserved validation cases.
 const SIDE_CERTAIN: u8 = 20;
 
-/// All public revision-1 cases, in family then introduction/changed/boundary
-/// order. Later cases follow their family's original three; indices 23..=25
-/// are the Pik-Farbspiel transfer cases of three families; 26..=28 and
-/// 29..=31 are the pre-play hand-structure and game-value families; 32 and 33
-/// are the Pik-Farbspiel pair of the side-card family; 34..=37 are the
-/// next-lead family; 38..=41 are the Null overtaking family; 42..=45 are the
-/// Drücken family; 46 and 47 are the Pik-Farbspiel transfer cases of the
-/// hand-structure and game-value families; 48..=51 are the Augen balance
-/// family; 52..=55 are the higher-Trumpf family; 56..=59 are the
-/// opposing-Trumpf family; 60..=63 are the Null defender family; 64..=67 are
-/// the public-reading family; 68..=71 are the Null suit-exposure family;
-/// 72..=75 are the trick-news family; 76..=79 are the follow-suit family;
-/// 80..=83 are the partner-lead family; 84..=87 are the Trumpf-range family;
-/// 88..=91 are the declarer trick-safety family; 92..=95 are the Augen-target
-/// family.
-pub const PRACTICE_CASES: [PracticeCase; 88] = [
-    PracticeCase { index: 0 },
-    PracticeCase { index: 1 },
-    PracticeCase { index: 2 },
-    PracticeCase { index: 3 },
-    PracticeCase { index: 4 },
-    PracticeCase { index: 5 },
-    PracticeCase { index: 6 },
-    PracticeCase { index: 7 },
-    PracticeCase { index: 8 },
-    PracticeCase { index: 9 },
-    PracticeCase { index: 10 },
-    PracticeCase { index: 11 },
-    PracticeCase {
-        index: SIDE_CERTAIN,
-    },
-    PracticeCase { index: 21 },
-    PracticeCase { index: 22 },
-    PracticeCase { index: 23 },
-    PracticeCase { index: 24 },
-    PracticeCase { index: 25 },
-    PracticeCase { index: 26 },
-    PracticeCase { index: 27 },
-    PracticeCase { index: 28 },
-    PracticeCase { index: 29 },
-    PracticeCase { index: 30 },
-    PracticeCase { index: 31 },
-    PracticeCase { index: 32 },
-    PracticeCase { index: 33 },
-    PracticeCase { index: 34 },
-    PracticeCase { index: 35 },
-    PracticeCase { index: 36 },
-    PracticeCase { index: 37 },
-    PracticeCase { index: 38 },
-    PracticeCase { index: 39 },
-    PracticeCase { index: 40 },
-    PracticeCase { index: 41 },
-    PracticeCase { index: 42 },
-    PracticeCase { index: 43 },
-    PracticeCase { index: 44 },
-    PracticeCase { index: 45 },
-    PracticeCase { index: 46 },
-    PracticeCase { index: 47 },
-    PracticeCase { index: 48 },
-    PracticeCase { index: 49 },
-    PracticeCase { index: 50 },
-    PracticeCase { index: 51 },
-    PracticeCase { index: 52 },
-    PracticeCase { index: 53 },
-    PracticeCase { index: 54 },
-    PracticeCase { index: 55 },
-    PracticeCase { index: 56 },
-    PracticeCase { index: 57 },
-    PracticeCase { index: 58 },
-    PracticeCase { index: 59 },
-    PracticeCase { index: 60 },
-    PracticeCase { index: 61 },
-    PracticeCase { index: 62 },
-    PracticeCase { index: 63 },
-    PracticeCase { index: 64 },
-    PracticeCase { index: 65 },
-    PracticeCase { index: 66 },
-    PracticeCase { index: 67 },
-    PracticeCase { index: 68 },
-    PracticeCase { index: 69 },
-    PracticeCase { index: 70 },
-    PracticeCase { index: 71 },
-    PracticeCase { index: 72 },
-    PracticeCase { index: 73 },
-    PracticeCase { index: 74 },
-    PracticeCase { index: 75 },
-    PracticeCase { index: 76 },
-    PracticeCase { index: 77 },
-    PracticeCase { index: 78 },
-    PracticeCase { index: 79 },
-    PracticeCase { index: 80 },
-    PracticeCase { index: 81 },
-    PracticeCase { index: 82 },
-    PracticeCase { index: 83 },
-    PracticeCase { index: 84 },
-    PracticeCase { index: 85 },
-    PracticeCase { index: 86 },
-    PracticeCase { index: 87 },
-    PracticeCase { index: 88 },
-    PracticeCase { index: 89 },
-    PracticeCase { index: 90 },
-    PracticeCase { index: 91 },
-    PracticeCase { index: 92 },
-    PracticeCase { index: 93 },
-    PracticeCase { index: 94 },
-    PracticeCase { index: 95 },
-];
+/// All public revision-1 cases, in registry order (`registry::ENTRIES`):
+/// family runs of introduction/changed/boundary(/transfer) cases. Indices
+/// 12..=19 are the reserved validation cases and never appear here.
+pub const PRACTICE_CASES: [PracticeCase; CASE_COUNT] = registry::cases();
 
 /// A factual question, without its answer or an option-quality judgement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1053,111 +953,10 @@ impl PracticeCase {
 
     /// Stable reference key; not learner-facing prompt copy.
     pub fn id(self) -> &'static str {
-        const IDS: [&str; 12] = [
-            "remaining-trumpf.intro",
-            "remaining-trumpf.changed",
-            "remaining-trumpf.boundary",
-            "proven-void.intro",
-            "proven-void.changed",
-            "proven-void.boundary",
-            "side-card.intro",
-            "side-card.changed",
-            "side-card.boundary",
-            "partner-overtaking.intro",
-            "partner-overtaking.changed",
-            "partner-overtaking.boundary",
-        ];
-        if self.index == SIDE_CERTAIN {
-            return "side-card.certain";
-        }
-        if self.index >= 21 {
-            return [
-                "side-card.trumpf-risk",
-                "side-card.trumpf-accounted",
-                "remaining-trumpf.transfer",
-                "proven-void.transfer",
-                "partner-overtaking.transfer",
-                "hand-structure.intro",
-                "hand-structure.changed",
-                "hand-structure.boundary",
-                "game-value.intro",
-                "game-value.changed",
-                "game-value.boundary",
-                "side-card.transfer-risk",
-                "side-card.transfer-accounted",
-                "next-lead.intro",
-                "next-lead.changed",
-                "next-lead.boundary",
-                "next-lead.transfer",
-                "null-overtaking.intro",
-                "null-overtaking.changed",
-                "null-overtaking.boundary",
-                "null-overtaking.transfer",
-                "druecken.intro",
-                "druecken.changed",
-                "druecken.boundary",
-                "druecken.transfer",
-                "hand-structure.transfer",
-                "game-value.transfer",
-                "augen-balance.intro",
-                "augen-balance.changed",
-                "augen-balance.boundary",
-                "augen-balance.transfer",
-                "trumpf-standing.intro",
-                "trumpf-standing.changed",
-                "trumpf-standing.boundary",
-                "trumpf-standing.transfer",
-                "opposing-trumpf.intro",
-                "opposing-trumpf.changed",
-                "opposing-trumpf.boundary",
-                "opposing-trumpf.transfer",
-                "null-defender.intro",
-                "null-defender.changed",
-                "null-defender.boundary",
-                "null-defender.transfer",
-                "public-reading.intro",
-                "public-reading.changed",
-                "public-reading.boundary",
-                "public-reading.transfer",
-                "null-exposure.intro",
-                "null-exposure.changed",
-                "null-exposure.boundary",
-                "null-exposure.transfer",
-                "trick-news.intro",
-                "trick-news.changed",
-                "trick-news.boundary",
-                "trick-news.transfer",
-                "follow-suit.intro",
-                "follow-suit.changed",
-                "follow-suit.boundary",
-                "follow-suit.transfer",
-                "partner-lead.intro",
-                "partner-lead.changed",
-                "partner-lead.boundary",
-                "partner-lead.transfer",
-                "trumpf-range.intro",
-                "trumpf-range.changed",
-                "trumpf-range.boundary",
-                "trumpf-range.transfer",
-                "trick-safety.intro",
-                "trick-safety.changed",
-                "trick-safety.boundary",
-                "trick-safety.transfer",
-                "augen-target.intro",
-                "augen-target.changed",
-                "augen-target.boundary",
-                "augen-target.transfer",
-            ]
-            .get(usize::from(self.index - 21))
-            .copied()
-            .unwrap_or("unknown");
-        }
-        if self.index >= 12 {
+        if registry::is_reserved(self.index) {
             return reserved::id(self.index);
         }
-        IDS.get(usize::from(self.index))
-            .copied()
-            .unwrap_or("unknown")
+        registry::locate(self.index).map_or("unknown", |(e, k)| e.ids[k])
     }
 
     /// Revision of the deal, prefix and question semantics.
@@ -1167,58 +966,24 @@ impl PracticeCase {
 
     /// Deterministic completion seed for the anchored deal (not an answer source).
     pub fn seed(self) -> u64 {
-        501 + u64::from(self.index) - u64::from(self.index >= 21)
+        registry::locate(self.index)
+            .map_or(501 + u64::from(self.index), |(e, k)| e.seed_base + k as u64)
     }
 
     /// Family, or None for an invalid catalogue index.
     pub fn family(self) -> Option<PracticeFamily> {
         use PracticeFamily::*;
-        if (20..=22).contains(&self.index) {
-            return Some(SideCardVulnerability);
+        if let Some((entry, _)) = registry::locate(self.index) {
+            return Some(entry.family);
         }
-        match self.index {
-            23 => return Some(RemainingTrumpf),
-            24 => return Some(ProvenVoid),
-            25 => return Some(PartnerOvertaking),
-            26..=28 => return Some(HandStructure),
-            29..=31 => return Some(GameValue),
-            32 | 33 => return Some(SideCardVulnerability),
-            34..=37 => return Some(NextLead),
-            38..=41 => return Some(NullOvertaking),
-            42..=45 => return Some(Druecken),
-            46 => return Some(HandStructure),
-            47 => return Some(GameValue),
-            48..=51 => return Some(AugenBalance),
-            52..=55 => return Some(TrumpfStanding),
-            56..=59 => return Some(OpposingTrumpf),
-            60..=63 => return Some(NullDefender),
-            64..=67 => return Some(PublicReading),
-            68..=71 => return Some(NullExposure),
-            72..=75 => return Some(TrickNews),
-            76..=79 => return Some(FollowSuit),
-            80..=83 => return Some(PartnerLead),
-            84..=87 => return Some(TrumpfRange),
-            88..=91 => return Some(TrickSafety),
-            92..=95 => return Some(AugenTarget),
-            _ => {}
-        }
-        if self.index >= 12 {
-            return [
-                RemainingTrumpf,
-                ProvenVoid,
-                SideCardVulnerability,
-                PartnerOvertaking,
-            ]
-            .get(usize::from((self.index - 12) % 4))
-            .copied();
-        }
+        // Reserved validation cases cycle through the four original families.
         [
             RemainingTrumpf,
             ProvenVoid,
             SideCardVulnerability,
             PartnerOvertaking,
         ]
-        .get(usize::from(self.index / 3))
+        .get(usize::from(self.index.checked_sub(12)? % 4))
         .copied()
     }
 
@@ -2151,7 +1916,7 @@ impl PracticeCase {
     }
 
     fn definition(self) -> Result<Definition, CatalogueError> {
-        if (12..20).contains(&self.index) {
+        if registry::is_reserved(self.index) {
             return reserved::definition(self.index);
         }
         use Rank::*;
@@ -2173,6 +1938,9 @@ impl PracticeCase {
             skat: CardSet::EMPTY,
             question: count(QuestionKind::TrumpfOutside),
         };
+        if let Some(author) = registry::locate(self.index).and_then(|(e, _)| e.definition) {
+            return Ok(author(self.index, d));
+        }
         match self.index {
             0 => {
                 d.game = GameType::Farbe(Karo);
@@ -2566,21 +2334,6 @@ impl PracticeCase {
                 ];
                 d.question = consequence(Karo, Ass, MechanismKind::Abstich);
             }
-            34..=37 => return Ok(self.next_lead_definition(d)),
-            38..=41 => return Ok(self.null_overtaking_definition(d)),
-            42..=45 => return Ok(self.druecken_definition(d)),
-            48..=51 => return Ok(self.augen_balance_definition(d)),
-            52..=55 => return Ok(trumpf_standing::definition(self.index, d)),
-            56..=59 => return Ok(self.opposing_trumpf_definition(d)),
-            60..=63 => return Ok(null_defender::definition(self.index, d)),
-            64..=67 => return Ok(public_reading::definition(self.index, d)),
-            68..=71 => return Ok(null_exposure::definition(self.index, d)),
-            72..=75 => return Ok(trick_news::definition(self.index, d)),
-            76..=79 => return Ok(follow_suit::definition(self.index, d)),
-            80..=83 => return Ok(partner_lead::definition(self.index, d)),
-            84..=87 => return Ok(self.trumpf_range_definition(d)),
-            88..=91 => return Ok(trick_safety::definition(self.index, d)),
-            92..=95 => return Ok(augen_target::definition(self.index, d)),
             26..=31 | 46 | 47 => return self.preplay_definition(d),
             _ => return Err(CatalogueError::UnknownCase),
         }

@@ -775,6 +775,33 @@ identities outside `PRACTICE_CASES`. They never enter these public sequences.
 Format 5 retains their explicit protocol/build/exposure/timestamp and verbatim
 response metadata without granting novelty to migrated history.
 
+## Adding a family (#641)
+
+Case lists derive from one registry, `practice_catalogue/registry.rs`
+(`ENTRIES`). `PRACTICE_CASES`, `PracticeCase::find`, ID, seed, family and
+the authoring function of a case all come from it; indices are the case's
+position in the registry, skipping only the reserved validation indices
+12–19. To add a family:
+
+1. Add a `PracticeFamily` variant (and its `match` arms the compiler asks
+   for; egui keeps its own text table until it is removed).
+2. Create `practice_catalogue/<family>.rs` with `pub(super) fn definition(index,
+   d)` and `pub(super) const ENTRY: Entry` — family, Fluent `text_key`, the
+   stable case IDs (their number is the case count), `seed_base` of the first
+   case (each next case adds one) and `definition: Some(definition)`.
+3. Add `mod <family>;` and append `<family>::ENTRY` to `ENTRIES`. Never insert
+   before an existing entry: that would renumber stored cases.
+4. Add `<text_key> = ...` to `assets/i18n/de.ftl` and `en.ftl`.
+5. Extend `crates/skat-app/tests/fixtures/practice_registry_golden.txt`
+   (`UPDATE_PRACTICE_GOLDEN=1 cargo test -p skat-app --test practice_registry`);
+   the diff must only add lines for the new cases.
+
+The adapter lists the families in registry order with their text key
+(`Adapter::focus_families_json`, `focus_families()` in Godot); the family
+buttons of `godot/main.gd` are built from that list, so no Godot edit is
+needed. Tests fail for a family without German or English text
+(`fluent_keys.rs`) or without a button (`godot/tests/interaction.gd`).
+
 ## Seeded fresh side-Ass positions (#584)
 
 `practice_deals::side_ass_position(seed, trump)` gives practice in a fresh
