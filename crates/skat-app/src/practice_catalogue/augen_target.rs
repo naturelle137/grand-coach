@@ -5,6 +5,20 @@
 //! side. The reference answers are written by hand in
 //! `docs/practice-catalogue.md`.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::AugenTarget,
+    text_key: "focus-augen-target",
+    ids: &[
+        "augen-target.intro",
+        "augen-target.changed",
+        "augen-target.boundary",
+        "augen-target.transfer",
+    ],
+    seed_base: 592,
+    definition: Some(definition),
+};
 use skat_analysis::augen_target::{AugenRange, THRESHOLDS, augen_target};
 
 /// Adapter to the shared analysis: the asked side's counting bound, from the

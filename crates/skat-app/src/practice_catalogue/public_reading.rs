@@ -5,6 +5,20 @@
 //! the viewer's own cards sharpen. The reference answers are written by hand
 //! in `docs/practice-catalogue.md`; feedback reports evidence only.
 use super::*;
+
+/// This family's registry entry: the only place its cases are declared.
+pub(super) const ENTRY: Entry = Entry {
+    family: PracticeFamily::PublicReading,
+    text_key: "focus-public-reading",
+    ids: &[
+        "public-reading.intro",
+        "public-reading.changed",
+        "public-reading.boundary",
+        "public-reading.transfer",
+    ],
+    seed_base: 564,
+    definition: Some(definition),
+};
 use serde::{Deserialize, Serialize};
 use skat_analysis::public_reading::{Following, public_following, sharpened_by_own_cards};
 

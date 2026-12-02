@@ -399,6 +399,16 @@ impl Adapter {
             .map(|f| serde_json::to_string(&f).expect("family serialises")))
     }
 
+    /// The practice families in their fixed menu order as JSON
+    /// `[{"family": <PracticeFamily>, "text": <Fluent key>}, ...]`.
+    pub fn focus_families_json() -> String {
+        let list: Vec<_> = skat_app::practice_catalogue::families()
+            .into_iter()
+            .map(|(family, text)| serde_json::json!({"family": family, "text": text}))
+            .collect();
+        serde_json::to_string(&list).expect("families serialise")
+    }
+
     /// Enters the catalogue session of a moment's family exactly as the
     /// menu does; a concept without a family is refused and changes nothing.
     pub fn start_focus_from_moment(&mut self, concept_json: &str) -> Result<(), AdapterError> {
