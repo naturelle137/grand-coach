@@ -590,6 +590,27 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh Augen-target question (#640).
+    pub(crate) fn live_augen_target(view: PlayerView, side: TargetSide, threshold: u8) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::AugenTarget { side, threshold },
+        }
+    }
+
+    /// The position of a fresh defender Trumpf-range question (#640).
+    pub(crate) fn live_trumpf_range(
+        view: PlayerView,
+        whose: RangeSeat,
+        seat: Seat,
+        bound: RangeBound,
+    ) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::TrumpfRange { whose, seat, bound },
+        }
+    }
+
     /// The position of a live Null defender stay-under question (#568).
     pub(crate) fn live_null_stay(view: PlayerView, card: Card) -> Self {
         Self {
