@@ -690,6 +690,27 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh Augen-target question (#640).
+    pub(crate) fn live_augen_target(view: PlayerView, side: TargetSide, threshold: u8) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::AugenTarget { side, threshold },
+        }
+    }
+
+    /// The position of a fresh defender Trumpf-range question (#640).
+    pub(crate) fn live_trumpf_range(
+        view: PlayerView,
+        whose: RangeSeat,
+        seat: Seat,
+        bound: RangeBound,
+    ) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::TrumpfRange { whose, seat, bound },
+        }
+    }
+
     /// The position of a live Null defender stay-under question (#568).
     pub(crate) fn live_null_stay(view: PlayerView, card: Card) -> Self {
         Self {
@@ -697,6 +718,30 @@ impl PracticePosition {
             question: PracticeQuestion::NullStay {
                 action: Action::Play(card),
             },
+        }
+    }
+
+    /// The position of a fresh public-reading question (#637).
+    pub(crate) fn live_public_reading(view: PlayerView, suit: Suit, seat: Seat) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::PublicReading { suit, seat },
+        }
+    }
+
+    /// The position of a fresh trick-news question (#638).
+    pub(crate) fn live_trick_news(view: PlayerView, completed: u8) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::TrickNews { completed },
+        }
+    }
+
+    /// The position of a fresh follow-suit question (#638).
+    pub(crate) fn live_follow_suit(view: PlayerView, suit: Suit, seat: Seat) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::FollowSuit { suit, seat },
         }
     }
 
