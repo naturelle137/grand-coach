@@ -17,6 +17,7 @@ func run() -> void:
 	await keyboard_reachability_flow()
 	for lang in ["de", "en"]:
 		await practice_history_flow(lang)
+		await fresh_side_ass_flow(lang)
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
 		await learning_flow(lang)
@@ -182,6 +183,65 @@ func practice_history_flow(lang: String) -> void:
 	assert(JSON.parse_string(table.app.view()) == original)
 	table.queue_free()
 	await process_frame
+
+# Fresh side-Ass position (#587): offered only after a settled side-Ass answer,
+# never forced, answered through the same buttons, own history entries; the
+# game stays unchanged and the window can return to the catalogue.
+func fresh_side_ass_flow(lang: String) -> void:
+	var history := "user://interaction-fresh-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-fresh-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var game_before: String = table.app.view()
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	await process_frame
+	var tr = table.texts
+	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
+	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
+	table.get_node("TrainingWindow/Content/Families/SideCardVulnerability").pressed.emit()
+	assert(extra.find_child("FreshSideAss", false, false) == null)
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	var offer: Button = extra.find_child("FreshSideAss", false, false)
+	assert(offer != null and offer.text == tr.tr_key("godot-focus-fresh-offer"))
+	assert(text.text.contains(tr.tr_key("godot-focus-fresh-note")))
+	# Never forced: the catalogue continues without it.
+	table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
+	assert(JSON.parse_string(table.app.focus_view()).get("fresh") == null and extra.find_child("FreshSideAss", false, false) == null)
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	extra.find_child("FreshSideAss", false, false).pressed.emit()
+	var focus: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(focus["fresh"] != null and focus["family"] == "SideCardVulnerability" and focus["feedback"] == null and not focus["settled"])
+	assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
+	assert(extra.find_child("FreshSideAss", false, false) == null)
+	assert(table.get_node("TrainingWindow/Content/Error").text == "")
+	# Unaided answer with the same typed buttons as in the catalogue.
+	for answer in [tr.tr_key("focus-possible"), tr.tr_key("focus-certain"), tr.tr_key("focus-absent")]:
+		assert(extra.get_children().any(func(b): return b is Button and b.text == answer))
+	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-" + lang + ".png")) == OK)
+	for button in extra.get_children():
+		if button is Button and button.text == tr.tr_key("focus-possible"):
+			button.pressed.emit()
+			break
+	focus = JSON.parse_string(table.app.focus_view())
+	assert(focus["settled"] and focus["feedback"] != null and focus["fresh"] != null)
+	assert(text.text.contains(tr.tr_key("focus-correct" if focus["entry"]["action"]["Answer"]["given"] == focus["entry"]["action"]["Answer"]["expected"] else "focus-incorrect")))
+	table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
+	assert(JSON.parse_string(table.app.focus_view())["fresh"] != focus["fresh"])
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	assert(not table.training_active and table.app.view() == game_before)
+	table.queue_free()
+	await process_frame
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 15)
+	for entry in saved["fresh"]:
+		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
 func localization() -> void:
 	var texts = load("res://i18n.gd").new()
