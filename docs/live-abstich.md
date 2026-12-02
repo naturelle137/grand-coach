@@ -213,7 +213,7 @@ ineligible modes are unsupported (the entry then opens the default question).
 The practice offer after settlement is the `PartnerLead` family
 ([practice catalogue](practice-catalogue.md)).
 
-History format 15 adds the `PartnerLead` kind with its own summary
+History format 16 adds the `PartnerLead` kind with its own summary
 (`LearningHistory::live_partner_lead_summary`, `LearningSummary::live_partner_lead`)
 and denominators; older files migrate unchanged and cannot contain the kind. The
 look back at the played trick covers it: the question's event occurred when the

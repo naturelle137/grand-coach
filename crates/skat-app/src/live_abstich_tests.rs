@@ -3201,13 +3201,13 @@ fn live_partner_lead_persists_with_its_own_denominators_and_migrates() {
         LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
     };
     // An older file cannot contain the kind; older files still load unchanged.
-    for older in [8, 11, 13, 14] {
+    for older in [8, 11, 13, 14, 15] {
         let mut old = value.clone();
         old["format"] = serde_json::json!(older);
         assert!(load(&old).is_err());
     }
     let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
-    empty["format"] = serde_json::json!(14);
+    empty["format"] = serde_json::json!(15);
     assert_eq!(
         load(&empty).unwrap().live_partner_lead_summary()[0]
             .1

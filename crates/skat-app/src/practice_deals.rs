@@ -11,6 +11,11 @@ use skat_ai::BaselineOpponent;
 use skat_analysis::mechanism::{MechanismKind, absence, mechanisms};
 use skat_core::{Action, Card, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Suit};
 
+/// Revision of [`side_ass_position`]'s meaning. A stored fresh entry reopens
+/// only under the revision it was made with; change it with any change of the
+/// position a seed gives.
+pub const FRESH_REVISION: u16 = 1;
+
 /// Deals tried per request: `seed`, `seed + 1`, and so on.
 pub const ATTEMPTS: u64 = 64;
 
