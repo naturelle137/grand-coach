@@ -1449,3 +1449,6 @@ godot-learning-null-stay = Live question whether the Null declarer can still sta
 godot-learning-null-stay-observations = Observation responses (live question whether the Null declarer can still stay under): { $responses } recorded, { $chosen } named ({ $matching } named by the analysis), { $unaided } named without help ({ $unaided_matching } named by the analysis), { $skipped } skipped. Counts only; the answers above are unaffected.
 godot-compare-stay-yes = The declarer stayed under: { $seat } did not take the trick.
 godot-compare-stay-no = The declarer took the trick.
+
+godot-focus-fresh-family-offer = Fresh position in the same theme
+godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.

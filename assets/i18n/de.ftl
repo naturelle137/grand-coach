@@ -1449,3 +1449,6 @@ godot-learning-null-stay = Live-Frage, ob der Null-Alleinspieler noch unterbleib
 godot-learning-null-stay-observations = Beobachtungsantworten (Live-Frage, ob der Null-Alleinspieler noch unterbleiben kann): { $responses } erfasst, { $chosen } genannt ({ $matching } von der Analyse genannt), { $unaided } ohne Hilfe genannt ({ $unaided_matching } von der Analyse genannt), { $skipped } übersprungen. Nur Anzahlen; die Antworten oben bleiben unberührt.
 godot-compare-stay-yes = Der Alleinspieler ist unter dem Stich geblieben: { $seat } hat ihn nicht genommen.
 godot-compare-stay-no = Der Alleinspieler hat den Stich genommen.
+
+godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
+godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.

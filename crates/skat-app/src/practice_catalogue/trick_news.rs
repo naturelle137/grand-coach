@@ -16,6 +16,7 @@ pub(super) const ENTRY: Entry = Entry {
         "trick-news.transfer",
     ],
     seed_base: 572,
+    fresh: None,
     definition: Some(definition),
 };
 use skat_analysis::trick_news::TrickNews;
