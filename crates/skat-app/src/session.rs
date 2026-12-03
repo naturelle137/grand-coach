@@ -296,6 +296,12 @@ pub enum Command {
     /// Enter the trick-safety question at the declarer's first or second seat
     /// instead of the default one.
     StartLiveTrickSafety,
+    /// Enter the public-reading question before a lead instead of the default
+    /// one.
+    StartLivePublicReading,
+    /// Name the side suit and seat of the public-reading question; echoes the
+    /// decision boundary.
+    SelectLivePublicReading((u64, u32, usize), skat_core::Suit, skat_core::Seat),
     /// Enter the suit-exposure question at a Null declarer lead instead of the
     /// default one.
     StartLiveNullExposure,
@@ -1029,6 +1035,10 @@ impl Session {
             Command::StartLiveAbstich => return self.start_live_abstich(),
             Command::StartLiveAugen => return self.start_live_augen(),
             Command::StartLiveTrickSafety => return self.start_live_trick_safety(),
+            Command::StartLivePublicReading => return self.start_live_public_reading(),
+            Command::SelectLivePublicReading(boundary, suit, seat) => {
+                return self.select_live_public_reading(boundary, suit, seat);
+            }
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
             Command::StartLiveAugenTarget => return self.start_live_augen_target(),
             Command::SelectLiveAugenTarget(boundary, target) => {
@@ -1114,6 +1124,8 @@ impl Session {
             Command::StartLiveAbstich
             | Command::StartLiveAugen
             | Command::StartLiveTrickSafety
+            | Command::StartLivePublicReading
+            | Command::SelectLivePublicReading(..)
             | Command::StartLiveNullExposure
             | Command::StartLiveAugenTarget
             | Command::SelectLiveAugenTarget(..)
