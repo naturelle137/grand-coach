@@ -18,6 +18,7 @@ mod trumpf_range;
 mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
+pub(crate) use public_reading::evidence as public_evidence;
 use registry::{CASE_COUNT, Entry};
 pub use registry::{families, fresh_generator};
 pub use reserved::{RESERVED_CASES, ValidationSet};

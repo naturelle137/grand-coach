@@ -302,6 +302,10 @@ layout_mode = 2
 visible = false
 layout_mode = 2
 
+[node name="PublicReading" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
 [node name="Trumpf" type="Button" parent="Layout/DialogueEntry"]
 visible = false
 layout_mode = 2
