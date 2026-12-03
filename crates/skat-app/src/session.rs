@@ -302,6 +302,10 @@ pub enum Command {
     /// Enter the suit-exposure question at a Null declarer lead instead of the
     /// default one.
     StartLiveNullExposure,
+    /// Enter the Augen-target question before a lead instead of the default one.
+    StartLiveAugenTarget,
+    /// Name the side and threshold of the Augen-target question.
+    SelectLiveAugenTarget((u64, u32, usize), crate::LiveTarget),
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1025,6 +1029,10 @@ impl Session {
             Command::StartLiveTrickSafety => return self.start_live_trick_safety(),
             Command::StartLiveTrumpfStanding => return self.start_live_trumpf_standing(),
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
+            Command::StartLiveAugenTarget => return self.start_live_augen_target(),
+            Command::SelectLiveAugenTarget(boundary, target) => {
+                return self.select_live_augen_target(boundary, target);
+            }
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1103,6 +1111,8 @@ impl Session {
             | Command::StartLiveTrickSafety
             | Command::StartLiveTrumpfStanding
             | Command::StartLiveNullExposure
+            | Command::StartLiveAugenTarget
+            | Command::SelectLiveAugenTarget(..)
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),
