@@ -474,3 +474,36 @@ changes with the same view change nothing, and open-display and God Mode
 recordings use the same closed view. Tests: `crates/skat-app/tests/replay_question.rs`,
 `replay_coach.rs` (hidden-deal substitution), `crates/gui-godot/tests/adapter.rs`
 and `godot/tests/replay_question.gd` (German and English).
+
+## What do the public cards prove? (#669)
+
+A further question (`LiveKind::PublicReading`) is asked of the human before a
+lead after at least one completed trick of a non-Ouvert Farbspiel or Grand: for
+a side suit and a seat the learner names (the own seat included), can that seat
+still follow - possible, certain or absent - judged from what all three seats
+see? Entry is `Command::StartLivePublicReading` beside the other entries, so the
+learner chooses; `Command::SelectLivePublicReading(boundary, suit, seat)` names
+the question. Help, skip, return, stale-command refusal and privacy are those
+above. The answer is scored against
+`skat_analysis::public_reading::public_following`; the revealed evidence is the
+unplayed cards of the suit, every seat's public status and the seats
+`sharpened_by_own_cards` settles further. No card is recommended. The shared
+analysis refuses a card on the table, so there is no question later in a trick;
+Null, Ouvert, the Trumpf suit, the first trick and other modes are unsupported.
+No card is named, so there is no look back at the played trick. The practice
+offer after settlement is the `PublicReading` family; its catalogue position
+names no observations, so there is no observation step.
+
+The stored identity card is the Sieben of the suit (a marker, never played) and
+`opponent` is the named seat; each suit and seat is its own question. History
+format 22 adds the kind with its own denominators
+(`LearningHistory::live_public_reading_summary`,
+`LearningSummary::live_public_reading`); older files migrate unchanged and
+cannot contain it. Godot shows one overview line per row without percentages;
+egui offers no entry.
+
+It is checked in `live_abstich_tests.rs` (help/skip/return/stale and
+unsupported modes, hidden-deal substitution, persistence and migration, and
+random Farbspiel and Grand positions against the enumeration of every
+compatible distribution), in `crates/gui-godot/tests/adapter.rs` and in
+`godot/tests/interaction.gd` `public_reading_flow` (German and English).

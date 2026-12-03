@@ -32,6 +32,7 @@ func run() -> void:
 		await null_exposure_flow(lang)
 		await null_stay_flow(lang)
 		await trick_safety_flow(lang)
+		await public_reading_flow(lang)
 		await augen_flow(lang)
 		await augen_target_flow(lang)
 		await compare_flow(lang)
@@ -245,7 +246,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 21)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 22)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
@@ -762,8 +763,11 @@ func next_card_choice(table: Node, skip_first := false, defend := false) -> Vari
 	return null
 
 func dialogue_buttons(table: Node) -> Array:
-	return table.get_node("Layout/Dialogue/Buttons").get_children().filter(
-		func(button): return not button.is_queued_for_deletion())
+	var buttons := []
+	for node in table.get_node("Layout/Dialogue/Buttons").get_children():
+		if not node.is_queued_for_deletion():
+			buttons.append_array(node.get_children() if node is HBoxContainer else [node])
+	return buttons
 
 # A face strip shows exactly `cards` (null = concealed) with the selected deck.
 func check_faces(table: Node, box: Node, cards: Array) -> void:
@@ -1373,6 +1377,90 @@ func trick_safety_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-safety.cfg", "user://interaction-safety-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The public-reading question (#669): a lead of the human after a completed
+# trick, chosen beside Abstich, a side suit and a seat named, in both languages.
+func public_reading_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-reading.cfg"
+	table.learning_path = "user://interaction-reading-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var found := false
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			var view: Dictionary = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
+					and plays.size() >= 2 and view["current_trick"].is_empty() and int(view["tricks_played"]) >= 1:
+				found = true
+				break
+			if view["legal_actions"].is_empty():
+				break
+			table._act({"Act": "Pass" if view["legal_actions"].has("Pass") else view["legal_actions"][0]})
+		if found:
+			break
+	assert(found, "no lead after a trick in 400 seeds")
+	table._show()
+	var button: Button = entry.get_node("PublicReading")
+	assert(entry.visible and button.visible and not button.disabled)
+	assert(button.text == texts.tr_key("godot-live-reading-start"))
+	assert(entry.get_node("Abstich").visible)
+	var before := played_state(table)
+	button.pressed.emit()
+	var asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked is Dictionary and asked["kind"] == "PublicReading" and asked["id"] == null and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-reading-title")))
+	var suit := int(asked["candidates"][0]) / 8
+	var seat := "Hinterhand"
+	press(table, "%s · %s" % [table._suit_name(suit), table._seat_name(seat)])
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["id"]["opponent"] == seat and asked["public_reading"] == null and asked["response"] == null)
+	var names := {"seat": table._seat_name(seat), "suit": table._suit_name(suit)}
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-question-reading", names)))
+	press(table, texts.tr_key("godot-focus-reading-possible", names))
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["observation"] == null and asked["response"] != null and asked["public_reading"] != null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-reading-skat")))
+	assert(not dialogue.get_node("Text").text.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-reading-title")))
+	for key in ["godot-live-reading-start", "godot-live-reading-title", "godot-live-reading-select", "godot-live-response-reading-other", "godot-learning-public-reading"]:
+		assert(texts.tr_key(key, {"seat": "x", "kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-public-reading-" + lang + ".png")
+	await check_live_practice(table, asked, "PublicReading", lang)
+	table._history()
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-public-reading", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	table.get_node("History").hide()
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-reading.cfg", "user://interaction-reading-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
