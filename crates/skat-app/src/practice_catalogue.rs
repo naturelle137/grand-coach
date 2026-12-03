@@ -44,7 +44,7 @@ use skat_core::{
 };
 
 /// The bounded practice families. Independent of persisted training topics.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
     RemainingTrumpf,

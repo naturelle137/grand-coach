@@ -821,30 +821,44 @@ answer with an enumeration of all compatible distributions (possible,
 certain and absent occur, in several trump suits). The catalogue is
 unchanged; the app offers the position as described in the next section.
 
-## Fresh side-Ass practice session (#587)
+## Fresh practice session (#587, #642)
 
-After a settled answer or skip in a side-Ass catalogue session
-(`TrainingSession::fresh_side_ass`, adapter `start_fresh_side_ass`), Godot
-offers one fresh position in a Farbspiel suit no side-Ass catalogue case uses.
-It is never forced: the catalogue session continues unchanged without it. The
-position comes from `side_ass_position` with seed `7000 + 64 n` (`n` earlier
-fresh presentations in the history, so Next gives a disjoint deal window) and
-the first unused suit (rotated by `n`) that yields a position. The session
-reuses the catalogue's commands (answer unaided or with help, skip, retry,
-next) and the same exact feedback; its Retry shows the same position again,
-Next moves on. No observation step is offered.
+After a settled answer or skip in a catalogue session of one of six themes
+(`TrainingSession::fresh_position`, adapter `start_fresh_position`), Godot
+offers one fresh position of the same family. It is never forced: the
+catalogue session continues unchanged without it. Reserved validation never
+offers it.
 
-Answers are stored in the history's own `fresh` list (format 15; older files
-migrate unchanged). Each `FreshEntry` holds the `FreshSource` (seed, trump
-suit, `practice_deals::FRESH_REVISION`) and the catalogue's entry shape
-(question, action, assistance) with the fixed task ID `fresh-side-ass`. An
-entry reopens by regenerating its position; loading refuses an unknown
-revision, a position that no longer gives the stored question, a changed
-answer or any eligibility flag. Fresh entries never enter `focus`, so they
-are no catalogue exposure, no unseen changed case and no catalogue
-denominator. If no position is found (`LearningError::NoFreshPosition`), the
-window says so and the unchanged catalogue session stays. No efficacy or
-mastery claim.
+| Family | Generator | Task ID |
+| --- | --- | --- |
+| `SideCardVulnerability` | `side_ass_position`, in a Farbspiel suit no side-Ass catalogue case uses | `fresh-side-ass` |
+| `NullOvertaking` | `null_declarer_position` | `fresh-null-overtaking` |
+| `PartnerOvertaking` | `partner_overtaking_position` (any Farbspiel or Grand) | `fresh-partner-overtaking` |
+| `AugenBalance` | `augen_balance_position` | `fresh-augen-balance` |
+| `NextLead` | `next_lead_position` | `fresh-next-lead` |
+| `Druecken` | `druecken_position` | `fresh-druecken` |
+
+The seed is 7000 for a family's first fresh position, then 64 above the
+largest seed that family has presented, so Next gives a disjoint deal window.
+The side-Ass suit is the first unused one (rotated by the number of earlier
+side-Ass presentations) that yields a position. The session reuses the
+catalogue's commands (answer unaided or with help, skip, retry, next) and the
+same exact feedback; its Retry shows the same position again. No observation
+step is offered.
+
+Answers are stored in the history's own `fresh` list (format 15; format 16
+adds the five further families; older files migrate unchanged). Each
+`FreshEntry` holds the `FreshSource` (family, seed, trump suit,
+`practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,
+action, assistance) with the family's task ID; side-Ass sources are stored
+without a family, as before. An entry reopens by regenerating its position;
+loading refuses an unknown revision, a position that no longer gives the
+stored question, a changed answer or any eligibility flag. The revision covers
+all six generators; a test pins their first positions. Fresh entries never
+enter `focus`, so they are no catalogue exposure, no unseen changed case and
+no catalogue denominator. If no position is found
+(`LearningError::NoFreshPosition`), the window says so and the session stays;
+closing it returns to the unchanged game. No efficacy or mastery claim.
 
 ## Seeded fresh partner-overtaking positions (#600)
 
@@ -864,8 +878,7 @@ same position.
 The result is the `FreshPosition` of #584: the defender's permitted view, the
 overtaking question and the family; answer, seed and hidden cards are not
 stored. Tests compare all three answers with an enumeration of the compatible
-distributions. Sessions, learning history and the catalogue are unchanged;
-the module is not yet offered in the app.
+distributions. The app offers it in the [fresh practice session](#fresh-practice-session-587-642).
 
 ## Seeded fresh Null declarer-safety positions (#599)
 
@@ -885,8 +898,7 @@ question and the family; answer, seed and hidden cards are not stored. Tests
 compare all three answers (absent, possible, certain) with an enumeration of
 the compatible distributions; for the opening lead (about 43 million
 distributions) they enumerate every possible Skat, since the split of the
-other 20 cards never changes who can beat the card. Sessions, learning history
-and the catalogue are unchanged; the module is not yet offered in the app.
+other 20 cards never changes who can beat the card. The app offers it in the [fresh practice session](#fresh-practice-session-587-642).
 
 ## Seeded fresh Augen balance, next-lead and Drücken positions (#615)
 
@@ -914,8 +926,7 @@ acting seat's permitted view, the question and the family; answer, seed and
 hidden cards are not stored. Tests compare the answers over a fixed seed range
 with independent calculations (hand-written Augen values, trick winner by seat
 order, side suits left in the rest of the hand) and check that the answers,
-targets, seats and games vary. Sessions, learning history and the catalogue
-are unchanged; the module is not yet offered in the app.
+targets, seats and games vary. The app offers it in the [fresh practice session](#fresh-practice-session-587-642).
 
 ## Seeded fresh opposing-Trumpf and higher-Trumpf positions (#635)
 

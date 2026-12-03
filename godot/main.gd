@@ -290,7 +290,8 @@ func _training_error(result: String) -> bool:
 		return false
 	var parsed = JSON.parse_string(result)
 	if parsed is Dictionary and parsed.has("error"):
-		$TrainingWindow/Content/Error.text = texts.tr_key("focus-unavailable")
+		var none: bool = parsed["error"] is Dictionary and parsed["error"].get("Learning") == "NoFreshPosition"
+		$TrainingWindow/Content/Error.text = texts.tr_key("godot-focus-fresh-none" if none else "focus-unavailable")
 		return true
 	return false
 
@@ -401,17 +402,10 @@ func _focus_start(family: String) -> void:
 		focus_active = true
 		_training_show()
 
-# The fresh side-Ass position after a settled side-Ass answer (#587). When no
-# position is found the window says so and the catalogue session stays.
+# The fresh position offered after a settled catalogue answer (#587, #642).
+# When no position is found the window says so and the catalogue session stays.
 func _fresh_start() -> void:
-	var result: String = app.start_fresh_side_ass()
-	if result != "":
-		var parsed = JSON.parse_string(result)
-		var none: bool = parsed is Dictionary and parsed.get("error") is Dictionary and parsed["error"].get("Learning") == "NoFreshPosition"
-		_training_show()
-		$TrainingWindow/Content/Error.text = texts.tr_key("godot-focus-fresh-none" if none else "focus-unavailable")
-		return
-	$TrainingWindow/Content/Error.text = ""
+	_training_error(app.start_fresh_position())
 	_training_show()
 
 # "Practise this theme" from a review or debriefing moment: the catalogue
@@ -545,13 +539,14 @@ func _focus_show() -> void:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		for level in [["retrieval-visible", "VisibleAid"], ["retrieval-request", "RevealOnRequest"], ["retrieval-answer", "AnswerBeforeReveal"]]:
 			_focus_button(extra, level[0], {"Assistance": level[1]})
-	# After a side-Ass catalogue answer: a fresh deal in another trump suit, never forced.
+	# After a settled catalogue answer of a theme with a generator, never forced.
 	var fresh = view.get("fresh")
-	var offer: bool = settled and not observing and fresh == null and view["family"] == "SideCardVulnerability"
+	var offer: bool = view.get("fresh_offer", false)
+	var theme := "" if view["family"] == "SideCardVulnerability" else "-theme"
 	if offer:
 		var button := Button.new()
-		button.name = "FreshSideAss"
-		button.text = texts.tr_key("godot-focus-fresh-offer")
+		button.name = "FreshPosition"
+		button.text = texts.tr_key("godot-focus-fresh-offer" + theme)
 		button.pressed.connect(_fresh_start)
 		extra.add_child(button)
 	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
@@ -560,7 +555,7 @@ func _focus_show() -> void:
 		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
 	if offer:
-		lines.append(texts.tr_key("godot-focus-fresh-note"))
+		lines.append(texts.tr_key("godot-focus-fresh-note" + theme))
 	if pos["phase"] == "Reizen" or pos["phase"] == "Ansage" or pos["phase"] == "Druecken":
 		_focus_preplay_show(view, lines)
 		return

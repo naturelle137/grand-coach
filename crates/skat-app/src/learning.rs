@@ -34,8 +34,10 @@
 //! questions; format 12 adds the Null overtaking kind; format 13 adds the Null
 //! defender stay-under kind; format 14 adds the Augen balance kind; format 15 adds
 //! the fresh-position answers ([`crate::FreshEntry`]), kept apart from the
-//! catalogue entries (older files migrate unchanged); the next save writes
-//! version 15.
+//! catalogue entries; format 16 adds fresh positions of the Null overtaking,
+//! partner overtaking, Augen balance, next lead and Drücken themes, each
+//! naming its family (older files migrate unchanged); the next save writes
+//! version 16.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -53,10 +55,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 15;
+pub const LEARNING_FORMAT: u32 = 16;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 15] = [
+pub const LEARNING_FORMATS_READ: [u32; 16] = [
     1,
     2,
     3,
@@ -71,6 +73,7 @@ pub const LEARNING_FORMATS_READ: [u32; 15] = [
     12,
     13,
     14,
+    15,
     LEARNING_FORMAT,
 ];
 
@@ -441,7 +444,13 @@ impl LearningHistory {
         if self.format < 10 && !self.live_observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
-        if self.format < 15 && !self.fresh.is_empty() {
+        if self.format < 15 && !self.fresh.is_empty()
+            || self.format < 16
+                && self.fresh.iter().any(|e| {
+                    e.source.family
+                        != crate::practice_catalogue::PracticeFamily::SideCardVulnerability
+                })
+        {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 14
@@ -531,7 +540,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=14 => {
+            5..=15 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}

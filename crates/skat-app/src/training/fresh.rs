@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Fresh-position answers of the side-Ass theme (#587). A fresh position is
-//! not a catalogue case: its answers are stored apart from the catalogue
-//! entries, so they never count as catalogue exposure or as an unseen
-//! changed case. Seed, trump suit and generator revision reopen an entry.
+//! Answers to fresh positions (#587, #642): the side-Ass, Null declarer,
+//! partner overtaking, Augen balance, next lead and Drücken themes. A fresh
+//! position is not a catalogue case: its answers are stored apart from the
+//! catalogue entries, so they never count as catalogue exposure or as an
+//! unseen changed case. Family, seed, trump suit and generator revision
+//! reopen an entry.
 
 use std::collections::{HashMap, HashSet};
 
@@ -15,16 +17,50 @@ use super::{FocusAction, FocusEntry, FocusTask};
 use crate::learning::{AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::PracticeFamily;
 use crate::practice_deals::{FRESH_REVISION, FreshPosition, side_ass_position};
+use crate::practice_deals_more::{augen_balance_position, druecken_position, next_lead_position};
+use crate::practice_deals_null::null_declarer_position;
+use crate::practice_deals_partner::partner_overtaking_position;
 
-/// Task ID of every fresh side-Ass entry; the revision is the generator's.
-pub const FRESH_TASK_ID: &str = "fresh-side-ass";
+const SIDE_ASS: PracticeFamily = PracticeFamily::SideCardVulnerability;
+
+/// The families with a fresh position, and the task ID of their entries (the
+/// task version is the generator revision).
+const FRESH_TASKS: [(PracticeFamily, &str); 6] = [
+    (SIDE_ASS, "fresh-side-ass"),
+    (PracticeFamily::NullOvertaking, "fresh-null-overtaking"),
+    (
+        PracticeFamily::PartnerOvertaking,
+        "fresh-partner-overtaking",
+    ),
+    (PracticeFamily::AugenBalance, "fresh-augen-balance"),
+    (PracticeFamily::NextLead, "fresh-next-lead"),
+    (PracticeFamily::Druecken, "fresh-druecken"),
+];
+
+/// Whether a fresh position of `family` can be offered.
+pub(super) fn has_fresh(family: PracticeFamily) -> bool {
+    FRESH_TASKS.iter().any(|(f, _)| *f == family)
+}
+
+fn side_ass() -> PracticeFamily {
+    SIDE_ASS
+}
+
+fn is_side_ass(family: &PracticeFamily) -> bool {
+    *family == SIDE_ASS
+}
 
 /// What reopens a fresh position: the generator's arguments and revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FreshSource {
-    /// Seed of `practice_deals::side_ass_position`.
+    /// Theme, naming the generator. Not stored for the side-Ass theme, the
+    /// only one before format 16, so its entries stay as written.
+    #[serde(default = "side_ass", skip_serializing_if = "is_side_ass")]
+    pub family: PracticeFamily,
+    /// Seed of the family's generator.
     pub seed: u64,
-    /// The Farbspiel it was limited to.
+    /// The Farbspiel it was limited to; only the side-Ass and partner
+    /// overtaking generators take one.
     pub trump: Option<Suit>,
     /// Generator revision; an unknown one is unsupported, never substituted.
     pub revision: u16,
@@ -32,8 +68,9 @@ pub struct FreshSource {
 
 impl FreshSource {
     /// A source of the current generator revision.
-    pub fn new(seed: u64, trump: Option<Suit>) -> Self {
+    pub fn new(family: PracticeFamily, seed: u64, trump: Option<Suit>) -> Self {
         Self {
+            family,
             seed,
             trump,
             revision: FRESH_REVISION,
@@ -42,15 +79,29 @@ impl FreshSource {
 
     /// The position again; `None` for another revision or no position.
     pub fn reopen(&self) -> Option<FreshPosition> {
-        (self.revision == FRESH_REVISION)
-            .then(|| side_ass_position(self.seed, self.trump))
-            .flatten()
+        if self.revision != FRESH_REVISION {
+            return None;
+        }
+        let seed = self.seed;
+        match (self.family, self.trump) {
+            (SIDE_ASS, trump) => side_ass_position(seed, trump),
+            (PracticeFamily::PartnerOvertaking, trump) => partner_overtaking_position(seed, trump),
+            (PracticeFamily::NullOvertaking, None) => null_declarer_position(seed),
+            (PracticeFamily::AugenBalance, None) => augen_balance_position(seed),
+            (PracticeFamily::NextLead, None) => next_lead_position(seed),
+            (PracticeFamily::Druecken, None) => druecken_position(seed),
+            _ => None,
+        }
     }
 
     /// The task identity of this source's entries.
     pub fn task(&self) -> FocusTask {
+        let id = FRESH_TASKS
+            .iter()
+            .find(|(f, _)| *f == self.family)
+            .map_or("fresh-unsupported", |(_, id)| id);
         FocusTask {
-            id: FRESH_TASK_ID.into(),
+            id: id.into(),
             version: self.revision,
         }
     }
@@ -120,8 +171,7 @@ impl LearningHistory {
             .or_insert_with(|| e.source.reopen())
             .as_ref()
             .ok_or(LearningError::InvalidProvenance)?;
-        if fresh.family() != PracticeFamily::SideCardVulnerability
-            || fresh.position().question() != entry.question
+        if fresh.position().question() != entry.question
             || entry.task != e.source.task()
             || entry.eligible
             || entry.validation.is_some()
