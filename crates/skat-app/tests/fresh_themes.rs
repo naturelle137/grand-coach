@@ -92,17 +92,19 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
             own[0].entry.question
         );
     }
-    // Format 15 knows only side-Ass entries; a swapped family is refused.
-    let mut old = value.clone();
-    old["format"] = 15.into();
-    assert!(load(&old).is_none());
+    // Formats 15 and 16 know only side-Ass entries; a swapped family is refused.
+    for format in [15, 16] {
+        let mut old = value.clone();
+        old["format"] = format.into();
+        assert!(load(&old).is_none());
+    }
     let mut swapped = value.clone();
     swapped["fresh"][0]["source"]["family"] = "NextLead".into();
     assert!(load(&swapped).is_none());
 }
 
 #[test]
-fn a_format_15_side_ass_history_migrates_without_loss() {
+fn an_older_side_ass_history_migrates_without_loss() {
     let mut h = LearningHistory::new();
     let mut s = settled(F::SideCardVulnerability, &mut h)
         .fresh_position(&mut h)
@@ -113,8 +115,10 @@ fn a_format_15_side_ass_history_migrates_without_loss() {
         v["fresh"][0]["source"].get("family").is_none(),
         "side-Ass entries keep their stored form"
     );
-    v["format"] = 15.into();
-    assert_eq!(load(&v).expect("migrates"), h);
+    for format in [15, 16] {
+        v["format"] = format.into();
+        assert_eq!(load(&v).expect("migrates"), h);
+    }
 }
 
 /// A seed's meaning is stored history: a changed position needs a new

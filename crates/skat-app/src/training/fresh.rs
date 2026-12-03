@@ -54,7 +54,7 @@ fn is_side_ass(family: &PracticeFamily) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FreshSource {
     /// Theme, naming the generator. Not stored for the side-Ass theme, the
-    /// only one before format 16, so its entries stay as written.
+    /// only one before format 17, so its entries stay as written.
     #[serde(default = "side_ass", skip_serializing_if = "is_side_ass")]
     pub family: PracticeFamily,
     /// Seed of the family's generator.

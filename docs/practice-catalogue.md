@@ -846,7 +846,7 @@ catalogue's commands (answer unaided or with help, skip, retry, next) and the
 same exact feedback; its Retry shows the same position again. No observation
 step is offered.
 
-Answers are stored in the history's own `fresh` list (format 15; format 16
+Answers are stored in the history's own `fresh` list (format 15; format 17
 adds the five further families; older files migrate unchanged). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
 `practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,

@@ -34,10 +34,10 @@
 //! questions; format 12 adds the Null overtaking kind; format 13 adds the Null
 //! defender stay-under kind; format 14 adds the Augen balance kind; format 15 adds
 //! the fresh-position answers ([`crate::FreshEntry`]), kept apart from the
-//! catalogue entries; format 16 adds fresh positions of the Null overtaking,
-//! partner overtaking, Augen balance, next lead and Drücken themes, each
-//! naming its family (older files migrate unchanged); the next save writes
-//! version 16.
+//! catalogue entries; format 16 adds the Null suit-exposure kind of live
+//! questions; format 17 adds fresh positions of the Null overtaking, partner
+//! overtaking, Augen balance, next lead and Drücken themes, each naming its
+//! family (older files migrate unchanged); the next save writes version 17.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -55,10 +55,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 16;
+pub const LEARNING_FORMAT: u32 = 17;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 16] = [
+pub const LEARNING_FORMATS_READ: [u32; 17] = [
     1,
     2,
     3,
@@ -74,6 +74,7 @@ pub const LEARNING_FORMATS_READ: [u32; 16] = [
     13,
     14,
     15,
+    16,
     LEARNING_FORMAT,
 ];
 
@@ -445,11 +446,19 @@ impl LearningHistory {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 15 && !self.fresh.is_empty()
-            || self.format < 16
+            || self.format < 17
                 && self.fresh.iter().any(|e| {
                     e.source.family
                         != crate::practice_catalogue::PracticeFamily::SideCardVulnerability
                 })
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 16
+            && self
+                .live_abstich
+                .iter()
+                .any(|e| e.observation.id.kind == crate::LiveKind::NullExposure)
         {
             return Err(LearningError::InvalidProvenance);
         }
@@ -540,7 +549,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=15 => {
+            5..=16 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -699,6 +708,7 @@ impl LearningHistory {
             null_stay_observation_responses: self
                 .live_observation_counts(crate::LiveKind::NullStay),
             live_null_stay: self.live_null_stay_summary().map(|r| r.1),
+            live_null_exposure: self.live_null_exposure_summary().map(|r| r.1),
             rows,
             totals,
             responses,
@@ -1003,6 +1013,10 @@ pub struct LearningSummary {
     /// denominators, counts only (#568).
     #[serde(default)]
     pub live_null_stay: [crate::MechanismCounts; 2],
+    /// Live Null suit-exposure answers: unaided, then assisted; own
+    /// denominators, counts only (#658).
+    #[serde(default)]
+    pub live_null_exposure: [crate::MechanismCounts; 2],
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.
