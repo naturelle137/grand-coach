@@ -544,7 +544,7 @@ impl Adapter {
             "family": view.family, "number": view.number, "count": view.count,
             "expected": view.feedback.as_ref().and_then(skat_app::focus_expected),
             "feedback": view.feedback, "settled": view.settled,
-            "observation": view.observation});
+            "observation": view.observation, "fresh_offer": view.fresh_offer});
         // Only a fresh position names its source; catalogue views stay as before.
         if let Some(source) = view.fresh {
             json["fresh"] = serde_json::json!(source);

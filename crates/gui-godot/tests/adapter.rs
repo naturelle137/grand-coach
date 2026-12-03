@@ -3178,6 +3178,12 @@ fn fresh_registered_families_reopen_through_adapter() {
         adapter.start_focus(&format!("\"{family}\"")).unwrap();
         assert!(adapter.start_fresh_position().is_err());
         adapter.focus_command_json(r#""Skip""#).unwrap();
+        assert!(
+            adapter
+                .focus_view_json()
+                .unwrap()
+                .contains(r#""fresh_offer":true"#)
+        );
         adapter.start_fresh_position().unwrap();
         let view: serde_json::Value =
             serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
