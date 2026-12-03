@@ -296,7 +296,8 @@ Abstich, evidence compared with the enumeration of every compatible
 distribution on late positions and in 1,500 seeded random games, help, skip,
 return, stale commands, hidden-deal substitution, persistence and migration,
 and the played-trick comparison), `crates/gui-godot/tests/adapter.rs` and
-`godot/tests/interaction.gd` `partner_lead_flow` (German and English).
+`godot/tests/interaction.gd` `partner_lead_flow` (German and English;
+screenshots: [German](screenshots/pr-659/partner-lead-de.png), [English](screenshots/pr-659/partner-lead-en.png)).
 
 ## Looking back at the played trick (#558)
 
