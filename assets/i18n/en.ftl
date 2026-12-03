@@ -1466,3 +1466,6 @@ godot-live-response-partner-lead-other = Differs from what the analysis shows fo
 godot-learning-partner-lead = Live question whether the partner can take the lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 godot-compare-partner-lead-yes = Your partner took the trick.
 godot-compare-partner-lead-no = Your partner did not take the trick.
+
+godot-focus-fresh-family-offer = Fresh position in the same theme
+godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.

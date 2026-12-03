@@ -1466,3 +1466,6 @@ godot-live-response-partner-lead-other = Weicht von dem ab, was die Analyse für
 godot-learning-partner-lead = Live-Frage, ob der Partner das Anspiel nehmen kann ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 godot-compare-partner-lead-yes = Dein Partner hat den Stich genommen.
 godot-compare-partner-lead-no = Dein Partner hat den Stich nicht genommen.
+
+godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
+godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.

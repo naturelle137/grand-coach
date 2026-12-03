@@ -46,6 +46,7 @@ var focus_active := false
 var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
 var FOCUS_FAMILIES := {}
+var FRESH_FAMILIES := {}
 var discard_selection: Array[int] = []
 var display_scale := 1.0
 var augen_held := false
@@ -244,6 +245,7 @@ func _ready() -> void:
 	$TrainingWindow/Content/Controls/Next.pressed.connect(_training_command.bind("Next"))
 	for entry in JSON.parse_string(app.focus_families()):
 		FOCUS_FAMILIES[entry["family"]] = entry["text"]
+		FRESH_FAMILIES[entry["family"]] = entry["fresh"]
 	for family in FOCUS_FAMILIES:
 		var button := Button.new()
 		button.name = family
@@ -403,7 +405,7 @@ func _focus_start(family: String) -> void:
 		focus_active = true
 		_training_show()
 
-# The fresh side-Ass position after a settled side-Ass answer (#587). When no
+# The fresh position after a settled catalogue answer. When no
 # position is found the window says so and the catalogue session stays.
 func _fresh_start() -> void:
 	var result: String = app.start_fresh_side_ass()
@@ -547,13 +549,13 @@ func _focus_show() -> void:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		for level in [["retrieval-visible", "VisibleAid"], ["retrieval-request", "RevealOnRequest"], ["retrieval-answer", "AnswerBeforeReveal"]]:
 			_focus_button(extra, level[0], {"Assistance": level[1]})
-	# After a side-Ass catalogue answer: a fresh deal in another trump suit, never forced.
+	# Offer a registered fresh deal after a catalogue answer, never forced.
 	var fresh = view.get("fresh")
-	var offer: bool = settled and not observing and fresh == null and view["family"] == "SideCardVulnerability"
+	var offer: bool = settled and not observing and fresh == null and FRESH_FAMILIES.get(view["family"], false)
 	if offer:
 		var button := Button.new()
 		button.name = "FreshSideAss"
-		button.text = texts.tr_key("godot-focus-fresh-offer")
+		button.text = texts.tr_key("godot-focus-fresh-offer" if view["family"] == "SideCardVulnerability" else "godot-focus-fresh-family-offer")
 		button.pressed.connect(_fresh_start)
 		extra.add_child(button)
 	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
@@ -562,7 +564,7 @@ func _focus_show() -> void:
 		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
 	if offer:
-		lines.append(texts.tr_key("godot-focus-fresh-note"))
+		lines.append(texts.tr_key("godot-focus-fresh-note" if view["family"] == "SideCardVulnerability" else "godot-focus-fresh-family-note"))
 	if pos["phase"] == "Reizen" or pos["phase"] == "Ansage" or pos["phase"] == "Druecken":
 		_focus_preplay_show(view, lines)
 		return

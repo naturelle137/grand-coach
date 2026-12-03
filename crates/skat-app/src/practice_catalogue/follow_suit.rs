@@ -18,6 +18,7 @@ pub(super) const ENTRY: Entry = Entry {
         "follow-suit.transfer",
     ],
     seed_base: 576,
+    fresh: None,
     definition: Some(definition),
 };
 use serde::{Deserialize, Serialize};

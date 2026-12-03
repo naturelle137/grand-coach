@@ -18,6 +18,10 @@ pub(super) const ENTRY: Entry = Entry {
         "trumpf-range.transfer",
     ],
     seed_base: 584,
+    fresh: Some((
+        "fresh-trumpf-range",
+        crate::practice_deals_ranges::trumpf_range_position,
+    )),
     definition: Some(|i, d| PracticeCase { index: i }.trumpf_range_definition(d)),
 };
 use skat_analysis::mechanism::declarer_trumpf;
