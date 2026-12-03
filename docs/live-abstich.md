@@ -187,9 +187,44 @@ declarer without a known Skat, unsupported modes, hidden-deal substitution,
 persistence and migration), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `augen_flow` (German and English).
 
+## Can a low lead be undercut? (#658)
+
+A seventh question (`LiveKind::NullExposure`) is asked of the non-Ouvert Null
+declarer before a lead (in Null this is the first trick, as a declarer who
+takes a trick has lost): for a held suit the learner picks, can a defender hold
+an unseen card lower than every own card of that suit - possible, certain or
+absent? Entry is a separate command, `Command::StartLiveNullExposure`, beside
+`StartLiveAbstich`, which keeps asking the overtaking question of #557; Godot
+offers both entries and neither is shown automatically. The candidates are one
+per held suit, its lowest own card, which is the identity's card; Godot labels
+them by suit. Other cards, positions and modes are not accepted (the entry then
+asks the default question of the decision). Selection, help, skip, return,
+stale-command refusal and privacy are those above; the answers are the three
+conditional ones. The exact result is
+`skat_analysis::null_exposure::null_low_lead_exposure` (#597) on the
+declarer's permitted view, including an unknown Skat, never a sample. The
+identity's target is the declarer. It says nothing about the third seat's reply,
+later tricks or the game, and recommends no card. No catalogue observation names
+the finding, so the observation step is omitted. The practice offer after
+settlement is the `NullExposure` family. Recording replays do not offer it, and
+egui has no entry.
+
+History format 16 adds the kind with its own summary
+(`LearningHistory::live_null_exposure_summary`,
+`LearningSummary::live_null_exposure`) and denominators; older files migrate
+unchanged and cannot contain the kind. Godot shows one overview line per row
+without percentages. The look back at the played trick covers it: the event
+occurred when a defender played a card of the suit below the card led.
+
+It is checked in `live_abstich_tests.rs` (`live_null_exposure_*`: fixtures,
+seeded Hand and Skat-taking first leads against an enumeration of every
+possible Skat, help/skip/return/stale, hidden-deal substitution, comparison,
+persistence and migration), `crates/gui-godot/tests/adapter.rs` and
+`godot/tests/interaction.gd` `null_exposure_flow` (German and English).
+
 ## Can a later defender beat the card? (#656)
 
-A seventh question (`LiveKind::TrickSafety`) is asked of the declarer at the
+Another question (`LiveKind::TrickSafety`) is asked of the declarer at the
 first or second seat of a non-Ouvert Farbspiel or Grand trick, for a legal
 hypothetical card that takes the trick so far: can a defender playing later
 still beat it, by a higher card of the led class or by Stechen - possible,
@@ -212,7 +247,7 @@ other mode are unsupported. The practice offer after settlement is the
 `TrickSafety` family. The played-trick comparison reports whether a defender
 took the trick (a possibility that did not occur is not refuted).
 
-History format 16 adds the `TrickSafety` kind with its own summary
+History format 17 adds the `TrickSafety` kind with its own summary
 (`LearningHistory::live_trick_safety_summary`, `LearningSummary::live_trick_safety`)
 and denominators; older files migrate unchanged and cannot contain the kind.
 egui offers no answer buttons.
@@ -235,7 +270,7 @@ learner's answer and its category, the evidence the question had, the trick as
 played (seats and cards) and its winner, and whether what the question asked
 about occurred: the named seat played a Trumpf (Abstich), took the trick from
 the declarer (partner overtaking), the winner is the exact next leader (next
-lead) or a defender took the Null declarer's trick or the Null declarer stayed under a defender's card. If any other action is
+lead), a defender took the Null declarer's trick, the Null declarer stayed under a defender's card or a defender played a lower card of the led Null suit. If any other action is
 played, nothing is offered; unsettled, skipped and unsupported questions,
 practice, training, God Mode, open display and recordings never create one.
 
