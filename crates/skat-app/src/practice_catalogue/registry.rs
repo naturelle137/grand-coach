@@ -9,6 +9,9 @@
 //! early transfer cases keep their entries here. To add a family, see
 //! `docs/practice-catalogue.md#adding-a-family`.
 use super::*;
+use crate::practice_deals::FreshPosition;
+use crate::practice_deals_public::public_following_position;
+use crate::practice_deals_safety::{partner_lead_position, trick_safety_position};
 
 /// One run of consecutive public cases of a family.
 pub(super) struct Entry {
@@ -47,6 +50,21 @@ const fn entry(
 }
 
 use PracticeFamily as F;
+
+/// Generator of a family's fresh position from a seed.
+pub(crate) type FreshGenerator = fn(u64) -> Option<FreshPosition>;
+
+/// The families offering a seeded fresh position besides the side-Ass theme
+/// (whose generator also takes a trump suit, see `training/fresh.rs`): task
+/// ID of their entries and generator.
+pub(crate) fn fresh_registration(family: PracticeFamily) -> Option<(&'static str, FreshGenerator)> {
+    Some(match family {
+        F::PublicReading => ("fresh-public-reading", public_following_position),
+        F::TrickSafety => ("fresh-trick-safety", trick_safety_position),
+        F::PartnerLead => ("fresh-partner-lead", partner_lead_position),
+        _ => return None,
+    })
+}
 
 /// Entries in case order. Append new families at the end.
 pub(super) const ENTRIES: &[Entry] = &[

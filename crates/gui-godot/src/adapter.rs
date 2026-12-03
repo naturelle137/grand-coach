@@ -459,15 +459,15 @@ impl Adapter {
         Ok(())
     }
 
-    /// Offers a fresh side-Ass position after a settled side-Ass catalogue
-    /// session, in a trump suit that session did not use. Refused without
+    /// Offers a registered fresh position after a settled catalogue answer.
+    /// Side-Ass uses a trump suit that session did not use. Refused without
     /// changing anything otherwise, and when no position is found
     /// (`Learning(NoFreshPosition)`); the catalogue session then stays.
-    pub fn start_fresh_side_ass(&mut self) -> Result<(), AdapterError> {
+    pub fn start_fresh_position(&mut self) -> Result<(), AdapterError> {
         let training = self.training.as_ref().ok_or(AdapterError::NoTraining)?;
         let fresh = training
             .session
-            .fresh_side_ass(&mut self.learning.history)
+            .fresh_position(&mut self.learning.history)
             .map_err(AdapterError::Learning)?;
         let previous = std::mem::replace(
             &mut self.training.as_mut().expect("training exists").session,

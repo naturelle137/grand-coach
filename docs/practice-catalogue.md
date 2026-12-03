@@ -824,11 +824,12 @@ unchanged; the app offers the position as described in the next section.
 ## Fresh side-Ass practice session (#587)
 
 After a settled answer or skip in a side-Ass catalogue session
-(`TrainingSession::fresh_side_ass`, adapter `start_fresh_side_ass`), Godot
+(`TrainingSession::fresh_position`, adapter
+`start_fresh_position`), Godot
 offers one fresh position in a Farbspiel suit no side-Ass catalogue case uses.
 It is never forced: the catalogue session continues unchanged without it. The
 position comes from `side_ass_position` with seed `7000 + 64 n` (`n` earlier
-fresh presentations in the history, so Next gives a disjoint deal window) and
+side-Ass fresh presentations in the history, so Next gives a disjoint deal window) and
 the first unused suit (rotated by `n`) that yields a position. The session
 reuses the catalogue's commands (answer unaided or with help, skip, retry,
 next) and the same exact feedback; its Retry shows the same position again,
@@ -1008,8 +1009,8 @@ the `FreshPosition` of #584: the acting seat's permitted view, the question and
 the family; answer, seed and hidden cards are not stored. Tests compare the
 public and own-card answers over a fixed seed range with a plain enumeration of
 every compatible distribution (Skat or discard as an unknown place) and check
-that games, suits, seats and answers vary. Sessions, learning history and the
-catalogue are unchanged; the module is not yet offered in the app.
+that games, suits, seats and answers vary. The catalogue is unchanged; the app offers
+`public_following_position` (see #655 below), `sharpened_position` not yet.
 
 ## Seeded fresh trick-news and follow-suit positions (#638)
 
@@ -1054,5 +1055,17 @@ the family; answer, seed and hidden cards are not stored. Tests compare the
 answers over a fixed seed range with an independent enumeration of the
 compatible distributions (higher card or Stechen by later defenders; every
 legal pair of plays of the two later seats) and check that the answers, ways
-of beating, trick positions and seats vary. Sessions, learning history and the
-catalogue are unchanged; the module is not yet offered in the app.
+of beating, trick positions and seats vary.
+
+## Fresh sessions for public reading, trick safety and partner lead (#655)
+
+After a settled answer or skip in a `PublicReading`, `TrickSafety` or
+`PartnerLead` catalogue session, Godot offers (never forces) a fresh position
+of the same family through the session of #587, with the generators above
+(`public_following_position` for public reading). A family is registered in
+`fresh_registration` of the family registry. Its entries sit in the same
+`fresh` list and add the family to seed, revision and question (format 17;
+side-Ass entries stay as written, older files migrate unchanged). They never
+count as catalogue exposure or unseen changed cases. Each presentation of a
+family moves its seed on by one window. Without a position the window says so
+and the current session stays.

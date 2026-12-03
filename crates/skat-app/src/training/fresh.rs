@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Fresh-position answers of the side-Ass theme (#587). A fresh position is
+//! Fresh-position answers. A fresh position is
 //! not a catalogue case: its answers are stored apart from the catalogue
 //! entries, so they never count as catalogue exposure or as an unseen
-//! changed case. Seed, trump suit and generator revision reopen an entry.
+//! changed case. Family, seed, generator arguments and revision reopen an entry.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,7 +13,7 @@ use skat_core::Suit;
 use super::focus::action_fits;
 use super::{FocusAction, FocusEntry, FocusTask};
 use crate::learning::{AttemptKind, LearningError, LearningHistory};
-use crate::practice_catalogue::PracticeFamily;
+use crate::practice_catalogue::{PracticeFamily, fresh_registration};
 use crate::practice_deals::{FRESH_REVISION, FreshPosition, side_ass_position};
 
 /// Task ID of every fresh side-Ass entry; the revision is the generator's.
@@ -22,7 +22,11 @@ pub const FRESH_TASK_ID: &str = "fresh-side-ass";
 /// What reopens a fresh position: the generator's arguments and revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FreshSource {
-    /// Seed of `practice_deals::side_ass_position`.
+    /// Family of a registered generator (format 17); absent for the side-Ass
+    /// theme, whose entries stay as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<PracticeFamily>,
+    /// Seed of the generator.
     pub seed: u64,
     /// The Farbspiel it was limited to.
     pub trump: Option<Suit>,
@@ -34,23 +38,45 @@ impl FreshSource {
     /// A source of the current generator revision.
     pub fn new(seed: u64, trump: Option<Suit>) -> Self {
         Self {
+            family: None,
             seed,
             trump,
             revision: FRESH_REVISION,
         }
     }
 
+    /// A source for a registered family generator.
+    pub fn for_family(seed: u64, family: PracticeFamily) -> Self {
+        Self {
+            family: Some(family),
+            seed,
+            trump: None,
+            revision: FRESH_REVISION,
+        }
+    }
+
     /// The position again; `None` for another revision or no position.
     pub fn reopen(&self) -> Option<FreshPosition> {
-        (self.revision == FRESH_REVISION)
-            .then(|| side_ass_position(self.seed, self.trump))
-            .flatten()
+        if self.revision != FRESH_REVISION {
+            return None;
+        }
+        match self.family {
+            None => side_ass_position(self.seed, self.trump),
+            Some(family) if self.trump.is_none() => fresh_registration(family)?.1(self.seed),
+            _ => None,
+        }
     }
 
     /// The task identity of this source's entries.
     pub fn task(&self) -> FocusTask {
         FocusTask {
-            id: FRESH_TASK_ID.into(),
+            // An unregistered family never reopens, so its ID is never stored.
+            id: self
+                .family
+                .map_or(FRESH_TASK_ID, |f| {
+                    fresh_registration(f).map_or("fresh-unsupported", |r| r.0)
+                })
+                .into(),
             version: self.revision,
         }
     }
@@ -120,7 +146,10 @@ impl LearningHistory {
             .or_insert_with(|| e.source.reopen())
             .as_ref()
             .ok_or(LearningError::InvalidProvenance)?;
-        if fresh.family() != PracticeFamily::SideCardVulnerability
+        if fresh.family()
+            != e.source
+                .family
+                .unwrap_or(PracticeFamily::SideCardVulnerability)
             || fresh.position().question() != entry.question
             || entry.task != e.source.task()
             || entry.eligible

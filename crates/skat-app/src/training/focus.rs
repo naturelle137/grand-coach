@@ -15,6 +15,7 @@ use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
     CaseRole, Certainty, DiscardFact, Facet, HandFact, Mechanism, Observation, PRACTICE_CASES,
     PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
+    fresh_registration,
 };
 use skat_analysis::following::Following;
 use skat_analysis::mechanism::{NextLead, Overtaking, Staying};
@@ -197,6 +198,8 @@ pub struct FocusView {
     pub observation: Option<ObservationView>,
     /// A fresh position of the generator, not a catalogue case.
     pub fresh: Option<FreshSource>,
+    /// A fresh position of this family may be offered now.
+    pub fresh_offer: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -648,10 +651,37 @@ impl FocusSession {
         }
     }
 
-    /// The source of the next fresh position after `previous` presentations:
-    /// disjoint deal windows and a trump suit no catalogue case of the
-    /// family uses; `None` when every suit is used or no deal gives one.
-    fn next_source(history: &LearningHistory) -> Option<FreshSource> {
+    /// Whether a fresh position may be offered after this presentation.
+    fn offers_fresh(&self) -> bool {
+        self.fresh.is_none()
+            && (self.family == PracticeFamily::SideCardVulnerability
+                || fresh_registration(self.family).is_some())
+            && self.entry.validation.is_none()
+            && self.settled
+            && !self.observing
+    }
+
+    /// Use disjoint deal windows per family; side-Ass also uses an unused suit.
+    fn next_source(history: &LearningHistory, family: PracticeFamily) -> Option<FreshSource> {
+        let n = history
+            .fresh
+            .iter()
+            .filter(|e| {
+                e.source
+                    .family
+                    .unwrap_or(PracticeFamily::SideCardVulnerability)
+                    == family
+                    && matches!(e.entry.action, FocusAction::Presented)
+            })
+            .count();
+        if family != PracticeFamily::SideCardVulnerability {
+            fresh_registration(family)?;
+            let source = FreshSource::for_family(
+                FRESH_SEED_BASE + (n as u64) * crate::practice_deals::ATTEMPTS,
+                family,
+            );
+            return source.reopen().map(|_| source);
+        }
         let used: Vec<_> = PRACTICE_CASES
             .into_iter()
             .filter(|c| c.family() == Some(PracticeFamily::SideCardVulnerability))
@@ -665,11 +695,6 @@ impl FocusSession {
             .into_iter()
             .filter(|s| !used.contains(s))
             .collect();
-        let n = history
-            .fresh
-            .iter()
-            .filter(|e| matches!(e.entry.action, FocusAction::Presented))
-            .count();
         (0..suits.len()).find_map(|i| {
             let source = FreshSource::new(
                 FRESH_SEED_BASE + (n as u64) * crate::practice_deals::ATTEMPTS,
@@ -722,22 +747,18 @@ impl TrainingSession {
         })
     }
 
-    /// The fresh side-Ass position offered after a settled side-Ass catalogue
-    /// session: a trump suit that session did not use. Never forced; refused
-    /// without changing anything unless the session is settled, `None`-free.
-    pub fn fresh_side_ass(&self, history: &mut LearningHistory) -> Result<Self, LearningError> {
+    /// The fresh position offered after a settled catalogue answer of a
+    /// theme with a generator (side Ass: in a trump suit the catalogue did not
+    /// use). Never forced; refused without changing anything otherwise.
+    pub fn fresh_position(&self, history: &mut LearningHistory) -> Result<Self, LearningError> {
         let TrainingMode::Catalogue(s) = &self.mode else {
             return Err(LearningError::InvalidContext);
         };
-        if s.fresh.is_some()
-            || s.family != PracticeFamily::SideCardVulnerability
-            || s.entry.validation.is_some()
-            || !s.settled
-            || s.observing
-        {
+        if !s.offers_fresh() {
             return Err(LearningError::InvalidContext);
         }
-        let source = FocusSession::next_source(history).ok_or(LearningError::NoFreshPosition)?;
+        let source =
+            FocusSession::next_source(history, s.family).ok_or(LearningError::NoFreshPosition)?;
         let focus = FocusSession::present_fresh(source, s.entry.assistance, history)?;
         Ok(Self {
             mode: TrainingMode::Catalogue(focus),
@@ -795,6 +816,7 @@ impl TrainingSession {
             feedback: s.revealed.then(|| s.position.feedback()),
             settled: s.settled && !s.observing,
             fresh: s.fresh,
+            fresh_offer: s.offers_fresh(),
         })
     }
 
@@ -891,7 +913,8 @@ impl TrainingSession {
                 }
                 if let Some(source) = s.fresh {
                     let source = if command == FocusCommand::Next {
-                        FocusSession::next_source(history).ok_or(LearningError::NoFreshPosition)?
+                        FocusSession::next_source(history, s.family)
+                            .ok_or(LearningError::NoFreshPosition)?
                     } else {
                         source
                     };

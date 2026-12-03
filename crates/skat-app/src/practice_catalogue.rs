@@ -19,6 +19,7 @@ mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
 pub use registry::families;
+pub(crate) use registry::fresh_registration;
 use registry::{CASE_COUNT, Entry};
 pub use reserved::{RESERVED_CASES, ValidationSet};
 pub use trick_safety::{Facet, SafetyAspect, SafetyFacts};
@@ -44,7 +45,7 @@ use skat_core::{
 };
 
 /// The bounded practice families. Independent of persisted training topics.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
     RemainingTrumpf,
