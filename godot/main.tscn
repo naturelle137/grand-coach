@@ -298,6 +298,10 @@ layout_mode = 2
 visible = false
 layout_mode = 2
 
+[node name="TrumpfRange" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
 [node name="NullExposure" type="Button" parent="Layout/DialogueEntry"]
 visible = false
 layout_mode = 2

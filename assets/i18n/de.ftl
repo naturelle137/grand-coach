@@ -1488,6 +1488,16 @@ godot-live-target-choice-declarer = Alleinspieler: { $threshold } Augen
 godot-live-target-choice-defenders = Gegenspieler: { $threshold } Augen
 godot-live-response-target-other = Weicht von dem ab, was die Zählgrenze zeigt
 godot-learning-augen-target = Live-Frage nach einem Augenziel vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Zählgrenze, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-live-range-start = Trumpf-Spanne der anderen bedenken
+godot-live-range-title = Live-Frage: Trumpf-Spanne von Alleinspieler oder Partner
+godot-live-range-select = Wähle selbst, wessen Trumpf und welches Ende der Spanne:
+godot-live-range-choice-declarer-smallest = Alleinspieler: mindestens
+godot-live-range-choice-declarer-largest = Alleinspieler: höchstens
+godot-live-range-choice-partner-smallest = Partner: mindestens
+godot-live-range-choice-partner-largest = Partner: höchstens
+godot-live-range-amount = Anzahl Trumpf
+godot-live-response-range-other = Weicht von der exakten Anzahl über alle passenden Verteilungen ab
+godot-learning-trumpf-range = Live-Frage nach der Trumpf-Spanne vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 
 godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
