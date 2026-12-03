@@ -506,8 +506,11 @@ func _focus_show() -> void:
 					choice.text = texts.tr_key("godot-focus-next-lead-choice", {"seat": _seat_name(leader), "position": _next_lead_position(position)})
 					choice.pressed.connect(_training_command.bind({"Answer": {"NextLead": {"leader": leader, "declarer_position": position}}}))
 					extra.add_child(choice)
-		if question.has("NullOvertake") or question.has("NullExposure"):
+		if question.has("NullOvertake"):
 			for choice in [["godot-focus-null-overtake-possible", "Possible"], ["godot-focus-null-overtake-certain", "Certain"], ["godot-focus-null-overtake-absent", "Absent"]]:
+				_focus_button(extra, choice[0], {"Answer": choice[1]})
+		if question.has("NullExposure"):
+			for choice in [["godot-focus-null-exposure-possible", "Possible"], ["godot-focus-null-exposure-certain", "Certain"], ["godot-focus-null-exposure-absent", "Absent"]]:
 				_focus_button(extra, choice[0], {"Answer": choice[1]})
 		if question.has("NullStay"):
 			for choice in [["godot-focus-null-stay-possible", "Possible"], ["godot-focus-null-stay-certain", "Certain"], ["godot-focus-null-stay-absent", "Absent"]]:

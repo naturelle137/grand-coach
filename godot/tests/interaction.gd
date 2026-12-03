@@ -278,6 +278,9 @@ func fresh_themes_flow(lang: String) -> void:
 		assert(focus["fresh"] != null and focus["family"] == family and focus["feedback"] == null and not focus["settled"])
 		assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
 		assert(error.text == "" and extra.find_child("FreshPosition", false, false) == null)
+		if family == "NullExposure":
+			for key in ["possible", "certain", "absent"]:
+				assert(extra.get_children().any(func(b): return b is Button and b.text == tr.tr_key("godot-focus-null-exposure-" + key)))
 		if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
 			await process_frame
 			await RenderingServer.frame_post_draw
