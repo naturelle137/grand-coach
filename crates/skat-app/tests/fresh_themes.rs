@@ -8,12 +8,16 @@ use skat_app::{
     TrainingSession, focus_expected,
 };
 
-const THEMES: [(F, &str); 5] = [
+const THEMES: [(F, &str); 9] = [
     (F::NullOvertaking, "fresh-null-overtaking"),
     (F::PartnerOvertaking, "fresh-partner-overtaking"),
     (F::AugenBalance, "fresh-augen-balance"),
     (F::NextLead, "fresh-next-lead"),
     (F::Druecken, "fresh-druecken"),
+    (F::NullDefender, "fresh-null-defender"),
+    (F::NullExposure, "fresh-null-exposure"),
+    (F::TrickNews, "fresh-trick-news"),
+    (F::FollowSuit, "fresh-follow-suit"),
 ];
 
 fn settled(family: F, h: &mut LearningHistory) -> TrainingSession {
@@ -131,8 +135,16 @@ fn first_position_of_each_theme_is_pinned() {
             serde_json::to_string(&view.entry.question).unwrap()
         })
         .collect();
-    assert_eq!(questions, PINNED);
+    assert_eq!(&questions[..5], PINNED);
+    assert_eq!(&questions[5..], NEW_PINNED);
 }
+
+const NEW_PINNED: [&str; 4] = [
+    r#"{"NullStay":{"action":{"Play":11}}}"#,
+    r#"{"NullExposure":{"suit":"Herz"}}"#,
+    r#"{"TrickNews":{"completed":8}}"#,
+    r#"{"FollowSuit":{"suit":"Karo","seat":"Vorhand"}}"#,
+];
 
 const PINNED: [&str; 5] = [
     r#"{"NullOvertake":{"action":{"Play":1}}}"#,

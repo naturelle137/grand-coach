@@ -823,7 +823,7 @@ unchanged; the app offers the position as described in the next section.
 
 ## Fresh practice session (#587, #642)
 
-After a settled answer or skip in a catalogue session of one of six themes
+After a settled answer or skip in a catalogue session of one of ten themes
 (`TrainingSession::fresh_position`, adapter `start_fresh_position`), Godot
 offers one fresh position of the same family. It is never forced: the
 catalogue session continues unchanged without it. Reserved validation never
@@ -837,6 +837,10 @@ offers it.
 | `AugenBalance` | `augen_balance_position` | `fresh-augen-balance` |
 | `NextLead` | `next_lead_position` | `fresh-next-lead` |
 | `Druecken` | `druecken_position` | `fresh-druecken` |
+| `NullDefender` | `null_stay_under_position` | `fresh-null-defender` |
+| `NullExposure` | `null_exposure_position` | `fresh-null-exposure` |
+| `TrickNews` | `trick_news_position` | `fresh-trick-news` |
+| `FollowSuit` | `follow_suit_position` | `fresh-follow-suit` |
 
 The seed is 7000 for a family's first fresh position, then 64 above the
 largest seed that family has presented, so Next gives a disjoint deal window.
@@ -847,7 +851,7 @@ same exact feedback; its Retry shows the same position again. No observation
 step is offered.
 
 Answers are stored in the history's own `fresh` list (format 15; format 16
-adds the five further families; older files migrate unchanged). Each
+adds the further families; older files migrate unchanged). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
 `practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,
 action, assistance) with the family's task ID; side-Ass sources are stored
@@ -997,8 +1001,7 @@ the `FreshPosition` of #584: the acting seat's permitted view, the question and
 the family; answer, seed and hidden cards are not stored. Tests compare the
 answers over a fixed seed range with an enumeration of the compatible
 distributions (for the opening lead, of every possible Skat) and check that
-the answers, partner positions and suits vary. Sessions, learning history and
-the catalogue are unchanged; the module is not yet offered in the app.
+the answers, partner positions and suits vary. The session offers both families as described above; the catalogue remains unchanged.
 
 ## Seeded fresh public-reading positions (#637)
 
@@ -1041,8 +1044,7 @@ the `FreshPosition` of #584: the leader's permitted view, the question and the
 family; answer, seed and hidden cards are not stored. Tests compare the answers
 over a fixed seed range with an enumeration of the compatible distributions
 (voids from the trick cards, Trumpf ranges before and after the trick) and
-check that the answers, suits and seats vary. Sessions, learning history and
-the catalogue are unchanged; the module is not yet offered in the app.
+check that the answers, suits and seats vary. The session offers both families as described above; the catalogue remains unchanged.
 
 ## Seeded fresh trick-safety and partner-lead positions (#639)
 

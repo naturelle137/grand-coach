@@ -3084,6 +3084,10 @@ fn fresh_positions_of_further_themes_are_offered() {
         F::AugenBalance,
         F::NextLead,
         F::Druecken,
+        F::NullDefender,
+        F::NullExposure,
+        F::TrickNews,
+        F::FollowSuit,
     ];
     for family in families {
         adapter

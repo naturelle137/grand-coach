@@ -15,7 +15,7 @@ use skat_core::Suit;
 use super::focus::action_fits;
 use super::{FocusAction, FocusEntry, FocusTask};
 use crate::learning::{AttemptKind, LearningError, LearningHistory};
-use crate::practice_catalogue::PracticeFamily;
+use crate::practice_catalogue::{PracticeFamily, fresh_generator};
 use crate::practice_deals::{FRESH_REVISION, FreshPosition, side_ass_position};
 use crate::practice_deals_more::{augen_balance_position, druecken_position, next_lead_position};
 use crate::practice_deals_null::null_declarer_position;
@@ -39,7 +39,7 @@ const FRESH_TASKS: [(PracticeFamily, &str); 6] = [
 
 /// Whether a fresh position of `family` can be offered.
 pub(super) fn has_fresh(family: PracticeFamily) -> bool {
-    FRESH_TASKS.iter().any(|(f, _)| *f == family)
+    FRESH_TASKS.iter().any(|(f, _)| *f == family) || fresh_generator(family).is_some()
 }
 
 fn side_ass() -> PracticeFamily {
@@ -90,6 +90,7 @@ impl FreshSource {
             (PracticeFamily::AugenBalance, None) => augen_balance_position(seed),
             (PracticeFamily::NextLead, None) => next_lead_position(seed),
             (PracticeFamily::Druecken, None) => druecken_position(seed),
+            (family, None) => fresh_generator(family).and_then(|(_, generate)| generate(seed)),
             _ => None,
         }
     }
@@ -99,7 +100,9 @@ impl FreshSource {
         let id = FRESH_TASKS
             .iter()
             .find(|(f, _)| *f == self.family)
-            .map_or("fresh-unsupported", |(_, id)| id);
+            .map(|(_, id)| *id)
+            .or_else(|| fresh_generator(self.family).map(|(id, _)| id))
+            .unwrap_or("fresh-unsupported");
         FocusTask {
             id: id.into(),
             version: self.revision,

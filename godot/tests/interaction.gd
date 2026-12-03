@@ -263,7 +263,7 @@ func fresh_themes_flow(lang: String) -> void:
 	var controls: Node = window.get_node("Content/Controls")
 	var text: Label = window.get_node("Content/Scroll/Text")
 	var error: Label = window.get_node("Content/Error")
-	var families := ["NullOvertaking", "PartnerOvertaking", "AugenBalance", "NextLead", "Druecken"]
+	var families := ["NullOvertaking", "PartnerOvertaking", "AugenBalance", "NextLead", "Druecken", "NullDefender", "NullExposure", "TrickNews", "FollowSuit"]
 	for family in families:
 		table.get_node("Layout/LearningButtons/Training").pressed.emit()
 		await process_frame

@@ -19,6 +19,7 @@ mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
 pub use registry::families;
+pub(crate) use registry::fresh_generator;
 use registry::{CASE_COUNT, Entry};
 pub use reserved::{RESERVED_CASES, ValidationSet};
 pub use trick_safety::{Facet, SafetyAspect, SafetyFacts};

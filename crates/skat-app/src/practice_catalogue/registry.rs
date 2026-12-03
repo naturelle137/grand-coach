@@ -286,6 +286,21 @@ pub(super) fn locate(index: u8) -> Option<(&'static Entry, usize)> {
     None
 }
 
+type FreshGenerator = fn(u64) -> Option<crate::practice_deals::FreshPosition>;
+
+/// Fresh generator and stable task identity for the reading and Null families.
+pub(crate) fn fresh_generator(family: PracticeFamily) -> Option<(&'static str, FreshGenerator)> {
+    use crate::practice_deals_null_more::{null_exposure_position, null_stay_under_position};
+    use crate::practice_deals_reading::{follow_suit_position, trick_news_position};
+    match family {
+        PracticeFamily::NullDefender => Some(("fresh-null-defender", null_stay_under_position)),
+        PracticeFamily::NullExposure => Some(("fresh-null-exposure", null_exposure_position)),
+        PracticeFamily::TrickNews => Some(("fresh-trick-news", trick_news_position)),
+        PracticeFamily::FollowSuit => Some(("fresh-follow-suit", follow_suit_position)),
+        _ => None,
+    }
+}
+
 /// Families in first-registered order, each once.
 pub fn families() -> Vec<(PracticeFamily, &'static str)> {
     let mut out: Vec<(PracticeFamily, &'static str)> = Vec::new();
