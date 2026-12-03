@@ -824,9 +824,9 @@ answer with an enumeration of all compatible distributions (possible,
 certain and absent occur, in several trump suits). The catalogue is
 unchanged; the app offers the position as described in the next section.
 
-## Fresh practice sessions (#587, #642, #653)
+## Fresh practice sessions (#587, #642, #653, #654)
 
-After a settled answer or skip in a catalogue session of one of ten themes
+After a settled answer or skip in a catalogue session of one of fourteen themes
 (`TrainingSession::fresh_position`, adapter `start_fresh_position`), Godot
 offers one fresh position of the same family. It is never forced: the
 catalogue session continues unchanged without it. Reserved validation never
@@ -844,6 +844,10 @@ offers it.
 | `AugenBalance` | `augen_balance_position` | `fresh-augen-balance` |
 | `NextLead` | `next_lead_position` | `fresh-next-lead` |
 | `Druecken` | `druecken_position` | `fresh-druecken` |
+| `NullDefender` | `null_stay_under_position` | `fresh-null-defender` |
+| `NullExposure` | `null_exposure_position` | `fresh-null-exposure` |
+| `TrickNews` | `trick_news_position` | `fresh-trick-news` |
+| `FollowSuit` | `follow_suit_position` | `fresh-follow-suit` |
 
 The seed is 7000 for a family's first fresh position, then 64 above the
 largest seed that family has presented, so Next gives a disjoint deal window.
@@ -855,7 +859,9 @@ step is offered.
 
 Answers are stored in the history's own `fresh` list (format 15 for side
 Ass; format 16 for the opposing-Trumpf, higher-Trumpf, Augen-target and
-Trumpf-range themes; format 17 for the other five; older files migrate
+Trumpf-range themes; format 17 for the Null overtaking, partner overtaking,
+Augen-balance, next-lead and Drücken themes; format 19 for the Null defender,
+Null exposure, trick-news and follow-suit themes; older files migrate
 unchanged, and format-15 entries without a family are side Ass). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
 `practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,
@@ -863,7 +869,7 @@ action, assistance) with the family's task ID. An entry reopens by
 regenerating its position; loading refuses an unknown revision, a position
 that no longer gives the stored question, a changed answer or any eligibility
 flag. The revision covers all generators; a test pins the first positions of
-the five format-17 themes. Fresh entries never enter `focus`, so they are no
+the format-17 and format-19 themes. Fresh entries never enter `focus`, so they are no
 catalogue exposure, no unseen changed case and no catalogue denominator. If no
 position is found (`LearningError::NoFreshPosition`), the window says so and
 the session stays; closing it returns to the unchanged game. No efficacy or
@@ -887,7 +893,7 @@ same position.
 The result is the `FreshPosition` of #584: the defender's permitted view, the
 overtaking question and the family; answer, seed and hidden cards are not
 stored. Tests compare all three answers with an enumeration of the compatible
-distributions. The app offers it in the [fresh practice session](#fresh-practice-sessions-587-642-653).
+distributions. The app offers it in the [fresh practice session](#fresh-practice-sessions-587-642-653-654).
 
 ## Seeded fresh Null declarer-safety positions (#599)
 
@@ -907,7 +913,7 @@ question and the family; answer, seed and hidden cards are not stored. Tests
 compare all three answers (absent, possible, certain) with an enumeration of
 the compatible distributions; for the opening lead (about 43 million
 distributions) they enumerate every possible Skat, since the split of the
-other 20 cards never changes who can beat the card. The app offers it in the [fresh practice session](#fresh-practice-sessions-587-642-653).
+other 20 cards never changes who can beat the card. The app offers it in the [fresh practice session](#fresh-practice-sessions-587-642-653-654).
 
 ## Seeded fresh Augen balance, next-lead and Drücken positions (#615)
 
@@ -935,7 +941,7 @@ acting seat's permitted view, the question and the family; answer, seed and
 hidden cards are not stored. Tests compare the answers over a fixed seed range
 with independent calculations (hand-written Augen values, trick winner by seat
 order, side suits left in the rest of the hand) and check that the answers,
-targets, seats and games vary. The app offers it in the [fresh practice session](#fresh-practice-sessions-587-642-653).
+targets, seats and games vary. The app offers it in the [fresh practice session](#fresh-practice-sessions-587-642-653-654).
 
 ## Seeded fresh opposing-Trumpf and higher-Trumpf positions (#635)
 
@@ -1005,8 +1011,7 @@ the `FreshPosition` of #584: the acting seat's permitted view, the question and
 the family; answer, seed and hidden cards are not stored. Tests compare the
 answers over a fixed seed range with an enumeration of the compatible
 distributions (for the opening lead, of every possible Skat) and check that
-the answers, partner positions and suits vary. Sessions, learning history and
-the catalogue are unchanged; the module is not yet offered in the app.
+the answers, partner positions and suits vary. The session offers both families as described above; the catalogue remains unchanged.
 
 ## Seeded fresh public-reading positions (#637)
 
@@ -1049,8 +1054,7 @@ the `FreshPosition` of #584: the leader's permitted view, the question and the
 family; answer, seed and hidden cards are not stored. Tests compare the answers
 over a fixed seed range with an enumeration of the compatible distributions
 (voids from the trick cards, Trumpf ranges before and after the trick) and
-check that the answers, suits and seats vary. Sessions, learning history and
-the catalogue are unchanged; the module is not yet offered in the app.
+check that the answers, suits and seats vary. The session offers both families as described above; the catalogue remains unchanged.
 
 ## Seeded fresh trick-safety and partner-lead positions (#639)
 

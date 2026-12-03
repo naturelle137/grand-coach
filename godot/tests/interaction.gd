@@ -244,7 +244,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 18)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 19)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
@@ -267,7 +267,7 @@ func fresh_themes_flow(lang: String) -> void:
 	var controls: Node = window.get_node("Content/Controls")
 	var text: Label = window.get_node("Content/Scroll/Text")
 	var error: Label = window.get_node("Content/Error")
-	var families := ["NullOvertaking", "PartnerOvertaking", "AugenBalance", "NextLead", "Druecken"]
+	var families := ["NullOvertaking", "PartnerOvertaking", "AugenBalance", "NextLead", "Druecken", "NullDefender", "NullExposure", "TrickNews", "FollowSuit"]
 	for family in families:
 		table.get_node("Layout/LearningButtons/Training").pressed.emit()
 		await process_frame
@@ -282,6 +282,9 @@ func fresh_themes_flow(lang: String) -> void:
 		assert(focus["fresh"] != null and focus["family"] == family and focus["feedback"] == null and not focus["settled"])
 		assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
 		assert(error.text == "" and extra.find_child("FreshPosition", false, false) == null)
+		if family == "NullExposure":
+			for key in ["possible", "certain", "absent"]:
+				assert(extra.get_children().any(func(b): return b is Button and b.text == tr.tr_key("godot-focus-null-exposure-" + key)))
 		if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
 			await process_frame
 			await RenderingServer.frame_post_draw

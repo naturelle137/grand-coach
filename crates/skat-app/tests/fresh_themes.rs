@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 //! Fresh positions of the Null declarer, partner overtaking, Augen balance,
-//! next lead and Drücken themes (#642) through the session of #587.
+//! next lead and Drücken themes (#642) and of the Null defender, Null suit
+//! exposure, trick-news and follow-suit themes (#654) through the session of
+//! #587.
 use skat_app::practice_catalogue::{PracticeFamily as F, PracticeFeedback};
 use skat_app::{
     AssistanceLevel as A, FocusAction, FocusCommand as C, LearningError, LearningHistory,
     TrainingSession, focus_expected,
 };
 
-const THEMES: [(F, &str); 5] = [
+const THEMES: [(F, &str); 9] = [
     (F::NullOvertaking, "fresh-null-overtaking"),
     (F::PartnerOvertaking, "fresh-partner-overtaking"),
     (F::AugenBalance, "fresh-augen-balance"),
     (F::NextLead, "fresh-next-lead"),
     (F::Druecken, "fresh-druecken"),
+    (F::NullDefender, "fresh-null-defender"),
+    (F::NullExposure, "fresh-null-exposure"),
+    (F::TrickNews, "fresh-trick-news"),
+    (F::FollowSuit, "fresh-follow-suit"),
 ];
 
 fn settled(family: F, h: &mut LearningHistory) -> TrainingSession {
@@ -92,11 +98,23 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
             own[0].entry.question
         );
     }
-    // Formats 15 and 16 know only side-Ass entries; a swapped family is refused.
+    // Formats 15 and 16 know none of these families; a swapped one is refused.
     for format in [15, 16] {
         let mut old = value.clone();
         old["format"] = format.into();
         assert!(load(&old).is_none());
+    }
+    // Formats 17 and 18 read the #642 families, but not those of format 19.
+    for (families, loads) in [(&THEMES[..5], true), (&THEMES[5..], false)] {
+        for &(family, _) in families {
+            let mut h = LearningHistory::new();
+            settled(family, &mut h).fresh_position(&mut h).unwrap();
+            let mut old = serde_json::to_value(&h).unwrap();
+            for format in [17, 18] {
+                old["format"] = format.into();
+                assert_eq!(load(&old), loads.then(|| h.clone()), "{family:?}");
+            }
+        }
     }
     let mut swapped = value.clone();
     swapped["fresh"][0]["source"]["family"] = "NextLead".into();
@@ -135,8 +153,16 @@ fn first_position_of_each_theme_is_pinned() {
             serde_json::to_string(&view.entry.question).unwrap()
         })
         .collect();
-    assert_eq!(questions, PINNED);
+    assert_eq!(&questions[..5], PINNED);
+    assert_eq!(&questions[5..], NEW_PINNED);
 }
+
+const NEW_PINNED: [&str; 4] = [
+    r#"{"NullStay":{"action":{"Play":11}}}"#,
+    r#"{"NullExposure":{"suit":"Herz"}}"#,
+    r#"{"TrickNews":{"completed":8}}"#,
+    r#"{"FollowSuit":{"suit":"Karo","seat":"Vorhand"}}"#,
+];
 
 const PINNED: [&str; 5] = [
     r#"{"NullOvertake":{"action":{"Play":1}}}"#,
