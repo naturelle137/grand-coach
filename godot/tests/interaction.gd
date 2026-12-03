@@ -244,7 +244,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 20)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 21)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 

@@ -1205,6 +1205,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
                 skat_app::LiveKind::TrickSafety => PracticeFamily::TrickSafety,
                 skat_app::LiveKind::NullExposure => PracticeFamily::NullExposure,
+                skat_app::LiveKind::PublicReading => PracticeFamily::PublicReading,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
