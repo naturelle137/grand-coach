@@ -3,7 +3,7 @@
 //! Fresh positions of the Null declarer, partner overtaking, Augen balance,
 //! next lead and Drücken themes (#642) and of the Null defender, Null suit
 //! exposure, trick-news and follow-suit themes (#654) through the session of
-//! #587.
+//! #587; the pinned first positions also cover the themes of #655.
 use skat_app::practice_catalogue::{PracticeFamily as F, PracticeFeedback};
 use skat_app::{
     AssistanceLevel as A, FocusAction, FocusCommand as C, LearningError, LearningHistory,
@@ -144,8 +144,10 @@ fn older_side_ass_histories_migrate_without_loss() {
 #[test]
 fn first_position_of_each_theme_is_pinned() {
     let questions: Vec<String> = THEMES
-        .iter()
-        .map(|&(family, _)| {
+        .map(|(family, _)| family)
+        .into_iter()
+        .chain([F::PublicReading, F::TrickSafety, F::PartnerLead])
+        .map(|family| {
             let mut h = LearningHistory::new();
             let s = settled(family, &mut h).fresh_position(&mut h).unwrap();
             let view = s.focus_view().unwrap();
@@ -154,7 +156,8 @@ fn first_position_of_each_theme_is_pinned() {
         })
         .collect();
     assert_eq!(&questions[..5], PINNED);
-    assert_eq!(&questions[5..], NEW_PINNED);
+    assert_eq!(&questions[5..9], NEW_PINNED);
+    assert_eq!(&questions[9..], FORMAT_20_PINNED);
 }
 
 const NEW_PINNED: [&str; 4] = [
@@ -162,6 +165,12 @@ const NEW_PINNED: [&str; 4] = [
     r#"{"NullExposure":{"suit":"Herz"}}"#,
     r#"{"TrickNews":{"completed":8}}"#,
     r#"{"FollowSuit":{"suit":"Karo","seat":"Vorhand"}}"#,
+];
+
+const FORMAT_20_PINNED: [&str; 3] = [
+    r#"{"PublicReading":{"suit":"Karo","seat":"Mittelhand"}}"#,
+    r#"{"TrickSafety":{"action":{"Play":22},"aspect":"Higher"}}"#,
+    r#"{"PartnerLead":{"action":{"Play":24}}}"#,
 ];
 
 const PINNED: [&str; 5] = [

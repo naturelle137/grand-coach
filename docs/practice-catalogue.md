@@ -580,7 +580,9 @@ and the defenders' tricks and `s` the Skat's Augen (smallest compatible value
 `120 - won_d - s_min`. The answer reuses the stored `FocusAnswer` values
 Certain (reached), Possible (open) and Absent (out of reach), so histories
 reopen unchanged. The feedback reports the side's Augen so far and the smallest
-and largest final total; it recommends no card.
+and largest final total; it recommends no card. The live question of the same
+name ([live-abstich](live-abstich.md#is-the-augen-target-reached-667)) offers
+this family after settlement.
 
 | Stable ID | Seed | Role / game | Independent answer and reason |
 | --- | --- | --- | --- |
@@ -873,7 +875,7 @@ action, assistance) with the family's task ID. An entry reopens by
 regenerating its position; loading refuses an unknown revision, a position
 that no longer gives the stored question, a changed answer or any eligibility
 flag. The revision covers all generators; a test pins the first positions of
-the format-17 and format-19 themes. Fresh entries never enter `focus`, so they are no
+the format-17, format-19 and format-20 themes. Fresh entries never enter `focus`, so they are no
 catalogue exposure, no unseen changed case and no catalogue denominator. If no
 position is found (`LearningError::NoFreshPosition`), the window says so and
 the session stays; closing it returns to the unchanged game. No efficacy or

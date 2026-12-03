@@ -259,6 +259,45 @@ against the enumeration of every compatible distribution at the first and second
 seat), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
 `trick_safety_flow` (German and English; screenshots: [German](screenshots/pr-656/trick-safety-de.png), [English](screenshots/pr-656/trick-safety-en.png)).
 
+## Is the Augen target reached? (#667)
+
+Another question (`LiveKind::AugenTarget`) is asked of the human seat that is
+to lead a trick, declarer or defender, in a non-Ouvert Farbspiel or Grand after
+at least one completed trick: for a threshold of 31, 61 or 90 and a side the
+learner names, is it reached, still open or out of reach? The answers reuse
+`FocusAnswer` (Certain, Possible, Absent). The exact result is
+`skat_analysis::augen_target::augen_target` on the permitted view: a counting
+bound, not a forecast, in which every remaining trick counts as winnable by
+either side and an unseen Skat counts for the declarer. After an answer or help
+the evidence states the status, the side's proven Augen and the smallest and
+largest final total. No card is recommended.
+
+Entry is a separate command, `Command::StartLiveAugenTarget`, beside
+`StartLiveAbstich`, which keeps opening the Abstich question at a lead; Godot
+offers both, so the learner chooses. `Command::SelectLiveAugenTarget` names the
+side and threshold instead of a card; each pair is its own observation, whose
+identity stores them in `target`. The identity's `card` is the first legal card
+and means nothing; its `opponent` is the declarer. Help, skip, return,
+stale-command refusal and privacy are those above, as is the shared exclusion of
+a forced card. No catalogue observation names the bound, so the observation step
+is omitted, and since no card is asked about there is no look back at the played
+trick. The first lead, within a trick, Null, Ouvert and every other mode have no
+such question. The practice offer after settlement is the `AugenTarget` family.
+
+History format 21 adds the `AugenTarget` kind and the `target` field with its
+own summary (`LearningHistory::live_augen_target_summary`,
+`LearningSummary::live_augen_target`) and denominators; older files migrate
+unchanged and cannot contain the kind. egui cannot open the question.
+
+It is checked in `live_abstich_tests.rs` (`live_augen_target_*`: the choice
+beside Abstich, help/skip/return/stale and unsupported positions, hidden-deal
+substitution, persistence and migration, and seeded games against the
+enumeration of every compatible distribution for declarer and defenders),
+`crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`augen_target_flow` (German and English; screenshots:
+[German](screenshots/pr-667/augen-target-de.png),
+[English](screenshots/pr-667/augen-target-en.png)).
+
 ## Can my partner take my lead? (#657)
 
 A further question (`LiveKind::PartnerLead`) is asked where the learner
@@ -285,7 +324,7 @@ ineligible modes are unsupported (the entry then opens the default question).
 The practice offer after settlement is the `PartnerLead` family
 ([practice catalogue](practice-catalogue.md)).
 
-History format 21 adds the `PartnerLead` kind with its own summary
+History format 23 adds the `PartnerLead` kind with its own summary
 (`LearningHistory::live_partner_lead_summary`, `LearningSummary::live_partner_lead`)
 and denominators; older files migrate unchanged and cannot contain the kind. The
 look back at the played trick covers it: the question's event occurred when the
@@ -475,3 +514,36 @@ changes with the same view change nothing, and open-display and God Mode
 recordings use the same closed view. Tests: `crates/skat-app/tests/replay_question.rs`,
 `replay_coach.rs` (hidden-deal substitution), `crates/gui-godot/tests/adapter.rs`
 and `godot/tests/replay_question.gd` (German and English).
+
+## What do the public cards prove? (#669)
+
+A further question (`LiveKind::PublicReading`) is asked of the human before a
+lead after at least one completed trick of a non-Ouvert Farbspiel or Grand: for
+a side suit and a seat the learner names (the own seat included), can that seat
+still follow - possible, certain or absent - judged from what all three seats
+see? Entry is `Command::StartLivePublicReading` beside the other entries, so the
+learner chooses; `Command::SelectLivePublicReading(boundary, suit, seat)` names
+the question. Help, skip, return, stale-command refusal and privacy are those
+above. The answer is scored against
+`skat_analysis::public_reading::public_following`; the revealed evidence is the
+unplayed cards of the suit, every seat's public status and the seats
+`sharpened_by_own_cards` settles further. No card is recommended. The shared
+analysis refuses a card on the table, so there is no question later in a trick;
+Null, Ouvert, the Trumpf suit, the first trick and other modes are unsupported.
+No card is named, so there is no look back at the played trick. The practice
+offer after settlement is the `PublicReading` family; its catalogue position
+names no observations, so there is no observation step.
+
+The stored identity card is the Sieben of the suit (a marker, never played) and
+`opponent` is the named seat; each suit and seat is its own question. History
+format 22 adds the kind with its own denominators
+(`LearningHistory::live_public_reading_summary`,
+`LearningSummary::live_public_reading`); older files migrate unchanged and
+cannot contain it. Godot shows one overview line per row without percentages;
+egui offers no entry.
+
+It is checked in `live_abstich_tests.rs` (help/skip/return/stale and
+unsupported modes, hidden-deal substitution, persistence and migration, and
+random Farbspiel and Grand positions against the enumeration of every
+compatible distribution), in `crates/gui-godot/tests/adapter.rs` and in
+`godot/tests/interaction.gd` `public_reading_flow` (German and English).
