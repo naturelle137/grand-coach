@@ -11,15 +11,16 @@ use skat_ai::BaselineOpponent;
 use skat_analysis::mechanism::{MechanismKind, absence, mechanisms};
 use skat_core::{Action, Card, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Suit};
 
-/// Revision of [`side_ass_position`]'s meaning. A stored fresh entry reopens
-/// only under the revision it was made with; change it with any change of the
-/// position a seed gives.
+/// Revision of the meaning of [`side_ass_position`] and the other generators
+/// a fresh session offers. A stored fresh entry reopens only under the
+/// revision it was made with; change it with any change of the position a
+/// seed gives.
 pub const FRESH_REVISION: u16 = 1;
 
 /// Deals tried per request: `seed`, `seed + 1`, and so on.
 pub const ATTEMPTS: u64 = 64;
 
-/// A fresh position: the declarer's permitted view, the side-Ass question
+/// A fresh position: the deciding seat's permitted view, the family question
 /// and its family. No answer, seed or hidden card is stored.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FreshPosition {
@@ -37,7 +38,7 @@ impl FreshPosition {
         &self.position
     }
 
-    /// Always [`PracticeFamily::SideCardVulnerability`].
+    /// The practice theme of the question.
     pub fn family(&self) -> PracticeFamily {
         self.family
     }

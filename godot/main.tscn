@@ -290,6 +290,10 @@ layout_mode = 2
 visible = false
 layout_mode = 2
 
+[node name="Safety" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
 [node name="PartnerLead" type="Button" parent="Layout/DialogueEntry"]
 visible = false
 layout_mode = 2
@@ -474,7 +478,7 @@ layout_mode = 2
 [node name="TrainingWindow" type="Window" parent="."]
 exclusive = true
 title = "Counting training"
-size = Vector2i(760, 560)
+size = Vector2i(880, 560)
 visible = false
 
 [node name="Content" type="VBoxContainer" parent="TrainingWindow"]

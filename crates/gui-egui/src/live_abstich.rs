@@ -94,6 +94,7 @@ pub(crate) fn panel(
                     | skat_app::LiveKind::NullOvertake
                     | skat_app::LiveKind::AugenBalance
                     | skat_app::LiveKind::NullStay
+                    | skat_app::LiveKind::TrickSafety
                     | skat_app::LiveKind::PartnerLead
             )
     }) {

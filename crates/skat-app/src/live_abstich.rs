@@ -9,6 +9,7 @@ use skat_analysis::mechanism::{
     null_stay_under,
 };
 use skat_analysis::partner_takes::{PartnerTakes, partner_takes};
+use skat_analysis::trick_safety::{Safety, TrickSafety, trick_safety};
 
 use skat_analysis::mechanism::MechanismKind;
 use skat_analysis::null_exposure::{Exposure, SuitExposure, null_low_lead_exposure};
@@ -41,12 +42,15 @@ pub enum LiveKind {
     /// Can the Null declarer, playing after this defender, still stay under
     /// the trick (format 13).
     NullStay,
+    /// Can a defender playing later still beat the declarer's card, at the
+    /// first or second seat of a non-Ouvert Farbspiel or Grand (format 18).
+    TrickSafety,
     /// Can a defender hold an unseen card below every own card of a suit the
     /// leading Null declarer holds (format 16). The identity card is the
     /// lowest own card of that suit.
     NullExposure,
     /// Can the partner take the trick from a lead of this leading defender
-    /// (format 17).
+    /// (format 20).
     PartnerLead,
 }
 
@@ -88,6 +92,10 @@ pub(crate) enum Proof {
     Augen(AugenBalance, bool, Seat),
     /// The Null declarer's ability to stay under after the defender's card.
     NullStay(Staying, Seat),
+    /// The declarer's card against the later defenders: the frequency of a
+    /// beating play and the first later defender (the full evidence is
+    /// recomputed for display).
+    Safety(Safety, Seat),
     /// The partner's ability to take the defender's lead; the seat is the
     /// partner.
     PartnerLead(PartnerTakes, Seat),
@@ -142,6 +150,7 @@ impl Proof {
             Proof::NullOvertake(_, later) => later,
             Proof::Augen(_, _, declarer) => declarer,
             Proof::NullStay(_, declarer) => declarer,
+            Proof::Safety(_, later) => later,
             Proof::PartnerLead(_, partner) => partner,
             Proof::NullExposure(_, declarer) => declarer,
         }
@@ -200,6 +209,13 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
         }
         LiveKind::NullStay => {
             return PracticePosition::live_null_stay(o.provenance.clone(), o.id.card);
+        }
+        LiveKind::TrickSafety => {
+            return PracticePosition::live_trick_safety(
+                o.provenance.clone(),
+                o.id.card,
+                crate::practice_catalogue::SafetyAspect::Any,
+            );
         }
         LiveKind::PartnerLead => {
             return PracticePosition::live_partner_lead(o.provenance.clone(), o.id.card);
@@ -325,6 +341,10 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
         },
         null_stay: match proof {
             Proof::NullStay(..) => null_stay_under(&o.provenance, o.id.card),
+            _ => None,
+        },
+        trick_safety: match proof {
+            Proof::Safety(..) => trick_safety(&o.provenance, o.id.card),
             _ => None,
         },
         partner_lead: match proof {
@@ -518,10 +538,19 @@ fn null_exposure_seat(v: &PlayerView) -> bool {
 fn asks(v: &PlayerView, kind: LiveKind) -> bool {
     match kind {
         LiveKind::AugenBalance => augen_seat(v),
+        LiveKind::TrickSafety => safety_seat(v),
         LiveKind::NullExposure => null_exposure_seat(v),
         LiveKind::PartnerLead => lead_seat(v),
         _ => question_kind(v, None) == kind,
     }
+}
+/// The declarer at the first or second seat of a non-Ouvert Farbspiel or Grand
+/// trick (#656).
+fn safety_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
+        && v.declarer == Some(v.seat)
+        && v.current_trick.len() < 2
 }
 /// A defender leading a trick of a non-Ouvert Farbspiel or Grand (#657).
 fn lead_seat(v: &PlayerView) -> bool {
@@ -599,6 +628,11 @@ fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
             .zip(v.declarer)
             .map(|(n, d)| Proof::NullStay(n.outcome, d));
     }
+    if kind == LiveKind::TrickSafety {
+        // The first later defender, in play order.
+        let first = v.current_trick.leader.unwrap_or(v.seat).index() + v.current_trick.len() + 1;
+        return trick_safety(v, card).map(|t| Proof::Safety(t.any, Seat::from_index(first)));
+    }
     if kind == LiveKind::NullExposure {
         return suit_exposure(v, card)
             .zip(v.declarer)
@@ -639,6 +673,11 @@ fn expected(p: Proof) -> FocusAnswer {
             Overtaking::Possible => FocusAnswer::Possible,
             Overtaking::Certain => FocusAnswer::Certain,
         },
+        Proof::Safety(o, _) => match o {
+            Safety::Absent => FocusAnswer::Absent,
+            Safety::Possible => FocusAnswer::Possible,
+            Safety::Certain => FocusAnswer::Certain,
+        },
         Proof::NullStay(o, _) => match o {
             Staying::Never => FocusAnswer::Absent,
             Staying::Possible => FocusAnswer::Possible,
@@ -674,6 +713,7 @@ impl LiveAbstichView {
             LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
             LiveKind::AugenBalance => PracticeFamily::AugenBalance,
             LiveKind::NullStay => PracticeFamily::NullDefender,
+            LiveKind::TrickSafety => PracticeFamily::TrickSafety,
             LiveKind::PartnerLead => PracticeFamily::PartnerLead,
             LiveKind::NullExposure => PracticeFamily::NullExposure,
         })
@@ -706,6 +746,8 @@ pub struct LiveEvidence {
     pub augen: Option<LiveAugen>,
     /// Null defender against the declarer staying under.
     pub null_stay: Option<NullStayUnder>,
+    /// Declarer card against the later defenders.
+    pub trick_safety: Option<TrickSafety>,
     /// The partner's ability to take the defender's lead.
     pub partner_lead: Option<PartnerTakes>,
     /// Null declarer suit against a low lead.
@@ -771,6 +813,8 @@ pub struct LiveAbstichView {
     pub augen: Option<LiveAugen>,
     /// Null defender evidence about the declarer staying under, revealed like `evidence`.
     pub null_stay: Option<NullStayUnder>,
+    /// Declarer evidence about a later defender beating the card, revealed like `evidence`.
+    pub trick_safety: Option<TrickSafety>,
     /// The partner's ability to take the lead, revealed like `evidence`.
     pub partner_lead: Option<PartnerTakes>,
     /// Exposure of the picked Null declarer suit, revealed like `evidence`.
@@ -875,6 +919,10 @@ impl Session {
                 .filter(|o| o.assisted || o.given.is_some())
                 .filter(|o| matches!(o.evidence, Some(Proof::NullStay(..))))
                 .and_then(|o| null_stay_under(&o.provenance, o.id.card)),
+            trick_safety: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::Safety(..))))
+                .and_then(|o| trick_safety(&o.provenance, o.id.card)),
             partner_lead: o_shown
                 .filter(|o| o.assisted || o.given.is_some())
                 .and_then(|o| match o.evidence {
@@ -959,6 +1007,7 @@ impl Session {
             // A count has no occurrence to compare with the trick (#569).
             Proof::Augen(..) => return None,
             Proof::NullStay(_, declarer) => t.winner != declarer,
+            Proof::Safety(..) => t.winner != o.provenance.seat,
             Proof::PartnerLead(_, partner) => t.winner == partner,
             Proof::NullExposure(_, declarer) => trick.iter().any(|&(seat, card)| {
                 seat != declarer
@@ -1034,6 +1083,14 @@ impl Session {
     ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
         let events = self.start_live_abstich()?;
         self.live_abstich.chosen = Some(LiveKind::NullExposure);
+        Ok(events)
+    }
+    /// Open the trick-safety question instead of the default one (#656).
+    pub(crate) fn start_live_trick_safety(
+        &mut self,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::TrickSafety);
         Ok(events)
     }
     pub(crate) fn select_live_abstich(
@@ -1401,6 +1458,10 @@ impl LearningHistory {
     pub fn live_null_stay_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NullStay)
     }
+    /// The declarer trick-safety observations with their own denominators.
+    pub fn live_trick_safety_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::TrickSafety)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -1456,6 +1517,7 @@ mod practice_offer_tests {
             null_overtake: None,
             augen: None,
             null_stay: None,
+            trick_safety: None,
             partner_lead: None,
             null_exposure: None,
             response: Some(MechanismResponse::Skipped),

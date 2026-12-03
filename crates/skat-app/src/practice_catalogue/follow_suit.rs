@@ -18,7 +18,10 @@ pub(super) const ENTRY: Entry = Entry {
         "follow-suit.transfer",
     ],
     seed_base: 576,
-    fresh: None,
+    fresh: Some((
+        "fresh-follow-suit",
+        crate::practice_deals_reading::follow_suit_position,
+    )),
     definition: Some(definition),
 };
 use serde::{Deserialize, Serialize};
