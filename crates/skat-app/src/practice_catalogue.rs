@@ -631,6 +631,14 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh public-reading question (#637).
+    pub(crate) fn live_public_reading(view: PlayerView, suit: Suit, seat: Seat) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::PublicReading { suit, seat },
+        }
+    }
+
     /// The position of a fresh trick-news question (#638).
     pub(crate) fn live_trick_news(view: PlayerView, completed: u8) -> Self {
         Self {
@@ -652,6 +660,27 @@ impl PracticePosition {
         Self {
             view,
             question: PracticeQuestion::NullExposure { suit },
+        }
+    }
+
+    /// The position of a fresh trick-safety question (#639).
+    pub(crate) fn live_trick_safety(view: PlayerView, card: Card, aspect: SafetyAspect) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::TrickSafety {
+                action: Action::Play(card),
+                aspect,
+            },
+        }
+    }
+
+    /// The position of a fresh partner-lead question (#639).
+    pub(crate) fn live_partner_lead(view: PlayerView, card: Card) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::PartnerLead {
+                action: Action::Play(card),
+            },
         }
     }
 
