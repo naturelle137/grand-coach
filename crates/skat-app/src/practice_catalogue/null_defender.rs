@@ -17,6 +17,7 @@ pub(super) const ENTRY: Entry = Entry {
         "null-defender.transfer",
     ],
     seed_base: 560,
+    fresh: None,
     definition: Some(definition),
 };
 use skat_analysis::mechanism::null_stay_under;

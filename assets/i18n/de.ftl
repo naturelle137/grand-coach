@@ -1473,3 +1473,6 @@ godot-live-response-safety-other = Weicht von dem ab, was die Analyse für die s
 godot-learning-trick-safety = Live-Frage, ob ein späterer Gegenspieler die Karte des Alleinspielers noch schlagen kann ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 godot-compare-safety-yes = Ein Gegenspieler hat den Stich genommen.
 godot-compare-safety-no = Der Alleinspieler hat den Stich behalten.
+
+godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
+godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.

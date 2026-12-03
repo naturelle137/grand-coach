@@ -10,6 +10,12 @@
 //! `docs/practice-catalogue.md#adding-a-family`.
 use super::*;
 
+/// Stable task ID and generator for a fresh practice family.
+pub type FreshGenerator = (
+    &'static str,
+    fn(u64) -> Option<crate::practice_deals::FreshPosition>,
+);
+
 /// One run of consecutive public cases of a family.
 pub(super) struct Entry {
     /// The family all cases of this run belong to.
@@ -20,6 +26,8 @@ pub(super) struct Entry {
     pub ids: &'static [&'static str],
     /// Seed of the first case; each further case adds one.
     pub seed_base: u64,
+    /// Fresh position generator, when this family offers one.
+    pub fresh: Option<FreshGenerator>,
     /// The family module's authoring function. `None` for cases still
     /// authored by the shared match in `PracticeCase::definition`.
     pub definition: Option<fn(u8, Definition) -> Definition>,
@@ -43,6 +51,7 @@ const fn entry(
         ids,
         seed_base,
         definition: None,
+        fresh: None,
     }
 }
 
@@ -209,6 +218,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     trumpf_standing::ENTRY,
     Entry {
         definition: Some(|i, d| PracticeCase { index: i }.opposing_trumpf_definition(d)),
+        fresh: Some((
+            "fresh-opposing-trumpf",
+            crate::practice_deals_trumpf::trumpf_left_position,
+        )),
         ..entry(
             F::OpposingTrumpf,
             "focus-opposing-trumpf",
@@ -312,6 +325,14 @@ const _: () = assert!(
     ENTRIES[0].ids.len() + ENTRIES[1].ids.len() + ENTRIES[2].ids.len() + ENTRIES[3].ids.len()
         == RESERVED_FIRST
 );
+
+/// Generator and stable task ID for families offering fresh positions.
+pub fn fresh_generator(family: PracticeFamily) -> Option<FreshGenerator> {
+    ENTRIES
+        .iter()
+        .find(|e| e.family == family)
+        .and_then(|e| e.fresh)
+}
 
 #[cfg(test)]
 mod tests {
