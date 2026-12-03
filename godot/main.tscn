@@ -470,7 +470,7 @@ layout_mode = 2
 [node name="TrainingWindow" type="Window" parent="."]
 exclusive = true
 title = "Counting training"
-size = Vector2i(760, 720)
+size = Vector2i(880, 560)
 visible = false
 
 [node name="Content" type="VBoxContainer" parent="TrainingWindow"]
