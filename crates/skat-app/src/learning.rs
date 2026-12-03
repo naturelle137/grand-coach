@@ -40,8 +40,9 @@
 //! naming its family); format 17 adds fresh positions of the Null overtaking,
 //! partner overtaking, Augen balance, next lead and Drücken themes; format 18
 //! adds the declarer trick-safety kind; format 19 adds fresh positions of the
-//! Null defender, Null suit-exposure, trick-news and follow-suit themes (older
-//! files migrate unchanged); the next save writes version 19.
+//! Null defender, Null suit-exposure, trick-news and follow-suit themes; format
+//! 20 adds the live Augen-target kind (older files migrate unchanged); the next
+//! save writes version 20.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -59,10 +60,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 19;
+pub const LEARNING_FORMAT: u32 = 20;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 19] = [
+pub const LEARNING_FORMATS_READ: [u32; 20] = [
     1,
     2,
     3,
@@ -81,6 +82,7 @@ pub const LEARNING_FORMATS_READ: [u32; 19] = [
     16,
     17,
     18,
+    19,
     LEARNING_FORMAT,
 ];
 
@@ -459,6 +461,14 @@ impl LearningHistory {
         {
             return Err(LearningError::InvalidProvenance);
         }
+        if self.format < 20
+            && self
+                .live_abstich
+                .iter()
+                .any(|e| e.observation.id.kind == crate::LiveKind::AugenTarget)
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
         use crate::practice_catalogue::PracticeFamily as F;
         // Format 15 stored side Ass only, format 16 also the four Trumpf and
         // Augen-target families, format 17 five further ones; the Null defender,
@@ -572,7 +582,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=18 => {
+            5..=19 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -735,6 +745,7 @@ impl LearningHistory {
                 .live_observation_counts(crate::LiveKind::TrickSafety),
             live_trick_safety: self.live_trick_safety_summary().map(|r| r.1),
             live_null_exposure: self.live_null_exposure_summary().map(|r| r.1),
+            live_augen_target: self.live_augen_target_summary().map(|r| r.1),
             rows,
             totals,
             responses,
@@ -1050,6 +1061,10 @@ pub struct LearningSummary {
     /// denominators, counts only (#658).
     #[serde(default)]
     pub live_null_exposure: [crate::MechanismCounts; 2],
+    /// Live Augen-target answers: unaided, then assisted; own denominators,
+    /// counts only (#667).
+    #[serde(default)]
+    pub live_augen_target: [crate::MechanismCounts; 2],
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.
