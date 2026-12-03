@@ -471,6 +471,8 @@ mod tests {
                     "whose",
                     "status",
                     "proven",
+                    "higher",
+                    "trumping",
                 ] {
                     args.set(name, "x");
                 }

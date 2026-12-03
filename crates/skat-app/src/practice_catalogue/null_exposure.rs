@@ -17,7 +17,10 @@ pub(super) const ENTRY: Entry = Entry {
         "null-exposure.transfer",
     ],
     seed_base: 568,
-    fresh: None,
+    fresh: Some((
+        "fresh-null-exposure",
+        crate::practice_deals_null_more::null_exposure_position,
+    )),
     definition: Some(definition),
 };
 use skat_analysis::null_exposure::{SuitExposure, null_low_lead_exposure};

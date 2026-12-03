@@ -207,9 +207,9 @@ fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
     let restored = roundtrip(&history).unwrap();
     assert_eq!(restored.fresh_entries(), history.fresh_entries());
     // The first four families were written from format 16 on, public reading,
-    // trick safety and partner lead from format 18 on, never before.
+    // trick safety and partner lead from format 20 on, never before.
     let mut value = serde_json::to_value(&history).unwrap();
-    value["format"] = 17.into();
+    value["format"] = 19.into();
     assert!(roundtrip_value(value.clone()).is_err());
     value["fresh"].as_array_mut().unwrap().retain(|e| {
         !["PublicReading", "TrickSafety", "PartnerLead"]
