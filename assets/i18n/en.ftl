@@ -1481,6 +1481,13 @@ godot-live-response-safety-other = Differs from what the analysis shows for the 
 godot-learning-trick-safety = Live question whether a later defender can still beat the declarer's card ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 godot-compare-safety-yes = A defender took the trick.
 godot-compare-safety-no = The declarer kept the trick.
+godot-live-target-start = Consider whether an Augen target is reached
+godot-live-target-title = Live question: Augen target reached, open or out of reach
+godot-live-target-select = Choose a side and a threshold yourself:
+godot-live-target-choice-declarer = Declarer: { $threshold } Augen
+godot-live-target-choice-defenders = Defenders: { $threshold } Augen
+godot-live-response-target-other = Differs from what the counting bound shows
+godot-learning-augen-target = Live question about an Augen target before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the counting bound, { $other } differing, { $skipped } skipped. Counts only.
 
 godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
