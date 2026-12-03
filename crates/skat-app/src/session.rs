@@ -295,6 +295,9 @@ pub enum Command {
     StartLiveAugen,
     /// Enter the partner-lead question at a defender's lead instead of the default one.
     StartLivePartnerLead,
+    /// Enter the suit-exposure question at a Null declarer lead instead of the
+    /// default one.
+    StartLiveNullExposure,
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1016,6 +1019,7 @@ impl Session {
             Command::StartLiveAbstich => return self.start_live_abstich(),
             Command::StartLiveAugen => return self.start_live_augen(),
             Command::StartLivePartnerLead => return self.start_live_partner_lead(),
+            Command::StartLiveNullExposure => return self.start_live_null_exposure(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1092,6 +1096,7 @@ impl Session {
             Command::StartLiveAbstich
             | Command::StartLiveAugen
             | Command::StartLivePartnerLead
+            | Command::StartLiveNullExposure
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),
