@@ -52,7 +52,7 @@ impl PublicEvidence {
 }
 
 /// Adapter to the shared analysis; None for a suit or position it refuses.
-pub(super) fn evidence(view: &PlayerView, suit: Suit, seat: Seat) -> Option<PublicEvidence> {
+pub(crate) fn evidence(view: &PlayerView, suit: Suit, seat: Seat) -> Option<PublicEvidence> {
     let public = public_following(view, suit)?;
     let sharper = sharpened_by_own_cards(view, suit)?;
     Some(PublicEvidence {
