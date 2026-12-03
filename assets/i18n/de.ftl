@@ -1460,3 +1460,6 @@ godot-compare-exposure-yes = Ein Gegenspieler hat in diesem Stich eine niedriger
 godot-compare-exposure-no = Kein Gegenspieler hat in diesem Stich eine niedrigere Karte der Farbe gespielt. Das widerlegt nicht, dass einer sie halten könnte.
 godot-compare-stay-yes = Der Alleinspieler ist unter dem Stich geblieben: { $seat } hat ihn nicht genommen.
 godot-compare-stay-no = Der Alleinspieler hat den Stich genommen.
+
+godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
+godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.

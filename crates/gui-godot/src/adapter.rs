@@ -404,7 +404,7 @@ impl Adapter {
     pub fn focus_families_json() -> String {
         let list: Vec<_> = skat_app::practice_catalogue::families()
             .into_iter()
-            .map(|(family, text)| serde_json::json!({"family": family, "text": text}))
+            .map(|(family, text)| serde_json::json!({"family": family, "text": text, "fresh": family == skat_app::practice_catalogue::PracticeFamily::SideCardVulnerability || skat_app::practice_catalogue::fresh_generator(family).is_some()}))
             .collect();
         serde_json::to_string(&list).expect("families serialise")
     }
@@ -459,9 +459,9 @@ impl Adapter {
         Ok(())
     }
 
-    /// Offers a fresh side-Ass position after a settled side-Ass catalogue
-    /// session, in a trump suit that session did not use. Refused without
-    /// changing anything otherwise, and when no position is found
+    /// Offers a registered fresh position after a settled catalogue
+    /// session. Side-Ass uses a trump suit the catalogue did not use. Refused
+    /// without changing anything otherwise, and when no position is found
     /// (`Learning(NoFreshPosition)`); the catalogue session then stays.
     pub fn start_fresh_side_ass(&mut self) -> Result<(), AdapterError> {
         let training = self.training.as_ref().ok_or(AdapterError::NoTraining)?;

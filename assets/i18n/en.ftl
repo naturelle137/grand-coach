@@ -1460,3 +1460,6 @@ godot-compare-exposure-yes = A defender played a lower card of the suit in this 
 godot-compare-exposure-no = No defender played a lower card of the suit in this trick. That does not refute that one could hold it.
 godot-compare-stay-yes = The declarer stayed under: { $seat } did not take the trick.
 godot-compare-stay-no = The declarer took the trick.
+
+godot-focus-fresh-family-offer = Fresh position in the same theme
+godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
