@@ -284,7 +284,7 @@ is omitted, and since no card is asked about there is no look back at the played
 trick. The first lead, within a trick, Null, Ouvert and every other mode have no
 such question. The practice offer after settlement is the `AugenTarget` family.
 
-History format 20 adds the `AugenTarget` kind and the `target` field with its
+History format 21 adds the `AugenTarget` kind and the `target` field with its
 own summary (`LearningHistory::live_augen_target_summary`,
 `LearningSummary::live_augen_target`) and denominators; older files migrate
 unchanged and cannot contain the kind. egui cannot open the question.

@@ -162,6 +162,9 @@ fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
         F::TrumpfStanding,
         F::AugenTarget,
         F::TrumpfRange,
+        F::PublicReading,
+        F::TrickSafety,
+        F::PartnerLead,
     ] {
         let mut catalogue =
             TrainingSession::catalogue(family, A::AnswerBeforeReveal, &mut history, true).unwrap();
@@ -188,13 +191,32 @@ fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
         assert_eq!(fresh.focus_view().unwrap().entry.correct(), Some(true));
         fresh.execute_focus(C::Next, &mut history, true).unwrap();
         assert_ne!(fresh.focus_view().unwrap().fresh.unwrap(), source);
+        // A helped answer gets the same exact feedback of its own position.
+        let source = fresh.focus_view().unwrap().fresh.unwrap();
+        let feedback = source.reopen().unwrap().position().feedback();
+        fresh.execute_focus(C::Help, &mut history, true).unwrap();
+        let expected = focus_expected(&feedback).unwrap();
+        fresh
+            .execute_focus(C::Answer(expected), &mut history, true)
+            .unwrap();
+        let done = fresh.focus_view().unwrap();
+        assert_eq!(done.feedback, Some(feedback));
+        assert_eq!(done.entry.correct(), Some(true));
+        assert!(done.entry.assisted && !done.entry.eligible);
     }
     let restored = roundtrip(&history).unwrap();
     assert_eq!(restored.fresh_entries(), history.fresh_entries());
-    // These four families were written in format 16, never before.
+    // The first four families were written from format 16 on, public reading,
+    // trick safety and partner lead from format 20 on, never before.
     let mut value = serde_json::to_value(&history).unwrap();
+    value["format"] = 19.into();
+    assert!(roundtrip_value(value.clone()).is_err());
+    value["fresh"].as_array_mut().unwrap().retain(|e| {
+        !["PublicReading", "TrickSafety", "PartnerLead"]
+            .contains(&e["source"]["family"].as_str().unwrap())
+    });
     value["format"] = 16.into();
-    assert_eq!(roundtrip_value(value.clone()).unwrap(), history);
+    assert!(roundtrip_value(value.clone()).is_ok());
     value["format"] = 15.into();
     assert!(roundtrip_value(value).is_err());
     for family in [
@@ -202,6 +224,9 @@ fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
         F::TrumpfStanding,
         F::AugenTarget,
         F::TrumpfRange,
+        F::PublicReading,
+        F::TrickSafety,
+        F::PartnerLead,
     ] {
         assert_eq!(
             restored

@@ -3393,17 +3393,21 @@ fn fresh_positions_of_further_themes_are_offered() {
 }
 
 #[test]
-fn fresh_trumpf_and_augen_families_open_and_reopen() {
+fn fresh_registered_families_open_and_reopen() {
     use skat_app::practice_catalogue::PracticeFamily as F;
     for family in [
         F::OpposingTrumpf,
         F::TrumpfStanding,
         F::AugenTarget,
         F::TrumpfRange,
+        F::PublicReading,
+        F::TrickSafety,
+        F::PartnerLead,
     ] {
         let path = temp_file(&format!("fresh-{family:?}"));
         let mut adapter = Adapter::new(&json(&config(5))).unwrap();
         adapter.use_learning_file(path.clone());
+        let game = adapter.view_json();
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
             .unwrap();
@@ -3416,6 +3420,8 @@ fn fresh_trumpf_and_augen_families_open_and_reopen() {
         assert!(view["feedback"].is_null());
         adapter.focus_command_json(r#""Help""#).unwrap();
         adapter.focus_command_json(r#""Skip""#).unwrap();
+        adapter.stop_training();
+        assert_eq!(adapter.view_json(), game);
         let history = skat_app::LearningHistory::open_local(&path).unwrap();
         assert_eq!(history.fresh_entries().len(), 3);
         assert!(

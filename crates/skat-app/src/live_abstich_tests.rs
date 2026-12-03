@@ -3829,7 +3829,7 @@ fn live_augen_target_persists_with_its_own_denominators_and_migrates() {
         LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
     };
     // An older file cannot contain the new kind; older files still load.
-    for older in [8, 18, 19] {
+    for older in [8, 19, 20] {
         let mut old = value.clone();
         old["format"] = serde_json::json!(older);
         assert!(load(&old).is_err());
@@ -3844,7 +3844,7 @@ fn live_augen_target_persists_with_its_own_denominators_and_migrates() {
     persist(&mut older, a, &abstich);
     let mut v = serde_json::to_value(&older).unwrap();
     assert!(v["live_abstich"][0]["observation"]["id"]["target"].is_null());
-    v["format"] = serde_json::json!(19);
+    v["format"] = serde_json::json!(20);
     assert_eq!(load(&v).unwrap(), older);
     // Target, placeholder card and named seat must belong to the position.
     let id_path = |v: &mut serde_json::Value, key: &str, new: serde_json::Value| {

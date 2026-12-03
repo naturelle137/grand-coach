@@ -51,7 +51,7 @@ pub enum LiveKind {
     NullExposure,
     /// Is a named threshold of a named side reached, open or out of reach, for
     /// the seat that is to lead a non-Ouvert Farbspiel or Grand trick after at
-    /// least one completed trick (format 20). The identity names side and
+    /// least one completed trick (format 21). The identity names side and
     /// threshold in `target`; its card is the first legal card and means
     /// nothing.
     AugenTarget,
