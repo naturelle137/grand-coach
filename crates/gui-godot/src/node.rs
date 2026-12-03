@@ -258,14 +258,14 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
-    /// Starts a fresh side-Ass position after a settled side-Ass session.
+    /// Starts the fresh position offered after a settled catalogue session.
     #[func]
-    fn start_fresh_side_ass(&mut self) -> GString {
+    fn start_fresh_position(&mut self) -> GString {
         let Some(adapter) = self.adapter.as_mut() else {
             return GString::from(r#"{"error":"NoSession"}"#);
         };
         adapter
-            .start_fresh_side_ass()
+            .start_fresh_position()
             .err()
             .map(|e| error_text(&e))
             .unwrap_or_default()

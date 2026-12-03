@@ -3440,13 +3440,13 @@ fn live_trick_safety_persists_with_its_own_denominators_and_migrates() {
         LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
     };
     // An older file cannot contain the new kind; older files still load.
-    for older in [8, 15, 16] {
+    for older in [8, 15, 16, 17] {
         let mut old = value.clone();
         old["format"] = serde_json::json!(older);
         assert!(load(&old).is_err());
     }
     let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
-    empty["format"] = serde_json::json!(16);
+    empty["format"] = serde_json::json!(17);
     assert_eq!(
         load(&empty).unwrap().live_trick_safety_summary()[0]
             .1
