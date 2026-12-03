@@ -31,6 +31,7 @@ func run() -> void:
 		await null_overtake_flow(lang)
 		await null_exposure_flow(lang)
 		await null_stay_flow(lang)
+		await trick_safety_flow(lang)
 		await augen_flow(lang)
 		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
@@ -243,7 +244,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 18)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 19)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
@@ -1199,6 +1200,100 @@ func augen_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-augen.cfg", "user://interaction-augen-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The declarer's trick-safety question (#656): reached by bidding 23 and
+# announcing a plain Farbspiel or Grand in hand, then chosen beside Abstich at
+# the first or second seat, answered in both languages, with the practice offer.
+func trick_safety_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-safety.cfg"
+	table.learning_path = "user://interaction-safety-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = null
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
+					and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
+					and plays.size() >= 2 and view["current_trick"].size() < 2:
+				break
+			var chosen: Variant = null
+			for want in [{"Bid": 23}, "Hand", "Hold", "Pass"]:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			for legal in view["legal_actions"]:
+				if legal is Dictionary and legal.has("Announce") and str(legal["Announce"]["game"]) != "Null" \
+						and not legal["Announce"]["ouvert"] and not legal["Announce"]["schneider"]:
+					chosen = legal
+			if chosen == null:
+				view = null
+				break
+			table._act({"Act": chosen})
+		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].size() < 2 \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null":
+			break
+		view = null
+	assert(view != null, "no declarer decision in 400 seeds")
+	table._show()
+	assert(entry.visible and entry.get_node("Safety").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("Safety").text == texts.tr_key("godot-trick-safety-start"))
+	entry.get_node("Safety").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "TrickSafety" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trick-safety-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	assert(abstich["trick_safety"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-safety-note")))
+	press(table, texts.tr_key("godot-live-safety-possible"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	# No observation names the finding, so the answer settles at once.
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["trick_safety"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-focus-safety-note-after")) and not shown.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trick-safety-title")))
+	for key in ["godot-trick-safety-start", "godot-live-safety-possible", "godot-live-safety-certain", "godot-live-safety-absent", "godot-live-safety-facets", "godot-live-safety-facet-possible", "godot-live-safety-facet-certain", "godot-live-safety-facet-absent", "godot-live-response-safety-other", "godot-learning-trick-safety", "godot-compare-safety-yes", "godot-compare-safety-no"]:
+		assert(texts.tr_key(key, {"kind": "x", "higher": "x", "trumping": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trick-safety-" + lang + ".png")
+	await check_live_practice(table, abstich, "TrickSafety", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-safety.cfg", "user://interaction-safety-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 

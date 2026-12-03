@@ -104,14 +104,16 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
         old["format"] = format.into();
         assert!(load(&old).is_none());
     }
-    // Format 17 reads the #642 families, but not those added by format 18.
+    // Formats 17 and 18 read the #642 families, but not those of format 19.
     for (families, loads) in [(&THEMES[..5], true), (&THEMES[5..], false)] {
         for &(family, _) in families {
             let mut h = LearningHistory::new();
             settled(family, &mut h).fresh_position(&mut h).unwrap();
             let mut old = serde_json::to_value(&h).unwrap();
-            old["format"] = 17.into();
-            assert_eq!(load(&old), loads.then_some(h), "{family:?}");
+            for format in [17, 18] {
+                old["format"] = format.into();
+                assert_eq!(load(&old), loads.then(|| h.clone()), "{family:?}");
+            }
         }
     }
     let mut swapped = value.clone();

@@ -547,7 +547,9 @@ is `Possible` (some compatible distributions), `Certain` (every one) or
 need no migration and reopen unchanged. The feedback reports this evidence
 only: the answer, the unseen higher cards of the led class and the unseen
 Trumpf that could beat the card by Stechen. No card is recommended and every
-other legal card stays valid.
+other legal card stays valid. The live question of the same name
+([live-abstich](live-abstich.md#can-a-later-defender-beat-the-card-656)) offers this
+family after settlement.
 
 | Stable ID | Seed | Role / game / acting seat | Asked | Independent answer and reason |
 | --- | --- | --- | --- | --- |
@@ -858,7 +860,7 @@ step is offered.
 Answers are stored in the history's own `fresh` list (format 15 for side
 Ass; format 16 for the opposing-Trumpf, higher-Trumpf, Augen-target and
 Trumpf-range themes; format 17 for the Null overtaking, partner overtaking,
-Augen-balance, next-lead and Drücken themes; format 18 for the Null defender,
+Augen-balance, next-lead and Drücken themes; format 19 for the Null defender,
 Null exposure, trick-news and follow-suit themes; older files migrate
 unchanged, and format-15 entries without a family are side Ass). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
@@ -867,7 +869,7 @@ action, assistance) with the family's task ID. An entry reopens by
 regenerating its position; loading refuses an unknown revision, a position
 that no longer gives the stored question, a changed answer or any eligibility
 flag. The revision covers all generators; a test pins the first positions of
-the format-17 and format-18 themes. Fresh entries never enter `focus`, so they are no
+the format-17 and format-19 themes. Fresh entries never enter `focus`, so they are no
 catalogue exposure, no unseen changed case and no catalogue denominator. If no
 position is found (`LearningError::NoFreshPosition`), the window says so and
 the session stays; closing it returns to the unchanged game. No efficacy or

@@ -293,6 +293,9 @@ pub enum Command {
     StartLiveAbstich,
     /// Enter the Augen question at the last seat instead of the default one.
     StartLiveAugen,
+    /// Enter the trick-safety question at the declarer's first or second seat
+    /// instead of the default one.
+    StartLiveTrickSafety,
     /// Enter the suit-exposure question at a Null declarer lead instead of the
     /// default one.
     StartLiveNullExposure,
@@ -1016,6 +1019,7 @@ impl Session {
         match command {
             Command::StartLiveAbstich => return self.start_live_abstich(),
             Command::StartLiveAugen => return self.start_live_augen(),
+            Command::StartLiveTrickSafety => return self.start_live_trick_safety(),
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
@@ -1092,6 +1096,7 @@ impl Session {
         match command {
             Command::StartLiveAbstich
             | Command::StartLiveAugen
+            | Command::StartLiveTrickSafety
             | Command::StartLiveNullExposure
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)

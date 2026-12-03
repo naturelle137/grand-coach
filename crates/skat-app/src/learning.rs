@@ -39,9 +39,9 @@
 //! Augen-target and Trumpf-range themes appear from this version on, each
 //! naming its family); format 17 adds fresh positions of the Null overtaking,
 //! partner overtaking, Augen balance, next lead and Drücken themes; format 18
-//! adds fresh positions of the Null defender, Null suit-exposure, trick-news
-//! and follow-suit themes (older files migrate unchanged); the next save
-//! writes version 18.
+//! adds the declarer trick-safety kind; format 19 adds fresh positions of the
+//! Null defender, Null suit-exposure, trick-news and follow-suit themes (older
+//! files migrate unchanged); the next save writes version 19.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -59,10 +59,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 18;
+pub const LEARNING_FORMAT: u32 = 19;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 18] = [
+pub const LEARNING_FORMATS_READ: [u32; 19] = [
     1,
     2,
     3,
@@ -80,6 +80,7 @@ pub const LEARNING_FORMATS_READ: [u32; 18] = [
     15,
     16,
     17,
+    18,
     LEARNING_FORMAT,
 ];
 
@@ -450,10 +451,18 @@ impl LearningHistory {
         if self.format < 10 && !self.live_observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
+        if self.format < 18
+            && self
+                .live_abstich
+                .iter()
+                .any(|e| e.observation.id.kind == crate::LiveKind::TrickSafety)
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
         use crate::practice_catalogue::PracticeFamily as F;
         // Format 15 stored side Ass only, format 16 also the four Trumpf and
         // Augen-target families, format 17 five further ones; the Null defender,
-        // Null exposure and trick-reading families need format 18.
+        // Null exposure and trick-reading families need format 19.
         if self.fresh.iter().any(|e| match e.source.family {
             F::SideCardVulnerability => self.format < 15,
             F::OpposingTrumpf | F::TrumpfStanding | F::AugenTarget | F::TrumpfRange => {
@@ -464,7 +473,7 @@ impl LearningHistory {
             | F::AugenBalance
             | F::NextLead
             | F::Druecken => self.format < 17,
-            _ => self.format < 18,
+            _ => self.format < 19,
         }) {
             return Err(LearningError::InvalidProvenance);
         }
@@ -563,7 +572,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=17 => {
+            5..=18 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -722,6 +731,9 @@ impl LearningHistory {
             null_stay_observation_responses: self
                 .live_observation_counts(crate::LiveKind::NullStay),
             live_null_stay: self.live_null_stay_summary().map(|r| r.1),
+            trick_safety_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrickSafety),
+            live_trick_safety: self.live_trick_safety_summary().map(|r| r.1),
             live_null_exposure: self.live_null_exposure_summary().map(|r| r.1),
             rows,
             totals,
@@ -1027,6 +1039,13 @@ pub struct LearningSummary {
     /// denominators, counts only (#568).
     #[serde(default)]
     pub live_null_stay: [crate::MechanismCounts; 2],
+    /// Observation responses of live declarer trick-safety questions (#656).
+    #[serde(default)]
+    pub trick_safety_observation_responses: crate::training::ObservationCounts,
+    /// Live declarer trick-safety answers: unaided, then assisted; own
+    /// denominators, counts only (#656).
+    #[serde(default)]
+    pub live_trick_safety: [crate::MechanismCounts; 2],
     /// Live Null suit-exposure answers: unaided, then assisted; own
     /// denominators, counts only (#658).
     #[serde(default)]
