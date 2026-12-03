@@ -3132,16 +3132,16 @@ fn fresh_side_ass_position_is_offered_after_the_catalogue_session() {
         serde_json::to_string(&skat_app::practice_catalogue::PracticeFamily::SideCardVulnerability)
             .unwrap();
     assert!(matches!(
-        adapter.start_fresh_position(),
+        adapter.start_fresh_side_ass(),
         Err(AdapterError::NoTraining)
     ));
     adapter.start_focus(&wire).unwrap();
     let catalogue = adapter.focus_view_json().unwrap();
     // Unsettled: refused, the catalogue position stays.
-    assert!(adapter.start_fresh_position().is_err());
+    assert!(adapter.start_fresh_side_ass().is_err());
     assert_eq!(adapter.focus_view_json().unwrap(), catalogue);
     adapter.focus_command_json(r#""Skip""#).unwrap();
-    adapter.start_fresh_position().unwrap();
+    adapter.start_fresh_side_ass().unwrap();
     let view: serde_json::Value =
         serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
     assert!(view["fresh"]["seed"].is_u64() && view["feedback"].is_null());
@@ -3153,7 +3153,7 @@ fn fresh_side_ass_position_is_offered_after_the_catalogue_session() {
     assert_eq!(saved["fresh"].as_array().unwrap().len(), 3);
     assert_eq!(saved["fresh"][0]["source"], view["fresh"]);
     // A fresh session offers no further fresh session; Next moves on.
-    assert!(adapter.start_fresh_position().is_err());
+    assert!(adapter.start_fresh_side_ass().is_err());
     adapter.focus_command_json(r#""Next""#).unwrap();
     let next: serde_json::Value =
         serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
@@ -3169,36 +3169,42 @@ fn fresh_side_ass_position_is_offered_after_the_catalogue_session() {
 }
 
 #[test]
-fn fresh_registered_families_reopen_through_adapter() {
-    for family in ["PublicReading", "TrickSafety", "PartnerLead"] {
-        let path = temp_file(&format!("fresh-{family}"));
+fn fresh_registered_families_open_and_reopen() {
+    use skat_app::practice_catalogue::PracticeFamily as F;
+    for family in [
+        F::OpposingTrumpf,
+        F::TrumpfStanding,
+        F::AugenTarget,
+        F::TrumpfRange,
+        F::PublicReading,
+        F::TrickSafety,
+        F::PartnerLead,
+    ] {
+        let path = temp_file(&format!("fresh-{family:?}"));
         let mut adapter = Adapter::new(&json(&config(5))).unwrap();
         adapter.use_learning_file(path.clone());
         let game = adapter.view_json();
-        adapter.start_focus(&format!("\"{family}\"")).unwrap();
-        assert!(adapter.start_fresh_position().is_err());
+        adapter
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        assert!(adapter.start_fresh_side_ass().is_err());
         adapter.focus_command_json(r#""Skip""#).unwrap();
-        assert!(
-            adapter
-                .focus_view_json()
-                .unwrap()
-                .contains(r#""fresh_offer":true"#)
-        );
-        adapter.start_fresh_position().unwrap();
+        adapter.start_fresh_side_ass().unwrap();
         let view: serde_json::Value =
             serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
-        assert_eq!(view["family"], family);
-        assert_eq!(view["fresh"]["family"], family);
-        assert_eq!(view["feedback"], serde_json::Value::Null);
+        assert_eq!(view["family"], serde_json::to_value(family).unwrap());
+        assert!(view["feedback"].is_null());
         adapter.focus_command_json(r#""Help""#).unwrap();
         adapter.focus_command_json(r#""Skip""#).unwrap();
         adapter.stop_training();
         assert_eq!(adapter.view_json(), game);
         let history = skat_app::LearningHistory::open_local(&path).unwrap();
         assert_eq!(history.fresh_entries().len(), 3);
-        for e in history.fresh_entries() {
-            let position = e.source.reopen().unwrap();
-            assert_eq!(position.position().question(), e.entry.question);
-        }
+        assert!(
+            history
+                .fresh_entries()
+                .iter()
+                .all(|e| e.source.reopen().is_some())
+        );
     }
 }

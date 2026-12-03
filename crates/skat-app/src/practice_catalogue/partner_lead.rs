@@ -17,6 +17,10 @@ pub(super) const ENTRY: Entry = Entry {
         "partner-lead.transfer",
     ],
     seed_base: 580,
+    fresh: Some((
+        "fresh-partner-lead",
+        crate::practice_deals_safety::partner_lead_position,
+    )),
     definition: Some(definition),
 };
 use skat_analysis::partner_takes::{PartnerTakes, partner_takes};

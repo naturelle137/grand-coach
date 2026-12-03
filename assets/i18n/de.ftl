@@ -1156,8 +1156,6 @@ godot-focus-reading-skat = Der Skat ist für jeden Platz unbekannt und zählt al
 focus-trick-news = Fokus: Was der letzte Stich neu bewiesen hat
 godot-focus-question-news = Du spielst aus. Nur mit dem, was du sehen kannst: Bei wie vielen der beiden anderen Spieler hat der gerade beendete Stich etwas Neues bewiesen, entweder eine Fehlfarbe, die sie vorher nicht gezeigt hatten, oder eine Trumpfspanne, die sich um mehr verschoben hat als durch den dort gespielten Trumpf? Antworte mit 0, wenn nichts Neues bewiesen wurde.
 godot-focus-news-note = Gefragt ist nur dieser Befund. Die Frage empfiehlt keine Karte; jede andere legale Karte bleibt gültig.
-godot-focus-fresh-offer-theme = Frische Stellung zum selben Thema
-godot-focus-fresh-note-theme = Freiwillig: Eine neue Stellung zum selben Thema aus einem frischen Spiel. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 godot-focus-fresh-offer = Frische Stellung in anderer Trumpffarbe
 godot-focus-fresh-note = Freiwillig: Eine neue Stellung aus einem frischen Spiel mit einer Trumpffarbe, die diese Übung nicht benutzt hat. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 godot-focus-fresh-position = Frische Stellung (Startwert { $seed }, Erzeugerfassung { $number }). Sie zählt weder als Katalog-Begegnung noch als unbekannter geänderter Fall.
@@ -1462,3 +1460,6 @@ godot-compare-exposure-yes = Ein Gegenspieler hat in diesem Stich eine niedriger
 godot-compare-exposure-no = Kein Gegenspieler hat in diesem Stich eine niedrigere Karte der Farbe gespielt. Das widerlegt nicht, dass einer sie halten könnte.
 godot-compare-stay-yes = Der Alleinspieler ist unter dem Stich geblieben: { $seat } hat ihn nicht genommen.
 godot-compare-stay-no = Der Alleinspieler hat den Stich genommen.
+
+godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
+godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.

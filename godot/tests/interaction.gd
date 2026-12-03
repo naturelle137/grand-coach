@@ -18,7 +18,8 @@ func run() -> void:
 	for lang in ["de", "en"]:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
-		await fresh_family_flow(lang)
+		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead"]:
+			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
 		await learning_flow(lang)
@@ -205,20 +206,20 @@ func fresh_side_ass_flow(lang: String) -> void:
 	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
 	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
 	table.get_node("TrainingWindow/Content/Families/SideCardVulnerability").pressed.emit()
-	assert(extra.find_child("FreshPosition", false, false) == null)
+	assert(extra.find_child("FreshSideAss", false, false) == null)
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
-	var offer: Button = extra.find_child("FreshPosition", false, false)
+	var offer: Button = extra.find_child("FreshSideAss", false, false)
 	assert(offer != null and offer.text == tr.tr_key("godot-focus-fresh-offer"))
 	assert(text.text.contains(tr.tr_key("godot-focus-fresh-note")))
 	# Never forced: the catalogue continues without it.
 	table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
-	assert(JSON.parse_string(table.app.focus_view()).get("fresh") == null and extra.find_child("FreshPosition", false, false) == null)
+	assert(JSON.parse_string(table.app.focus_view()).get("fresh") == null and extra.find_child("FreshSideAss", false, false) == null)
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
-	extra.find_child("FreshPosition", false, false).pressed.emit()
+	extra.find_child("FreshSideAss", false, false).pressed.emit()
 	var focus: Dictionary = JSON.parse_string(table.app.focus_view())
 	assert(focus["fresh"] != null and focus["family"] == "SideCardVulnerability" and focus["feedback"] == null and not focus["settled"])
 	assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
-	assert(extra.find_child("FreshPosition", false, false) == null)
+	assert(extra.find_child("FreshSideAss", false, false) == null)
 	assert(table.get_node("TrainingWindow/Content/Error").text == "")
 	# Unaided answer with the same typed buttons as in the catalogue.
 	for answer in [tr.tr_key("focus-possible"), tr.tr_key("focus-certain"), tr.tr_key("focus-absent")]:
@@ -241,60 +242,64 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 17)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 16)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
-# Fresh public-reading, trick-safety and partner-lead positions (#655): the
-# same flow, unaided and helped; "none found" leaves the game unchanged.
-func fresh_family_flow(lang: String) -> void:
-	for family in ["PublicReading", "TrickSafety", "PartnerLead"]:
-		var table = load("res://main.tscn").instantiate()
-		table.settings_path = "user://interaction-fresh-family-settings.cfg"
-		table.learning_path = "user://interaction-fresh-" + lang + "-" + family + ".json"
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(table.learning_path))
-		root.add_child(table)
-		assert(table.texts.load_language(lang))
-		table._show()
-		var original: String = table.app.view()
-		table.get_node("Layout/LearningButtons/Training").pressed.emit()
+func fresh_family_flow(lang: String, family: String) -> void:
+	var history := "user://interaction-fresh-" + lang + "-" + family + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-fresh-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var game_before: String = table.app.view()
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	await process_frame
+	table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
+	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
+	assert(extra.find_child("FreshSideAss", false, false) == null)
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	var offer: Button = extra.find_child("FreshSideAss", false, false)
+	assert(offer != null and offer.text == table.texts.tr_key("godot-focus-fresh-family-offer"))
+	offer.pressed.emit()
+	var view: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(view["family"] == family and view["fresh"] != null and view["feedback"] == null)
+	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
 		await process_frame
-		var tr = table.texts
-		var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
-		var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
-		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
-		assert(extra.find_child("FreshPosition", false, false) == null)
-		table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
-		var offer: Button = extra.find_child("FreshPosition", false, false)
-		assert(offer != null and offer.text == tr.tr_key("godot-focus-fresh-offer-theme"))
-		assert(text.text.contains(tr.tr_key("godot-focus-fresh-note-theme")))
-		offer.pressed.emit()
-		for helped in [false, true]:
-			var focus: Dictionary = JSON.parse_string(table.app.focus_view())
-			assert(focus["family"] == family and focus["fresh"]["family"] == family and focus["feedback"] == null)
-			assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
-			if OS.has_environment("GODOT_FRESH_SCREENSHOTS") and not helped:
-				await process_frame
-				await RenderingServer.frame_post_draw
-				assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-" + family + "-" + lang + ".png")) == OK)
-			if helped:
-				table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
-			# The first control of the focus row is an answer of this question.
-			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())[0].pressed.emit()
-			focus = JSON.parse_string(table.app.focus_view())
-			var answer: Dictionary = focus["entry"]["action"]["Answer"]
-			assert(focus["settled"] and focus["feedback"] != null and focus["entry"]["assisted"] == helped)
-			assert(text.text.contains(tr.tr_key("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-" + family + "-" + lang + ".png")) == OK)
+	for helped in [false, true]:
+		if helped:
 			table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
-		# No position found (no real seed produces it): the window says so.
-		var shown: String = table.app.focus_view()
-		assert(table._training_error(JSON.stringify({"error": {"Learning": "NoFreshPosition"}})))
-		assert(table.get_node("TrainingWindow/Content/Error").text == tr.tr_key("godot-focus-fresh-none"))
-		assert(table.app.focus_view() == shown)
-		table.get_node("TrainingWindow/Content/Close").pressed.emit()
-		assert(not table.training_active and table.app.view() == original)
-		table.queue_free()
-		await process_frame
+			table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
+		if family == "AugenTarget":
+			var label: String = table.texts.tr_key("godot-focus-target-reached")
+			for button in extra.get_children():
+				if button is Button and button.text == label:
+					button.pressed.emit()
+					break
+		elif family in ["PublicReading", "TrickSafety", "PartnerLead"]:
+			# The first live button of the focus row is an answer of this question.
+			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())[0].pressed.emit()
+		else:
+			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
+		view = JSON.parse_string(table.app.focus_view())
+		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
+		assert(view["entry"]["assisted"] == helped)
+	# No position found (no real seed produces it): the window says so.
+	var shown: String = table.app.focus_view()
+	assert(table._training_error(JSON.stringify({"error": {"Learning": "NoFreshPosition"}})))
+	assert(table.get_node("TrainingWindow/Content/Error").text == table.texts.tr_key("godot-focus-fresh-none"))
+	assert(table.app.focus_view() == shown)
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	assert(table.app.view() == game_before)
+	table.queue_free()
+	await process_frame
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
+	assert(saved["fresh"].size() == 5 and saved["fresh"][0]["source"]["family"] == family)
 
 func localization() -> void:
 	var texts = load("res://i18n.gd").new()

@@ -788,7 +788,8 @@ position in the registry, skipping only the reserved validation indices
 2. Create `practice_catalogue/<family>.rs` with `pub(super) fn definition(index,
    d)` and `pub(super) const ENTRY: Entry` — family, Fluent `text_key`, the
    stable case IDs (their number is the case count), `seed_base` of the first
-   case (each next case adds one) and `definition: Some(definition)`.
+   case (each next case adds one), `definition: Some(definition)` and `fresh`
+   (a stable task ID and generator, or `None`).
 3. Add `mod <family>;` and append `<family>::ENTRY` to `ENTRIES`. Never insert
    before an existing entry: that would renumber stored cases.
 4. Add `<text_key> = ...` to `assets/i18n/de.ftl` and `en.ftl`.
@@ -821,24 +822,31 @@ answer with an enumeration of all compatible distributions (possible,
 certain and absent occur, in several trump suits). The catalogue is
 unchanged; the app offers the position as described in the next section.
 
-## Fresh side-Ass practice session (#587)
+## Fresh practice sessions (#587, #653, #655)
 
 After a settled answer or skip in a side-Ass catalogue session
-(`TrainingSession::fresh_position`, adapter
-`start_fresh_position`), Godot
+(`TrainingSession::fresh_side_ass`, adapter `start_fresh_side_ass`), Godot
 offers one fresh position in a Farbspiel suit no side-Ass catalogue case uses.
 It is never forced: the catalogue session continues unchanged without it. The
 position comes from `side_ass_position` with seed `7000 + 64 n` (`n` earlier
-side-Ass fresh presentations in the history, so Next gives a disjoint deal window) and
+side-Ass presentations in the history, so Next gives a disjoint deal window) and
 the first unused suit (rotated by `n`) that yields a position. The session
 reuses the catalogue's commands (answer unaided or with help, skip, retry,
 next) and the same exact feedback; its Retry shows the same position again,
 Next moves on. No observation step is offered.
 
+The same optional session is offered for `OpposingTrumpf`, `TrumpfStanding`,
+`AugenTarget` and `TrumpfRange`, using their registered generators. Their
+seed windows advance separately by family; each entry records its family and
+uses a distinct task ID. The source defaults to side-Ass when reading older
+entries. `PublicReading` (`public_following_position`, not
+`sharpened_position`), `TrickSafety` and `PartnerLead` are offered the same
+way (#655). No other fresh family is offered.
+
 Answers are stored in the history's own `fresh` list (format 15; older files
 migrate unchanged). Each `FreshEntry` holds the `FreshSource` (seed, trump
 suit, `practice_deals::FRESH_REVISION`) and the catalogue's entry shape
-(question, action, assistance) with the fixed task ID `fresh-side-ass`. An
+(question, action, assistance) with a family-specific task ID (`fresh-side-ass` for existing entries). An
 entry reopens by regenerating its position; loading refuses an unknown
 revision, a position that no longer gives the stored question, a changed
 answer or any eligibility flag. Fresh entries never enter `focus`, so they
@@ -938,8 +946,8 @@ view, the question and the family; answer, seed and hidden cards are not
 stored. Tests compare fewest and most over a fixed seed range with an
 enumeration of the compatible distributions (a defender holding Trumpf keeps
 one fewer after following; the higher Trumpf from a hand-written ladder) and
-check that answers, bounds and games vary. Sessions, learning history and the
-catalogue are unchanged; the module is not yet offered in the app.
+check that answers, bounds and games vary. The generators feed the optional
+fresh practice sessions described above.
 
 ## Seeded fresh Augen-target and Trumpf-range positions (#640)
 
@@ -961,9 +969,8 @@ the family; answer, seed and hidden cards are not stored. Tests compare the
 answers over a fixed seed range with independent calculations (hand-written
 Augen values and the smallest Skat over the enumerated distributions; Trumpf
 counts over the enumerated distributions) and check that answers, sides,
-thresholds and bounds vary. Sessions, learning history and the catalogue are
-unchanged (one additive `pub(crate)` constructor each); the module is not yet
-offered in the app.
+thresholds and bounds vary. The generators feed the optional fresh practice
+sessions described above.
 
 ## Seeded fresh Null defender and suit-exposure positions (#636)
 
@@ -1010,7 +1017,8 @@ the family; answer, seed and hidden cards are not stored. Tests compare the
 public and own-card answers over a fixed seed range with a plain enumeration of
 every compatible distribution (Skat or discard as an unknown place) and check
 that games, suits, seats and answers vary. The catalogue is unchanged; the app offers
-`public_following_position` (see #655 below), `sharpened_position` not yet.
+`public_following_position` (see [fresh sessions](#fresh-practice-sessions-587-653-655)),
+`sharpened_position` not yet.
 
 ## Seeded fresh trick-news and follow-suit positions (#638)
 
@@ -1055,17 +1063,5 @@ the family; answer, seed and hidden cards are not stored. Tests compare the
 answers over a fixed seed range with an independent enumeration of the
 compatible distributions (higher card or Stechen by later defenders; every
 legal pair of plays of the two later seats) and check that the answers, ways
-of beating, trick positions and seats vary.
-
-## Fresh sessions for public reading, trick safety and partner lead (#655)
-
-After a settled answer or skip in a `PublicReading`, `TrickSafety` or
-`PartnerLead` catalogue session, Godot offers (never forces) a fresh position
-of the same family through the session of #587, with the generators above
-(`public_following_position` for public reading). A family is registered in
-`fresh_registration` of the family registry. Its entries sit in the same
-`fresh` list and add the family to seed, revision and question (format 17;
-side-Ass entries stay as written, older files migrate unchanged). They never
-count as catalogue exposure or unseen changed cases. Each presentation of a
-family moves its seed on by one window. Without a position the window says so
-and the current session stays.
+of beating, trick positions and seats vary. The catalogue is unchanged; the app offers
+both (see [fresh sessions](#fresh-practice-sessions-587-653-655)).

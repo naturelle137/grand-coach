@@ -17,6 +17,10 @@ pub(super) const ENTRY: Entry = Entry {
         "augen-target.transfer",
     ],
     seed_base: 592,
+    fresh: Some((
+        "fresh-augen-target",
+        crate::practice_deals_ranges::augen_target_position,
+    )),
     definition: Some(definition),
 };
 use skat_analysis::augen_target::{AugenRange, THRESHOLDS, augen_target};

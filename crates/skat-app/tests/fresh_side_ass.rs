@@ -22,20 +22,20 @@ fn offered_only_after_a_settled_side_ass_session_and_never_forced() {
     let mut s = catalogue(&mut h);
     let before = h.clone();
     assert_eq!(
-        s.fresh_position(&mut h).err(),
+        s.fresh_side_ass(&mut h).err(),
         Some(LearningError::InvalidContext)
     );
     assert_eq!(h, before, "a refused offer changes nothing");
     s.execute_focus(C::Answer(R::Possible), &mut h, true)
         .unwrap();
-    let fresh = s.fresh_position(&mut h).unwrap();
+    let fresh = s.fresh_side_ass(&mut h).unwrap();
     // The catalogue session is untouched and can go on.
     s.execute_focus(C::Next, &mut h, true).unwrap();
     // Offering from a fresh session is refused.
-    assert!(fresh.fresh_position(&mut h).is_err());
+    assert!(fresh.fresh_side_ass(&mut h).is_err());
     let other = TrainingSession::catalogue(F::RemainingTrumpf, A::AnswerBeforeReveal, &mut h, true)
         .unwrap();
-    assert!(other.fresh_position(&mut h).is_err());
+    assert!(other.fresh_side_ass(&mut h).is_err());
     drop(fresh.focus_view().unwrap());
 }
 
@@ -44,7 +44,7 @@ fn fresh_trump_is_one_the_catalogue_did_not_use_and_feedback_is_exact() {
     let mut h = LearningHistory::new();
     let mut s = catalogue(&mut h);
     s.execute_focus(C::Skip, &mut h, true).unwrap();
-    let mut fresh = s.fresh_position(&mut h).unwrap();
+    let mut fresh = s.fresh_side_ass(&mut h).unwrap();
     let view = fresh.focus_view().unwrap();
     let source = view.fresh.expect("fresh source");
     let suit = source.trump.expect("one Farbspiel");
@@ -90,7 +90,7 @@ fn fresh_entries_have_their_own_history_and_reopen() {
     let mut s = catalogue(&mut h);
     s.execute_focus(C::Skip, &mut h, true).unwrap();
     let catalogue_entries = h.focus_entries().to_vec();
-    let mut fresh = s.fresh_position(&mut h).unwrap();
+    let mut fresh = s.fresh_side_ass(&mut h).unwrap();
     fresh.execute_focus(C::Help, &mut h, true).unwrap();
     fresh.execute_focus(C::Skip, &mut h, true).unwrap();
     assert_eq!(
@@ -122,7 +122,7 @@ fn tampered_or_unsupported_fresh_entries_are_refused_on_load() {
     let mut h = LearningHistory::new();
     let mut s = catalogue(&mut h);
     s.execute_focus(C::Skip, &mut h, true).unwrap();
-    let mut fresh = s.fresh_position(&mut h).unwrap();
+    let mut fresh = s.fresh_side_ass(&mut h).unwrap();
     fresh.execute_focus(C::Skip, &mut h, true).unwrap();
     let good = serde_json::to_value(&h).unwrap();
     assert_eq!(good["format"], skat_app::LEARNING_FORMAT);
@@ -137,6 +137,12 @@ fn tampered_or_unsupported_fresh_entries_are_refused_on_load() {
         edit(&mut v);
         assert!(LearningHistory::read_local(serde_json::to_vec(&v).unwrap().as_slice()).is_err());
     }
+    // Format-15 side-Ass entries predate the family field.
+    let mut legacy = good.clone();
+    for entry in legacy["fresh"].as_array_mut().unwrap() {
+        entry["source"].as_object_mut().unwrap().remove("family");
+    }
+    assert_eq!(roundtrip_value(legacy).unwrap(), h);
     // An older file without fresh entries migrates unchanged.
     let old = LearningHistory::new();
     let mut o = serde_json::to_value(&old).unwrap();
@@ -149,78 +155,74 @@ fn roundtrip_value(v: serde_json::Value) -> Result<LearningHistory, LearningFile
 }
 
 #[test]
-fn fresh_registered_families_give_exact_feedback_and_separate_history() {
-    let mut h = LearningHistory::new();
-    let families = [F::PublicReading, F::TrickSafety, F::PartnerLead];
-    for family in families {
-        let mut s =
-            TrainingSession::catalogue(family, A::AnswerBeforeReveal, &mut h, true).unwrap();
-        assert!(!s.focus_view().unwrap().fresh_offer);
-        assert!(s.fresh_position(&mut h).is_err());
-        s.execute_focus(C::Skip, &mut h, true).unwrap();
-        assert!(s.focus_view().unwrap().fresh_offer);
-        let catalogue_entries = h.focus_entries().to_vec();
-        let mut fresh = s.fresh_position(&mut h).unwrap();
-        let mut seeds = Vec::new();
-        for helped in [false, true] {
-            let view = fresh.focus_view().unwrap();
-            let source = view.fresh.unwrap();
-            assert_eq!(source.family, Some(family));
-            assert!(view.feedback.is_none() && !view.fresh_offer && !view.entry.eligible);
-            let position = source.reopen().unwrap();
-            assert_eq!(position.family(), family);
-            assert_eq!(position.position().question(), view.entry.question);
-            let feedback = position.position().feedback();
-            let expected = focus_expected(&feedback).unwrap();
-            if helped {
-                fresh.execute_focus(C::Help, &mut h, true).unwrap();
-            }
-            fresh
-                .execute_focus(C::Answer(expected), &mut h, true)
-                .unwrap();
-            let done = fresh.focus_view().unwrap();
-            assert_eq!(done.feedback, Some(feedback));
-            assert_eq!(done.entry.correct(), Some(true));
-            assert_eq!(done.entry.assisted, helped);
-            assert!(!done.entry.unseen_correct());
-            seeds.push(source.seed);
-            fresh.execute_focus(C::Next, &mut h, true).unwrap();
-        }
-        assert_ne!(seeds[0], seeds[1]);
-        assert_eq!(h.focus_entries(), catalogue_entries);
-    }
-    let back = roundtrip(&h).unwrap();
-    assert_eq!(back.fresh_entries(), h.fresh_entries());
-    for family in families {
-        // Two answered presentations, one help and the open third one.
-        let own = back
-            .fresh_entries()
-            .iter()
-            .filter(|e| e.source.family == Some(family));
-        assert_eq!(own.count(), 6);
-    }
-    // A family entry cannot be claimed by an older format or another family.
-    let good = serde_json::to_value(&h).unwrap();
-    for edit in [
-        |v: &mut serde_json::Value| v["format"] = 16.into(),
-        |v: &mut serde_json::Value| v["fresh"][0]["source"]["family"] = "TrickSafety".into(),
-        |v: &mut serde_json::Value| v["fresh"][0]["source"]["family"] = "NextLead".into(),
+fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
+    let mut history = LearningHistory::new();
+    for family in [
+        F::OpposingTrumpf,
+        F::TrumpfStanding,
+        F::AugenTarget,
+        F::TrumpfRange,
+        F::PublicReading,
+        F::TrickSafety,
+        F::PartnerLead,
     ] {
-        let mut v = good.clone();
-        edit(&mut v);
-        assert!(roundtrip_value(v).is_err());
+        let mut catalogue =
+            TrainingSession::catalogue(family, A::AnswerBeforeReveal, &mut history, true).unwrap();
+        assert!(catalogue.fresh_side_ass(&mut history).is_err());
+        catalogue
+            .execute_focus(C::Skip, &mut history, true)
+            .unwrap();
+        let mut fresh = catalogue.fresh_side_ass(&mut history).unwrap();
+        let view = fresh.focus_view().unwrap();
+        assert_eq!(view.family, family);
+        let source = view.fresh.unwrap();
+        assert_eq!(source.family, family);
+        assert_eq!(
+            source.reopen().unwrap().position().question(),
+            view.entry.question
+        );
+        let mut probe = fresh.clone();
+        let mut copied = history.clone();
+        probe.execute_focus(C::Skip, &mut copied, true).unwrap();
+        let expected = focus_expected(&probe.focus_view().unwrap().feedback.unwrap()).unwrap();
+        fresh
+            .execute_focus(C::Answer(expected), &mut history, true)
+            .unwrap();
+        assert_eq!(fresh.focus_view().unwrap().entry.correct(), Some(true));
+        fresh.execute_focus(C::Next, &mut history, true).unwrap();
+        assert_ne!(fresh.focus_view().unwrap().fresh.unwrap(), source);
+        // A helped answer gets the same exact feedback of its own position.
+        let source = fresh.focus_view().unwrap().fresh.unwrap();
+        let feedback = source.reopen().unwrap().position().feedback();
+        fresh.execute_focus(C::Help, &mut history, true).unwrap();
+        let expected = focus_expected(&feedback).unwrap();
+        fresh
+            .execute_focus(C::Answer(expected), &mut history, true)
+            .unwrap();
+        let done = fresh.focus_view().unwrap();
+        assert_eq!(done.feedback, Some(feedback));
+        assert_eq!(done.entry.correct(), Some(true));
+        assert!(done.entry.assisted && !done.entry.eligible);
     }
-}
-
-#[test]
-fn a_format_16_side_ass_history_migrates_without_loss() {
-    let mut h = LearningHistory::new();
-    let mut s = catalogue(&mut h);
-    s.execute_focus(C::Skip, &mut h, true).unwrap();
-    let mut fresh = s.fresh_position(&mut h).unwrap();
-    fresh.execute_focus(C::Skip, &mut h, true).unwrap();
-    let mut old = serde_json::to_value(&h).unwrap();
-    assert!(old["fresh"][0]["source"].get("family").is_none());
-    old["format"] = 16.into();
-    assert_eq!(roundtrip_value(old).unwrap(), h);
+    let restored = roundtrip(&history).unwrap();
+    assert_eq!(restored.fresh_entries(), history.fresh_entries());
+    for family in [
+        F::OpposingTrumpf,
+        F::TrumpfStanding,
+        F::AugenTarget,
+        F::TrumpfRange,
+        F::PublicReading,
+        F::TrickSafety,
+        F::PartnerLead,
+    ] {
+        assert_eq!(
+            restored
+                .fresh_entries()
+                .iter()
+                .filter(|e| e.source.family == family
+                    && matches!(e.entry.action, FocusAction::Presented))
+                .count(),
+            2
+        );
+    }
 }

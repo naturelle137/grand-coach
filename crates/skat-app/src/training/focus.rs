@@ -15,7 +15,6 @@ use crate::practice_catalogue::RESERVED_CASES;
 use crate::practice_catalogue::{
     CaseRole, Certainty, DiscardFact, Facet, HandFact, Mechanism, Observation, PRACTICE_CASES,
     PracticeCase, PracticeFamily, PracticeFeedback, PracticePosition, PracticeQuestion,
-    fresh_registration,
 };
 use skat_analysis::following::Following;
 use skat_analysis::mechanism::{NextLead, Overtaking, Staying};
@@ -198,8 +197,6 @@ pub struct FocusView {
     pub observation: Option<ObservationView>,
     /// A fresh position of the generator, not a catalogue case.
     pub fresh: Option<FreshSource>,
-    /// A fresh position of this family may be offered now.
-    pub fresh_offer: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -651,34 +648,20 @@ impl FocusSession {
         }
     }
 
-    /// Whether a fresh position may be offered after this presentation.
-    fn offers_fresh(&self) -> bool {
-        self.fresh.is_none()
-            && (self.family == PracticeFamily::SideCardVulnerability
-                || fresh_registration(self.family).is_some())
-            && self.entry.validation.is_none()
-            && self.settled
-            && !self.observing
-    }
-
     /// Use disjoint deal windows per family; side-Ass also uses an unused suit.
     fn next_source(history: &LearningHistory, family: PracticeFamily) -> Option<FreshSource> {
-        let n = history
-            .fresh
-            .iter()
-            .filter(|e| {
-                e.source
-                    .family
-                    .unwrap_or(PracticeFamily::SideCardVulnerability)
-                    == family
-                    && matches!(e.entry.action, FocusAction::Presented)
-            })
-            .count();
         if family != PracticeFamily::SideCardVulnerability {
-            fresh_registration(family)?;
+            crate::practice_catalogue::fresh_generator(family)?;
+            let n = history
+                .fresh
+                .iter()
+                .filter(|e| {
+                    e.source.family == family && matches!(e.entry.action, FocusAction::Presented)
+                })
+                .count();
             let source = FreshSource::for_family(
-                FRESH_SEED_BASE + (n as u64) * crate::practice_deals::ATTEMPTS,
                 family,
+                FRESH_SEED_BASE + (n as u64) * crate::practice_deals::ATTEMPTS,
             );
             return source.reopen().map(|_| source);
         }
@@ -695,6 +678,13 @@ impl FocusSession {
             .into_iter()
             .filter(|s| !used.contains(s))
             .collect();
+        let n = history
+            .fresh
+            .iter()
+            .filter(|e| {
+                e.source.family == family && matches!(e.entry.action, FocusAction::Presented)
+            })
+            .count();
         (0..suits.len()).find_map(|i| {
             let source = FreshSource::new(
                 FRESH_SEED_BASE + (n as u64) * crate::practice_deals::ATTEMPTS,
@@ -747,14 +737,19 @@ impl TrainingSession {
         })
     }
 
-    /// The fresh position offered after a settled catalogue answer of a
-    /// theme with a generator (side Ass: in a trump suit the catalogue did not
-    /// use). Never forced; refused without changing anything otherwise.
-    pub fn fresh_position(&self, history: &mut LearningHistory) -> Result<Self, LearningError> {
+    /// Offer a registered fresh position after a settled catalogue session.
+    /// Side-Ass uses a trump suit absent from the catalogue.
+    pub fn fresh_side_ass(&self, history: &mut LearningHistory) -> Result<Self, LearningError> {
         let TrainingMode::Catalogue(s) = &self.mode else {
             return Err(LearningError::InvalidContext);
         };
-        if !s.offers_fresh() {
+        if s.fresh.is_some()
+            || s.family != PracticeFamily::SideCardVulnerability
+                && crate::practice_catalogue::fresh_generator(s.family).is_none()
+            || s.entry.validation.is_some()
+            || !s.settled
+            || s.observing
+        {
             return Err(LearningError::InvalidContext);
         }
         let source =
@@ -816,7 +811,6 @@ impl TrainingSession {
             feedback: s.revealed.then(|| s.position.feedback()),
             settled: s.settled && !s.observing,
             fresh: s.fresh,
-            fresh_offer: s.offers_fresh(),
         })
     }
 

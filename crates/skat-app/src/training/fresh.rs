@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Fresh-position answers. A fresh position is
+//! Fresh-position answers of registered practice families (#587, #653). A fresh position is
 //! not a catalogue case: its answers are stored apart from the catalogue
 //! entries, so they never count as catalogue exposure or as an unseen
-//! changed case. Family, seed, generator arguments and revision reopen an entry.
+//! changed case. Family, seed, optional trump and generator revision reopen an entry.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,7 +13,7 @@ use skat_core::Suit;
 use super::focus::action_fits;
 use super::{FocusAction, FocusEntry, FocusTask};
 use crate::learning::{AttemptKind, LearningError, LearningHistory};
-use crate::practice_catalogue::{PracticeFamily, fresh_registration};
+use crate::practice_catalogue::PracticeFamily;
 use crate::practice_deals::{FRESH_REVISION, FreshPosition, side_ass_position};
 
 /// Task ID of every fresh side-Ass entry; the revision is the generator's.
@@ -22,10 +22,9 @@ pub const FRESH_TASK_ID: &str = "fresh-side-ass";
 /// What reopens a fresh position: the generator's arguments and revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FreshSource {
-    /// Family of a registered generator (format 17); absent for the side-Ass
-    /// theme, whose entries stay as written.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub family: Option<PracticeFamily>,
+    /// Family of the position; absent in legacy side-Ass entries.
+    #[serde(default = "side_ass")]
+    pub family: PracticeFamily,
     /// Seed of the generator.
     pub seed: u64,
     /// The Farbspiel it was limited to.
@@ -34,21 +33,25 @@ pub struct FreshSource {
     pub revision: u16,
 }
 
+fn side_ass() -> PracticeFamily {
+    PracticeFamily::SideCardVulnerability
+}
+
 impl FreshSource {
     /// A source of the current generator revision.
     pub fn new(seed: u64, trump: Option<Suit>) -> Self {
         Self {
-            family: None,
+            family: side_ass(),
             seed,
             trump,
             revision: FRESH_REVISION,
         }
     }
 
-    /// A source for a registered family generator.
-    pub fn for_family(seed: u64, family: PracticeFamily) -> Self {
+    /// A source for another registered family.
+    pub fn for_family(family: PracticeFamily, seed: u64) -> Self {
         Self {
-            family: Some(family),
+            family,
             seed,
             trump: None,
             revision: FRESH_REVISION,
@@ -60,23 +63,24 @@ impl FreshSource {
         if self.revision != FRESH_REVISION {
             return None;
         }
-        match self.family {
-            None => side_ass_position(self.seed, self.trump),
-            Some(family) if self.trump.is_none() => fresh_registration(family)?.1(self.seed),
-            _ => None,
+        if self.family == side_ass() {
+            return side_ass_position(self.seed, self.trump);
         }
+        if self.trump.is_some() {
+            return None;
+        }
+        crate::practice_catalogue::fresh_generator(self.family)?.1(self.seed)
     }
 
     /// The task identity of this source's entries.
     pub fn task(&self) -> FocusTask {
         FocusTask {
-            // An unregistered family never reopens, so its ID is never stored.
-            id: self
-                .family
-                .map_or(FRESH_TASK_ID, |f| {
-                    fresh_registration(f).map_or("fresh-unsupported", |r| r.0)
-                })
-                .into(),
+            id: if self.family == side_ass() {
+                FRESH_TASK_ID
+            } else {
+                crate::practice_catalogue::fresh_generator(self.family).map_or("unknown", |g| g.0)
+            }
+            .into(),
             version: self.revision,
         }
     }
@@ -146,10 +150,7 @@ impl LearningHistory {
             .or_insert_with(|| e.source.reopen())
             .as_ref()
             .ok_or(LearningError::InvalidProvenance)?;
-        if fresh.family()
-            != e.source
-                .family
-                .unwrap_or(PracticeFamily::SideCardVulnerability)
+        if fresh.family() != e.source.family
             || fresh.position().question() != entry.question
             || entry.task != e.source.task()
             || entry.eligible

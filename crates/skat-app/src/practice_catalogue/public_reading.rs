@@ -17,6 +17,10 @@ pub(super) const ENTRY: Entry = Entry {
         "public-reading.transfer",
     ],
     seed_base: 564,
+    fresh: Some((
+        "fresh-public-reading",
+        crate::practice_deals_public::public_following_position,
+    )),
     definition: Some(definition),
 };
 use serde::{Deserialize, Serialize};
