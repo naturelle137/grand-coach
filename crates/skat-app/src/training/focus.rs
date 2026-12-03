@@ -56,6 +56,14 @@ pub enum FocusAnswer {
     Value(u16),
     /// Next leader and the declarer's position in the following trick.
     NextLead(NextLead),
+    /// The fewest and the most (inclusive, `min <= max`) of a count; only live
+    /// questions ask for both.
+    Bounds {
+        /// Smallest count that can occur.
+        min: u8,
+        /// Largest count that can occur.
+        max: u8,
+    },
     /// At least one permitted hidden distribution, but not every one.
     Possible,
     /// Every permitted hidden distribution has this narrow mechanism.
@@ -517,7 +525,10 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
         | PracticeQuestion::TrickSafety { .. }
         | PracticeQuestion::AugenTarget { .. } => !matches!(
             given,
-            FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_)
+            FocusAnswer::Count(_)
+                | FocusAnswer::Value(_)
+                | FocusAnswer::NextLead(_)
+                | FocusAnswer::Bounds { .. }
         ),
     }
 }

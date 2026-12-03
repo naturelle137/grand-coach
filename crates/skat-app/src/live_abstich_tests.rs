@@ -2656,7 +2656,9 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
                 && t.cards[i].suit() == v.id.card.suit()
                 && game.beats(v.id.card, t.cards[i], t.cards[i])
         }),
-        crate::LiveKind::AugenBalance => unreachable!("a count has no compare view"),
+        crate::LiveKind::AugenBalance | crate::LiveKind::TrumpfStanding => {
+            unreachable!("a count has no compare view")
+        }
     }
 }
 
@@ -3478,4 +3480,288 @@ fn live_trick_safety_compare_reports_whether_a_defender_took_the_trick() {
         assert!(v.evidence.trick_safety.is_some());
         assert_eq!(v.occurred, expected_occurred(&s, &v, index));
     }
+}
+
+fn bounds(min: u8, max: u8) -> A {
+    A::Bounds { min, max }
+}
+fn open_standing(s: &mut Session) {
+    s.execute(Command::StartLiveTrumpfStanding).unwrap();
+}
+fn select_standing(s: &mut Session, card: &str) -> LiveAbstichId {
+    open_standing(s);
+    select_open(s, card)
+}
+
+/// Fewest and most Trumpf above `card` in the two other hands, by enumeration
+/// of every compatible distribution of the hidden cards. `None` where there
+/// are too many distributions to enumerate.
+fn enumerated_higher(view: &PlayerView, card: Card) -> Option<(u8, u8)> {
+    use skat_analysis::sampling::HiddenCards;
+    let worlds = HiddenCards::from_view(view)
+        .ok()
+        .and_then(|h| h.enumerate(100_000))?;
+    let game = view.contract?.game;
+    let counts = worlds.iter().map(|w| {
+        Seat::ALL
+            .into_iter()
+            .filter(|&s| s != view.seat)
+            .flat_map(|s| w.hands[s.index()])
+            .filter(|&h| game.is_trump(h) && game.beats(h, card, card))
+            .count() as u8
+    });
+    Some((counts.clone().min()?, counts.max()?))
+}
+
+#[test]
+fn live_trumpf_standing_is_chosen_beside_abstich_and_scores_both_bounds() {
+    // Herz Hand: of the Trumpf above Herz 9 only the Karo Bube is unseen, and
+    // it may lie in the unknown Skat.
+    let mut s = fixture(1, false);
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::Abstich);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_standing(&mut s);
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.kind, crate::LiveKind::TrumpfStanding);
+    assert!(!v.unsupported && v.id.is_none() && v.trumpf_standing.is_none());
+    // Only own legal Trumpf can be named; a side card is refused.
+    let game = s.game.view(Seat::Vorhand).contract.unwrap().game;
+    assert!(!v.candidates.is_empty() && v.candidates.iter().all(|&c| game.is_trump(c)));
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(v.boundary, c("SA"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    let id = select_open(&mut s, "H9");
+    assert_eq!(
+        (id.kind, id.opponent),
+        (crate::LiveKind::TrumpfStanding, Some(Seat::Vorhand))
+    );
+    let hidden = s.live_abstich().unwrap();
+    assert!(hidden.trumpf_standing.is_none() && hidden.response.is_none());
+    assert_eq!(answer(&mut s, id, bounds(1, 1)), R::Incorrect);
+    let shown = s.live_abstich().unwrap().trumpf_standing.unwrap();
+    assert_eq!((shown.min, shown.max, shown.unseen), (0, 1, cards("DJ")));
+    // The Kreuz Bube was played, so nothing ranks above the Pik Bube.
+    let id = select_open(&mut s, "SJ");
+    assert_eq!(answer(&mut s, id, bounds(0, 0)), R::Correct);
+    assert_eq!(
+        s.live_abstich().unwrap().practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::TrumpfStanding)
+    );
+    // Nothing was played.
+    assert_eq!(s.game.view(Seat::Vorhand).tricks.len(), 2);
+    // With the own Skat known, both bounds meet.
+    let mut s = fixture(2, false);
+    let id = select_standing(&mut s, "CK");
+    assert_eq!(answer(&mut s, id, bounds(2, 2)), R::Correct);
+}
+
+#[test]
+fn live_trumpf_standing_help_skip_return_stale_and_unsupported_modes() {
+    let mut s = fixture(1, false);
+    let id = select_standing(&mut s, "H9");
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.trumpf_standing.is_some() && v.response.is_none());
+    assert_eq!(answer(&mut s, id, bounds(0, 1)), R::Correct);
+    let id = select_open(&mut s, "SJ");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    // Reversed, impossible and foreign answers are refused.
+    open_standing(&mut s);
+    let id = select_open(&mut s, "HQ");
+    for wrong in [bounds(1, 0), bounds(0, 11), A::Count(1), A::Possible] {
+        assert_eq!(
+            s.execute(Command::LiveAbstich(id, L::Answer(wrong))),
+            Err(AppError::StaleLiveAbstich)
+        );
+    }
+    // Another kind refuses the two numbers.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    let id = select_open(&mut s, "SA");
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(bounds(0, 1)))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(
+            (boundary.0, boundary.1, boundary.2 + 1),
+            c("H9")
+        )),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Null has no such question: the default kind of the decision remains.
+    let mut null = null_first_seat();
+    open_standing(&mut null);
+    assert_eq!(
+        null.live_abstich().unwrap().kind,
+        crate::LiveKind::NullOvertake
+    );
+    // A defender at lead is not asked either.
+    let mut defender = next_lead_fixture();
+    open_standing(&mut defender);
+    assert_ne!(
+        defender.live_abstich().unwrap().kind,
+        crate::LiveKind::TrumpfStanding
+    );
+}
+
+#[test]
+fn live_trumpf_standing_hidden_deal_changes_nothing_with_the_same_view() {
+    let screens: Vec<_> = [false, true]
+        .into_iter()
+        .map(|swapped| {
+            let mut s = fixture(0, swapped);
+            let id = select_standing(&mut s, "CQ");
+            s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+            let v = s.live_abstich().unwrap();
+            (v.candidates, v.unsupported, v.trumpf_standing)
+        })
+        .collect();
+    assert!(screens[0].2.is_some());
+    assert_eq!(screens[0], screens[1]);
+}
+
+#[test]
+fn live_trumpf_standing_matches_enumeration_of_every_distribution() {
+    let (mut checked, mut open, mut zero, mut without) = (0, 0, 0, 0);
+    for seed in 0..400u64 {
+        let game_type = match seed % 5 {
+            0 => GameType::Grand,
+            n => GameType::Farbe(Suit::ALL[n as usize - 1]),
+        };
+        for cards_played in [0, 6, 12, 15, 18, 21, 24] {
+            let mut s = Session::new(SessionConfig {
+                kontra_re: false,
+                ..SessionConfig::default()
+            });
+            s.dealer = crate::PlayerId(1);
+            let human = Seat::Mittelhand;
+            assert_eq!(crate::PlayerId::HUMAN.seat(s.dealer), human);
+            s.game = Game::new(seed, RuleConfig { kontra_re: false });
+            let (mut played, mut step, mut stop) = (0, seed, false);
+            while !stop && !s.game.legal_actions().is_empty() {
+                let legal = s.game.legal_actions();
+                let a = match s.game.phase() {
+                    Phase::Reizen if legal.contains(&Action::Bid(23)) && s.game.bid() == 0 => {
+                        Action::Bid(23)
+                    }
+                    Phase::Reizen => Action::Pass,
+                    Phase::SkatAufnahme => Action::Hand,
+                    Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+                    _ => {
+                        let view = s.game.view(human);
+                        if played >= cards_played
+                            && s.game.current_seat() == Some(human)
+                            && view.current_trick.is_empty()
+                            && legal.len() > 1
+                        {
+                            stop = true;
+                            break;
+                        }
+                        step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                        played += 1;
+                        legal[(step >> 33) as usize % legal.len()]
+                    }
+                };
+                if s.game.current_seat() == Some(human) {
+                    s.execute(Command::Act(a)).unwrap();
+                } else {
+                    s.apply(a).unwrap();
+                }
+            }
+            let view = s.game.view(human);
+            if !stop || view.declarer != Some(human) {
+                continue;
+            }
+            open_standing(&mut s);
+            let screen = s.live_abstich().unwrap();
+            if screen.candidates.is_empty() {
+                assert!(screen.unsupported, "seed {seed}");
+                without += 1;
+                continue;
+            }
+            for card in screen.candidates {
+                s.execute(Command::SelectLiveAbstich(screen.boundary, card))
+                    .unwrap();
+                let id = s.live_abstich().unwrap().id.unwrap();
+                assert_eq!(id.kind, crate::LiveKind::TrumpfStanding);
+                let Some((min, max)) = enumerated_higher(&view, card) else {
+                    continue;
+                };
+                assert_eq!(
+                    answer(&mut s, id, bounds(min, max)),
+                    R::Correct,
+                    "seed {seed} {card:?}"
+                );
+                checked += 1;
+                open += usize::from(min < max);
+                zero += usize::from(max == 0);
+            }
+        }
+    }
+    assert!(
+        checked > 100 && open > 0 && zero > 0 && without > 0,
+        "{checked} {open} {zero} {without}"
+    );
+}
+
+#[test]
+fn live_trumpf_standing_persists_with_its_own_denominators_and_migrates() {
+    let mut s = fixture(1, false);
+    let id = select_standing(&mut s, "H9");
+    s.execute(Command::LiveAbstich(id, L::Answer(bounds(0, 1))))
+        .unwrap();
+    let id = select_open(&mut s, "HQ");
+    s.execute(Command::LiveAbstich(id, L::Answer(bounds(1, 1))))
+        .unwrap();
+    let id = select_open(&mut s, "SJ");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    select_open(&mut s, "HK");
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_trumpf_standing_summary(),
+        h.live_trumpf_standing_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!((c.presented, c.scored, c.correct), (4, 2, 1));
+    }
+    let summary = reload(&h).summary();
+    assert_eq!(summary.live_trumpf_standing[0].presented, 4);
+    assert_eq!(summary.live_trick_safety[0].presented, 0);
+    assert_eq!(reload(&h).live_abstich_summary()[0].1.presented, 0);
+    assert_eq!(summary.live_observation_responses.responses, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the new kind; older files still load.
+    for older in [8, 18, 19] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(19);
+    assert_eq!(
+        load(&empty).unwrap().live_trumpf_standing_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The answer must belong to the kind, the kind to the position.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] = serde_json::json!({"Count": 1});
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Hinterhand");
+    assert!(load(&bad).is_err());
 }
