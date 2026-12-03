@@ -16,6 +16,10 @@ pub(super) const ENTRY: Entry = Entry {
         "trumpf-standing.transfer",
     ],
     seed_base: 552,
+    fresh: Some((
+        "fresh-trumpf-standing",
+        crate::practice_deals_trumpf::trump_standing_position,
+    )),
     definition: Some(definition),
 };
 use skat_analysis::standing::Standing;

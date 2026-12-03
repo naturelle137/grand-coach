@@ -137,6 +137,12 @@ fn tampered_or_unsupported_fresh_entries_are_refused_on_load() {
         edit(&mut v);
         assert!(LearningHistory::read_local(serde_json::to_vec(&v).unwrap().as_slice()).is_err());
     }
+    // Format-15 side-Ass entries predate the family field.
+    let mut legacy = good.clone();
+    for entry in legacy["fresh"].as_array_mut().unwrap() {
+        entry["source"].as_object_mut().unwrap().remove("family");
+    }
+    assert_eq!(roundtrip_value(legacy).unwrap(), h);
     // An older file without fresh entries migrates unchanged.
     let old = LearningHistory::new();
     let mut o = serde_json::to_value(&old).unwrap();
@@ -146,4 +152,65 @@ fn tampered_or_unsupported_fresh_entries_are_refused_on_load() {
 
 fn roundtrip_value(v: serde_json::Value) -> Result<LearningHistory, LearningFileError> {
     LearningHistory::read_local(serde_json::to_vec(&v).unwrap().as_slice())
+}
+
+#[test]
+fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
+    let mut history = LearningHistory::new();
+    for family in [
+        F::OpposingTrumpf,
+        F::TrumpfStanding,
+        F::AugenTarget,
+        F::TrumpfRange,
+    ] {
+        let mut catalogue =
+            TrainingSession::catalogue(family, A::AnswerBeforeReveal, &mut history, true).unwrap();
+        assert!(catalogue.fresh_position(&mut history).is_err());
+        catalogue
+            .execute_focus(C::Skip, &mut history, true)
+            .unwrap();
+        let mut fresh = catalogue.fresh_position(&mut history).unwrap();
+        let view = fresh.focus_view().unwrap();
+        assert_eq!(view.family, family);
+        let source = view.fresh.unwrap();
+        assert_eq!(source.family, family);
+        assert_eq!(
+            source.reopen().unwrap().position().question(),
+            view.entry.question
+        );
+        let mut probe = fresh.clone();
+        let mut copied = history.clone();
+        probe.execute_focus(C::Skip, &mut copied, true).unwrap();
+        let expected = focus_expected(&probe.focus_view().unwrap().feedback.unwrap()).unwrap();
+        fresh
+            .execute_focus(C::Answer(expected), &mut history, true)
+            .unwrap();
+        assert_eq!(fresh.focus_view().unwrap().entry.correct(), Some(true));
+        fresh.execute_focus(C::Next, &mut history, true).unwrap();
+        assert_ne!(fresh.focus_view().unwrap().fresh.unwrap(), source);
+    }
+    let restored = roundtrip(&history).unwrap();
+    assert_eq!(restored.fresh_entries(), history.fresh_entries());
+    // These four families were written in format 16, never before.
+    let mut value = serde_json::to_value(&history).unwrap();
+    value["format"] = 16.into();
+    assert_eq!(roundtrip_value(value.clone()).unwrap(), history);
+    value["format"] = 15.into();
+    assert!(roundtrip_value(value).is_err());
+    for family in [
+        F::OpposingTrumpf,
+        F::TrumpfStanding,
+        F::AugenTarget,
+        F::TrumpfRange,
+    ] {
+        assert_eq!(
+            restored
+                .fresh_entries()
+                .iter()
+                .filter(|e| e.source.family == family
+                    && matches!(e.entry.action, FocusAction::Presented))
+                .count(),
+            2
+        );
+    }
 }

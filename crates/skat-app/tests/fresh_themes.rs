@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 //! Fresh positions of the Null declarer, partner overtaking, Augen balance,
-//! next lead and Drücken themes (#642) through the session of #587.
+//! next lead and Drücken themes (#642) and of the Null defender, Null suit
+//! exposure, trick-news and follow-suit themes (#654) through the session of
+//! #587.
 use skat_app::practice_catalogue::{PracticeFamily as F, PracticeFeedback};
 use skat_app::{
     AssistanceLevel as A, FocusAction, FocusCommand as C, LearningError, LearningHistory,
@@ -96,28 +98,42 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
             own[0].entry.question
         );
     }
-    // Format 15 knows only side-Ass entries; a swapped family is refused.
-    let mut old = value.clone();
-    old["format"] = 15.into();
-    assert!(load(&old).is_none());
+    // Formats 15 and 16 know none of these families; a swapped one is refused.
+    for format in [15, 16] {
+        let mut old = value.clone();
+        old["format"] = format.into();
+        assert!(load(&old).is_none());
+    }
+    // Format 17 reads the #642 families, but not those added by format 18.
+    for (families, loads) in [(&THEMES[..5], true), (&THEMES[5..], false)] {
+        for &(family, _) in families {
+            let mut h = LearningHistory::new();
+            settled(family, &mut h).fresh_position(&mut h).unwrap();
+            let mut old = serde_json::to_value(&h).unwrap();
+            old["format"] = 17.into();
+            assert_eq!(load(&old), loads.then_some(h), "{family:?}");
+        }
+    }
     let mut swapped = value.clone();
     swapped["fresh"][0]["source"]["family"] = "NextLead".into();
     assert!(load(&swapped).is_none());
 }
 
 #[test]
-fn a_format_15_side_ass_history_migrates_without_loss() {
+fn older_side_ass_histories_migrate_without_loss() {
     let mut h = LearningHistory::new();
     let mut s = settled(F::SideCardVulnerability, &mut h)
         .fresh_position(&mut h)
         .unwrap();
     s.execute_focus(C::Skip, &mut h, true).unwrap();
     let mut v = serde_json::to_value(&h).unwrap();
-    assert!(
-        v["fresh"][0]["source"].get("family").is_none(),
-        "side-Ass entries keep their stored form"
-    );
+    v["format"] = 16.into();
+    assert_eq!(load(&v).expect("migrates"), h);
+    // Format 15 stored side-Ass sources without a family.
     v["format"] = 15.into();
+    for entry in v["fresh"].as_array_mut().unwrap() {
+        entry["source"].as_object_mut().unwrap().remove("family");
+    }
     assert_eq!(load(&v).expect("migrates"), h);
 }
 

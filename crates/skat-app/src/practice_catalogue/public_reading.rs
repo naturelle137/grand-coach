@@ -17,6 +17,7 @@ pub(super) const ENTRY: Entry = Entry {
         "public-reading.transfer",
     ],
     seed_base: 564,
+    fresh: None,
     definition: Some(definition),
 };
 use serde::{Deserialize, Serialize};
