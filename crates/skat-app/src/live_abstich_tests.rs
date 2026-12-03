@@ -2650,6 +2650,7 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
         crate::LiveKind::NextLead => v.evidence.next_lead.is_some_and(|n| n.leader == v.winner),
         crate::LiveKind::NullOvertake => v.winner != me,
         crate::LiveKind::NullStay => Some(v.winner) != v.id.opponent,
+        crate::LiveKind::TrickSafety => v.winner != me,
         crate::LiveKind::NullExposure => (0..3).any(|i| {
             seat_of(i) != me
                 && t.cards[i].suit() == v.id.card.suit()
@@ -3172,4 +3173,309 @@ fn live_null_exposure_persists_with_its_own_denominators_and_migrates() {
     let mut bad = value.clone();
     bad["live_abstich"][0]["observation"]["id"]["card"] = serde_json::to_value(c("CK")).unwrap();
     assert!(load(&bad).is_err());
+}
+
+// --- Declarer: can a later defender still beat the card? (#656) ------------
+
+fn open_safety(s: &mut Session) {
+    s.execute(Command::StartLiveTrickSafety).unwrap();
+}
+fn select_safety(s: &mut Session, card: &str) -> LiveAbstichId {
+    open_safety(s);
+    select_open(s, card)
+}
+
+/// The exact frequency by enumeration of every compatible distribution of the
+/// hidden cards: some later defender holds a legal card that beats `card`.
+/// `None` where there are too many distributions to enumerate.
+fn enumerated_safety(
+    view: &PlayerView,
+    card: Card,
+) -> Option<(skat_analysis::trick_safety::Safety, Seat)> {
+    use skat_analysis::sampling::HiddenCards;
+    use skat_analysis::trick_safety::Safety;
+    let worlds = HiddenCards::from_view(view)
+        .ok()
+        .and_then(|h| h.enumerate(100_000))?;
+    let game = view.contract?.game;
+    let before: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+    let led = before.first().copied().unwrap_or(card);
+    let leader = view.current_trick.leader.unwrap_or(view.seat);
+    let later: Vec<Seat> = (before.len() + 1..3)
+        .map(|i| Seat::from_index(leader.index() + i))
+        .collect();
+    let n = worlds
+        .iter()
+        .filter(|w| {
+            later.iter().any(|x| {
+                skat_core::legal_cards(game, w.hands[x.index()], Some(led))
+                    .iter()
+                    .any(|h| game.beats(h, card, led))
+            })
+        })
+        .count();
+    let outcome = match n {
+        0 => Safety::Absent,
+        n if n == worlds.len() => Safety::Certain,
+        _ => Safety::Possible,
+    };
+    Some((outcome, later[0]))
+}
+
+fn safety_answer(o: skat_analysis::trick_safety::Safety) -> A {
+    use skat_analysis::trick_safety::Safety;
+    match o {
+        Safety::Absent => A::Absent,
+        Safety::Possible => A::Possible,
+        Safety::Certain => A::Certain,
+    }
+}
+
+#[test]
+fn live_trick_safety_is_chosen_beside_abstich_and_scores_the_exact_answer() {
+    let mut s = fixture(0, false);
+    // The default question of this decision stays Abstich; the learner chooses.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::Abstich);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_safety(&mut s);
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.kind, crate::LiveKind::TrickSafety);
+    assert!(!v.unsupported && v.id.is_none() && v.trick_safety.is_none());
+    // The top Trumpf cannot be beaten by any later card.
+    let id = select_open(&mut s, "SJ");
+    assert_eq!(
+        (id.kind, id.opponent),
+        (crate::LiveKind::TrickSafety, Some(Seat::Mittelhand))
+    );
+    let hidden = s.live_abstich().unwrap();
+    assert!(hidden.trick_safety.is_none() && hidden.response.is_none());
+    assert_eq!(answer(&mut s, id, A::Possible), R::FalsePresence);
+    assert_eq!(
+        s.live_abstich().unwrap().trick_safety.unwrap().any,
+        skat_analysis::trick_safety::Safety::Absent
+    );
+    // A side Ass can be trumped by a defender who cannot follow.
+    let id = select_open(&mut s, "SA");
+    assert_eq!(answer(&mut s, id, A::Possible), R::Correct);
+    let id = select_open(&mut s, "CA");
+    assert_eq!(answer(&mut s, id, A::Absent), R::Correct);
+    assert_eq!(
+        s.live_abstich().unwrap().practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::TrickSafety)
+    );
+    // Nothing was played.
+    assert_eq!(s.game.view(Seat::Vorhand).tricks.len(), 2);
+}
+
+#[test]
+fn live_trick_safety_help_skip_return_stale_and_unsupported_modes() {
+    let mut s = fixture(0, false);
+    let id = select_safety(&mut s, "SA");
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.trick_safety.is_some() && v.response.is_none());
+    assert_eq!(answer(&mut s, id, A::Possible), R::Correct);
+    let id = select_open(&mut s, "SJ");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    // The count and next-lead answers belong to other kinds.
+    open_safety(&mut s);
+    let id = select_open(&mut s, "CA");
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(A::Count(3)))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // A stale boundary is refused.
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(
+            (boundary.0, boundary.1, boundary.2 + 1),
+            c("SA")
+        )),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Null, Ouvert and the last seat have no such question: it is opened but
+    // nothing is supported (the default kind of the decision remains).
+    let mut null = null_first_seat();
+    open_safety(&mut null);
+    assert_eq!(
+        null.live_abstich().unwrap().kind,
+        crate::LiveKind::NullOvertake
+    );
+    let mut defender = fixture(0, false);
+    defender.dealer = crate::PlayerId(0);
+    assert!(defender.game.view(Seat::Mittelhand).declarer != Some(Seat::Mittelhand));
+}
+
+#[test]
+fn live_trick_safety_matches_enumeration_of_every_distribution() {
+    use skat_analysis::trick_safety::Safety;
+    let (mut checked, mut seen, mut first, mut second) = (0, [0usize; 3], 0, 0);
+    for seed in 0..400u64 {
+        let game_type = match seed % 5 {
+            0 => GameType::Grand,
+            n => GameType::Farbe(Suit::ALL[n as usize - 1]),
+        };
+        for cards_played in [0, 3, 6, 9, 12, 15, 18, 21, 24] {
+            let mut s = Session::new(SessionConfig {
+                kontra_re: false,
+                ..SessionConfig::default()
+            });
+            s.dealer = crate::PlayerId(1);
+            let human = Seat::Mittelhand;
+            assert_eq!(crate::PlayerId::HUMAN.seat(s.dealer), human);
+            s.game = Game::new(seed, RuleConfig { kontra_re: false });
+            let (mut played, mut step, mut stop) = (0, seed, false);
+            while !stop && !s.game.legal_actions().is_empty() {
+                let legal = s.game.legal_actions();
+                let a = match s.game.phase() {
+                    Phase::Reizen if legal.contains(&Action::Bid(23)) && s.game.bid() == 0 => {
+                        Action::Bid(23)
+                    }
+                    Phase::Reizen => Action::Pass,
+                    Phase::SkatAufnahme => Action::Hand,
+                    Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+                    _ => {
+                        let view = s.game.view(human);
+                        if played >= cards_played
+                            && s.game.current_seat() == Some(human)
+                            && view.current_trick.len() < 2
+                            && legal.len() > 1
+                        {
+                            stop = true;
+                            break;
+                        }
+                        step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                        played += 1;
+                        legal[(step >> 33) as usize % legal.len()]
+                    }
+                };
+                if s.game.current_seat() == Some(human) {
+                    s.execute(Command::Act(a)).unwrap();
+                } else {
+                    s.apply(a).unwrap();
+                }
+            }
+            let view = s.game.view(human);
+            if !stop || view.declarer != Some(human) {
+                continue;
+            }
+            if view.current_trick.is_empty() {
+                first += 1;
+            } else {
+                second += 1;
+            }
+            open_safety(&mut s);
+            let boundary = s.live_abstich().unwrap().boundary;
+            for card in s.live_abstich().unwrap().candidates {
+                s.execute(Command::SelectLiveAbstich(boundary, card))
+                    .unwrap();
+                let id = s.live_abstich().unwrap().id.unwrap();
+                assert_eq!(id.kind, crate::LiveKind::TrickSafety);
+                let Some((outcome, target)) = enumerated_safety(&view, card) else {
+                    continue;
+                };
+                let supported = skat_analysis::trick_safety::trick_safety(&view, card).is_some();
+                assert_eq!(id.opponent.is_some(), supported, "seed {seed} {card:?}");
+                if !supported {
+                    continue;
+                }
+                seen[outcome as usize] += 1;
+                assert_eq!(id.opponent, Some(target));
+                assert_eq!(
+                    answer(&mut s, id, safety_answer(outcome)),
+                    R::Correct,
+                    "seed {seed} {card:?}"
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(
+        checked > 100 && seen.iter().all(|&n| n > 0) && first > 0 && second > 0,
+        "{checked} {seen:?} {first} {second}"
+    );
+    let _ = Safety::Absent;
+}
+
+#[test]
+fn live_trick_safety_persists_with_its_own_denominators_and_migrates() {
+    let mut s = fixture(0, false);
+    let id = select_safety(&mut s, "SA");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    let id = select_open(&mut s, "SJ");
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    let id = select_open(&mut s, "CA");
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    select_open(&mut s, "CT");
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_trick_safety_summary(),
+        h.live_trick_safety_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!((c.presented, c.scored, c.correct), (4, 2, 1));
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_overtake_summary(),
+        reload(&h).live_null_overtake_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    let summary = reload(&h).summary();
+    assert_eq!(summary.live_trick_safety[0].presented, 4);
+    assert_eq!(summary.live_observation_responses.responses, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the new kind; older files still load.
+    for older in [8, 15, 16, 17] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(17);
+    assert_eq!(
+        load(&empty).unwrap().live_trick_safety_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The answer must belong to the kind, the kind to the position.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["given"] = serde_json::json!({"Count": 3});
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["opponent"] = serde_json::json!("Hinterhand");
+    assert!(load(&bad).is_err());
+}
+
+#[test]
+fn live_trick_safety_compare_reports_whether_a_defender_took_the_trick() {
+    for card in ["SJ", "SA"] {
+        let mut s = fixture(0, false);
+        let id = select_safety(&mut s, card);
+        s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+            .unwrap();
+        s.execute(Command::CloseLiveAbstich).unwrap();
+        let index = s.game.view(Seat::Vorhand).tricks.len();
+        s.execute(Command::Act(Action::Play(c(card)))).unwrap();
+        s.run_opponents();
+        let v = s.live_compare().unwrap();
+        assert_eq!(v.kind, crate::LiveKind::TrickSafety);
+        assert!(v.evidence.trick_safety.is_some());
+        assert_eq!(v.occurred, expected_occurred(&s, &v, index));
+    }
 }
