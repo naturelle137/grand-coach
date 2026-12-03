@@ -1202,6 +1202,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::NextLead => PracticeFamily::NextLead,
                 skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
                 skat_app::LiveKind::AugenBalance => PracticeFamily::AugenBalance,
+                skat_app::LiveKind::TrumpfLeft => PracticeFamily::OpposingTrumpf,
                 skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
                 skat_app::LiveKind::TrickSafety => PracticeFamily::TrickSafety,
                 skat_app::LiveKind::NullExposure => PracticeFamily::NullExposure,
@@ -2892,6 +2893,119 @@ fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered(
         }
     }
     assert!(asked, "no defender last-seat decision reached");
+}
+
+#[test]
+fn live_trumpf_question_travels_as_plain_data_and_hides_the_bounds_until_answered() {
+    use skat_app::{Action, Announcement, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    // The wire shape of the two-number answer the Godot frontend sends.
+    assert_eq!(
+        serde_json::to_value(FocusAnswer::Bounds { min: 1, max: 3 }).unwrap(),
+        serde_json::json!({"Bounds": {"min": 1, "max": 3}})
+    );
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrumpf).unwrap(),
+        "\"StartLiveTrumpf\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 1..400 {
+        let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+        adapter.use_learning_file(temp_file("live-trumpf"));
+        // Declare a Grand Hand with the first bid on offer, then play on.
+        for _ in 0..200 {
+            let v = view(&adapter);
+            if v.opponent_to_move {
+                assert!(adapter.start_opponent());
+                finish_opponent(&mut adapter).expect("move applied");
+                continue;
+            }
+            let plays = v
+                .legal_actions
+                .iter()
+                .filter(|a| matches!(a, Action::Play(_)))
+                .count();
+            if v.declarer == Some(skat_app::PlayerId::HUMAN) && plays >= 2 {
+                break;
+            }
+            let grand = Action::Announce(Announcement::plain(GameType::Grand));
+            let next = [
+                Action::Bid(18),
+                Action::Hand,
+                grand,
+                Action::Hold,
+                Action::Pass,
+            ]
+            .into_iter()
+            .find(|a| v.legal_actions.contains(a));
+            match next {
+                Some(a) => {
+                    if adapter.execute_json(&command(Command::Act(a))).is_err() {
+                        continue 'seeds;
+                    }
+                }
+                None => continue 'seeds,
+            }
+        }
+        let v = view(&adapter);
+        if v.declarer != Some(skat_app::PlayerId::HUMAN)
+            || !v.current_trick.is_empty()
+            || !v
+                .contract
+                .is_some_and(|c| c.game == GameType::Grand && !c.ouvert)
+        {
+            continue;
+        }
+        // The plain entry asks Abstich; the Trumpf entry the two bounds.
+        adapter
+            .execute_json(&command(Command::StartLiveAbstich))
+            .unwrap();
+        assert_eq!(open(&adapter).unwrap().kind, LiveKind::Abstich);
+        adapter
+            .execute_json(&command(Command::CloseLiveAbstich))
+            .unwrap();
+        adapter
+            .execute_json(&command(Command::StartLiveTrumpf))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::TrumpfLeft);
+        let permitted = view(&adapter);
+        for card in q.candidates.iter().copied() {
+            adapter
+                .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+                .unwrap();
+            let selected = open(&adapter).unwrap();
+            if selected.unsupported {
+                continue;
+            }
+            let id = selected.id.unwrap();
+            assert!(selected.trumpf_left.is_none() && selected.response.is_none());
+            assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+            assert!(!adapter.live_abstich_json().contains("\"none_left\":true"));
+            adapter
+                .execute_json(&command(Command::LiveAbstich(
+                    id,
+                    LiveAbstichAction::Answer(FocusAnswer::Bounds { min: 0, max: 0 }),
+                )))
+                .unwrap();
+            let settled = open(&adapter).unwrap();
+            assert!(settled.response.is_some() && settled.trumpf_left.is_some());
+            let summary: serde_json::Value =
+                serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+            assert!(summary["live_trumpf_left"][0]["presented"].as_u64() >= Some(1));
+            assert_eq!(summary["live_trumpf_left"][0]["answered"], 1);
+            assert_eq!(summary["live_augen_balance"][0]["presented"], 0);
+            assert_eq!(
+                adapter.live_practice_family_json(),
+                Some("\"OpposingTrumpf\"".to_string())
+            );
+            asked = true;
+            break 'seeds;
+        }
+    }
+    assert!(asked, "no declarer Trumpf-lead decision reached");
 }
 
 #[test]

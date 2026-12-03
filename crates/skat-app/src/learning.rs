@@ -44,7 +44,8 @@
 //! 20 adds fresh positions of the public-reading, trick-safety and partner-lead
 //! themes; format 21 adds the live Augen-target kind; format 22 adds the
 //! public-reading kind of live questions; format 23 adds the live Trumpf-range
-//! kind (older files migrate unchanged); the next save writes version 23.
+//! kind; format 24 adds the declarer's Trumpf-lead kind (older files migrate
+//! unchanged); the next save writes version 24.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -62,10 +63,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 23;
+pub const LEARNING_FORMAT: u32 = 24;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 23] = [
+pub const LEARNING_FORMATS_READ: [u32; 24] = [
     1,
     2,
     3,
@@ -88,6 +89,7 @@ pub const LEARNING_FORMATS_READ: [u32; 23] = [
     20,
     21,
     22,
+    23,
     LEARNING_FORMAT,
 ];
 
@@ -510,6 +512,14 @@ impl LearningHistory {
         }) {
             return Err(LearningError::InvalidProvenance);
         }
+        if self.format < 24
+            && self
+                .live_abstich
+                .iter()
+                .any(|e| e.observation.id.kind == crate::LiveKind::TrumpfLeft)
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
         if self.format < 16
             && self
                 .live_abstich
@@ -605,7 +615,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=22 => {
+            5..=23 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -761,6 +771,7 @@ impl LearningHistory {
                 .live_observation_counts(crate::LiveKind::NullOvertake),
             live_null_overtake: self.live_null_overtake_summary().map(|r| r.1),
             live_augen_balance: self.live_augen_balance_summary().map(|r| r.1),
+            live_trumpf_left: self.live_trumpf_left_summary().map(|r| r.1),
             null_stay_observation_responses: self
                 .live_observation_counts(crate::LiveKind::NullStay),
             live_null_stay: self.live_null_stay_summary().map(|r| r.1),
@@ -1068,6 +1079,10 @@ pub struct LearningSummary {
     /// counts only (#569).
     #[serde(default)]
     pub live_augen_balance: [crate::MechanismCounts; 2],
+    /// Live Trumpf-lead answers: unaided, then assisted; own denominators,
+    /// counts only (#577).
+    #[serde(default)]
+    pub live_trumpf_left: [crate::MechanismCounts; 2],
     /// Observation responses of live Null defender stay-under questions (#568).
     #[serde(default)]
     pub null_stay_observation_responses: crate::training::ObservationCounts,

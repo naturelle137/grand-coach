@@ -5,8 +5,8 @@
 use serde::{Deserialize, Serialize};
 use skat_analysis::mechanism::{
     Absence, Abstich, AugenBalance, Certainty, Mechanism, NextLead, NullOvertake, NullStayUnder,
-    Overtake, Overtaking, Staying, absence, augen_balance, mechanisms, next_lead, null_overtake,
-    null_stay_under,
+    Overtake, Overtaking, Staying, TrumpfLeft, absence, augen_balance, mechanisms, next_lead,
+    null_overtake, null_stay_under, trumpf_left,
 };
 use skat_analysis::trick_safety::{Safety, TrickSafety, trick_safety};
 
@@ -66,6 +66,9 @@ pub enum LiveKind {
     /// is the Sieben of the suit, a marker that is never played, and
     /// `opponent` is the named seat.
     PublicReading,
+    /// How many opposing Trumpf can remain after the leading declarer's
+    /// Trumpf lead (format 24).
+    TrumpfLeft,
     /// The fewest or most Trumpf the declarer or the partner can hold, for a
     /// defender about to lead a non-Ouvert Farbspiel or Grand trick (format
     /// 23). The identity names seat role and bound in `range` and the asked
@@ -171,6 +174,9 @@ pub(crate) enum Proof {
     /// The asked end of the Trumpf range and the asked seat (the full range
     /// is recomputed for display).
     TrumpfRange(u8, Seat),
+    /// The opposing Trumpf that can remain after the declarer's lead; the seat
+    /// is the declarer, never part of the answer.
+    Trumpf(TrumpfLeft, Seat),
 }
 
 /// The Augen the own side still lacks after the card (#569). For the declarer
@@ -224,6 +230,7 @@ impl Proof {
             Proof::AugenTarget(_, declarer) => declarer,
             Proof::PublicReading(e) => e.seat,
             Proof::TrumpfRange(_, asked) => asked,
+            Proof::Trumpf(_, declarer) => declarer,
         }
     }
 }
@@ -318,6 +325,13 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
                 o.id.opponent.unwrap_or(o.provenance.seat),
             );
         }
+        LiveKind::TrumpfLeft => {
+            return PracticePosition::live_opposing(
+                o.provenance.clone(),
+                o.id.card,
+                crate::practice_catalogue::TrumpfBound::Fewest,
+            );
+        }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
 }
@@ -360,6 +374,13 @@ impl LiveAbstichObservation {
                 }
                 (FocusAnswer::Count(g), Some(Proof::Augen(b, declarer, _))) => {
                     if g == LiveAugen::of(b, declarer).lacking {
+                        MechanismResponse::Correct
+                    } else {
+                        MechanismResponse::Incorrect
+                    }
+                }
+                (FocusAnswer::Bounds { min, max }, Some(Proof::Trumpf(t, _))) => {
+                    if (min, max) == (t.min, t.max) {
                         MechanismResponse::Correct
                     } else {
                         MechanismResponse::Incorrect
@@ -475,6 +496,10 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
             Proof::PublicReading(e) => Some(e),
             _ => None,
         },
+        trumpf_left: match proof {
+            Proof::Trumpf(t, _) => Some(t),
+            _ => None,
+        },
         trumpf_range: match proof {
             Proof::TrumpfRange(..) => range_evidence(&o.provenance, o.id.range),
             _ => None,
@@ -583,9 +608,11 @@ fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
     match (kind, answer) {
         (LiveKind::NextLead, FocusAnswer::NextLead(a)) => (1..=3).contains(&a.declarer_position),
         (LiveKind::AugenBalance, FocusAnswer::Count(n)) => n <= 120,
+        (LiveKind::TrumpfLeft, FocusAnswer::Bounds { min, max }) => min <= max && max <= 11,
         // A hand holds at most 11 Trumpf: four Buben and seven suit cards.
         (LiveKind::TrumpfRange, FocusAnswer::Count(n)) => n <= 11,
-        (LiveKind::AugenBalance | LiveKind::TrumpfRange, _) | (_, FocusAnswer::Count(_)) => false,
+        (LiveKind::AugenBalance | LiveKind::TrumpfLeft | LiveKind::TrumpfRange, _)
+        | (_, FocusAnswer::Count(_) | FocusAnswer::Bounds { .. }) => false,
         (LiveKind::NextLead, _) | (_, FocusAnswer::NextLead(_)) => false,
         (_, g) => matches!(
             g,
@@ -655,17 +682,26 @@ fn augen_seat(v: &PlayerView) -> bool {
         && v.declarer.is_some()
         && v.current_trick.len() == 2
 }
+/// The declarer leading a trick of a non-Ouvert Farbspiel or Grand (#577).
+fn trumpf_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
+        && v.declarer == Some(v.seat)
+        && v.current_trick.is_empty()
+}
 /// The non-Ouvert Null declarer before a lead.
 fn null_exposure_seat(v: &PlayerView) -> bool {
     null_overtake_seat(v) && v.current_trick.is_empty()
 }
 /// Whether the view asks this kind: the Augen question is asked at every last
 /// seat of a Farbspiel or Grand, beside the kind of #556 at a defender's last
-/// seat, and the suit-exposure question at every Null declarer lead, beside
-/// the overtaking question.
+/// seat, the Trumpf question at every declarer lead, beside Abstich, and the
+/// suit-exposure question at every Null declarer lead, beside the overtaking
+/// question.
 fn asks(v: &PlayerView, kind: LiveKind) -> bool {
     match kind {
         LiveKind::AugenBalance => augen_seat(v),
+        LiveKind::TrumpfLeft => trumpf_seat(v),
         LiveKind::TrickSafety => safety_seat(v),
         LiveKind::NullExposure => null_exposure_seat(v),
         LiveKind::AugenTarget => augen_target_seat(v),
@@ -766,7 +802,7 @@ fn null_stay_seat(v: &PlayerView) -> bool {
 }
 /// The question a new selection at this decision asks: the one the learner
 /// opened beside the default one where it applies (Augen at the last seat,
-/// suit exposure at a Null declarer lead), else the partner-overtake question
+/// Trumpf at a declarer lead, suit exposure at a Null declarer lead), else the partner-overtake question
 /// for a defender answering the declarer's lead, the next-lead question for a
 /// defender playing last, otherwise Abstich.
 fn question_kind(v: &PlayerView, chosen: Option<LiveKind>) -> LiveKind {
@@ -822,6 +858,11 @@ fn deduction(
             .zip(v.declarer)
             .map(|(n, d)| Proof::NextLead(n, d));
     }
+    if kind == LiveKind::TrumpfLeft {
+        return trumpf_left(v, card)
+            .zip(v.declarer)
+            .map(|(t, d)| Proof::Trumpf(t, d));
+    }
     if kind == LiveKind::AugenBalance {
         return augen_balance(v, card)
             .zip(v.declarer)
@@ -876,6 +917,10 @@ fn expected(p: Proof) -> FocusAnswer {
         },
         Proof::NextLead(n, _) => FocusAnswer::NextLead(n),
         Proof::Augen(b, declarer, _) => FocusAnswer::Count(LiveAugen::of(b, declarer).lacking),
+        Proof::Trumpf(t, _) => FocusAnswer::Bounds {
+            min: t.min,
+            max: t.max,
+        },
         Proof::NullOvertake(o, _) => match o {
             Overtaking::Never => FocusAnswer::Absent,
             Overtaking::Possible => FocusAnswer::Possible,
@@ -932,6 +977,7 @@ impl LiveAbstichView {
             LiveKind::AugenTarget => PracticeFamily::AugenTarget,
             LiveKind::PublicReading => PracticeFamily::PublicReading,
             LiveKind::TrumpfRange => PracticeFamily::TrumpfRange,
+            LiveKind::TrumpfLeft => PracticeFamily::OpposingTrumpf,
         })
     }
 }
@@ -972,6 +1018,8 @@ pub struct LiveEvidence {
     pub public_reading: Option<PublicEvidence>,
     /// Trumpf range of the asked seat.
     pub trumpf_range: Option<TrumpfEvidence>,
+    /// Opposing Trumpf that can remain after the declarer's lead.
+    pub trumpf_left: Option<TrumpfLeft>,
 }
 
 /// An optional look back at the trick a settled live question was about
@@ -1044,6 +1092,8 @@ pub struct LiveAbstichView {
     pub public_reading: Option<PublicEvidence>,
     /// Trumpf range of the Trumpf-range question, revealed like `evidence`.
     pub trumpf_range: Option<TrumpfEvidence>,
+    /// Opposing Trumpf bounds after the lead, revealed like `evidence`.
+    pub trumpf_left: Option<TrumpfLeft>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -1058,7 +1108,7 @@ pub struct LiveAbstichView {
 pub(crate) struct LiveAbstichState {
     pub(crate) open: bool,
     selected: Option<usize>,
-    /// The question the learner opened beside the default one (#569, #658).
+    /// The question the learner opened beside the default one (#569, #577, #658).
     chosen: Option<LiveKind>,
     pub(crate) observations: Vec<LiveAbstichObservation>,
 }
@@ -1162,6 +1212,12 @@ impl Session {
                     Some(Proof::PublicReading(e)) => Some(e),
                     _ => None,
                 }),
+            trumpf_left: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .and_then(|o| match o.evidence {
+                    Some(Proof::Trumpf(t, _)) => Some(t),
+                    _ => None,
+                }),
             trumpf_range: o_shown
                 .filter(|o| o.assisted || o.given.is_some())
                 .filter(|o| matches!(o.evidence, Some(Proof::TrumpfRange(..))))
@@ -1244,7 +1300,10 @@ impl Session {
             // A count has no occurrence to compare with the trick (#569).
             // No card is named, so none is compared (#669).
             Proof::PublicReading(..) => return None,
-            Proof::Augen(..) | Proof::AugenTarget(..) | Proof::TrumpfRange(..) => return None,
+            Proof::Augen(..)
+            | Proof::AugenTarget(..)
+            | Proof::Trumpf(..)
+            | Proof::TrumpfRange(..) => return None,
             Proof::NullStay(_, declarer) => t.winner != declarer,
             Proof::Safety(..) => t.winner != o.provenance.seat,
             Proof::NullExposure(_, declarer) => trick.iter().any(|&(seat, card)| {
@@ -1315,6 +1374,12 @@ impl Session {
     pub(crate) fn start_live_augen(&mut self) -> Result<Vec<crate::AppEvent>, crate::AppError> {
         let events = self.start_live_abstich()?;
         self.live_abstich.chosen = Some(LiveKind::AugenBalance);
+        Ok(events)
+    }
+    /// Open the Trumpf question instead of the default one of this decision.
+    pub(crate) fn start_live_trumpf(&mut self) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::TrumpfLeft);
         Ok(events)
     }
     /// Open the suit-exposure question instead of the default one of a Null
@@ -1795,6 +1860,10 @@ impl LearningHistory {
     pub fn live_trumpf_range_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::TrumpfRange)
     }
+    /// The declarer Trumpf-lead observations with their own denominators.
+    pub fn live_trumpf_left_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::TrumpfLeft)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -1857,6 +1926,7 @@ mod practice_offer_tests {
             augen_target: None,
             public_reading: None,
             trumpf_range: None,
+            trumpf_left: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,

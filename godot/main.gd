@@ -195,6 +195,7 @@ func _ready() -> void:
 	$Layout/DialogueEntry/AugenTarget.pressed.connect(_act.bind("StartLiveAugenTarget"))
 	$Layout/DialogueEntry/PublicReading.pressed.connect(_act.bind("StartLivePublicReading"))
 	$Layout/DialogueEntry/TrumpfRange.pressed.connect(_act.bind("StartLiveTrumpfRange"))
+	$Layout/DialogueEntry/Trumpf.pressed.connect(_act.bind("StartLiveTrumpf"))
 	$Layout/CompareEntry.pressed.connect(_toggle_compare)
 	for key in MODE_KEYS:
 		$Layout/Mode.add_item(texts.tr_key(key))
@@ -1052,6 +1053,10 @@ func _history() -> void:
 		var null_live: Dictionary = summary["live_null_overtake"][row[0]]
 		if null_live["presented"] > 0:
 			lines.append(texts.tr_key("godot-learning-null-overtake", {"kind": texts.tr_key(row[1]), "presented": int(null_live["presented"]), "answered": int(null_live["answered"]), "correct": int(null_live["correct"]), "other": int(null_live["overstated"]) + int(null_live["denied"]) + int(null_live["false_presence"]) + int(null_live["understated"]), "skipped": int(null_live["skipped"])}))
+	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
+		var trumpf_live: Dictionary = summary["live_trumpf_left"][row[0]]
+		if trumpf_live["presented"] > 0:
+			lines.append(texts.tr_key("godot-learning-trumpf", {"kind": texts.tr_key(row[1]), "presented": int(trumpf_live["presented"]), "answered": int(trumpf_live["answered"]), "correct": int(trumpf_live["correct"]), "other": int(trumpf_live["incorrect"]), "skipped": int(trumpf_live["skipped"])}))
 	var augen_live: Dictionary
 	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
 		augen_live = summary["live_augen_balance"][row[0]]
@@ -1260,7 +1265,7 @@ func _replay_question_show(box: Node, coach: Dictionary) -> void:
 	if q["response"] != null:
 		lines.append(texts.tr_key(_response_key(kind, q["response"])))
 	lines.append_array(_evidence_lines({"evidence": q["abstich"], "absence": q["absence"], "overtake": q["overtake"],
-		"next_lead": q["next_lead"], "null_overtake": q["null_overtake"], "augen": q["augen"], "null_stay": q["null_stay"], "trick_safety": q["trick_safety"]}, id))
+		"next_lead": q["next_lead"], "null_overtake": q["null_overtake"], "augen": q["augen"], "null_stay": q["null_stay"], "trick_safety": q["trick_safety"], "trumpf_left": q["trumpf_left"]}, id))
 	if q["assisted"]:
 		lines.append(texts.tr_key("live-abstich-assisted"))
 	var label := Label.new()
@@ -3023,6 +3028,9 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	$Layout/DialogueEntry/PublicReading.visible = view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" \
 		and not view["contract"]["ouvert"] and view["current_trick"].is_empty() and int(view["tricks_played"]) >= 1
 	$Layout/DialogueEntry/PublicReading.disabled = plays.size() < 2
+	$Layout/DialogueEntry/Trumpf.text = texts.tr_key("godot-trumpf-start")
+	$Layout/DialogueEntry/Trumpf.visible = view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
+		and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] and view["current_trick"].is_empty()
 	var asks_stay: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["contract"] is Dictionary \
 		and str(view["contract"]["game"]) == "Null" and not view["contract"]["ouvert"] \
 		and not view["current_trick"].any(func(t): return int(t["player"]) == int(view["declarer"]))
@@ -3730,10 +3738,13 @@ func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes
 		if info["seat"] == identity["opponent"]:
 			player = int(info["player"])
 	var card := {"card": _card(int(identity["card"]))}
-	if kind == "AugenBalance":
+	if kind == "TrumpfLeft":
+		lines.append(texts.tr_key("godot-trumpf-question", card))
+		if notes: lines.append(texts.tr_key("godot-trumpf-prompt-note"))
+	elif kind == "AugenBalance":
 		lines.append(texts.tr_key("godot-augen-question-declarer" if int(view["declarer"]) == 0 else "godot-augen-question-defender", card))
 		if notes: lines.append(texts.tr_key("godot-augen-prompt-note"))
-	if kind == "TrumpfRange":
+	elif kind == "TrumpfRange":
 		var asked: Dictionary = identity["range"]
 		lines.append(texts.tr_key({"Smallest": "godot-focus-question-range-smallest", "Largest": "godot-focus-question-range-largest"}[asked["bound"]], {"whose": _range_whose(asked["whose"]), "seat": _seat_name(identity["opponent"])}))
 		if notes: lines.append(texts.tr_key("godot-focus-range-note"))
@@ -3769,9 +3780,9 @@ func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes
 func _response_key(kind: String, response: Variant) -> String:
 	if kind == "TrumpfRange" and str(response) == "Incorrect":
 		return "godot-live-response-range-other"
-	if kind in ["NullOvertake", "NullStay", "NullExposure", "AugenBalance", "TrickSafety", "AugenTarget", "PublicReading"] and str(response) not in ["Correct", "Skipped", "Unsupported"]:
-		response = {"NullStay": "NullStayOther", "NullExposure": "NullExposureOther", "TrickSafety": "SafetyOther", "AugenTarget": "TargetOther", "PublicReading": "ReadingOther"}.get(kind, "NullOther")
-	return {"NullExposureOther": "godot-live-response-null-exposure-other", "NullOther": "godot-live-response-null-other", "NullStayOther": "godot-live-response-null-stay-other", "SafetyOther": "godot-live-response-safety-other", "TargetOther": "godot-live-response-target-other", "ReadingOther": "godot-live-response-reading-other", "Correct": "live-response-correct",
+	if kind in ["NullOvertake", "NullStay", "NullExposure", "AugenBalance", "TrickSafety", "AugenTarget", "PublicReading", "TrumpfLeft"] and str(response) not in ["Correct", "Skipped", "Unsupported"]:
+		response = {"NullStay": "NullStayOther", "NullExposure": "NullExposureOther", "TrickSafety": "SafetyOther", "AugenTarget": "TargetOther", "PublicReading": "ReadingOther", "TrumpfLeft": "TrumpfOther"}.get(kind, "NullOther")
+	return {"TrumpfOther": "godot-live-response-trumpf-other", "NullExposureOther": "godot-live-response-null-exposure-other", "NullOther": "godot-live-response-null-other", "NullStayOther": "godot-live-response-null-stay-other", "SafetyOther": "godot-live-response-safety-other", "TargetOther": "godot-live-response-target-other", "ReadingOther": "godot-live-response-reading-other", "Correct": "live-response-correct",
 		"OverstatedCertainty": "live-response-overstated", "DeniedPossibility": "live-response-denied",
 		"UnderstatedCertainty": "live-response-understated", "FalsePresence": "live-response-false-presence",
 		"Incorrect": "godot-live-response-incorrect", "Skipped": "live-response-skipped"}.get(str(response), "live-response-unsupported")
@@ -3801,6 +3812,11 @@ func _evidence_lines(abstich: Dictionary, identity: Variant) -> Array[String]:
 		if augen["skat_not_counted"]:
 			lines.append(texts.tr_key("godot-augen-skat-not-counted"))
 		lines.append(texts.tr_key("godot-augen-note"))
+	var left = abstich["trumpf_left"]
+	if left != null:
+		lines.append(texts.tr_key("godot-trumpf-result", {"min": int(left["min"]), "max": int(left["max"])}))
+		lines.append(texts.tr_key("godot-focus-opposing-none" if left["none_left"] else "godot-focus-why-opposing", {"min": int(left["min"]), "max": int(left["max"])}))
+		lines.append(texts.tr_key("godot-trumpf-note"))
 	var null_overtake = abstich["null_overtake"]
 	if null_overtake != null:
 		lines.append(texts.tr_key({"Never": "godot-focus-null-overtake-absent", "Possible": "godot-focus-null-overtake-possible", "Certain": "godot-focus-null-overtake-certain"}[null_overtake["outcome"]]))
@@ -3873,7 +3889,7 @@ func _compare_lines(compare: Dictionary, view: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key(_response_key(kind, compare["response"])))
 	var proof: Dictionary = compare["evidence"]
 	lines.append_array(_evidence_lines({"evidence": proof["abstich"], "absence": proof["absence"],
-		"overtake": proof["overtake"], "next_lead": proof["next_lead"], "null_overtake": proof["null_overtake"], "augen": proof["augen"], "null_stay": proof["null_stay"], "null_exposure": proof["null_exposure"], "trick_safety": proof["trick_safety"]}, identity))
+		"overtake": proof["overtake"], "next_lead": proof["next_lead"], "null_overtake": proof["null_overtake"], "augen": proof["augen"], "null_stay": proof["null_stay"], "null_exposure": proof["null_exposure"], "trick_safety": proof["trick_safety"], "trumpf_left": proof["trumpf_left"]}, identity))
 	var played: Array[String] = []
 	for entry in compare["trick"]:
 		played.append("%s: %s" % [_seat_name(entry[0]), _card(int(entry[1]))])
@@ -3904,8 +3920,9 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 	var asks_exposure: bool = abstich["kind"] == "NullExposure"
 	var asks_reading: bool = abstich["kind"] == "PublicReading"
 	var asks_target: bool = abstich["kind"] == "AugenTarget"
+	var asks_trumpf: bool = abstich["kind"] == "TrumpfLeft"
 	var asks_range: bool = abstich["kind"] == "TrumpfRange"
-	var lines: Array[String] = [texts.tr_key("godot-live-range-title" if asks_range else "godot-live-reading-title" if asks_reading else "godot-live-target-title" if asks_target else "godot-trick-safety-title" if asks_safety else "godot-live-null-exposure-title" if asks_exposure else "godot-augen-title" if asks_augen else "godot-null-stay-title" if asks_stay else "godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
+	var lines: Array[String] = [texts.tr_key("godot-trumpf-title" if asks_trumpf else "godot-live-range-title" if asks_range else "godot-live-reading-title" if asks_reading else "godot-live-target-title" if asks_target else "godot-trick-safety-title" if asks_safety else "godot-live-null-exposure-title" if asks_exposure else "godot-augen-title" if asks_augen else "godot-null-stay-title" if asks_stay else "godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("live-abstich-note")]
 	var identity = abstich["id"]
 	if abstich["unsupported"]:
 		lines.append(texts.tr_key("live-abstich-unsupported"))
@@ -3953,7 +3970,22 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		for option in step["options"]:
 			_dialogue_button(_observation_label(option), {"LiveAbstich": [identity, {"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}]})
 	if identity != null and identity["opponent"] != null and response == null and not observing:
-		if asks_augen or asks_range:
+		if asks_trumpf:
+			var bounds := []
+			for bound in [["TrumpfMin", "godot-trumpf-min"], ["TrumpfMax", "godot-trumpf-max"]]:
+				var spin := SpinBox.new()
+				spin.name = bound[0]
+				spin.min_value = 0
+				spin.max_value = 11
+				spin.accessibility_name = texts.tr_key(bound[1])
+				$Layout/Dialogue/Buttons.add_child(spin)
+				bounds.append(spin)
+			var send := Button.new()
+			send.name = "TrumpfSubmit"
+			send.text = texts.tr_key("godot-trumpf-submit")
+			send.pressed.connect(func(): _act({"LiveAbstich": [identity, {"Answer": {"Bounds": {"min": int(bounds[0].value), "max": int(bounds[1].value)}}}]}))
+			$Layout/Dialogue/Buttons.add_child(send)
+		elif asks_augen or asks_range:
 			var amount := SpinBox.new()
 			amount.name = "AugenAmount"
 			amount.min_value = 0

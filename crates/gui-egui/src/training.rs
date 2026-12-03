@@ -614,7 +614,10 @@ fn family_message(family: PracticeFamily) -> &'static str {
 
 fn answer_message(answer: FocusAnswer) -> &'static str {
     match answer {
-        FocusAnswer::Count(_) | FocusAnswer::Value(_) | FocusAnswer::NextLead(_) => "focus-count",
+        FocusAnswer::Count(_)
+        | FocusAnswer::Value(_)
+        | FocusAnswer::NextLead(_)
+        | FocusAnswer::Bounds { .. } => "focus-count",
         FocusAnswer::Possible => "focus-possible",
         FocusAnswer::Certain => "focus-certain",
         FocusAnswer::Absent => "focus-absent",
