@@ -516,7 +516,9 @@ follow a Trumpf lead holds none.
 The answer reuses `FocusAnswer::Count`, so stored histories need no migration
 and reopen unchanged. The feedback reports the range and the public counts
 (own, played, unseen, seats shown without Trumpf) only: no card is recommended
-and nothing is said about the best lead.
+and nothing is said about the best lead. The live question of the same name
+([live-abstich](live-abstich.md#how-many-trumpf-can-they-hold-668)) offers this
+family after settlement.
 
 | Stable ID | Seed | Role / game / question | Independent answer and reason |
 | --- | --- | --- | --- |

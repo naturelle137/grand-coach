@@ -298,6 +298,47 @@ enumeration of every compatible distribution for declarer and defenders),
 [German](screenshots/pr-667/augen-target-de.png),
 [English](screenshots/pr-667/augen-target-en.png)).
 
+## How many Trumpf can they hold? (#668)
+
+Another question (`LiveKind::TrumpfRange`) is asked of a human defender who is
+to lead a trick, including the first, in a non-Ouvert Farbspiel or Grand: for
+the declarer or the partner, as the learner chooses, the smallest or the
+largest number of Trumpf that seat can hold. The answer is a number from 0 to
+11 (`FocusAnswer::Count`). The exact range is
+`skat_analysis::mechanism::declarer_trumpf` or
+`skat_analysis::partner_trumpf::partner_trumpf` on the permitted view: over
+every distribution of the unseen cards, with proven voids and the unknown Skat
+as its own place. The response is correct or incorrect. After an answer or help
+the evidence states the seat's range, the own, played and unseen Trumpf and the
+seats publicly shown without Trumpf. No lead is recommended.
+
+Entry is `Command::StartLiveTrumpfRange` beside `StartLiveAbstich`, which keeps
+opening the Abstich question; Godot offers a separate button, so the learner
+chooses among the questions of the decision. `Command::SelectLiveTrumpfRange`
+names role and end instead of a card; each of the four pairs is its own
+observation, stored in the identity's `range`. The identity's `card` is the
+first legal card and means nothing; its `opponent` is the asked seat. Help,
+skip, return, stale-command refusal and privacy are those above, as is the
+shared exclusion of a forced card. The shared analysis names no observation, so
+the observation step is omitted, and since no card is asked about there is no
+look back at the played trick. The declarer, a position within a trick, Null,
+Ouvert and every other mode have no such question. The practice offer after
+settlement is the `TrumpfRange` family.
+
+History format 23 adds the `TrumpfRange` kind and the `range` field with its
+own summary (`LearningHistory::live_trumpf_range_summary`,
+`LearningSummary::live_trumpf_range`) and denominators; older files migrate
+unchanged and cannot contain the kind. egui cannot open the question.
+
+It is checked in `live_abstich_tests.rs` (`live_trumpf_range_*`: the choice
+beside Abstich, help/skip/return/stale and unsupported positions, hidden-deal
+substitution, persistence and migration, and seeded games against the
+enumeration of every compatible distribution),
+`crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`trumpf_range_flow` (German and English; screenshots:
+[German](screenshots/pr-668/trumpf-range-de.png),
+[English](screenshots/pr-668/trumpf-range-en.png)).
+
 ## Can my partner take my lead? (#657)
 
 A further question (`LiveKind::PartnerLead`) is asked where the learner
@@ -324,7 +365,7 @@ ineligible modes are unsupported (the entry then opens the default question).
 The practice offer after settlement is the `PartnerLead` family
 ([practice catalogue](practice-catalogue.md)).
 
-History format 23 adds the `PartnerLead` kind with its own summary
+History format 24 adds the `PartnerLead` kind with its own summary
 (`LearningHistory::live_partner_lead_summary`, `LearningSummary::live_partner_lead`)
 and denominators; older files migrate unchanged and cannot contain the kind. The
 look back at the played trick covers it: the question's event occurred when the
