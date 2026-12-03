@@ -19,7 +19,7 @@ func run() -> void:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
-		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange"]:
+		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
@@ -245,7 +245,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 20)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 21)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
@@ -350,11 +350,19 @@ func fresh_family_flow(lang: String, family: String) -> void:
 				if button is Button and button.text == label:
 					button.pressed.emit()
 					break
+		elif family in ["PublicReading", "TrickSafety", "PartnerLead"]:
+			# The first live button of the focus row is an answer of this question.
+			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())[0].pressed.emit()
 		else:
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		view = JSON.parse_string(table.app.focus_view())
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
+	# No position found (no real seed produces it): the window says so.
+	var shown: String = table.app.focus_view()
+	assert(table._training_error(JSON.stringify({"error": {"Learning": "NoFreshPosition"}})))
+	assert(table.get_node("TrainingWindow/Content/Error").text == table.texts.tr_key("godot-focus-fresh-none"))
+	assert(table.app.focus_view() == shown)
 	table.get_node("TrainingWindow/Content/Close").pressed.emit()
 	assert(table.app.view() == game_before)
 	table.queue_free()
