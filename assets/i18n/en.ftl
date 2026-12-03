@@ -1483,6 +1483,16 @@ godot-live-target-choice-declarer = Declarer: { $threshold } Augen
 godot-live-target-choice-defenders = Defenders: { $threshold } Augen
 godot-live-response-target-other = Differs from what the counting bound shows
 godot-learning-augen-target = Live question about an Augen target before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the counting bound, { $other } differing, { $skipped } skipped. Counts only.
+godot-live-range-start = Consider the others' Trumpf range
+godot-live-range-title = Live question: Trumpf range of declarer or partner
+godot-live-range-select = Choose whose Trumpf and which end of the range yourself:
+godot-live-range-choice-declarer-smallest = Declarer: at least
+godot-live-range-choice-declarer-largest = Declarer: at most
+godot-live-range-choice-partner-smallest = Partner: at least
+godot-live-range-choice-partner-largest = Partner: at most
+godot-live-range-amount = Number of Trumpf
+godot-live-response-range-other = Differs from the exact count over every fitting distribution
+godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 
 godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.

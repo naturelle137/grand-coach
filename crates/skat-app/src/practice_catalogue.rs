@@ -598,7 +598,8 @@ impl PracticePosition {
         }
     }
 
-    /// The position of a fresh defender Trumpf-range question (#640).
+    /// The position of a defender Trumpf-range question, fresh or live (#640,
+    /// #668).
     pub(crate) fn live_trumpf_range(
         view: PlayerView,
         whose: RangeSeat,

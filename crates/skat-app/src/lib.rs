@@ -43,7 +43,7 @@ mod live_abstich;
 pub use live_abstich::{
     LiveAbstichAction, LiveAbstichEntry, LiveAbstichId, LiveAbstichObservation, LiveAbstichView,
     LiveAugen, LiveAugenTarget, LiveCompareView, LiveEvidence, LiveKind, LiveObservationEntry,
-    LiveTarget, ReplayQuestionView,
+    LiveRange, LiveTarget, ReplayQuestionView,
 };
 mod mechanism_responses;
 mod neural;
