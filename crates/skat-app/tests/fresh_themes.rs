@@ -104,21 +104,21 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
 }
 
 #[test]
-fn an_older_side_ass_history_migrates_without_loss() {
+fn older_side_ass_histories_migrate_without_loss() {
     let mut h = LearningHistory::new();
     let mut s = settled(F::SideCardVulnerability, &mut h)
         .fresh_position(&mut h)
         .unwrap();
     s.execute_focus(C::Skip, &mut h, true).unwrap();
     let mut v = serde_json::to_value(&h).unwrap();
-    assert!(
-        v["fresh"][0]["source"].get("family").is_none(),
-        "side-Ass entries keep their stored form"
-    );
-    for format in [15, 16] {
-        v["format"] = format.into();
-        assert_eq!(load(&v).expect("migrates"), h);
+    v["format"] = 16.into();
+    assert_eq!(load(&v).expect("migrates"), h);
+    // Format 15 stored side-Ass sources without a family.
+    v["format"] = 15.into();
+    for entry in v["fresh"].as_array_mut().unwrap() {
+        entry["source"].as_object_mut().unwrap().remove("family");
     }
+    assert_eq!(load(&v).expect("migrates"), h);
 }
 
 /// A seed's meaning is stored history: a changed position needs a new

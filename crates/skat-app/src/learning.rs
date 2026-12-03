@@ -35,9 +35,11 @@
 //! defender stay-under kind; format 14 adds the Augen balance kind; format 15 adds
 //! the fresh-position answers ([`crate::FreshEntry`]), kept apart from the
 //! catalogue entries; format 16 adds the Null suit-exposure kind of live
-//! questions; format 17 adds fresh positions of the Null overtaking, partner
-//! overtaking, Augen balance, next lead and Drücken themes, each naming its
-//! family (older files migrate unchanged); the next save writes version 17.
+//! questions (fresh positions of the opposing-Trumpf, higher-Trumpf,
+//! Augen-target and Trumpf-range themes appear from this version on, each
+//! naming its family); format 17 adds fresh positions of the Null overtaking,
+//! partner overtaking, Augen balance, next lead and Drücken themes (older
+//! files migrate unchanged); the next save writes version 17.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -445,13 +447,16 @@ impl LearningHistory {
         if self.format < 10 && !self.live_observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
-        if self.format < 15 && !self.fresh.is_empty()
-            || self.format < 17
-                && self.fresh.iter().any(|e| {
-                    e.source.family
-                        != crate::practice_catalogue::PracticeFamily::SideCardVulnerability
-                })
-        {
+        use crate::practice_catalogue::PracticeFamily as F;
+        // Format 15 stored side Ass only, format 16 also the four Trumpf and
+        // Augen-target families; the five further ones need format 17.
+        if self.fresh.iter().any(|e| match e.source.family {
+            F::SideCardVulnerability => self.format < 15,
+            F::OpposingTrumpf | F::TrumpfStanding | F::AugenTarget | F::TrumpfRange => {
+                self.format < 16
+            }
+            _ => self.format < 17,
+        }) {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 16

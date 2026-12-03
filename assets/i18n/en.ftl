@@ -1158,8 +1158,6 @@ godot-focus-question-news = You lead. Using only what you can see: for how many 
 godot-focus-news-note = Only this finding is asked. The question recommends no card; every other legal card stays valid.
 godot-focus-fresh-offer = Fresh position in another trump suit
 godot-focus-fresh-note = Optional: a new position from a fresh deal in a trump suit this session did not use. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
-godot-focus-fresh-offer-theme = Fresh position of this theme
-godot-focus-fresh-note-theme = Optional: a new position of this theme from a fresh deal. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
 godot-focus-fresh-position = Fresh position (seed { $seed }, generator revision { $number }). It counts neither as catalogue exposure nor as an unseen changed case.
 godot-focus-fresh-none = No suitable fresh position was found. The game and the catalogue session stay unchanged.
 godot-focus-why-news-none = The trick proved nothing new: no new void, and no Trumpf range moved beyond the Trumpf played in it.
@@ -1462,3 +1460,6 @@ godot-compare-exposure-yes = A defender played a lower card of the suit in this 
 godot-compare-exposure-no = No defender played a lower card of the suit in this trick. That does not refute that one could hold it.
 godot-compare-stay-yes = The declarer stayed under: { $seat } did not take the trick.
 godot-compare-stay-no = The declarer took the trick.
+
+godot-focus-fresh-family-offer = Fresh position in the same theme
+godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.

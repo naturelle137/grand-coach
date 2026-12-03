@@ -3221,3 +3221,38 @@ fn fresh_positions_of_further_themes_are_offered() {
         assert!(own.iter().all(|e| e.source.reopen().is_some()));
     }
 }
+
+#[test]
+fn fresh_trumpf_and_augen_families_open_and_reopen() {
+    use skat_app::practice_catalogue::PracticeFamily as F;
+    for family in [
+        F::OpposingTrumpf,
+        F::TrumpfStanding,
+        F::AugenTarget,
+        F::TrumpfRange,
+    ] {
+        let path = temp_file(&format!("fresh-{family:?}"));
+        let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+        adapter.use_learning_file(path.clone());
+        adapter
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        assert!(adapter.start_fresh_position().is_err());
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        adapter.start_fresh_position().unwrap();
+        let view: serde_json::Value =
+            serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+        assert_eq!(view["family"], serde_json::to_value(family).unwrap());
+        assert!(view["feedback"].is_null());
+        adapter.focus_command_json(r#""Help""#).unwrap();
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        let history = skat_app::LearningHistory::open_local(&path).unwrap();
+        assert_eq!(history.fresh_entries().len(), 3);
+        assert!(
+            history
+                .fresh_entries()
+                .iter()
+                .all(|e| e.source.reopen().is_some())
+        );
+    }
+}

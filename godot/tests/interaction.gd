@@ -19,6 +19,8 @@ func run() -> void:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
+		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange"]:
+			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
 		await learning_flow(lang)
@@ -272,8 +274,8 @@ func fresh_themes_flow(lang: String) -> void:
 		assert(extra.find_child("FreshPosition", false, false) == null)
 		controls.get_node("Skip").pressed.emit()
 		var offer: Button = extra.find_child("FreshPosition", false, false)
-		assert(offer != null and offer.text == tr.tr_key("godot-focus-fresh-offer-theme"))
-		assert(text.text.contains(tr.tr_key("godot-focus-fresh-note-theme")))
+		assert(offer != null and offer.text == tr.tr_key("godot-focus-fresh-family-offer"))
+		assert(text.text.contains(tr.tr_key("godot-focus-fresh-family-note")))
 		offer.pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
 		assert(focus["fresh"] != null and focus["family"] == family and focus["feedback"] == null and not focus["settled"])
@@ -307,6 +309,53 @@ func fresh_themes_flow(lang: String) -> void:
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
 	for family in families:
 		assert(saved["fresh"].filter(func(e): return e["source"]["family"] == family).size() == 3)
+
+func fresh_family_flow(lang: String, family: String) -> void:
+	var history := "user://interaction-fresh-" + lang + "-" + family + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-fresh-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var game_before: String = table.app.view()
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	await process_frame
+	table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
+	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
+	assert(extra.find_child("FreshPosition", false, false) == null)
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	var offer: Button = extra.find_child("FreshPosition", false, false)
+	assert(offer != null and offer.text == table.texts.tr_key("godot-focus-fresh-family-offer"))
+	offer.pressed.emit()
+	var view: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(view["family"] == family and view["fresh"] != null and view["feedback"] == null)
+	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-" + family + "-" + lang + ".png")) == OK)
+	for helped in [false, true]:
+		if helped:
+			table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
+			table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
+		if family == "AugenTarget":
+			var label: String = table.texts.tr_key("godot-focus-target-reached")
+			for button in extra.get_children():
+				if button is Button and button.text == label:
+					button.pressed.emit()
+					break
+		else:
+			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
+		view = JSON.parse_string(table.app.focus_view())
+		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
+		assert(view["entry"]["assisted"] == helped)
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	assert(table.app.view() == game_before)
+	table.queue_free()
+	await process_frame
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
+	assert(saved["fresh"].size() == 5 and saved["fresh"][0]["source"]["family"] == family)
 
 func localization() -> void:
 	var texts = load("res://i18n.gd").new()
