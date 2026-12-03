@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Fresh-position answers of registered practice families (#587, #653). A fresh position is
-//! not a catalogue case: its answers are stored apart from the catalogue
-//! entries, so they never count as catalogue exposure or as an unseen
-//! changed case. Family, seed, optional trump and generator revision reopen an entry.
+//! Answers to fresh positions (#587, #642, #653): the side-Ass theme and the
+//! families registering a generator in the catalogue. A fresh position is not
+//! a catalogue case: its answers are stored apart from the catalogue entries,
+//! so they never count as catalogue exposure or as an unseen changed case.
+//! Family, seed, trump suit and generator revision reopen an entry.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,44 +17,38 @@ use crate::learning::{AttemptKind, LearningError, LearningHistory};
 use crate::practice_catalogue::PracticeFamily;
 use crate::practice_deals::{FRESH_REVISION, FreshPosition, side_ass_position};
 
-/// Task ID of every fresh side-Ass entry; the revision is the generator's.
-pub const FRESH_TASK_ID: &str = "fresh-side-ass";
+const SIDE_ASS: PracticeFamily = PracticeFamily::SideCardVulnerability;
+
+/// Whether a fresh position of `family` can be offered.
+pub(super) fn has_fresh(family: PracticeFamily) -> bool {
+    family == SIDE_ASS || crate::practice_catalogue::fresh_generator(family).is_some()
+}
+
+fn side_ass() -> PracticeFamily {
+    SIDE_ASS
+}
 
 /// What reopens a fresh position: the generator's arguments and revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FreshSource {
-    /// Family of the position; absent in legacy side-Ass entries.
+    /// Family of the position; absent in format-15 side-Ass entries.
     #[serde(default = "side_ass")]
     pub family: PracticeFamily,
-    /// Seed of the generator.
+    /// Seed of the family's generator.
     pub seed: u64,
-    /// The Farbspiel it was limited to.
+    /// The Farbspiel it was limited to; only the side-Ass generator takes one.
     pub trump: Option<Suit>,
     /// Generator revision; an unknown one is unsupported, never substituted.
     pub revision: u16,
 }
 
-fn side_ass() -> PracticeFamily {
-    PracticeFamily::SideCardVulnerability
-}
-
 impl FreshSource {
     /// A source of the current generator revision.
-    pub fn new(seed: u64, trump: Option<Suit>) -> Self {
-        Self {
-            family: side_ass(),
-            seed,
-            trump,
-            revision: FRESH_REVISION,
-        }
-    }
-
-    /// A source for another registered family.
-    pub fn for_family(family: PracticeFamily, seed: u64) -> Self {
+    pub fn new(family: PracticeFamily, seed: u64, trump: Option<Suit>) -> Self {
         Self {
             family,
             seed,
-            trump: None,
+            trump,
             revision: FRESH_REVISION,
         }
     }
@@ -63,7 +58,7 @@ impl FreshSource {
         if self.revision != FRESH_REVISION {
             return None;
         }
-        if self.family == side_ass() {
+        if self.family == SIDE_ASS {
             return side_ass_position(self.seed, self.trump);
         }
         if self.trump.is_some() {
@@ -75,10 +70,11 @@ impl FreshSource {
     /// The task identity of this source's entries.
     pub fn task(&self) -> FocusTask {
         FocusTask {
-            id: if self.family == side_ass() {
-                FRESH_TASK_ID
+            id: if self.family == SIDE_ASS {
+                "fresh-side-ass"
             } else {
-                crate::practice_catalogue::fresh_generator(self.family).map_or("unknown", |g| g.0)
+                crate::practice_catalogue::fresh_generator(self.family)
+                    .map_or("fresh-unsupported", |g| g.0)
             }
             .into(),
             version: self.revision,
