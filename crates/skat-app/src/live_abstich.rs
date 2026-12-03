@@ -50,7 +50,7 @@ pub enum LiveKind {
     /// lowest own card of that suit.
     NullExposure,
     /// Can the partner take the trick from a lead of this leading defender
-    /// (format 20).
+    /// (format 21).
     PartnerLead,
 }
 
