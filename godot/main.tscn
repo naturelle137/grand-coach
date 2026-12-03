@@ -276,7 +276,7 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="DialogueEntry" type="HBoxContainer" parent="Layout"]
+[node name="DialogueEntry" type="HFlowContainer" parent="Layout"]
 visible = false
 layout_mode = 2
 
@@ -295,6 +295,10 @@ visible = false
 layout_mode = 2
 
 [node name="NullExposure" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="PublicReading" type="Button" parent="Layout/DialogueEntry"]
 visible = false
 layout_mode = 2
 

@@ -3017,7 +3017,7 @@ fn live_null_exposure_compare_reports_a_lower_defender_card() {
 #[test]
 fn live_null_exposure_matches_enumeration_of_every_distribution() {
     let (mut checked, mut seen, mut known_skat) = (0, [0usize; 3], 0);
-    for seed in 0..60u64 {
+    for seed in 0..120u64 {
         let hand_game = seed % 2 == 0;
         let mut s = Session::new(SessionConfig {
             kontra_re: false,
