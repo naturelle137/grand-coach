@@ -1182,6 +1182,8 @@ func augen_flow(lang: String) -> void:
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
 			break
 	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	# Only this question is asked, never the Abstich one beside it.
+	assert(not dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
 	assert(abstich["augen"] == null and abstich["response"] == null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-prompt-note")))
 	var amount = dialogue.get_node("Buttons").find_child("AugenAmount", false, false)
@@ -1339,6 +1341,8 @@ func trumpf_flow(lang: String) -> void:
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
 			break
 	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	# Only this question is asked, never the Abstich one beside it.
+	assert(not dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
 	assert(abstich["trumpf_left"] == null and abstich["response"] == null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trumpf-prompt-note")))
 	var lowest = dialogue.get_node("Buttons").find_child("TrumpfMin", false, false)
@@ -1362,6 +1366,14 @@ func trumpf_flow(lang: String) -> void:
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		table.get_node("TrainingWindow").hide()
 		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trumpf-" + lang + ".png")
 	await check_live_practice(table, abstich, "OpposingTrumpf", lang)
 	press(table, texts.tr_key("live-abstich-return"))

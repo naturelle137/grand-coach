@@ -3702,10 +3702,10 @@ func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes
 	if kind == "TrumpfLeft":
 		lines.append(texts.tr_key("godot-trumpf-question", card))
 		if notes: lines.append(texts.tr_key("godot-trumpf-prompt-note"))
-	if kind == "AugenBalance":
+	elif kind == "AugenBalance":
 		lines.append(texts.tr_key("godot-augen-question-declarer" if int(view["declarer"]) == 0 else "godot-augen-question-defender", card))
 		if notes: lines.append(texts.tr_key("godot-augen-prompt-note"))
-	if kind == "AugenTarget":
+	elif kind == "AugenTarget":
 		var asked: Dictionary = identity["target"]
 		lines.append(texts.tr_key("godot-focus-question-target-declarer" if asked["side"] == "Declarer" else "godot-focus-question-target-defenders", {"threshold": int(asked["threshold"])}))
 		if notes: lines.append(texts.tr_key("godot-focus-target-note"))

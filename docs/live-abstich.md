@@ -329,7 +329,7 @@ egui offers no answer buttons.
 It is checked in `live_abstich_tests.rs` (`live_trumpf_*`: hand-counted bounds,
 unsupported seats and modes, hidden-deal substitution, persistence and
 migration), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
-`trumpf_flow` (German and English).
+`trumpf_flow` (German and English; screenshots: [German](screenshots/pr-651/trumpf-de.png), [English](screenshots/pr-651/trumpf-en.png)).
 
 ## Looking back at the played trick (#558)
 
