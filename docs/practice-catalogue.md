@@ -580,7 +580,9 @@ and the defenders' tricks and `s` the Skat's Augen (smallest compatible value
 `120 - won_d - s_min`. The answer reuses the stored `FocusAnswer` values
 Certain (reached), Possible (open) and Absent (out of reach), so histories
 reopen unchanged. The feedback reports the side's Augen so far and the smallest
-and largest final total; it recommends no card.
+and largest final total; it recommends no card. The live question of the same
+name ([live-abstich](live-abstich.md#is-the-augen-target-reached-667)) offers
+this family after settlement.
 
 | Stable ID | Seed | Role / game | Independent answer and reason |
 | --- | --- | --- | --- |

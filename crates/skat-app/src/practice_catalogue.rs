@@ -317,7 +317,7 @@ impl TrumpfBound {
 }
 
 /// Which side a [`PracticeQuestion::AugenTarget`] asks about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TargetSide {
     /// The declarer's side.
     Declarer,
