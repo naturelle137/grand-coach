@@ -85,16 +85,21 @@ pub(super) const ENTRIES: &[Entry] = &[
         &["side-card.intro", "side-card.changed", "side-card.boundary"],
         507,
     ),
-    entry(
-        F::PartnerOvertaking,
-        "focus-partner",
-        &[
-            "partner-overtaking.intro",
-            "partner-overtaking.changed",
-            "partner-overtaking.boundary",
-        ],
-        510,
-    ),
+    Entry {
+        fresh: Some(("fresh-partner-overtaking", |seed| {
+            crate::practice_deals_partner::partner_overtaking_position(seed, None)
+        })),
+        ..entry(
+            F::PartnerOvertaking,
+            "focus-partner",
+            &[
+                "partner-overtaking.intro",
+                "partner-overtaking.changed",
+                "partner-overtaking.boundary",
+            ],
+            510,
+        )
+    },
     // Index 20 onwards: after the reserved validation cases.
     entry(
         F::SideCardVulnerability,
@@ -149,6 +154,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     Entry {
         definition: Some(|i, d| PracticeCase { index: i }.next_lead_definition(d)),
+        fresh: Some((
+            "fresh-next-lead",
+            crate::practice_deals_more::next_lead_position,
+        )),
         ..entry(
             F::NextLead,
             "focus-next-lead",
@@ -163,6 +172,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         definition: Some(|i, d| PracticeCase { index: i }.null_overtaking_definition(d)),
+        fresh: Some((
+            "fresh-null-overtaking",
+            crate::practice_deals_null::null_declarer_position,
+        )),
         ..entry(
             F::NullOvertaking,
             "focus-null-overtaking",
@@ -177,6 +190,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     },
     Entry {
         definition: Some(|i, d| PracticeCase { index: i }.druecken_definition(d)),
+        fresh: Some((
+            "fresh-druecken",
+            crate::practice_deals_more::druecken_position,
+        )),
         ..entry(
             F::Druecken,
             "focus-druecken",
@@ -203,6 +220,10 @@ pub(super) const ENTRIES: &[Entry] = &[
     ),
     Entry {
         definition: Some(|i, d| PracticeCase { index: i }.augen_balance_definition(d)),
+        fresh: Some((
+            "fresh-augen-balance",
+            crate::practice_deals_more::augen_balance_position,
+        )),
         ..entry(
             F::AugenBalance,
             "focus-augen-balance",

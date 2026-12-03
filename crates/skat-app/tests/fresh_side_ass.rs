@@ -22,20 +22,20 @@ fn offered_only_after_a_settled_side_ass_session_and_never_forced() {
     let mut s = catalogue(&mut h);
     let before = h.clone();
     assert_eq!(
-        s.fresh_side_ass(&mut h).err(),
+        s.fresh_position(&mut h).err(),
         Some(LearningError::InvalidContext)
     );
     assert_eq!(h, before, "a refused offer changes nothing");
     s.execute_focus(C::Answer(R::Possible), &mut h, true)
         .unwrap();
-    let fresh = s.fresh_side_ass(&mut h).unwrap();
+    let fresh = s.fresh_position(&mut h).unwrap();
     // The catalogue session is untouched and can go on.
     s.execute_focus(C::Next, &mut h, true).unwrap();
     // Offering from a fresh session is refused.
-    assert!(fresh.fresh_side_ass(&mut h).is_err());
+    assert!(fresh.fresh_position(&mut h).is_err());
     let other = TrainingSession::catalogue(F::RemainingTrumpf, A::AnswerBeforeReveal, &mut h, true)
         .unwrap();
-    assert!(other.fresh_side_ass(&mut h).is_err());
+    assert!(other.fresh_position(&mut h).is_err());
     drop(fresh.focus_view().unwrap());
 }
 
@@ -44,7 +44,7 @@ fn fresh_trump_is_one_the_catalogue_did_not_use_and_feedback_is_exact() {
     let mut h = LearningHistory::new();
     let mut s = catalogue(&mut h);
     s.execute_focus(C::Skip, &mut h, true).unwrap();
-    let mut fresh = s.fresh_side_ass(&mut h).unwrap();
+    let mut fresh = s.fresh_position(&mut h).unwrap();
     let view = fresh.focus_view().unwrap();
     let source = view.fresh.expect("fresh source");
     let suit = source.trump.expect("one Farbspiel");
@@ -90,7 +90,7 @@ fn fresh_entries_have_their_own_history_and_reopen() {
     let mut s = catalogue(&mut h);
     s.execute_focus(C::Skip, &mut h, true).unwrap();
     let catalogue_entries = h.focus_entries().to_vec();
-    let mut fresh = s.fresh_side_ass(&mut h).unwrap();
+    let mut fresh = s.fresh_position(&mut h).unwrap();
     fresh.execute_focus(C::Help, &mut h, true).unwrap();
     fresh.execute_focus(C::Skip, &mut h, true).unwrap();
     assert_eq!(
@@ -122,7 +122,7 @@ fn tampered_or_unsupported_fresh_entries_are_refused_on_load() {
     let mut h = LearningHistory::new();
     let mut s = catalogue(&mut h);
     s.execute_focus(C::Skip, &mut h, true).unwrap();
-    let mut fresh = s.fresh_side_ass(&mut h).unwrap();
+    let mut fresh = s.fresh_position(&mut h).unwrap();
     fresh.execute_focus(C::Skip, &mut h, true).unwrap();
     let good = serde_json::to_value(&h).unwrap();
     assert_eq!(good["format"], skat_app::LEARNING_FORMAT);
@@ -165,11 +165,11 @@ fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
     ] {
         let mut catalogue =
             TrainingSession::catalogue(family, A::AnswerBeforeReveal, &mut history, true).unwrap();
-        assert!(catalogue.fresh_side_ass(&mut history).is_err());
+        assert!(catalogue.fresh_position(&mut history).is_err());
         catalogue
             .execute_focus(C::Skip, &mut history, true)
             .unwrap();
-        let mut fresh = catalogue.fresh_side_ass(&mut history).unwrap();
+        let mut fresh = catalogue.fresh_position(&mut history).unwrap();
         let view = fresh.focus_view().unwrap();
         assert_eq!(view.family, family);
         let source = view.fresh.unwrap();
@@ -191,6 +191,12 @@ fn fresh_families_keep_separate_reopenable_history_and_exact_feedback() {
     }
     let restored = roundtrip(&history).unwrap();
     assert_eq!(restored.fresh_entries(), history.fresh_entries());
+    // These four families were written in format 16, never before.
+    let mut value = serde_json::to_value(&history).unwrap();
+    value["format"] = 16.into();
+    assert_eq!(roundtrip_value(value.clone()).unwrap(), history);
+    value["format"] = 15.into();
+    assert!(roundtrip_value(value).is_err());
     for family in [
         F::OpposingTrumpf,
         F::TrumpfStanding,
