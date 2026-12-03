@@ -1203,6 +1203,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
                 skat_app::LiveKind::AugenBalance => PracticeFamily::AugenBalance,
                 skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
+                skat_app::LiveKind::NullExposure => PracticeFamily::NullExposure,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -2542,6 +2543,109 @@ fn live_next_lead_question_travels_as_plain_data_and_hides_the_seats_until_answe
         }
     }
     assert!(asked, "no next-lead decision reached");
+}
+
+#[test]
+fn live_null_exposure_question_travels_as_plain_data_and_hides_the_finding_until_answered() {
+    use skat_app::{Action, Announcement, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveNullExposure).unwrap(),
+        "\"StartLiveNullExposure\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 1..400 {
+        let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+        adapter.use_learning_file(temp_file("live-null-exposure"));
+        // Declare Null Hand with the first bid on offer, up to the own lead.
+        for _ in 0..200 {
+            let v = view(&adapter);
+            if v.opponent_to_move {
+                assert!(adapter.start_opponent());
+                finish_opponent(&mut adapter).expect("move applied");
+                continue;
+            }
+            if v.declarer == Some(skat_app::PlayerId::HUMAN)
+                && v.legal_actions.iter().any(|a| matches!(a, Action::Play(_)))
+            {
+                break;
+            }
+            let null = Action::Announce(Announcement::plain(GameType::Null));
+            let next = [
+                Action::Bid(23),
+                Action::Hand,
+                null,
+                Action::Hold,
+                Action::Pass,
+            ]
+            .into_iter()
+            .find(|a| v.legal_actions.contains(a));
+            match next {
+                Some(a) => {
+                    if adapter.execute_json(&command(Command::Act(a))).is_err() {
+                        continue 'seeds;
+                    }
+                }
+                None => continue 'seeds,
+            }
+        }
+        let permitted = view(&adapter);
+        if permitted.declarer != Some(skat_app::PlayerId::HUMAN)
+            || !permitted.current_trick.is_empty()
+            || !permitted
+                .contract
+                .is_some_and(|c| c.game == GameType::Null && !c.ouvert)
+            || !permitted
+                .legal_actions
+                .iter()
+                .any(|a| matches!(a, Action::Play(_)))
+        {
+            continue;
+        }
+        adapter
+            .execute_json(&command(Command::StartLiveNullExposure))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::NullExposure);
+        assert!((2..=4).contains(&q.candidates.len()));
+        adapter
+            .execute_json(&command(Command::SelectLiveAbstich(
+                q.boundary,
+                q.candidates[0],
+            )))
+            .unwrap();
+        let selected = open(&adapter).unwrap();
+        let id = selected.id.unwrap();
+        assert!(selected.null_exposure.is_none() && selected.response.is_none());
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        assert!(!adapter.live_abstich_json().contains("\"lower\""));
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+            .unwrap();
+        let helped = open(&adapter).unwrap();
+        let shown = helped.null_exposure.expect("help reveals the evidence");
+        assert_eq!(shown.lowest, id.card);
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                id,
+                LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
+            )))
+            .unwrap();
+        assert!(open(&adapter).unwrap().response.is_some());
+        assert_eq!(
+            adapter.live_practice_family_json(),
+            Some("\"NullExposure\"".to_string())
+        );
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_null_exposure"][1]["presented"], 1);
+        assert_eq!(summary["live_null_overtake"][1]["presented"], 0);
+        asked = true;
+        break;
+    }
+    assert!(asked, "no Null declarer lead reached");
 }
 
 #[test]

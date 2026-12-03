@@ -2650,6 +2650,11 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
         crate::LiveKind::NextLead => v.evidence.next_lead.is_some_and(|n| n.leader == v.winner),
         crate::LiveKind::NullOvertake => v.winner != me,
         crate::LiveKind::NullStay => Some(v.winner) != v.id.opponent,
+        crate::LiveKind::NullExposure => (0..3).any(|i| {
+            seat_of(i) != me
+                && t.cards[i].suit() == v.id.card.suit()
+                && game.beats(v.id.card, t.cards[i], t.cards[i])
+        }),
         crate::LiveKind::AugenBalance => unreachable!("a count has no compare view"),
     }
 }
@@ -2833,4 +2838,338 @@ fn live_compare_changes_nothing_and_is_discarded_with_a_new_game() {
     assert!(s.live_compare().is_none());
     s.forget_live_abstich();
     assert!(s.live_compare().is_none());
+}
+
+// --- Null declarer: can a low lead of a suit be undercut? (#658) -----------
+
+/// Opens the exposure question at this decision and selects the suit of `card`.
+fn select_exposure(s: &mut Session, card: Card) -> LiveAbstichId {
+    s.execute(Command::StartLiveNullExposure).unwrap();
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveAbstich(boundary, card))
+        .unwrap();
+    s.live_abstich().unwrap().id.unwrap()
+}
+
+/// The answer from every distribution consistent with a first-trick view: the
+/// unknown Skat takes any two unseen cards (none when the own Skat is known),
+/// the defenders hold the rest.
+fn enumerated_exposure(view: &PlayerView, lowest: Card) -> A {
+    assert!(view.tricks.is_empty() && view.current_trick.is_empty());
+    let seen: crate::CardSet = view
+        .hand
+        .iter()
+        .chain(view.own_skat.iter().flat_map(|s| s.iter()))
+        .collect();
+    let unseen: Vec<Card> = crate::CardSet::ALL
+        .iter()
+        .filter(|c| !seen.contains(*c))
+        .collect();
+    let lower: Vec<Card> = unseen
+        .iter()
+        .copied()
+        .filter(|&h| h.suit() == lowest.suit() && GameType::Null.beats(lowest, h, h))
+        .collect();
+    let skats: Vec<Vec<Card>> = if view.own_skat.is_some() {
+        vec![Vec::new()]
+    } else {
+        (0..unseen.len())
+            .flat_map(|i| (i + 1..unseen.len()).map(move |j| (i, j)))
+            .map(|(i, j)| vec![unseen[i], unseen[j]])
+            .collect()
+    };
+    match skats
+        .iter()
+        .filter(|skat| lower.iter().any(|c| !skat.contains(c)))
+        .count()
+    {
+        0 => A::Absent,
+        n if n == skats.len() => A::Certain,
+        _ => A::Possible,
+    }
+}
+
+#[test]
+fn live_null_exposure_is_chosen_beside_the_overtaking_question_and_asks_per_suit() {
+    let mut s = null_first_seat();
+    let view = s.game.view(Seat::Vorhand);
+    // The plain entry keeps asking the overtaking question over all cards.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    let default = s.live_abstich().unwrap();
+    assert_eq!(default.kind, crate::LiveKind::NullOvertake);
+    assert_eq!(default.candidates.len(), 10);
+    s.execute(Command::StartLiveNullExposure).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.kind, crate::LiveKind::NullExposure);
+    // One candidate per held suit: its lowest own card, in suit order.
+    assert_eq!(v.candidates, ["C7", "S7", "H8", "D8"].map(c));
+    // Another card of a held suit is not a candidate.
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(v.boundary, c("CK"))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    for (card, want) in [
+        ("C7", A::Absent),
+        ("S7", A::Absent),
+        ("H8", A::Possible),
+        ("D8", A::Possible),
+    ] {
+        assert_eq!(enumerated_exposure(&view, c(card)), want, "{card}");
+        let id = select_exposure(&mut s, c(card));
+        assert_eq!(id.opponent, Some(Seat::Vorhand));
+        let q = s.live_abstich().unwrap();
+        assert!(q.null_exposure.is_none() && q.response.is_none() && !q.unsupported);
+        assert_eq!(answer(&mut s, id, want), R::Correct, "{card}");
+        let found = s.live_abstich().unwrap().null_exposure.unwrap();
+        assert_eq!((found.lowest, found.suit), (c(card), c(card).suit()));
+    }
+    // Nothing was played or recommended.
+    assert_eq!(s.game.view(Seat::Vorhand), view);
+    // The same card is a separate question of each kind.
+    let id = select(&mut s, "C7");
+    assert_eq!(id.kind, crate::LiveKind::NullOvertake);
+    assert!(s.live_abstich().unwrap().response.is_none());
+    assert_eq!(
+        select_exposure(&mut s, c("C7")).kind,
+        crate::LiveKind::NullExposure
+    );
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Correct));
+}
+
+#[test]
+fn live_null_exposure_help_skip_return_stale_family_and_ineligible() {
+    use crate::practice_catalogue::PracticeFamily;
+    let mut s = null_first_seat();
+    let id = select_exposure(&mut s, c("H8"));
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.null_exposure.is_some() && v.response.is_none());
+    assert_eq!(v.practice_family(), None);
+    assert_eq!(answer(&mut s, id, A::Certain), R::OverstatedCertainty);
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.practice_family(), Some(PracticeFamily::NullExposure));
+    assert!(v.observation.is_none());
+    let id = select_exposure(&mut s, c("D8"));
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Skipped));
+    // A count or a seat answer is refused.
+    let id = select_exposure(&mut s, c("S7"));
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(count(1)))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Help)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    s.execute(Command::StartLiveNullExposure).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(
+            (boundary.0, boundary.1, boundary.2 + 1),
+            c("S7")
+        )),
+        Err(AppError::StaleLiveAbstich)
+    );
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    // After the card is played the identity is stale.
+    s.execute(Command::Act(Action::Play(c("C7")))).unwrap();
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Help)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Where the declarer does not lead, the entry asks the default question.
+    for mut other in [null_second_seat(), null_defender_lead(), augen_defender()] {
+        other.execute(Command::StartLiveNullExposure).unwrap();
+        assert_ne!(
+            other.live_abstich().unwrap().kind,
+            crate::LiveKind::NullExposure
+        );
+    }
+}
+
+#[test]
+fn live_null_exposure_compare_reports_a_lower_defender_card() {
+    for card in ["C7", "S7", "H8", "D8"] {
+        let mut s = null_first_seat();
+        let id = select_exposure(&mut s, c(card));
+        s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+            .unwrap();
+        s.execute(Command::CloseLiveAbstich).unwrap();
+        s.execute(Command::Act(Action::Play(c(card)))).unwrap();
+        s.run_opponents();
+        let v = s.live_compare().unwrap();
+        assert_eq!(v.kind, crate::LiveKind::NullExposure);
+        assert!(v.evidence.null_exposure.is_some());
+        assert_eq!(v.occurred, expected_occurred(&s, &v, 0), "{card}");
+        if matches!(card, "C7" | "S7") {
+            assert!(!v.occurred);
+        }
+    }
+}
+
+// A Null declarer who takes a trick has lost, so the declarer only ever
+// leads the first trick: these are all the positions of the live question.
+#[test]
+fn live_null_exposure_matches_enumeration_of_every_distribution() {
+    let (mut checked, mut seen, mut known_skat) = (0, [0usize; 3], 0);
+    for seed in 0..120u64 {
+        let hand_game = seed % 2 == 0;
+        let mut s = Session::new(SessionConfig {
+            kontra_re: false,
+            ..SessionConfig::default()
+        });
+        s.dealer = crate::PlayerId(2);
+        let human = Seat::Vorhand;
+        assert_eq!(crate::PlayerId::HUMAN.seat(s.dealer), human);
+        s.game = Game::new(seed, RuleConfig { kontra_re: false });
+        while s.game.phase() != Phase::Spiel {
+            let mine = s.game.current_seat() == Some(human);
+            let a = match s.game.phase() {
+                Phase::Reizen if mine => s
+                    .game
+                    .legal_actions()
+                    .into_iter()
+                    .find(|&a| a != Action::Pass)
+                    .unwrap(),
+                Phase::Reizen => Action::Pass,
+                Phase::SkatAufnahme if hand_game => Action::Hand,
+                Phase::SkatAufnahme => Action::TakeSkat,
+                Phase::Druecken => {
+                    let hand: Vec<Card> = s.game.view(human).hand.iter().collect();
+                    let first = seed as usize % 11;
+                    Action::Discard([hand[first], hand[first + 1]].into_iter().collect())
+                }
+                _ => Action::Announce(Announcement::plain(GameType::Null)),
+            };
+            if mine {
+                s.execute(Command::Act(a)).unwrap();
+            } else {
+                s.apply(a).unwrap();
+            }
+        }
+        let view = s.game.view(human);
+        s.execute(Command::StartLiveNullExposure).unwrap();
+        let candidates = s.live_abstich().unwrap().candidates;
+        assert_eq!(
+            candidates.len(),
+            skat_core::Suit::ALL
+                .iter()
+                .filter(|&&suit| view.hand.iter().any(|h| h.suit() == suit))
+                .count()
+        );
+        for card in candidates {
+            let want = enumerated_exposure(&view, card);
+            let id = select_exposure(&mut s, card);
+            assert_eq!(id.kind, crate::LiveKind::NullExposure);
+            assert_eq!(answer(&mut s, id, want), R::Correct, "seed {seed} {card:?}");
+            seen[match want {
+                A::Absent => 0,
+                A::Possible => 1,
+                _ => 2,
+            }] += 1;
+            known_skat += usize::from(view.own_skat.is_some());
+            checked += 1;
+        }
+    }
+    assert!(
+        checked > 300 && known_skat > 0 && seen.iter().all(|&n| n > 0),
+        "{checked} {known_skat} {seen:?}"
+    );
+}
+
+#[test]
+fn live_null_exposure_ignores_the_hidden_deal() {
+    // The Skat and a defender card change places: the declarer's view is equal.
+    let other = at_position(
+        deal(
+            "C7 C9 CK H8 HQ S7 SA D8 DT DA",
+            "D7 CT CA H7 H9 HJ S8 SQ DQ DK",
+            "CJ CQ HT HK HA S9 ST SJ D9 DJ",
+            "C8 SK",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Null)),
+        ],
+        vec![],
+    );
+    let screens = [null_first_seat(), other].map(|mut s| {
+        let id = select_exposure(&mut s, c("D8"));
+        let before = s.live_abstich().unwrap();
+        s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+            .unwrap();
+        let mut after = s.live_abstich().unwrap();
+        // Session lineages differ between the two sessions.
+        let mut before = before;
+        for v in [&mut before, &mut after] {
+            v.boundary.0 = 0;
+            v.id.as_mut().unwrap().lineage = 0;
+        }
+        (before, after)
+    });
+    assert_eq!(screens[0], screens[1]);
+}
+
+#[test]
+fn live_null_exposure_persists_with_its_own_denominators_and_migrates() {
+    let mut s = with_step(null_first_seat());
+    let id = select_exposure(&mut s, c("H8"));
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    // No observation names the finding: the answer settles at once.
+    assert!(s.live_abstich().unwrap().observation.is_none());
+    let id = select_exposure(&mut s, c("C7"));
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Certain)))
+        .unwrap();
+    let id = select_exposure(&mut s, c("D8"));
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    select_exposure(&mut s, c("S7"));
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_null_exposure_summary(),
+        h.live_null_exposure_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!((c.presented, c.scored, c.correct), (4, 2, 1));
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_null_overtake_summary(),
+        reload(&h).live_null_stay_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    assert_eq!(reload(&h).summary().live_null_exposure[0].presented, 4);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the new kind; older files still load.
+    for older in [12, 14, 15] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(15);
+    assert_eq!(
+        load(&empty).unwrap().live_null_exposure_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The kind belongs to the lead of a lowest own card.
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("NullStay");
+    assert!(load(&bad).is_err());
+    let mut bad = value.clone();
+    bad["live_abstich"][0]["observation"]["id"]["card"] = serde_json::to_value(c("CK")).unwrap();
+    assert!(load(&bad).is_err());
 }
