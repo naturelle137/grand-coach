@@ -459,15 +459,15 @@ impl Adapter {
         Ok(())
     }
 
-    /// Offers a fresh side-Ass position after a settled side-Ass catalogue
-    /// session, in a trump suit that session did not use. Refused without
-    /// changing anything otherwise, and when no position is found
-    /// (`Learning(NoFreshPosition)`); the catalogue session then stays.
-    pub fn start_fresh_side_ass(&mut self) -> Result<(), AdapterError> {
+    /// Starts the fresh position offered after a settled catalogue session of
+    /// a theme with a generator. Refused without changing anything otherwise,
+    /// and when no position is found (`Learning(NoFreshPosition)`); the
+    /// catalogue session then stays.
+    pub fn start_fresh_position(&mut self) -> Result<(), AdapterError> {
         let training = self.training.as_ref().ok_or(AdapterError::NoTraining)?;
         let fresh = training
             .session
-            .fresh_side_ass(&mut self.learning.history)
+            .fresh_position(&mut self.learning.history)
             .map_err(AdapterError::Learning)?;
         let previous = std::mem::replace(
             &mut self.training.as_mut().expect("training exists").session,
@@ -545,7 +545,10 @@ impl Adapter {
             "expected": view.feedback.as_ref().and_then(skat_app::focus_expected),
             "feedback": view.feedback, "settled": view.settled,
             "observation": view.observation});
-        // Only a fresh position names its source; catalogue views stay as before.
+        // Offer and source appear only when they apply; other views stay as before.
+        if view.fresh_offer {
+            json["fresh_offer"] = true.into();
+        }
         if let Some(source) = view.fresh {
             json["fresh"] = serde_json::json!(source);
         }

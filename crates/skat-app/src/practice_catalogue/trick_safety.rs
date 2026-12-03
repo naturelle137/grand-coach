@@ -17,6 +17,10 @@ pub(super) const ENTRY: Entry = Entry {
         "trick-safety.transfer",
     ],
     seed_base: 588,
+    fresh: Some((
+        "fresh-trick-safety",
+        crate::practice_deals_safety::trick_safety_position,
+    )),
     definition: Some(definition),
 };
 use skat_analysis::trick_safety::{Safety, trick_safety};

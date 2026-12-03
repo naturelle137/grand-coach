@@ -18,6 +18,9 @@ func run() -> void:
 	for lang in ["de", "en"]:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
+		await fresh_themes_flow(lang)
+		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead"]:
+			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
 		await learning_flow(lang)
@@ -26,9 +29,12 @@ func run() -> void:
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
 		await null_overtake_flow(lang)
+		await null_exposure_flow(lang)
 		await null_stay_flow(lang)
+		await trick_safety_flow(lang)
 		await augen_flow(lang)
 		await trumpf_flow(lang)
+		await augen_target_flow(lang)
 		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
@@ -204,20 +210,20 @@ func fresh_side_ass_flow(lang: String) -> void:
 	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
 	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
 	table.get_node("TrainingWindow/Content/Families/SideCardVulnerability").pressed.emit()
-	assert(extra.find_child("FreshSideAss", false, false) == null)
+	assert(extra.find_child("FreshPosition", false, false) == null)
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
-	var offer: Button = extra.find_child("FreshSideAss", false, false)
+	var offer: Button = extra.find_child("FreshPosition", false, false)
 	assert(offer != null and offer.text == tr.tr_key("godot-focus-fresh-offer"))
 	assert(text.text.contains(tr.tr_key("godot-focus-fresh-note")))
 	# Never forced: the catalogue continues without it.
 	table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
-	assert(JSON.parse_string(table.app.focus_view()).get("fresh") == null and extra.find_child("FreshSideAss", false, false) == null)
+	assert(JSON.parse_string(table.app.focus_view()).get("fresh") == null and extra.find_child("FreshPosition", false, false) == null)
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
-	extra.find_child("FreshSideAss", false, false).pressed.emit()
+	extra.find_child("FreshPosition", false, false).pressed.emit()
 	var focus: Dictionary = JSON.parse_string(table.app.focus_view())
 	assert(focus["fresh"] != null and focus["family"] == "SideCardVulnerability" and focus["feedback"] == null and not focus["settled"])
 	assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
-	assert(extra.find_child("FreshSideAss", false, false) == null)
+	assert(extra.find_child("FreshPosition", false, false) == null)
 	assert(table.get_node("TrainingWindow/Content/Error").text == "")
 	# Unaided answer with the same typed buttons as in the catalogue.
 	for answer in [tr.tr_key("focus-possible"), tr.tr_key("focus-certain"), tr.tr_key("focus-absent")]:
@@ -240,9 +246,130 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 15)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 22)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
+
+# Fresh positions of five further themes (#642): offered after a settled
+# catalogue answer, never forced, same answer controls and feedback, history
+# separated by family; "none found" is said and the game stays unchanged.
+func fresh_themes_flow(lang: String) -> void:
+	var history := "user://interaction-themes-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-themes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var game_before: String = table.app.view()
+	var tr = table.texts
+	var window: Node = table.get_node("TrainingWindow")
+	var extra: Node = window.get_node("Content/FocusControls")
+	var controls: Node = window.get_node("Content/Controls")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	var error: Label = window.get_node("Content/Error")
+	var families := ["NullOvertaking", "PartnerOvertaking", "AugenBalance", "NextLead", "Druecken", "NullDefender", "NullExposure", "TrickNews", "FollowSuit"]
+	for family in families:
+		table.get_node("Layout/LearningButtons/Training").pressed.emit()
+		await process_frame
+		window.get_node("Content/Families/" + family).pressed.emit()
+		assert(extra.find_child("FreshPosition", false, false) == null)
+		controls.get_node("Skip").pressed.emit()
+		var offer: Button = extra.find_child("FreshPosition", false, false)
+		assert(offer != null and offer.text == tr.tr_key("godot-focus-fresh-family-offer"))
+		assert(text.text.contains(tr.tr_key("godot-focus-fresh-family-note")))
+		offer.pressed.emit()
+		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
+		assert(focus["fresh"] != null and focus["family"] == family and focus["feedback"] == null and not focus["settled"])
+		assert(text.text.contains(tr.tr_key("godot-focus-fresh-position", {"seed": int(focus["fresh"]["seed"]), "number": int(focus["fresh"]["revision"])})))
+		assert(error.text == "" and extra.find_child("FreshPosition", false, false) == null)
+		if family == "NullExposure":
+			for key in ["possible", "certain", "absent"]:
+				assert(extra.get_children().any(func(b): return b is Button and b.text == tr.tr_key("godot-focus-null-exposure-" + key)))
+		if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
+			await process_frame
+			await RenderingServer.frame_post_draw
+			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-" + family + "-" + lang + ".png")) == OK)
+		# Help, then answer with the family's own catalogue controls.
+		controls.get_node("Help").pressed.emit()
+		var helped = JSON.parse_string(table.app.focus_view())["feedback"]
+		assert(helped != null)
+		if controls.get_node("Answer").visible:
+			controls.get_node("Answer").pressed.emit()
+		else:
+			var choices: Array = extra.get_children().filter(func(b): return b is Button and not [tr.tr_key("retrieval-visible"), tr.tr_key("retrieval-request"), tr.tr_key("retrieval-answer")].has(b.text))
+			assert(not choices.is_empty())
+			choices[0].pressed.emit()
+		focus = JSON.parse_string(table.app.focus_view())
+		assert(focus["settled"] and focus["entry"]["assisted"] and focus["feedback"] == helped)
+		var answer: Dictionary = focus["entry"]["action"]["Answer"]
+		assert(text.text.contains(tr.tr_key("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
+		# No further position: the window says so and the session stays.
+		assert(table._training_error('{"error":{"Learning":"NoFreshPosition"}}'))
+		assert(error.text == tr.tr_key("godot-focus-fresh-none"))
+		window.get_node("Content/Close").pressed.emit()
+		assert(not table.training_active and table.app.view() == game_before)
+	table.queue_free()
+	await process_frame
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
+	for family in families:
+		assert(saved["fresh"].filter(func(e): return e["source"]["family"] == family).size() == 3)
+
+func fresh_family_flow(lang: String, family: String) -> void:
+	var history := "user://interaction-fresh-" + lang + "-" + family + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-fresh-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var game_before: String = table.app.view()
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	await process_frame
+	table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
+	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
+	assert(extra.find_child("FreshPosition", false, false) == null)
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	var offer: Button = extra.find_child("FreshPosition", false, false)
+	assert(offer != null and offer.text == table.texts.tr_key("godot-focus-fresh-family-offer"))
+	offer.pressed.emit()
+	var view: Dictionary = JSON.parse_string(table.app.focus_view())
+	assert(view["family"] == family and view["fresh"] != null and view["feedback"] == null)
+	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-" + family + "-" + lang + ".png")) == OK)
+	for helped in [false, true]:
+		if helped:
+			table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
+			table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()
+		if family == "AugenTarget":
+			var label: String = table.texts.tr_key("godot-focus-target-reached")
+			for button in extra.get_children():
+				if button is Button and button.text == label:
+					button.pressed.emit()
+					break
+		elif family in ["PublicReading", "TrickSafety", "PartnerLead"]:
+			# The first live button of the focus row is an answer of this question.
+			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion())[0].pressed.emit()
+		else:
+			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
+		view = JSON.parse_string(table.app.focus_view())
+		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
+		assert(view["entry"]["assisted"] == helped)
+	# No position found (no real seed produces it): the window says so.
+	var shown: String = table.app.focus_view()
+	assert(table._training_error(JSON.stringify({"error": {"Learning": "NoFreshPosition"}})))
+	assert(table.get_node("TrainingWindow/Content/Error").text == table.texts.tr_key("godot-focus-fresh-none"))
+	assert(table.app.focus_view() == shown)
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	assert(table.app.view() == game_before)
+	table.queue_free()
+	await process_frame
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
+	assert(saved["fresh"].size() == 5 and saved["fresh"][0]["source"]["family"] == family)
 
 func localization() -> void:
 	var texts = load("res://i18n.gd").new()
@@ -864,17 +991,9 @@ func dialogue_flow(lang: String) -> void:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
-# The Null declarer's live question (#557): reached by declaring Null Hand
-# with the first bid on offer, then asked at the first or second seat.
-func null_overtake_flow(lang: String) -> void:
-	var table = load("res://main.tscn").instantiate()
-	table.settings_path = "user://interaction-null.cfg"
-	table.learning_path = "user://interaction-null-history.json"
-	root.add_child(table)
-	assert(table.texts.load_language(lang))
-	var texts = table.texts
-	var entry = table.get_node("Layout/DialogueEntry")
-	var dialogue = table.get_node("Layout/Dialogue")
+# Declares a non-Ouvert Null as the human, up to a card decision with fewer
+# than `before` cards in the trick (1: the own lead).
+func null_declarer_decision(table: Node, before: int) -> Variant:
 	var view: Variant = null
 	for seed in range(1, 400):
 		table.seed_value = seed
@@ -887,7 +1006,7 @@ func null_overtake_flow(lang: String) -> void:
 				continue
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
-					and str(view["contract"]["game"]) == "Null" and plays.size() >= 2 and view["current_trick"].size() < 2:
+					and str(view["contract"]["game"]) == "Null" and plays.size() >= 2 and view["current_trick"].size() < before:
 				break
 			var chosen: Variant = null
 			for want in [{"Bid": 23}, "Hand", "Hold", "Pass"]:
@@ -902,11 +1021,89 @@ func null_overtake_flow(lang: String) -> void:
 				view = null
 				break
 			table._act({"Act": chosen})
-		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].size() < 2 \
+		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].size() < before \
 				and view["contract"] is Dictionary and str(view["contract"]["game"]) == "Null":
 			break
 		view = null
 	assert(view != null, "no Null declarer decision in 400 seeds")
+	return view
+
+# The permitted view without the coach panel, which an open question withholds.
+func played_state(table: Node) -> Dictionary:
+	var view: Dictionary = JSON.parse_string(table.app.view())
+	view.erase("coach")
+	return view
+
+# The Null declarer lead (#658): the second entry beside the overtaking
+# question asks about a held suit, in both languages.
+func null_exposure_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-null-exposure.cfg"
+	table.learning_path = "user://interaction-null-exposure-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = await null_declarer_decision(table, 1)
+	table._show()
+	var button: Button = entry.get_node("NullExposure")
+	assert(entry.visible and button.visible and button.text == texts.tr_key("godot-live-null-exposure-start"))
+	assert(entry.get_node("Abstich").text == texts.tr_key("godot-null-overtake-start"))
+	var before := played_state(table)
+	button.pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "NullExposure" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-null-exposure-title")))
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-null-exposure-select")))
+	var first := int(abstich["candidates"][0])
+	press(table, table._suit_name(first / 8))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(int(abstich["id"]["card"]) == first and abstich["null_exposure"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-null-exposure-question", {"suit": table._suit_name(first / 8), "card": table._card(first)})))
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-null-exposure-note")))
+	press(table, texts.tr_key("godot-live-null-exposure-possible"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["null_exposure"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-focus-null-exposure-limit")) and not shown.contains("%"))
+	if abstich["response"] != "Correct":
+		assert(shown.contains(texts.tr_key("godot-live-response-null-exposure-other")))
+	assert(played_state(table) == before)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-null-exposure-title")))
+	for key in ["godot-live-null-exposure-start", "godot-live-null-exposure-possible", "godot-live-null-exposure-certain", "godot-live-null-exposure-absent", "godot-live-response-null-exposure-other", "godot-learning-null-exposure", "godot-compare-exposure-yes", "godot-compare-exposure-no"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-null-exposure-" + lang + ".png")
+	await check_live_practice(table, abstich, "NullExposure", lang)
+	table._history()
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-null-exposure", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if abstich["response"] == "Correct" else 0, "other": 0 if abstich["response"] == "Correct" else 1, "skipped": 0})))
+	table.get_node("History").hide()
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-null-exposure.cfg", "user://interaction-null-exposure-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Null declarer's live question (#557): reached by declaring Null Hand
+# with the first bid on offer, then asked at the first or second seat.
+func null_overtake_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-null.cfg"
+	table.learning_path = "user://interaction-null-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = await null_declarer_decision(table, 2)
 	table._show()
 	assert(entry.visible and entry.get_node("Abstich").text == texts.tr_key("godot-null-overtake-start"))
 	entry.get_node("Abstich").pressed.emit()
@@ -1016,6 +1213,76 @@ func augen_flow(lang: String) -> void:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
+# The Augen-target question before a lead (#667): chosen beside Abstich by
+# either side of a later trick, a side and threshold named by the learner,
+# answered in both languages, with the practice offer.
+func augen_target_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-target.cfg"
+	table.learning_path = "user://interaction-target-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.series_games = 12
+	table._start_series()
+	var view: Variant = await next_card_choice(table, false, true)
+	while view != null:
+		if view["declarer"] != null and view["current_trick"].is_empty() and int(view["tricks_played"]) > 0 \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+			break
+		view = await next_card_choice(table, true, true)
+	assert(view != null, "no later lead decision")
+	table._show()
+	assert(entry.visible and entry.get_node("AugenTarget").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("AugenTarget").text == texts.tr_key("godot-live-target-start"))
+	entry.get_node("AugenTarget").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "AugenTarget" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-target-title")))
+	press(table, texts.tr_key("godot-live-target-choice-defenders", {"threshold": 31}))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["id"]["target"]["side"] == "Defenders" and int(abstich["id"]["target"]["threshold"]) == 31)
+	assert(abstich["augen_target"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-question-target-defenders", {"threshold": 31})))
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-target-note")))
+	press(table, texts.tr_key("godot-focus-target-open"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	# No observation names the bound, so the answer settles at once.
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["augen_target"] != null)
+	var bound: Dictionary = abstich["augen_target"]
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-focus-why-target-defenders", {"threshold": 31, "proven": int(bound["proven"]), "min": int(bound["min"]), "max": int(bound["max"])})))
+	assert(shown.contains(texts.tr_key("live-response-correct" if bound["status"] == "Open" else "godot-live-response-target-other")) and not shown.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-target-title")))
+	for key in ["godot-live-target-start", "godot-live-target-title", "godot-live-target-select", "godot-live-target-choice-declarer", "godot-live-target-choice-defenders", "godot-live-response-target-other", "godot-learning-augen-target"]:
+		assert(texts.tr_key(key, {"kind": "x", "threshold": 31, "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-augen-target-" + lang + ".png")
+	await check_live_practice(table, abstich, "AugenTarget", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-target.cfg", "user://interaction-target-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
 # The Trumpf question at a declarer lead (#577): reached by declaring a Grand
 # Hand, then asked beside the default question; the answer is two numbers.
 func trumpf_flow(lang: String) -> void:
@@ -1102,6 +1369,100 @@ func trumpf_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-trumpf.cfg", "user://interaction-trumpf-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The declarer's trick-safety question (#656): reached by bidding 23 and
+# announcing a plain Farbspiel or Grand in hand, then chosen beside Abstich at
+# the first or second seat, answered in both languages, with the practice offer.
+func trick_safety_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-safety.cfg"
+	table.learning_path = "user://interaction-safety-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = null
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
+					and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
+					and plays.size() >= 2 and view["current_trick"].size() < 2:
+				break
+			var chosen: Variant = null
+			for want in [{"Bid": 23}, "Hand", "Hold", "Pass"]:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			for legal in view["legal_actions"]:
+				if legal is Dictionary and legal.has("Announce") and str(legal["Announce"]["game"]) != "Null" \
+						and not legal["Announce"]["ouvert"] and not legal["Announce"]["schneider"]:
+					chosen = legal
+			if chosen == null:
+				view = null
+				break
+			table._act({"Act": chosen})
+		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].size() < 2 \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null":
+			break
+		view = null
+	assert(view != null, "no declarer decision in 400 seeds")
+	table._show()
+	assert(entry.visible and entry.get_node("Safety").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("Safety").text == texts.tr_key("godot-trick-safety-start"))
+	entry.get_node("Safety").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "TrickSafety" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trick-safety-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	assert(abstich["trick_safety"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-safety-note")))
+	press(table, texts.tr_key("godot-live-safety-possible"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	# No observation names the finding, so the answer settles at once.
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["trick_safety"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-focus-safety-note-after")) and not shown.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trick-safety-title")))
+	for key in ["godot-trick-safety-start", "godot-live-safety-possible", "godot-live-safety-certain", "godot-live-safety-absent", "godot-live-safety-facets", "godot-live-safety-facet-possible", "godot-live-safety-facet-certain", "godot-live-safety-facet-absent", "godot-live-response-safety-other", "godot-learning-trick-safety", "godot-compare-safety-yes", "godot-compare-safety-no"]:
+		assert(texts.tr_key(key, {"kind": "x", "higher": "x", "trumping": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trick-safety-" + lang + ".png")
+	await check_live_practice(table, abstich, "TrickSafety", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-safety.cfg", "user://interaction-safety-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
@@ -2891,10 +3252,10 @@ func compare_flow(lang: String) -> void:
 			assert(text.contains(texts.tr_key("godot-compare-winner", {"seat": table._seat_name(compare["winner"])})))
 			assert(text.contains(texts.tr_key("godot-compare-trick", {"cards": played})), text)
 			assert(not text.contains("%"))
-			for kind in ["abstich", "overtake", "next-lead", "null", "stay"]:
+			for kind in ["abstich", "overtake", "next-lead", "null", "stay", "exposure"]:
 				for suffix in ["yes", "no"]:
 					assert(texts.tr_key("godot-compare-%s-%s" % [kind, suffix], {"seat": "x"}) != "godot-compare-%s-%s" % [kind, suffix])
-		var key: String = {"Abstich": "abstich", "Overtake": "overtake", "NextLead": "next-lead", "NullOvertake": "null", "NullStay": "stay"}[compare["kind"]]
+		var key: String = {"Abstich": "abstich", "Overtake": "overtake", "NextLead": "next-lead", "NullOvertake": "null", "NullStay": "stay", "NullExposure": "exposure"}[compare["kind"]]
 		var outcome: String = texts.tr_key("godot-compare-%s-%s" % [key, "yes" if compare["occurred"] else "no"], {"seat": table._seat_name(compare["id"]["opponent"])})
 		assert(dialogue.get_node("Text").text.contains(outcome))
 		if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):

@@ -276,7 +276,7 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="DialogueEntry" type="HBoxContainer" parent="Layout"]
+[node name="DialogueEntry" type="HFlowContainer" parent="Layout"]
 visible = false
 layout_mode = 2
 
@@ -287,6 +287,18 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="Augen" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Safety" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="AugenTarget" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="NullExposure" type="Button" parent="Layout/DialogueEntry"]
 visible = false
 layout_mode = 2
 
@@ -470,7 +482,7 @@ layout_mode = 2
 [node name="TrainingWindow" type="Window" parent="."]
 exclusive = true
 title = "Counting training"
-size = Vector2i(760, 560)
+size = Vector2i(880, 560)
 visible = false
 
 [node name="Content" type="VBoxContainer" parent="TrainingWindow"]

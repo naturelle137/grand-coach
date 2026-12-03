@@ -18,8 +18,8 @@ mod trumpf_range;
 mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
 pub use public_reading::PublicEvidence;
-pub use registry::families;
 use registry::{CASE_COUNT, Entry};
+pub use registry::{families, fresh_generator};
 pub use reserved::{RESERVED_CASES, ValidationSet};
 pub use trick_safety::{Facet, SafetyAspect, SafetyFacts};
 pub use trumpf_range::{RangeBound, RangeSeat, TrumpfEvidence};
@@ -44,7 +44,7 @@ use skat_core::{
 };
 
 /// The bounded practice families. Independent of persisted training topics.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PracticeFamily {
     /// Exact Trumpf outside own hand, public play and known own Skat.
     RemainingTrumpf,
@@ -317,7 +317,7 @@ impl TrumpfBound {
 }
 
 /// Which side a [`PracticeQuestion::AugenTarget`] asks about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TargetSide {
     /// The declarer's side.
     Declarer,

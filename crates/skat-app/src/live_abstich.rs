@@ -8,10 +8,13 @@ use skat_analysis::mechanism::{
     Overtake, Overtaking, Staying, TrumpfLeft, absence, augen_balance, mechanisms, next_lead,
     null_overtake, null_stay_under, trumpf_left,
 };
+use skat_analysis::trick_safety::{Safety, TrickSafety, trick_safety};
 
+use skat_analysis::augen_target::{Settled, THRESHOLDS, augen_target};
 use skat_analysis::mechanism::MechanismKind;
+use skat_analysis::null_exposure::{Exposure, SuitExposure, null_low_lead_exposure};
 
-use crate::practice_catalogue::{Observation, PracticePosition};
+use crate::practice_catalogue::{Observation, PracticePosition, TargetSide};
 use crate::training::{ObservationCounts, ObservationResponse, ObservationView};
 use crate::{
     Action, AttemptId, AttemptKind, Card, FocusAnswer, LearningError, LearningHistory,
@@ -39,9 +42,49 @@ pub enum LiveKind {
     /// Can the Null declarer, playing after this defender, still stay under
     /// the trick (format 13).
     NullStay,
+    /// Can a defender playing later still beat the declarer's card, at the
+    /// first or second seat of a non-Ouvert Farbspiel or Grand (format 18).
+    TrickSafety,
+    /// Can a defender hold an unseen card below every own card of a suit the
+    /// leading Null declarer holds (format 16). The identity card is the
+    /// lowest own card of that suit.
+    NullExposure,
+    /// Is a named threshold of a named side reached, open or out of reach, for
+    /// the seat that is to lead a non-Ouvert Farbspiel or Grand trick after at
+    /// least one completed trick (format 21). The identity names side and
+    /// threshold in `target`; its card is the first legal card and means
+    /// nothing.
+    AugenTarget,
     /// How many opposing Trumpf can remain after the leading declarer's
-    /// Trumpf lead (format 16).
+    /// Trumpf lead (format 22).
     TrumpfLeft,
+}
+
+/// The side and threshold a live Augen-target question asks about (#667).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LiveTarget {
+    /// Whose final Augen are asked about.
+    pub side: TargetSide,
+    /// One of `skat_analysis::augen_target::THRESHOLDS`.
+    pub threshold: u8,
+}
+
+/// The counting bound answering a live Augen-target question (#667).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveAugenTarget {
+    /// Whose final Augen were asked about.
+    pub side: TargetSide,
+    /// The threshold asked about.
+    pub threshold: u8,
+    /// Proven Augen of that side.
+    pub proven: u8,
+    /// Smallest possible final Augen.
+    pub min: u8,
+    /// Largest possible final Augen.
+    pub max: u8,
+    /// Status of the asked threshold.
+    pub status: Settled,
 }
 
 /// Immutable live question identity inside a store-assigned attempt.
@@ -62,6 +105,10 @@ pub struct LiveAbstichId {
     /// Question kind; absent in files before format 9, which means Abstich.
     #[serde(default)]
     pub kind: LiveKind,
+    /// Side and threshold of an Augen-target question; absent for every other
+    /// kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<LiveTarget>,
 }
 
 /// Shared evidence of one question: a possible/certain Abstich, or (question
@@ -82,6 +129,16 @@ pub(crate) enum Proof {
     Augen(AugenBalance, bool, Seat),
     /// The Null declarer's ability to stay under after the defender's card.
     NullStay(Staying, Seat),
+    /// The declarer's card against the later defenders: the frequency of a
+    /// beating play and the first later defender (the full evidence is
+    /// recomputed for display).
+    Safety(Safety, Seat),
+    /// Whether a defender can undercut a low lead of the suit, and the
+    /// declarer seat.
+    NullExposure(Exposure, Seat),
+    /// The status of the asked threshold and the declarer seat (the full
+    /// bound is recomputed for display).
+    AugenTarget(Settled, Seat),
     /// The opposing Trumpf that can remain after the declarer's lead; the seat
     /// is the declarer, never part of the answer.
     Trumpf(TrumpfLeft, Seat),
@@ -133,6 +190,9 @@ impl Proof {
             Proof::NullOvertake(_, later) => later,
             Proof::Augen(_, _, declarer) => declarer,
             Proof::NullStay(_, declarer) => declarer,
+            Proof::Safety(_, later) => later,
+            Proof::NullExposure(_, declarer) => declarer,
+            Proof::AugenTarget(_, declarer) => declarer,
             Proof::Trumpf(_, declarer) => declarer,
         }
     }
@@ -190,6 +250,22 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
         }
         LiveKind::NullStay => {
             return PracticePosition::live_null_stay(o.provenance.clone(), o.id.card);
+        }
+        LiveKind::TrickSafety => {
+            return PracticePosition::live_trick_safety(
+                o.provenance.clone(),
+                o.id.card,
+                crate::practice_catalogue::SafetyAspect::Any,
+            );
+        }
+        LiveKind::NullExposure => {
+            return PracticePosition::live_null_exposure(o.provenance.clone(), o.id.card.suit());
+        }
+        LiveKind::AugenTarget => {
+            let t =
+                o.id.target
+                    .expect("validated Augen-target identity names a target");
+            return PracticePosition::live_augen_target(o.provenance.clone(), t.side, t.threshold);
         }
         LiveKind::TrumpfLeft => {
             return PracticePosition::live_opposing(
@@ -269,15 +345,21 @@ impl LiveAbstichObservation {
             || !valid_provenance(v)
             || !eligible(v)
             || !v.legal_actions.contains(&Action::Play(self.id.card))
+            || self.id.target.is_some() != (self.id.kind == LiveKind::AugenTarget)
+            || (self.id.kind == LiveKind::AugenTarget && first_legal(v) != Some(self.id.card))
             || self.given.is_some_and(|g| !answer_allowed(self.id.kind, g))
             || (self.skipped && self.given.is_some())
         {
             return Err(LearningError::InvalidProvenance);
         }
-        let evidence = deduction(v, self.id.card, self.id.kind)
+        let evidence = deduction(v, self.id.card, self.id.kind, self.id.target)
             .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
         let null = v.contract.is_some_and(|c| c.game == crate::GameType::Null);
-        if (null != matches!(self.id.kind, LiveKind::NullOvertake | LiveKind::NullStay))
+        let null_kind = matches!(
+            self.id.kind,
+            LiveKind::NullOvertake | LiveKind::NullStay | LiveKind::NullExposure
+        );
+        if (null != null_kind)
             || (self.id.kind != LiveKind::Abstich
                 && (self.id.version != 1 || !asks(v, self.id.kind)))
             || evidence.map(Proof::seat) != self.id.opponent
@@ -321,6 +403,18 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
             Proof::NullStay(..) => null_stay_under(&o.provenance, o.id.card),
             _ => None,
         },
+        trick_safety: match proof {
+            Proof::Safety(..) => trick_safety(&o.provenance, o.id.card),
+            _ => None,
+        },
+        null_exposure: match proof {
+            Proof::NullExposure(..) => suit_exposure(&o.provenance, o.id.card),
+            _ => None,
+        },
+        augen_target: match proof {
+            Proof::AugenTarget(..) => target_evidence(&o.provenance, o.id.target),
+            _ => None,
+        },
         trumpf_left: match proof {
             Proof::Trumpf(t, _) => Some(t),
             _ => None,
@@ -345,7 +439,7 @@ pub(crate) fn replay_question(
         return None;
     }
     let kind = question_kind(view, None);
-    let evidence = deduction(view, card, kind)?;
+    let evidence = deduction(view, card, kind, None)?;
     Some(LiveAbstichObservation {
         id: LiveAbstichId {
             lineage: 0,
@@ -359,6 +453,7 @@ pub(crate) fn replay_question(
                 1
             },
             kind,
+            target: None,
         },
         provenance: view.clone(),
         evidence: Some(evidence),
@@ -506,15 +601,66 @@ fn trumpf_seat(v: &PlayerView) -> bool {
         && v.declarer == Some(v.seat)
         && v.current_trick.is_empty()
 }
+/// The non-Ouvert Null declarer before a lead.
+fn null_exposure_seat(v: &PlayerView) -> bool {
+    null_overtake_seat(v) && v.current_trick.is_empty()
+}
 /// Whether the view asks this kind: the Augen question is asked at every last
 /// seat of a Farbspiel or Grand, beside the kind of #556 at a defender's last
-/// seat; the Trumpf question at every declarer lead, beside Abstich.
+/// seat, the Trumpf question at every declarer lead, beside Abstich, and the
+/// suit-exposure question at every Null declarer lead, beside the overtaking
+/// question.
 fn asks(v: &PlayerView, kind: LiveKind) -> bool {
     match kind {
         LiveKind::AugenBalance => augen_seat(v),
         LiveKind::TrumpfLeft => trumpf_seat(v),
+        LiveKind::TrickSafety => safety_seat(v),
+        LiveKind::NullExposure => null_exposure_seat(v),
+        LiveKind::AugenTarget => augen_target_seat(v),
         _ => question_kind(v, None) == kind,
     }
+}
+/// Any seat to lead a non-Ouvert Farbspiel or Grand trick after at least one
+/// completed trick (#667).
+fn augen_target_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
+        && v.declarer.is_some()
+        && v.current_trick.is_empty()
+        && !v.tricks.is_empty()
+}
+/// The first legal card: the placeholder card of a question that names none.
+fn first_legal(v: &PlayerView) -> Option<Card> {
+    v.legal_actions.iter().find_map(|a| match a {
+        Action::Play(c) => Some(*c),
+        _ => None,
+    })
+}
+/// The shared counting bound for the asked side and threshold.
+fn target_evidence(v: &PlayerView, target: Option<LiveTarget>) -> Option<LiveAugenTarget> {
+    let LiveTarget { side, threshold } = target?;
+    let at = THRESHOLDS.iter().position(|&t| t == threshold)?;
+    let bound = augen_target(v)?;
+    let range = match side {
+        TargetSide::Declarer => bound.declarer,
+        TargetSide::Defenders => bound.defenders,
+    };
+    Some(LiveAugenTarget {
+        side,
+        threshold,
+        proven: range.proven,
+        min: range.min,
+        max: range.max,
+        status: range.settled[at],
+    })
+}
+/// The declarer at the first or second seat of a non-Ouvert Farbspiel or Grand
+/// trick (#656).
+fn safety_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
+        && v.declarer == Some(v.seat)
+        && v.current_trick.len() < 2
 }
 /// The non-Ouvert Null defender who plays before the declarer in this trick.
 fn null_stay_seat(v: &PlayerView) -> bool {
@@ -526,20 +672,17 @@ fn null_stay_seat(v: &PlayerView) -> bool {
         .is_some_and(|c| c.game == crate::GameType::Null && !c.ouvert)
         && (declarer.index() + 3 - leader.index()) % 3 > v.current_trick.len()
 }
-/// The question a new selection at this decision asks: the partner-overtake
-/// question for a defender answering the declarer's lead, the next-lead
-/// question for a defender playing last, the Augen question where the learner
-/// opened it at the last seat, the Trumpf question where the learner opened
-/// it at a declarer lead, otherwise Abstich. `chosen` is the learner's entry.
+/// The question a new selection at this decision asks: the one the learner
+/// opened beside the default one where it applies (Augen at the last seat,
+/// Trumpf at a declarer lead, suit exposure at a Null declarer lead), else the partner-overtake question
+/// for a defender answering the declarer's lead, the next-lead question for a
+/// defender playing last, otherwise Abstich.
 fn question_kind(v: &PlayerView, chosen: Option<LiveKind>) -> LiveKind {
+    if let Some(kind) = chosen.filter(|&k| asks(v, k)) {
+        return kind;
+    }
     if null_overtake_seat(v) {
         return LiveKind::NullOvertake;
-    }
-    if augen_seat(v) && chosen == Some(LiveKind::AugenBalance) {
-        return LiveKind::AugenBalance;
-    }
-    if trumpf_seat(v) && chosen == Some(LiveKind::TrumpfLeft) {
-        return LiveKind::TrumpfLeft;
     }
     if null_stay_seat(v) {
         return LiveKind::NullStay;
@@ -553,9 +696,26 @@ fn question_kind(v: &PlayerView, chosen: Option<LiveKind>) -> LiveKind {
         LiveKind::Abstich
     }
 }
+/// The shared exposure of the suit of `card`, which must be the lowest own
+/// card of that suit: one identity per held suit.
+fn suit_exposure(v: &PlayerView, card: Card) -> Option<SuitExposure> {
+    null_low_lead_exposure(v)?
+        .into_iter()
+        .find(|e| e.lowest == card)
+}
 /// Possible/Certain first; only when no later opponent can trump is absence proven.
 /// Partner overtaking has no absence proof: an empty result stays unsupported.
-fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
+fn deduction(
+    v: &PlayerView,
+    card: Card,
+    kind: LiveKind,
+    target: Option<LiveTarget>,
+) -> Option<Proof> {
+    if kind == LiveKind::AugenTarget {
+        return target_evidence(v, target)
+            .zip(v.declarer)
+            .map(|(e, d)| Proof::AugenTarget(e.status, d));
+    }
     if kind == LiveKind::NextLead {
         return next_lead(v, Action::Play(card))
             .zip(v.declarer)
@@ -579,6 +739,16 @@ fn deduction(v: &PlayerView, card: Card, kind: LiveKind) -> Option<Proof> {
         return null_stay_under(v, card)
             .zip(v.declarer)
             .map(|(n, d)| Proof::NullStay(n.outcome, d));
+    }
+    if kind == LiveKind::TrickSafety {
+        // The first later defender, in play order.
+        let first = v.current_trick.leader.unwrap_or(v.seat).index() + v.current_trick.len() + 1;
+        return trick_safety(v, card).map(|t| Proof::Safety(t.any, Seat::from_index(first)));
+    }
+    if kind == LiveKind::NullExposure {
+        return suit_exposure(v, card)
+            .zip(v.declarer)
+            .map(|(e, d)| Proof::NullExposure(e.exposure, d));
     }
     let found = mechanisms(v, Action::Play(card));
     if kind == LiveKind::Overtake {
@@ -619,10 +789,25 @@ fn expected(p: Proof) -> FocusAnswer {
             Overtaking::Possible => FocusAnswer::Possible,
             Overtaking::Certain => FocusAnswer::Certain,
         },
+        Proof::Safety(o, _) => match o {
+            Safety::Absent => FocusAnswer::Absent,
+            Safety::Possible => FocusAnswer::Possible,
+            Safety::Certain => FocusAnswer::Certain,
+        },
         Proof::NullStay(o, _) => match o {
             Staying::Never => FocusAnswer::Absent,
             Staying::Possible => FocusAnswer::Possible,
             Staying::Certain => FocusAnswer::Certain,
+        },
+        Proof::AugenTarget(s, _) => match s {
+            Settled::Reached => FocusAnswer::Certain,
+            Settled::Open => FocusAnswer::Possible,
+            Settled::Missed => FocusAnswer::Absent,
+        },
+        Proof::NullExposure(e, _) => match e {
+            Exposure::Absent => FocusAnswer::Absent,
+            Exposure::Possible => FocusAnswer::Possible,
+            Exposure::Certain => FocusAnswer::Certain,
         },
     }
 }
@@ -644,6 +829,9 @@ impl LiveAbstichView {
             LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
             LiveKind::AugenBalance => PracticeFamily::AugenBalance,
             LiveKind::NullStay => PracticeFamily::NullDefender,
+            LiveKind::TrickSafety => PracticeFamily::TrickSafety,
+            LiveKind::NullExposure => PracticeFamily::NullExposure,
+            LiveKind::AugenTarget => PracticeFamily::AugenTarget,
             LiveKind::TrumpfLeft => PracticeFamily::OpposingTrumpf,
         })
     }
@@ -675,6 +863,12 @@ pub struct LiveEvidence {
     pub augen: Option<LiveAugen>,
     /// Null defender against the declarer staying under.
     pub null_stay: Option<NullStayUnder>,
+    /// Declarer card against the later defenders.
+    pub trick_safety: Option<TrickSafety>,
+    /// Null declarer suit against a low lead.
+    pub null_exposure: Option<SuitExposure>,
+    /// Counting bound for the asked side and threshold.
+    pub augen_target: Option<LiveAugenTarget>,
     /// Opposing Trumpf that can remain after the declarer's lead.
     pub trumpf_left: Option<TrumpfLeft>,
 }
@@ -705,7 +899,8 @@ pub struct LiveCompareView {
     /// Whether what the question asked about occurred: the named seat played
     /// a Trumpf (Abstich), won the trick (partner overtaking), the winner is
     /// the exact next leader (next lead) or a defender took the Null
-    /// declarer's trick.
+    /// declarer's trick, or (suit exposure) a defender played a card of the
+    /// suit below the one led.
     pub occurred: bool,
 }
 
@@ -716,7 +911,8 @@ pub struct LiveAbstichView {
     pub kind: LiveKind,
     /// Current decision token; selection commands must echo it.
     pub boundary: (u64, u32, usize),
-    /// All legal candidates, in game order, without ranking.
+    /// All legal candidates, in game order, without ranking. For the suit
+    /// exposure question one per held suit: its lowest own card.
     pub candidates: Vec<Card>,
     /// Selected opportunity, if any.
     pub id: Option<LiveAbstichId>,
@@ -736,6 +932,12 @@ pub struct LiveAbstichView {
     pub augen: Option<LiveAugen>,
     /// Null defender evidence about the declarer staying under, revealed like `evidence`.
     pub null_stay: Option<NullStayUnder>,
+    /// Declarer evidence about a later defender beating the card, revealed like `evidence`.
+    pub trick_safety: Option<TrickSafety>,
+    /// Exposure of the picked Null declarer suit, revealed like `evidence`.
+    pub null_exposure: Option<SuitExposure>,
+    /// Counting bound of the Augen-target question, revealed like `evidence`.
+    pub augen_target: Option<LiveAugenTarget>,
     /// Opposing Trumpf bounds after the lead, revealed like `evidence`.
     pub trumpf_left: Option<TrumpfLeft>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
@@ -752,7 +954,7 @@ pub struct LiveAbstichView {
 pub(crate) struct LiveAbstichState {
     pub(crate) open: bool,
     selected: Option<usize>,
-    /// The question the learner opened where two apply (#569, #577).
+    /// The question the learner opened beside the default one (#569, #577, #658).
     chosen: Option<LiveKind>,
     pub(crate) observations: Vec<LiveAbstichObservation>,
 }
@@ -783,20 +985,21 @@ impl Session {
         // While the step is open the answer's feedback stays hidden (help in
         // the step reveals it).
         let o_shown = o.filter(|o| !o.step.pending() || o.step.help);
+        let kind = o.map_or_else(
+            || {
+                question_kind(
+                    &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
+                    self.live_abstich.chosen,
+                )
+            },
+            |o| o.id.kind,
+        );
         Some(LiveAbstichView {
-            kind: o.map_or_else(
-                || {
-                    question_kind(
-                        &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
-                        self.live_abstich.chosen,
-                    )
-                },
-                |o| o.id.kind,
-            ),
+            kind,
             boundary: self
                 .human_decision()
                 .map_or((0, 0, 0), |k| (k.lineage, k.number, k.actions)),
-            candidates: self.view_candidates(),
+            candidates: self.view_candidates(kind),
             id: o.map(|o| o.id),
             unsupported: !self.live_abstich_eligible() || o.is_some_and(|o| o.evidence.is_none()),
             evidence: o_shown
@@ -837,6 +1040,18 @@ impl Session {
                 .filter(|o| o.assisted || o.given.is_some())
                 .filter(|o| matches!(o.evidence, Some(Proof::NullStay(..))))
                 .and_then(|o| null_stay_under(&o.provenance, o.id.card)),
+            trick_safety: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::Safety(..))))
+                .and_then(|o| trick_safety(&o.provenance, o.id.card)),
+            null_exposure: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::NullExposure(..))))
+                .and_then(|o| suit_exposure(&o.provenance, o.id.card)),
+            augen_target: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::AugenTarget(..))))
+                .and_then(|o| target_evidence(&o.provenance, o.id.target)),
             trumpf_left: o_shown
                 .filter(|o| o.assisted || o.given.is_some())
                 .and_then(|o| match o.evidence {
@@ -876,6 +1091,8 @@ impl Session {
                 .iter()
                 .find(|o| {
                     o.id.card == card
+                        // Its card is a placeholder: nothing was asked about it.
+                        && o.id.kind != LiveKind::AugenTarget
                         && o.evidence.is_some()
                         && o.given.is_some()
                         && !o.skipped
@@ -915,8 +1132,14 @@ impl Session {
             Proof::NextLead(n, _) => t.winner == n.leader,
             Proof::NullOvertake(..) => t.winner != o.provenance.seat,
             // A count has no occurrence to compare with the trick (#569).
-            Proof::Augen(..) | Proof::Trumpf(..) => return None,
+            Proof::Augen(..) | Proof::AugenTarget(..) | Proof::Trumpf(..) => return None,
             Proof::NullStay(_, declarer) => t.winner != declarer,
+            Proof::Safety(..) => t.winner != o.provenance.seat,
+            Proof::NullExposure(_, declarer) => trick.iter().any(|&(seat, card)| {
+                seat != declarer
+                    && card.suit() == o.id.card.suit()
+                    && game.beats(o.id.card, card, card)
+            }),
         };
         Some(LiveCompareView {
             kind: o.id.kind,
@@ -930,10 +1153,20 @@ impl Session {
             occurred,
         })
     }
-    fn view_candidates(&self) -> Vec<Card> {
-        self.game
-            .view(crate::PlayerId::HUMAN.seat(self.dealer))
-            .legal_actions
+    fn view_candidates(&self, kind: LiveKind) -> Vec<Card> {
+        let view = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
+        if kind == LiveKind::AugenTarget {
+            // The learner names a side and threshold, never a card.
+            return Vec::new();
+        }
+        if kind == LiveKind::NullExposure {
+            return null_low_lead_exposure(&view)
+                .into_iter()
+                .flatten()
+                .map(|e| e.lowest)
+                .collect();
+        }
+        view.legal_actions
             .into_iter()
             .filter_map(|a| {
                 if let Action::Play(c) = a {
@@ -971,15 +1204,73 @@ impl Session {
         self.live_abstich.chosen = Some(LiveKind::TrumpfLeft);
         Ok(events)
     }
+    /// Open the suit-exposure question instead of the default one of a Null
+    /// declarer lead.
+    pub(crate) fn start_live_null_exposure(
+        &mut self,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::NullExposure);
+        Ok(events)
+    }
+    /// Open the trick-safety question instead of the default one (#656).
+    pub(crate) fn start_live_trick_safety(
+        &mut self,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::TrickSafety);
+        Ok(events)
+    }
+    /// Open the Augen-target question instead of the default one of a lead
+    /// (#667).
+    pub(crate) fn start_live_augen_target(
+        &mut self,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::AugenTarget);
+        Ok(events)
+    }
+    /// Name the side and threshold of the opened Augen-target question.
+    pub(crate) fn select_live_augen_target(
+        &mut self,
+        boundary: (u64, u32, usize),
+        target: LiveTarget,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let view = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
+        let card = first_legal(&view)
+            .filter(|_| {
+                question_kind(&view, self.live_abstich.chosen) == LiveKind::AugenTarget
+                    && THRESHOLDS.contains(&target.threshold)
+            })
+            .ok_or(crate::AppError::StaleLiveAbstich)?;
+        self.select_live(boundary, card, Some(target))
+    }
     pub(crate) fn select_live_abstich(
         &mut self,
         boundary: (u64, u32, usize),
         card: Card,
     ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
-        if !self.live_abstich.open
-            || !self.live_abstich_eligible()
-            || !self.view_candidates().contains(&card)
-        {
+        let kind = question_kind(
+            &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
+            self.live_abstich.chosen,
+        );
+        if !self.view_candidates(kind).contains(&card) {
+            return Err(crate::AppError::StaleLiveAbstich);
+        }
+        self.select_live(boundary, card, None)
+    }
+    /// Open the observation of one validated selection at this decision.
+    fn select_live(
+        &mut self,
+        boundary: (u64, u32, usize),
+        card: Card,
+        target: Option<LiveTarget>,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let kind = question_kind(
+            &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
+            self.live_abstich.chosen,
+        );
+        if !self.live_abstich.open || !self.live_abstich_eligible() {
             return Err(crate::AppError::StaleLiveAbstich);
         }
         let key = self
@@ -992,13 +1283,12 @@ impl Session {
             .live_abstich
             .observations
             .iter()
-            .position(|o| o.id.card == card)
+            .position(|o| o.id.card == card && o.id.kind == kind && o.id.target == target)
         {
             self.live_abstich.selected = Some(i);
         } else {
             let provenance = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
-            let kind = question_kind(&provenance, self.live_abstich.chosen);
-            let evidence = deduction(&provenance, card, kind);
+            let evidence = deduction(&provenance, card, kind, target);
             let id = LiveAbstichId {
                 lineage: key.lineage,
                 game: key.number,
@@ -1011,6 +1301,7 @@ impl Session {
                     1
                 },
                 kind,
+                target,
             };
             self.live_abstich.selected = Some(self.live_abstich.observations.len());
             self.live_abstich.observations.push(LiveAbstichObservation {
@@ -1319,9 +1610,21 @@ impl LearningHistory {
     pub fn live_augen_balance_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::AugenBalance)
     }
+    /// The Null suit-exposure observations with their own denominators.
+    pub fn live_null_exposure_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::NullExposure)
+    }
     /// The Null defender stay-under observations with their own denominators.
     pub fn live_null_stay_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NullStay)
+    }
+    /// The declarer trick-safety observations with their own denominators.
+    pub fn live_trick_safety_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::TrickSafety)
+    }
+    /// The Augen-target observations with their own denominators.
+    pub fn live_augen_target_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::AugenTarget)
     }
     /// The declarer Trumpf-lead observations with their own denominators.
     pub fn live_trumpf_left_summary(&self) -> [(bool, MechanismCounts); 2] {
@@ -1373,6 +1676,7 @@ mod practice_offer_tests {
                 opponent: Some(Seat::Mittelhand),
                 version: 1,
                 kind,
+                target: None,
             }),
             unsupported: false,
             evidence: None,
@@ -1382,6 +1686,9 @@ mod practice_offer_tests {
             null_overtake: None,
             augen: None,
             null_stay: None,
+            trick_safety: None,
+            null_exposure: None,
+            augen_target: None,
             trumpf_left: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,

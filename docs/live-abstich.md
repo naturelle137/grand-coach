@@ -187,9 +187,120 @@ declarer without a known Skat, unsupported modes, hidden-deal substitution,
 persistence and migration), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `augen_flow` (German and English).
 
+## Can a low lead be undercut? (#658)
+
+A seventh question (`LiveKind::NullExposure`) is asked of the non-Ouvert Null
+declarer before a lead (in Null this is the first trick, as a declarer who
+takes a trick has lost): for a held suit the learner picks, can a defender hold
+an unseen card lower than every own card of that suit - possible, certain or
+absent? Entry is a separate command, `Command::StartLiveNullExposure`, beside
+`StartLiveAbstich`, which keeps asking the overtaking question of #557; Godot
+offers both entries and neither is shown automatically. The candidates are one
+per held suit, its lowest own card, which is the identity's card; Godot labels
+them by suit. Other cards, positions and modes are not accepted (the entry then
+asks the default question of the decision). Selection, help, skip, return,
+stale-command refusal and privacy are those above; the answers are the three
+conditional ones. The exact result is
+`skat_analysis::null_exposure::null_low_lead_exposure` (#597) on the
+declarer's permitted view, including an unknown Skat, never a sample. The
+identity's target is the declarer. It says nothing about the third seat's reply,
+later tricks or the game, and recommends no card. No catalogue observation names
+the finding, so the observation step is omitted. The practice offer after
+settlement is the `NullExposure` family. Recording replays do not offer it, and
+egui has no entry.
+
+History format 16 adds the kind with its own summary
+(`LearningHistory::live_null_exposure_summary`,
+`LearningSummary::live_null_exposure`) and denominators; older files migrate
+unchanged and cannot contain the kind. Godot shows one overview line per row
+without percentages. The look back at the played trick covers it: the event
+occurred when a defender played a card of the suit below the card led.
+
+It is checked in `live_abstich_tests.rs` (`live_null_exposure_*`: fixtures,
+seeded Hand and Skat-taking first leads against an enumeration of every
+possible Skat, help/skip/return/stale, hidden-deal substitution, comparison,
+persistence and migration), `crates/gui-godot/tests/adapter.rs` and
+`godot/tests/interaction.gd` `null_exposure_flow` (German and English).
+
+## Can a later defender beat the card? (#656)
+
+Another question (`LiveKind::TrickSafety`) is asked of the declarer at the
+first or second seat of a non-Ouvert Farbspiel or Grand trick, for a legal
+hypothetical card that takes the trick so far: can a defender playing later
+still beat it, by a higher card of the led class or by Stechen - possible,
+certain or absent? The answers are the three conditional ones; the exact result
+is `skat_analysis::trick_safety::trick_safety` (`any`) on the declarer's
+permitted view, over every consistent distribution of the hidden cards, never a
+sample. The identity's target is the first later defender. The evidence view
+also states the two mechanisms (`higher`, `trumping`). The wording says what is
+asked and what can happen, never a good or bad card; being able is not choosing.
+No card is recommended.
+
+Entry is a separate command, `Command::StartLiveTrickSafety`, beside
+`StartLiveAbstich`; at the declarer's first or second seat `StartLiveAbstich`
+keeps opening the Abstich question and Godot offers both entries, so the learner
+chooses. Selection, help, skip, return, stale-command refusal and privacy are
+those above; the evidence is revealed only after an answer or help. No catalogue
+observation names the finding, so the observation step is omitted. A card that
+does not take the trick so far, the last seat, defenders, Null, Ouvert and every
+other mode are unsupported. The practice offer after settlement is the
+`TrickSafety` family. The played-trick comparison reports whether a defender
+took the trick (a possibility that did not occur is not refuted).
+
+History format 18 adds the `TrickSafety` kind with its own summary
+(`LearningHistory::live_trick_safety_summary`, `LearningSummary::live_trick_safety`)
+and denominators; older files migrate unchanged and cannot contain the kind.
+egui offers no answer buttons.
+
+It is checked in `live_abstich_tests.rs` (`live_trick_safety_*`: fixed Absent
+and Possible cards, the choice beside Abstich, help/skip/return/stale, the
+comparison, persistence and migration, and 400 seeded Farbspiel and Grand games
+against the enumeration of every compatible distribution at the first and second
+seat), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`trick_safety_flow` (German and English; screenshots: [German](screenshots/pr-656/trick-safety-de.png), [English](screenshots/pr-656/trick-safety-en.png)).
+
+## Is the Augen target reached? (#667)
+
+Another question (`LiveKind::AugenTarget`) is asked of the human seat that is
+to lead a trick, declarer or defender, in a non-Ouvert Farbspiel or Grand after
+at least one completed trick: for a threshold of 31, 61 or 90 and a side the
+learner names, is it reached, still open or out of reach? The answers reuse
+`FocusAnswer` (Certain, Possible, Absent). The exact result is
+`skat_analysis::augen_target::augen_target` on the permitted view: a counting
+bound, not a forecast, in which every remaining trick counts as winnable by
+either side and an unseen Skat counts for the declarer. After an answer or help
+the evidence states the status, the side's proven Augen and the smallest and
+largest final total. No card is recommended.
+
+Entry is a separate command, `Command::StartLiveAugenTarget`, beside
+`StartLiveAbstich`, which keeps opening the Abstich question at a lead; Godot
+offers both, so the learner chooses. `Command::SelectLiveAugenTarget` names the
+side and threshold instead of a card; each pair is its own observation, whose
+identity stores them in `target`. The identity's `card` is the first legal card
+and means nothing; its `opponent` is the declarer. Help, skip, return,
+stale-command refusal and privacy are those above, as is the shared exclusion of
+a forced card. No catalogue observation names the bound, so the observation step
+is omitted, and since no card is asked about there is no look back at the played
+trick. The first lead, within a trick, Null, Ouvert and every other mode have no
+such question. The practice offer after settlement is the `AugenTarget` family.
+
+History format 21 adds the `AugenTarget` kind and the `target` field with its
+own summary (`LearningHistory::live_augen_target_summary`,
+`LearningSummary::live_augen_target`) and denominators; older files migrate
+unchanged and cannot contain the kind. egui cannot open the question.
+
+It is checked in `live_abstich_tests.rs` (`live_augen_target_*`: the choice
+beside Abstich, help/skip/return/stale and unsupported positions, hidden-deal
+substitution, persistence and migration, and seeded games against the
+enumeration of every compatible distribution for declarer and defenders),
+`crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`augen_target_flow` (German and English; screenshots:
+[German](screenshots/pr-667/augen-target-de.png),
+[English](screenshots/pr-667/augen-target-en.png)).
+
 ## How many opposing Trumpf can remain? (#577)
 
-A seventh question (`LiveKind::TrumpfLeft`) is asked where the declarer of a
+Another question (`LiveKind::TrumpfLeft`) is asked where the declarer of a
 non-Ouvert Farbspiel or Grand leads a trick: for any legal hypothetical Trumpf
 lead, what is the fewest and what is the most opposing Trumpf that can remain
 in the defenders' hands once both have followed? The answer is two numbers
@@ -210,7 +321,7 @@ and is omitted where it is empty. The practice offer after settlement is the
 `OpposingTrumpf` family (#566). The look back at the trick (#558) offers nothing
 for a count. Null, Ouvert, other seats and ineligible modes are unsupported.
 
-History format 16 adds the `TrumpfLeft` kind with its own summary
+History format 22 adds the `TrumpfLeft` kind with its own summary
 (`LearningHistory::live_trumpf_left_summary`, `LearningSummary::live_trumpf_left`)
 and denominators; older files migrate unchanged and cannot contain the kind.
 egui offers no answer buttons.
@@ -231,7 +342,7 @@ learner's answer and its category, the evidence the question had, the trick as
 played (seats and cards) and its winner, and whether what the question asked
 about occurred: the named seat played a Trumpf (Abstich), took the trick from
 the declarer (partner overtaking), the winner is the exact next leader (next
-lead) or a defender took the Null declarer's trick or the Null declarer stayed under a defender's card. If any other action is
+lead), a defender took the Null declarer's trick, the Null declarer stayed under a defender's card or a defender played a lower card of the led Null suit. If any other action is
 played, nothing is offered; unsettled, skipped and unsupported questions,
 practice, training, God Mode, open display and recordings never create one.
 

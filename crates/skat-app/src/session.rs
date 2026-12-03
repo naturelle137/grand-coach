@@ -293,6 +293,16 @@ pub enum Command {
     StartLiveAbstich,
     /// Enter the Augen question at the last seat instead of the default one.
     StartLiveAugen,
+    /// Enter the trick-safety question at the declarer's first or second seat
+    /// instead of the default one.
+    StartLiveTrickSafety,
+    /// Enter the suit-exposure question at a Null declarer lead instead of the
+    /// default one.
+    StartLiveNullExposure,
+    /// Enter the Augen-target question before a lead instead of the default one.
+    StartLiveAugenTarget,
+    /// Name the side and threshold of the Augen-target question.
+    SelectLiveAugenTarget((u64, u32, usize), crate::LiveTarget),
     /// Enter the Trumpf question at a declarer lead instead of the default one.
     StartLiveTrumpf,
     /// Select this legal candidate without playing it.
@@ -1015,6 +1025,12 @@ impl Session {
         match command {
             Command::StartLiveAbstich => return self.start_live_abstich(),
             Command::StartLiveAugen => return self.start_live_augen(),
+            Command::StartLiveTrickSafety => return self.start_live_trick_safety(),
+            Command::StartLiveNullExposure => return self.start_live_null_exposure(),
+            Command::StartLiveAugenTarget => return self.start_live_augen_target(),
+            Command::SelectLiveAugenTarget(boundary, target) => {
+                return self.select_live_augen_target(boundary, target);
+            }
             Command::StartLiveTrumpf => return self.start_live_trumpf(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
@@ -1091,6 +1107,10 @@ impl Session {
         match command {
             Command::StartLiveAbstich
             | Command::StartLiveAugen
+            | Command::StartLiveTrickSafety
+            | Command::StartLiveNullExposure
+            | Command::StartLiveAugenTarget
+            | Command::SelectLiveAugenTarget(..)
             | Command::StartLiveTrumpf
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
