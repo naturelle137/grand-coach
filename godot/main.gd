@@ -3874,11 +3874,10 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("live-abstich-unsupported"))
 	if asks_range and (not abstich["unsupported"] or identity != null):
 		lines.append(texts.tr_key("godot-live-range-select"))
-		for whose in ["Declarer", "Partner"]:
-			for bound in ["Smallest", "Largest"]:
-				_dialogue_button(texts.tr_key("godot-live-range-choice-%s-%s" % [whose.to_lower(), bound.to_lower()]),
-					{"SelectLiveTrumpfRange": [abstich["boundary"], {"whose": whose, "bound": bound}]},
-					identity != null and identity["range"]["whose"] == whose and identity["range"]["bound"] == bound)
+		for choice in [["godot-live-range-choice-declarer-smallest", "Declarer", "Smallest"], ["godot-live-range-choice-declarer-largest", "Declarer", "Largest"],
+				["godot-live-range-choice-partner-smallest", "Partner", "Smallest"], ["godot-live-range-choice-partner-largest", "Partner", "Largest"]]:
+			_dialogue_button(texts.tr_key(choice[0]), {"SelectLiveTrumpfRange": [abstich["boundary"], {"whose": choice[1], "bound": choice[2]}]},
+				identity != null and identity["range"]["whose"] == choice[1] and identity["range"]["bound"] == choice[2])
 	elif asks_target and (not abstich["unsupported"] or identity != null):
 		lines.append(texts.tr_key("godot-live-target-select"))
 		for side in ["Declarer", "Defenders"]:
