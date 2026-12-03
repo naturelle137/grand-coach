@@ -1208,6 +1208,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::NullExposure => PracticeFamily::NullExposure,
                 skat_app::LiveKind::AugenTarget => PracticeFamily::AugenTarget,
                 skat_app::LiveKind::PublicReading => PracticeFamily::PublicReading,
+                skat_app::LiveKind::TrumpfRange => PracticeFamily::TrumpfRange,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -3255,6 +3256,90 @@ fn live_trick_safety_question_travels_as_plain_data_and_hides_the_outcome_until_
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_trick_safety"][1]["presented"], 1);
+}
+
+#[test]
+fn live_trumpf_range_question_travels_as_plain_data_and_hides_the_range_until_answered() {
+    use skat_app::practice_catalogue::{RangeBound, RangeSeat};
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind, LiveRange};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrumpfRange).unwrap(),
+        "\"StartLiveTrumpfRange\""
+    );
+    let range = LiveRange {
+        whose: RangeSeat::Partner,
+        bound: RangeBound::Largest,
+    };
+    assert_eq!(
+        serde_json::to_string(&Command::SelectLiveTrumpfRange((1, 2, 3), range)).unwrap(),
+        "{\"SelectLiveTrumpfRange\":[[1,2,3],{\"whose\":\"Partner\",\"bound\":\"Largest\"}]}"
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // The human defends and leads a non-Ouvert Farbspiel or Grand trick.
+    let leads = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        plays >= 2
+            && v.current_trick.is_empty()
+            && v.declarer.is_some_and(|d| !d.is_human())
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (mut adapter, mut session) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-range"));
+    let permitted = view(&adapter);
+    assert!(leads(&permitted));
+    // The default question stays Abstich; the learner chooses the other one.
+    same(&mut adapter, &mut session, Command::StartLiveAbstich).unwrap();
+    assert_eq!(open(&adapter).unwrap().kind, LiveKind::Abstich);
+    same(&mut adapter, &mut session, Command::CloseLiveAbstich).unwrap();
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfRange))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrumpfRange);
+    assert!(!q.unsupported && q.candidates.is_empty());
+    adapter
+        .execute_json(&command(Command::SelectLiveTrumpfRange(q.boundary, range)))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    assert_eq!(id.range, Some(range));
+    assert!(selected.trumpf_range.is_none() && selected.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"unseen\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    adapter
+        .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+        .unwrap();
+    let shown = open(&adapter).unwrap().trumpf_range.unwrap();
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Count(shown.max)),
+        )))
+        .unwrap();
+    assert_eq!(
+        open(&adapter).unwrap().response,
+        Some(skat_app::MechanismResponse::Correct)
+    );
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrumpfRange\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale =
+        Command::SelectLiveTrumpfRange((q.boundary.0, q.boundary.1, q.boundary.2 + 1), range);
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    adapter.start_focus_from_live().unwrap();
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trumpf_range"][1]["presented"], 1);
 }
 
 #[test]
