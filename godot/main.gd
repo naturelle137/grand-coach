@@ -542,11 +542,11 @@ func _focus_show() -> void:
 	# After a settled catalogue answer of a theme with a generator, never forced.
 	var fresh = view.get("fresh")
 	var offer: bool = view.get("fresh_offer", false)
-	var theme := "" if view["family"] == "SideCardVulnerability" else "-theme"
+	var side: bool = view["family"] == "SideCardVulnerability"
 	if offer:
 		var button := Button.new()
 		button.name = "FreshPosition"
-		button.text = texts.tr_key("godot-focus-fresh-offer" + theme)
+		button.text = texts.tr_key("godot-focus-fresh-offer" if side else "godot-focus-fresh-offer-theme")
 		button.pressed.connect(_fresh_start)
 		extra.add_child(button)
 	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
@@ -555,7 +555,7 @@ func _focus_show() -> void:
 		texts.tr_key("focus-limits"), texts.tr_key("training-isolation")]
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
 	if offer:
-		lines.append(texts.tr_key("godot-focus-fresh-note" + theme))
+		lines.append(texts.tr_key("godot-focus-fresh-note" if side else "godot-focus-fresh-note-theme"))
 	if pos["phase"] == "Reizen" or pos["phase"] == "Ansage" or pos["phase"] == "Druecken":
 		_focus_preplay_show(view, lines)
 		return
