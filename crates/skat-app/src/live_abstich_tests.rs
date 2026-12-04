@@ -5055,7 +5055,11 @@ fn live_follow_suit_matches_enumeration_of_every_distribution() {
                         && legal.len() > 1
                     {
                         open_follow(&mut s);
-                        let candidates = s.live_abstich().unwrap().candidates;
+                        let v = s.live_abstich().unwrap();
+                        // A lead of Trumpf only has no follow-suit question.
+                        let offered = !led_side_suits(&view).is_empty();
+                        assert_eq!(v.kind == crate::LiveKind::FollowSuit, offered);
+                        let candidates = if offered { v.candidates } else { vec![] };
                         let suits: Vec<Suit> = candidates.iter().map(|c| c.suit()).collect();
                         assert_eq!(suits, led_side_suits(&view), "seed {seed}");
                         for suit in suits {
