@@ -489,6 +489,44 @@ and the played-trick comparison), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `partner_lead_flow` (German and English;
 screenshots: [German](screenshots/pr-659/partner-lead-de.png), [English](screenshots/pr-659/partner-lead-en.png)).
 
+## What did the last trick newly prove? (#680)
+
+`LiveKind::TrickNews` is asked of the learner about to **lead** a non-Ouvert
+Farbspiel or Grand trick after at least one completed trick, declarer or
+defender: for how many of the other two seats did the last trick give news - a
+void it newly proved, or a Trumpf range that moved by more than the seat's own
+Trumpf play? The answer is a count of 0 to 2. Answer and per-seat evidence come
+from `skat_analysis::trick_news::trick_news` on the acting seat's permitted
+view. An empty result (`TrickNews::is_empty`) is a valid answer 0, not a
+refusal; a void proven only for the learner is no news about another seat, so
+the answer is 0 then too. The wording states evidence only; no card or plan is
+recommended.
+
+Entry is `Command::StartLiveTrickNews`, beside the other entries of the same
+decision, so the learner chooses; none is shown automatically. The question
+names nothing, so entering it presents it: there is no selection command, and
+entering again at the same decision returns to the same question. The identity
+carries the first legal card as a placeholder and the declarer as its seat.
+Help, skip, return, stale-command refusal and privacy are those above. No
+catalogue observation names the evidence, so the observation step is omitted,
+and no card is named, so there is no look back at the played trick. The first
+trick, a card on the table, Null, Ouvert and ineligible modes are unsupported
+(the entry then opens the default question). The practice offer after
+settlement is the `TrickNews` family ([practice catalogue](practice-catalogue.md)).
+
+History format 28 adds the kind with its own summary
+(`LearningHistory::live_trick_news_summary`, `LearningSummary::live_trick_news`)
+and denominators; older files migrate unchanged and cannot contain the kind.
+egui offers no answer buttons.
+
+It is checked in `live_abstich_tests.rs` (`live_trick_news_*`: entry, hidden
+evidence, help, skip, return, stale commands and unsupported decisions, the
+shared evidence in seeded random games with answers 0, 1 and 2, hidden-deal
+substitution, persistence and migration), `crates/gui-godot/tests/adapter.rs`
+and `godot/tests/interaction.gd` `trick_news_flow` (German and English;
+screenshots: [German](screenshots/pr-680/trick-news-de.png),
+[English](screenshots/pr-680/trick-news-en.png)).
+
 ## Which Spitzen and which game value at Reizen? (#676)
 
 `LiveKind::HandValue` is the one live question before card play: at the
@@ -513,7 +551,7 @@ played-trick comparison. In card play the entry opens the default question;
 every other kind, practice, training and open display stay unsupported at
 Reizen. The practice offer after settlement is the `HandStructure` family.
 
-History format 28 adds the kind with its own summary
+History format 29 adds the kind with its own summary
 (`LearningHistory::live_hand_value_summary`, `LearningSummary::live_hand_value`)
 and denominators; older files migrate unchanged and cannot contain the kind.
 egui offers no entry.

@@ -1211,6 +1211,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::PublicReading => PracticeFamily::PublicReading,
                 skat_app::LiveKind::TrumpfRange => PracticeFamily::TrumpfRange,
                 skat_app::LiveKind::FollowSuit => PracticeFamily::FollowSuit,
+                skat_app::LiveKind::TrickNews => PracticeFamily::TrickNews,
                 skat_app::LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
                 skat_app::LiveKind::HandValue => PracticeFamily::HandStructure,
             };
@@ -3259,6 +3260,79 @@ fn live_follow_suit_question_travels_as_plain_data_and_hides_the_evidence_until_
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_follow_suit"][1]["presented"], 1);
+}
+
+#[test]
+fn live_trick_news_question_travels_as_plain_data_and_hides_the_evidence_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrickNews).unwrap(),
+        "\"StartLiveTrickNews\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // A later lead of the human in a non-Ouvert Farbspiel or Grand.
+    let leads = |v: &skat_app::TableView| {
+        v.legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count()
+            >= 2
+            && v.current_trick.is_empty()
+            && v.tricks_played > 0
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (mut adapter, mut direct) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-news"));
+    let permitted = view(&adapter);
+    assert!(leads(&permitted));
+    adapter
+        .execute_json(&command(Command::StartLiveTrickNews))
+        .unwrap();
+    direct.execute(Command::StartLiveTrickNews).unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrickNews);
+    assert!(q.candidates.is_empty() && q.trick_news.is_none() && q.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"new_voids\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    let id = q.id.unwrap();
+    let direct_id = direct.live_abstich().unwrap().id.unwrap();
+    for action in [
+        LiveAbstichAction::Help,
+        LiveAbstichAction::Answer(FocusAnswer::Count(0)),
+    ] {
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, action)))
+            .unwrap();
+        direct
+            .execute(Command::LiveAbstich(direct_id, action))
+            .unwrap();
+        let (a, d) = (open(&adapter).unwrap(), direct.live_abstich().unwrap());
+        assert!(a.trick_news.is_some());
+        assert_eq!((a.trick_news, a.response), (d.trick_news, d.response));
+    }
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrickNews\"".to_string())
+    );
+    // A stale identity is refused.
+    let mut stale = id;
+    stale.actions += 1;
+    assert!(
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                stale,
+                LiveAbstichAction::Help
+            )))
+            .is_err()
+    );
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trick_news"][1]["presented"], 1);
 }
 
 #[test]
