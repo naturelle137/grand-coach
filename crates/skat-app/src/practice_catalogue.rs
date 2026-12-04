@@ -23,6 +23,7 @@ pub(crate) use public_reading::evidence as public_evidence;
 use registry::{CASE_COUNT, Entry};
 pub use registry::{families, fresh_generator};
 pub use reserved::{RESERVED_CASES, ValidationSet};
+pub(crate) use trick_news::seats_with_news;
 pub use trick_safety::{Facet, SafetyAspect, SafetyFacts};
 pub use trumpf_range::{RangeBound, RangeSeat, TrumpfEvidence};
 
