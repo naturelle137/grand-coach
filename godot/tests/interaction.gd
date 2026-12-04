@@ -3262,6 +3262,9 @@ func learning_flow(lang: String) -> void:
 		if family == "Druecken":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-druecken-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("suit-karo")) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
+		if family == "GameValue":
+			# #688: the question names its two contracts; announced Schneider alone (45) is not compared.
+			assert(text.text.contains({"de": "Hand ohne Ansage und Hand Ouvert", "en": "Hand with nothing announced, and Hand Ouvert"}[lang]))
 		if family == "AugenBalance":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-balance-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
 			assert(text.text.contains(table.texts.tr_key("godot-focus-question-balance-61", {"card": table._card(int(focus["entry"]["question"]["Balance"]["action"]["Play"]))})) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
