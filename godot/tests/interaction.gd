@@ -311,6 +311,11 @@ func fresh_themes_flow(lang: String) -> void:
 			assert(not choices.is_empty())
 			choices[0].pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
+		if focus["observation"] != null and focus["observation"]["pending"]:
+			# The Augen balance carries the observation step into fresh deals (#693).
+			assert(family == "AugenBalance")
+			controls.get_node("Skip").pressed.emit()
+			focus = JSON.parse_string(table.app.focus_view())
 		assert(focus["settled"] and focus["entry"]["assisted"] and focus["feedback"] == helped)
 		var answer: Dictionary = focus["entry"]["action"]["Answer"]
 		assert(text.text.contains(tr.tr_key("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
@@ -373,12 +378,12 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		view = JSON.parse_string(table.app.focus_view())
 		if family == "AugenTarget":
 			# The Augen families carry the observation step into fresh deals (#693).
-			assert(view["observation"]["pending"] and view["feedback"] == null and not view["settled"])
+			# As in the catalogue, feedback stays hidden unless help came first.
+			assert(view["observation"]["pending"] and (view["feedback"] == null) != helped and not view["settled"])
 			var option: String = table._observation_label(view["observation"]["options"][0])
 			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion() and b.text == option)[0].pressed.emit()
 			view = JSON.parse_string(table.app.focus_view())
 			assert(not view["observation"]["pending"])
-		view = JSON.parse_string(table.app.focus_view())
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
 		if family in ["HandStructure", "GameValue"]:
