@@ -473,6 +473,8 @@ mod tests {
                     "proven",
                     "higher",
                     "trumping",
+                    "held",
+                    "spitzen",
                 ] {
                     args.set(name, "x");
                 }
