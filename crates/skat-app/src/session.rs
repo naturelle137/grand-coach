@@ -302,6 +302,11 @@ pub enum Command {
     /// Name the side suit and seat of the public-reading question; echoes the
     /// decision boundary.
     SelectLivePublicReading((u64, u32, usize), skat_core::Suit, skat_core::Seat),
+    /// Enter the follow-suit question before a lead instead of the default one.
+    StartLiveFollowSuit,
+    /// Name the side suit and other seat of the follow-suit question; echoes
+    /// the decision boundary.
+    SelectLiveFollowSuit((u64, u32, usize), skat_core::Suit, skat_core::Seat),
     /// Enter the higher-Trumpf question at a declarer lead instead of the
     /// default one.
     StartLiveTrumpfStanding,
@@ -1044,6 +1049,10 @@ impl Session {
             Command::SelectLivePublicReading(boundary, suit, seat) => {
                 return self.select_live_public_reading(boundary, suit, seat);
             }
+            Command::StartLiveFollowSuit => return self.start_live_follow_suit(),
+            Command::SelectLiveFollowSuit(boundary, suit, seat) => {
+                return self.select_live_follow_suit(boundary, suit, seat);
+            }
             Command::StartLiveTrumpfStanding => return self.start_live_trumpf_standing(),
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
             Command::StartLiveAugenTarget => return self.start_live_augen_target(),
@@ -1133,6 +1142,8 @@ impl Session {
             | Command::StartLiveTrickSafety
             | Command::StartLivePublicReading
             | Command::SelectLivePublicReading(..)
+            | Command::StartLiveFollowSuit
+            | Command::SelectLiveFollowSuit(..)
             | Command::StartLiveTrumpfStanding
             | Command::StartLiveNullExposure
             | Command::StartLiveAugenTarget

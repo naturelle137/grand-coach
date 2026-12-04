@@ -44,9 +44,9 @@
 //! 20 adds fresh positions of the public-reading, trick-safety and partner-lead
 //! themes; format 21 adds the live Augen-target kind; format 22 adds the
 //! public-reading kind of live questions; format 23 adds the live Trumpf-range
-//! kind; format 24 adds the declarer's Trumpf-lead kind; format 25 adds the
-//! declarer's higher-Trumpf kind (older files migrate unchanged); the next
-//! save writes version 25.
+//! kind; format 24 adds the declarer's Trumpf-lead kind; format 25 adds the live
+//! follow-suit kind; format 26 adds the declarer's higher-Trumpf kind (older
+//! files migrate unchanged); the next save writes version 26.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -64,10 +64,10 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 25;
+pub const LEARNING_FORMAT: u32 = 26;
 
 /// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 25] = [
+pub const LEARNING_FORMATS_READ: [u32; 26] = [
     1,
     2,
     3,
@@ -92,6 +92,7 @@ pub const LEARNING_FORMATS_READ: [u32; 25] = [
     22,
     23,
     24,
+    25,
     LEARNING_FORMAT,
 ];
 
@@ -470,7 +471,7 @@ impl LearningHistory {
         {
             return Err(LearningError::InvalidProvenance);
         }
-        if self.format < 25
+        if self.format < 26
             && self
                 .live_abstich
                 .iter()
@@ -499,6 +500,14 @@ impl LearningHistory {
                 .live_abstich
                 .iter()
                 .any(|e| e.observation.id.kind == crate::LiveKind::TrumpfRange)
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 25
+            && self
+                .live_abstich
+                .iter()
+                .any(|e| e.observation.id.kind == crate::LiveKind::FollowSuit)
         {
             return Err(LearningError::InvalidProvenance);
         }
@@ -625,7 +634,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=24 => {
+            5..=25 => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -793,6 +802,7 @@ impl LearningHistory {
             live_public_reading: self.live_public_reading_summary().map(|r| r.1),
             live_trumpf_standing: self.live_trumpf_standing_summary().map(|r| r.1),
             live_trumpf_range: self.live_trumpf_range_summary().map(|r| r.1),
+            live_follow_suit: self.live_follow_suit_summary().map(|r| r.1),
             rows,
             totals,
             responses,
@@ -1128,6 +1138,10 @@ pub struct LearningSummary {
     /// counts only (#668).
     #[serde(default)]
     pub live_trumpf_range: [crate::MechanismCounts; 2],
+    /// Live follow-suit answers: unaided, then assisted; own denominators,
+    /// counts only (#586).
+    #[serde(default)]
+    pub live_follow_suit: [crate::MechanismCounts; 2],
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.
