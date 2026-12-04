@@ -32,8 +32,11 @@ func run() -> void:
 		await null_exposure_flow(lang)
 		await null_stay_flow(lang)
 		await trick_safety_flow(lang)
+		await trumpf_standing_flow(lang)
 		await public_reading_flow(lang)
+		await follow_suit_flow(lang)
 		await augen_flow(lang)
+		await trumpf_flow(lang)
 		await partner_lead_flow(lang)
 		await augen_target_flow(lang)
 		await trumpf_range_flow(lang)
@@ -248,7 +251,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 24)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 27)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
@@ -1187,6 +1190,8 @@ func augen_flow(lang: String) -> void:
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
 			break
 	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	# Only this question is asked, never the Abstich one beside it.
+	assert(not dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
 	assert(abstich["augen"] == null and abstich["response"] == null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-prompt-note")))
 	var amount = dialogue.get_node("Buttons").find_child("AugenAmount", false, false)
@@ -1374,6 +1379,105 @@ func augen_target_flow(lang: String) -> void:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
+# The Trumpf question at a declarer lead (#577): reached by declaring a Grand
+# Hand, then asked beside the default question; the answer is two numbers.
+func trumpf_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-trumpf.cfg"
+	table.learning_path = "user://interaction-trumpf-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = null
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["declarer"] != null and int(view["declarer"]) == 0 and plays.size() >= 2:
+				break
+			var chosen: Variant = null
+			for want in [{"Bid": 18}, "Hand", "Hold", "Pass"]:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			for legal in view["legal_actions"]:
+				if legal is Dictionary and legal.has("Announce") and str(legal["Announce"]["game"]) == "Grand" \
+						and not legal["Announce"]["ouvert"] and not legal["Announce"]["schneider"]:
+					chosen = legal
+			if chosen == null:
+				view = null
+				break
+			table._act({"Act": chosen})
+		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].is_empty() \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) == "Grand":
+			break
+		view = null
+	assert(view != null, "no Grand declarer lead in 400 seeds")
+	table._show()
+	assert(entry.visible and entry.get_node("Trumpf").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("Trumpf").text == texts.tr_key("godot-trumpf-start"))
+	entry.get_node("Trumpf").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "TrumpfLeft" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trumpf-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	# Only this question is asked, never the Abstich one beside it.
+	assert(not dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
+	assert(abstich["trumpf_left"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trumpf-prompt-note")))
+	var lowest = dialogue.get_node("Buttons").find_child("TrumpfMin", false, false)
+	var highest = dialogue.get_node("Buttons").find_child("TrumpfMax", false, false)
+	assert(lowest != null and lowest.accessibility_name == texts.tr_key("godot-trumpf-min"))
+	assert(highest != null and highest.accessibility_name == texts.tr_key("godot-trumpf-max"))
+	lowest.value = 0
+	highest.value = 0
+	press(table, texts.tr_key("godot-trumpf-submit"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["response"] != null and abstich["trumpf_left"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-trumpf-note")) and not shown.contains("%"))
+	assert(dialogue.get_node("Buttons").find_child("TrumpfMin", false, false) == null)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trumpf-title")))
+	for key in ["godot-trumpf-start", "godot-trumpf-min", "godot-trumpf-max", "godot-trumpf-submit", "godot-trumpf-question", "godot-trumpf-result", "godot-live-response-trumpf-other", "godot-learning-trumpf"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "card": "x", "min": 1, "max": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trumpf-" + lang + ".png")
+	await check_live_practice(table, abstich, "OpposingTrumpf", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-trumpf.cfg", "user://interaction-trumpf-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
 # The declarer's trick-safety question (#656): reached by bidding 23 and
 # announcing a plain Farbspiel or Grand in hand, then chosen beside Abstich at
 # the first or second seat, answered in both languages, with the practice offer.
@@ -1551,6 +1655,213 @@ func public_reading_flow(lang: String) -> void:
 	for file in ["user://interaction-reading.cfg", "user://interaction-reading-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The follow-suit question (#586): a lead of the human in a Farbspiel or Grand,
+# chosen beside Abstich, a side suit and another seat named, in both languages.
+func follow_suit_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-follow.cfg"
+	table.learning_path = "user://interaction-follow-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var found := false
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			var view: Dictionary = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
+					and plays.size() >= 2 and view["current_trick"].is_empty() and table._side_lead(view["contract"]["game"], plays):
+				found = true
+				break
+			if view["legal_actions"].is_empty():
+				break
+			table._act({"Act": "Pass" if view["legal_actions"].has("Pass") else view["legal_actions"][0]})
+		if found:
+			break
+	assert(found, "no lead with a side card in 400 seeds")
+	table._show()
+	var button: Button = entry.get_node("FollowSuit")
+	assert(entry.visible and button.visible and not button.disabled)
+	assert(button.text == texts.tr_key("godot-live-follow-start"))
+	assert(entry.get_node("Abstich").visible)
+	var before := played_state(table)
+	button.pressed.emit()
+	var asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked is Dictionary and asked["kind"] == "FollowSuit" and asked["id"] == null and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-follow-title")))
+	var suit := int(asked["candidates"][0]) / 8
+	var own := ""
+	for info in JSON.parse_string(table.app.view())["players"]:
+		if int(info["player"]) == 0:
+			own = info["seat"]
+	var seat := "Vorhand" if own == "Hinterhand" else "Hinterhand"
+	assert(not dialogue.get_node("Buttons").find_children("*", "Button", true, false).any(func(b): return b.text.ends_with("· " + table._seat_name(own))))
+	press(table, "%s · %s" % [table._suit_name(suit), table._seat_name(seat)])
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["id"]["opponent"] == seat and asked["follow_suit"] == null and asked["response"] == null)
+	var names := {"seat": table._seat_name(seat), "suit": table._suit_name(suit)}
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-follow-question", names)))
+	press(table, texts.tr_key("godot-focus-follow-possible", names))
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["observation"] == null and asked["response"] != null and asked["follow_suit"] != null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-follow-skat")))
+	assert(not dialogue.get_node("Text").text.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-follow-title")))
+	for key in ["godot-live-follow-start", "godot-live-follow-title", "godot-live-follow-select", "godot-live-follow-question", "godot-live-follow-skat", "godot-live-response-follow-other", "godot-learning-follow-suit"]:
+		assert(texts.tr_key(key, {"seat": "x", "suit": "x", "kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-follow-suit-" + lang + ".png")
+	await check_live_practice(table, asked, "FollowSuit", lang)
+	table._history()
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-follow-suit", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	table.get_node("History").hide()
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-follow.cfg", "user://interaction-follow-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The declarer's higher-Trumpf question (#666): reached like the trick-safety
+# question, chosen beside Abstich at a lead, answered with two numbers in both
+# languages, with the practice offer.
+func trumpf_standing_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-standing.cfg"
+	table.learning_path = "user://interaction-standing-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = null
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
+					and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
+					and plays.size() >= 2 and view["current_trick"].is_empty() and _holds_trumpf(table, view):
+				break
+			var chosen: Variant = null
+			for want in [{"Bid": 23}, "Hand", "Hold", "Pass"]:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			for legal in view["legal_actions"]:
+				if legal is Dictionary and legal.has("Announce") and str(legal["Announce"]["game"]) != "Null" \
+						and not legal["Announce"]["ouvert"] and not legal["Announce"]["schneider"]:
+					chosen = legal
+			if chosen == null:
+				view = null
+				break
+			table._act({"Act": chosen})
+		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].is_empty() \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null":
+			break
+		view = null
+	assert(view != null, "no declarer decision in 400 seeds")
+	table._show()
+	assert(entry.visible and entry.get_node("Standing").visible and entry.get_node("Safety").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("Standing").text == texts.tr_key("godot-live-standing-start"))
+	entry.get_node("Standing").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "TrumpfStanding" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-standing-title")))
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-standing-select")))
+	var card := int(abstich["candidates"][0])
+	press(table, table._card(card))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["id"] != null and abstich["trumpf_standing"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-standing-question", {"card": table._card(card)})))
+	var fewest: SpinBox = dialogue.get_node("Buttons").find_child("StandingMin", false, false)
+	var most: SpinBox = dialogue.get_node("Buttons").find_child("StandingMax", false, false)
+	assert(fewest.accessibility_name == texts.tr_key("godot-live-standing-min") and most.accessibility_name == texts.tr_key("godot-live-standing-max"))
+	fewest.value = 3
+	assert(most.value == 3)
+	most.value = 1
+	assert(fewest.value == 1)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		await shoot_dialogue(table, dialogue, "-trumpf-standing-question-" + lang)
+	dialogue.get_node("Buttons").find_child("StandingSubmit", false, false).pressed.emit()
+	abstich = JSON.parse_string(table.app.live_abstich())
+	# No observation names the finding, so the answer settles at once.
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["trumpf_standing"] != null)
+	var found: Dictionary = abstich["trumpf_standing"]
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-live-standing-answer", {"min": int(found["min"]), "max": int(found["max"])})) and not shown.contains("%"))
+	assert(shown.contains(texts.tr_key("godot-live-standing-correct" if abstich["response"] == "Correct" else "godot-live-standing-other")))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-standing-title")))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		await shoot_dialogue(table, dialogue, "-trumpf-standing-" + lang)
+	await check_live_practice(table, abstich, "TrumpfStanding", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	var correct := 1 if found["min"] == 1 and found["max"] == 1 else 0
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trumpf-standing", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": correct, "other": 1 - correct, "skipped": 0})))
+	table.get_node("History").hide()
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-standing.cfg", "user://interaction-standing-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+func shoot_dialogue(table: Node, dialogue: Node, suffix: String) -> void:
+	table.get_node("TrainingWindow").hide()
+	await show_dialogue(table)
+	var scroller: Node = dialogue
+	while scroller != null and not scroller is ScrollContainer:
+		scroller = scroller.get_parent()
+	for frame in range(3):
+		await process_frame
+	scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+	for frame in range(3):
+		await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + suffix + ".png")
+
+# Whether a legal play of the declarer is a Trumpf of the announced game.
+func _holds_trumpf(table: Node, view: Dictionary) -> bool:
+	var game: Variant = view["contract"]["game"]
+	for action in view["legal_actions"]:
+		if action is Dictionary and action.has("Play"):
+			var card := int(action["Play"])
+			if card % 8 == 4 or (game is Dictionary and card / 8 == ["Kreuz", "Pik", "Herz", "Karo"].find(game["Farbe"])):
+				return true
+	return false
 
 # A defender's lead in a Farbspiel or Grand (#657): the partner entry beside
 # Abstich, asked in both languages, answered, with the practice offer.

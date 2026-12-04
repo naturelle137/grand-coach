@@ -53,7 +53,7 @@ impl FollowEvidence {
 
 /// Adapter to the shared analysis; None for a suit or position it refuses, or
 /// when the named seat is the viewer.
-pub(super) fn evidence(view: &PlayerView, suit: Suit, seat: Seat) -> Option<FollowEvidence> {
+pub(crate) fn evidence(view: &PlayerView, suit: Suit, seat: Seat) -> Option<FollowEvidence> {
     let found = can_follow(view, suit)?;
     found.seats.iter().any(|(s, _)| *s == seat).then_some(())?;
     Some(FollowEvidence {

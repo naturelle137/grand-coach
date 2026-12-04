@@ -339,6 +339,116 @@ enumeration of every compatible distribution),
 [German](screenshots/pr-668/trumpf-range-de.png),
 [English](screenshots/pr-668/trumpf-range-en.png)).
 
+## How many opposing Trumpf can remain? (#577)
+
+Another question (`LiveKind::TrumpfLeft`) is asked where the declarer of a
+non-Ouvert Farbspiel or Grand leads a trick: for any legal hypothetical Trumpf
+lead, what is the fewest and what is the most opposing Trumpf that can remain
+in the defenders' hands once both have followed? The answer is two numbers
+(`FocusAnswer::Bounds { min, max }`, `min <= max <= 11`; every other answer is
+refused) and is scored exactly against `skat_analysis::mechanism::trumpf_left`
+on the acting seat's permitted view: `Correct` only if both bounds match,
+otherwise `Incorrect`; no mismatch taxonomy. No lead is recommended; a card that
+is not a Trumpf is unsupported. An unknown Skat (a Hand game) is a hidden place
+whose Trumpf stay out of the defenders' hands, as the analysis defines it.
+
+Entry is a separate command, `Command::StartLiveTrumpf`, beside
+`StartLiveAbstich`, which keeps opening the Abstich question at a declarer lead;
+the learner chooses and nothing is shown automatically. Selection, help, skip,
+return, stale-command refusal and privacy are those above; the bounds are
+revealed only after an answer or help. The catalogue names no observation for
+the bounds, so the observation step follows the shared accepted-set derivation
+and is omitted where it is empty. The practice offer after settlement is the
+`OpposingTrumpf` family (#566). The look back at the trick (#558) offers nothing
+for a count. Null, Ouvert, other seats and ineligible modes are unsupported.
+
+History format 24 adds the `TrumpfLeft` kind with its own summary
+(`LearningHistory::live_trumpf_left_summary`, `LearningSummary::live_trumpf_left`)
+and denominators; older files migrate unchanged and cannot contain the kind.
+egui offers no answer buttons.
+
+It is checked in `live_abstich_tests.rs` (`live_trumpf_*`: hand-counted bounds,
+unsupported seats and modes, hidden-deal substitution, persistence and
+migration), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`trumpf_flow` (German and English; screenshots: [German](screenshots/pr-651/trumpf-de.png), [English](screenshots/pr-651/trumpf-en.png)).
+
+## Who can still follow? (#586)
+
+Another question (`LiveKind::FollowSuit`) is asked of a human who is to lead a
+trick, declarer or defender, the first trick included, in a non-Ouvert
+Farbspiel or Grand: for a side suit among the own legal leads and a named other
+seat, can that seat still follow, from the whole permitted view? The answers are
+possible, certain or absent, scored against
+`skat_analysis::following::can_follow`: over every distribution of the unseen
+cards that fits the own hand and discard, the played cards, proven voids, hand
+sizes and the unknown Skat. A Bube is Trumpf and no card of a side suit. After
+an answer or help the evidence names the unseen cards of the suit and both other
+seats' status. No lead is recommended. This differs from the public-reading
+question (#669), which asks what the public cards alone prove.
+
+Entry is `Command::StartLiveFollowSuit` beside `StartLiveAbstich`, which keeps
+opening the Abstich question; Godot offers a separate button, so the learner
+chooses among the questions of the decision.
+`Command::SelectLiveFollowSuit` names suit and seat instead of a card; each
+pair is its own observation. The identity's `card` is the Sieben of the suit, a
+marker that is never played, and its `opponent` is the named seat. Help, skip,
+return, stale-command refusal and privacy are those above, as is the shared
+exclusion of a forced card. A lead without a side card, the own seat, a
+position within a trick, Null, Ouvert and every other mode have no such
+question. The shared analysis names no observation, so the observation step is
+omitted, and since no card is asked about there is no look back at the played
+trick. The practice offer after settlement is the `FollowSuit` family (#578).
+
+History format 25 adds the `FollowSuit` kind with its own summary
+(`LearningHistory::live_follow_suit_summary`,
+`LearningSummary::live_follow_suit`) and denominators; older files migrate
+unchanged and cannot contain the kind. egui cannot open the question.
+
+It is checked in `live_abstich_tests.rs` (`live_follow_suit_*`: the choice
+beside Abstich, help/skip/return/stale and unsupported positions, hidden-deal
+substitution, persistence and migration, and seeded games against an
+independent enumeration of every compatible distribution),
+`crates/gui-godot/tests/adapter.rs` and `godot/tests/interaction.gd`
+`follow_suit_flow` (German and English; screenshots:
+[German](screenshots/pr-586/follow-suit-de.png),
+[English](screenshots/pr-586/follow-suit-en.png)).
+
+## How many higher Trumpf can still be out? (#666)
+
+`LiveKind::TrumpfStanding` is asked of the declarer leading a trick of a
+non-Ouvert Farbspiel or Grand. The learner names any legal own Trumpf (the only
+candidates) and gives two numbers, `FocusAnswer::Bounds`: the fewest and the
+most higher Trumpf that can still be in the other two hands. The exact result is
+`skat_analysis::trump_standing::outstanding_higher_trump` on the declarer's
+permitted view: the own discard or the unknown Skat, hand sizes and proven voids
+decide. Both numbers must match; reversed bounds or more than ten are refused.
+No lead is recommended. The identity's target is the declarer and is never part
+of the answer.
+
+Entry is `Command::StartLiveTrumpfStanding`, beside `StartLiveAbstich` and
+`StartLiveTrickSafety`, whose questions stay available at the same decision, so
+the learner chooses. Godot offers it at the declarer's lead; without a legal own
+Trumpf the question opens as unsupported. Selection, help, skip, return,
+stale-command refusal and privacy are those above. No catalogue observation
+names the finding, so the observation step is omitted, and a count has no
+played-trick comparison. Defenders, a declarer who does not lead, Null, Ouvert
+and every other mode are unsupported. The practice offer after settlement is the
+`TrumpfStanding` family.
+
+History format 26 adds the kind with its own summary
+(`LearningHistory::live_trumpf_standing_summary`,
+`LearningSummary::live_trumpf_standing`) and denominators; older files migrate
+unchanged and cannot contain the kind. egui offers no entry.
+
+It is checked in `live_abstich_tests.rs` (`live_trumpf_standing_*`: fixed
+bounds with the Skat known and unknown, the choice beside Abstich,
+help/skip/return/stale, hidden-deal substitution, persistence and migration, and
+seeded Farbspiel and Grand leads against the enumeration of every compatible
+distribution), `crates/gui-godot/tests/adapter.rs` and
+`godot/tests/interaction.gd` `trumpf_standing_flow` (German and English;
+screenshots: [German](screenshots/pr-666/trumpf-standing-de.png),
+[English](screenshots/pr-666/trumpf-standing-en.png)).
+
 ## Can my partner take my lead? (#657)
 
 A further question (`LiveKind::PartnerLead`) is asked where the learner
@@ -365,7 +475,7 @@ ineligible modes are unsupported (the entry then opens the default question).
 The practice offer after settlement is the `PartnerLead` family
 ([practice catalogue](practice-catalogue.md)).
 
-History format 24 adds the `PartnerLead` kind with its own summary
+History format 27 adds the `PartnerLead` kind with its own summary
 (`LearningHistory::live_partner_lead_summary`, `LearningSummary::live_partner_lead`)
 and denominators; older files migrate unchanged and cannot contain the kind. The
 look back at the played trick covers it: the question's event occurred when the

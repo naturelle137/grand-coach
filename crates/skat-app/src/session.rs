@@ -302,6 +302,14 @@ pub enum Command {
     /// Name the side suit and seat of the public-reading question; echoes the
     /// decision boundary.
     SelectLivePublicReading((u64, u32, usize), skat_core::Suit, skat_core::Seat),
+    /// Enter the follow-suit question before a lead instead of the default one.
+    StartLiveFollowSuit,
+    /// Name the side suit and other seat of the follow-suit question; echoes
+    /// the decision boundary.
+    SelectLiveFollowSuit((u64, u32, usize), skat_core::Suit, skat_core::Seat),
+    /// Enter the higher-Trumpf question at a declarer lead instead of the
+    /// default one.
+    StartLiveTrumpfStanding,
     /// Enter the partner-lead question at a defender's lead instead of the default one.
     StartLivePartnerLead,
     /// Enter the suit-exposure question at a Null declarer lead instead of the
@@ -316,6 +324,8 @@ pub enum Command {
     StartLiveTrumpfRange,
     /// Name the seat role and bound of the Trumpf-range question.
     SelectLiveTrumpfRange((u64, u32, usize), crate::LiveRange),
+    /// Enter the Trumpf question at a declarer lead instead of the default one.
+    StartLiveTrumpf,
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1041,6 +1051,11 @@ impl Session {
             Command::SelectLivePublicReading(boundary, suit, seat) => {
                 return self.select_live_public_reading(boundary, suit, seat);
             }
+            Command::StartLiveFollowSuit => return self.start_live_follow_suit(),
+            Command::SelectLiveFollowSuit(boundary, suit, seat) => {
+                return self.select_live_follow_suit(boundary, suit, seat);
+            }
+            Command::StartLiveTrumpfStanding => return self.start_live_trumpf_standing(),
             Command::StartLivePartnerLead => return self.start_live_partner_lead(),
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
             Command::StartLiveAugenTarget => return self.start_live_augen_target(),
@@ -1051,6 +1066,7 @@ impl Session {
             Command::SelectLiveTrumpfRange(boundary, range) => {
                 return self.select_live_trumpf_range(boundary, range);
             }
+            Command::StartLiveTrumpf => return self.start_live_trumpf(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1129,12 +1145,16 @@ impl Session {
             | Command::StartLiveTrickSafety
             | Command::StartLivePublicReading
             | Command::SelectLivePublicReading(..)
+            | Command::StartLiveFollowSuit
+            | Command::SelectLiveFollowSuit(..)
+            | Command::StartLiveTrumpfStanding
             | Command::StartLivePartnerLead
             | Command::StartLiveNullExposure
             | Command::StartLiveAugenTarget
             | Command::SelectLiveAugenTarget(..)
             | Command::StartLiveTrumpfRange
             | Command::SelectLiveTrumpfRange(..)
+            | Command::StartLiveTrumpf
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),
