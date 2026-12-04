@@ -19,7 +19,7 @@ func run() -> void:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
-		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid"]:
+		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
@@ -373,6 +373,15 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		view = JSON.parse_string(table.app.focus_view())
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
+		if family in ["HandStructure", "GameValue"]:
+			var answer: Dictionary = view["entry"]["action"]["Answer"]
+			var shown_text: String = table.get_node("TrainingWindow/Content/Scroll/Text").text
+			assert(shown_text.contains(table.texts.tr_key("godot-focus-preplay-note")))
+			assert(shown_text.contains(table.texts.tr_key("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
+			if not helped and OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
+				await process_frame
+				await RenderingServer.frame_post_draw
+				assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-" + family + "-feedback-" + lang + ".png")) == OK)
 	# No position found (no real seed produces it): the window says so.
 	var shown: String = table.app.focus_view()
 	assert(table._training_error(JSON.stringify({"error": {"Learning": "NoFreshPosition"}})))
