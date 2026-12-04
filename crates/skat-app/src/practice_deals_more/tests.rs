@@ -297,8 +297,13 @@ fn hand_structure_matches_shared_analysis_and_hand_count() {
 #[test]
 fn game_value_matches_shared_analysis_and_every_skat() {
     let mut shapes = BTreeSet::new();
-    for seed in 0..200 {
-        let Some(p) = game_value_position(seed * 7) else {
+    // Seeds from the review of #685, where Hand with Schneider announced was
+    // lower than the expected Ouvert value.
+    let reported = [7128, 9816, 10200, 11416, 11608];
+    // The fresh seed windows (7000, 7064, ...) contain them.
+    let windows = (0..80).map(|k| 7000 + 64 * k);
+    for seed in (0..200).map(|s| s * 7).chain(windows).chain(reported) {
+        let Some(p) = game_value_position(seed) else {
             continue;
         };
         common(&p, PracticeFamily::GameValue);
@@ -320,10 +325,12 @@ fn game_value_matches_shared_analysis_and_every_skat() {
                 fewest = fewest.min(spitzen_reference(game, cards).1);
             }
         }
-        // Base value x (Spitzen + game + Hand); Hand Ouvert adds Schneider
-        // and Schwarz, each twice, and Ouvert (ISkO 5.1, 5.2.6).
+        // Base value x (Spitzen + levels), levels counting game and Hand: 2
+        // for Hand, 4 with Schneider announced, 6 with Schwarz announced, 7
+        // for Ouvert (ISkO 5.1, 5.2.6).
         let base = game.base_value().unwrap();
-        let expected = [base * (fewest + 2), base * (fewest + 7)]
+        let expected = [2, 4, 6, 7]
+            .map(|k| base * (fewest + k))
             .into_iter()
             .find(|&value| value >= v.bid)
             .expect("a Hand contract reaches the bid");

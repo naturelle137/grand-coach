@@ -856,7 +856,7 @@ offers it.
 | `TrickSafety` | `trick_safety_position` | `fresh-trick-safety` |
 | `PartnerLead` | `partner_lead_position` | `fresh-partner-lead` |
 | `HandStructure` | `hand_structure_position`: a bidding decision, own Trumpf or Spitzen of a Farbspiel or Grand | `fresh-hand-structure` |
-| `GameValue` | `game_value_position`: a Hand declarer's lowest value of a Farbspiel or Grand reaching the bid | `fresh-game-value` |
+| `GameValue` | `game_value_position`: a Hand declarer's lowest value of a Farbspiel or Grand reaching the bid; only where Hand or, above Hand with Schwarz announced, Hand Ouvert is that value | `fresh-game-value` |
 
 The seed is 7000 for a family's first fresh position, then 64 above the
 largest seed that family has presented, so Next gives a disjoint deal window.

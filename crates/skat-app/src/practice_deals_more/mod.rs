@@ -34,7 +34,9 @@ use crate::practice_catalogue::{
 use crate::practice_deals::FreshPosition;
 use skat_ai::BaselineOpponent;
 use skat_analysis::mechanism::{augen_balance, next_lead};
-use skat_analysis::preplay::{Reach, commitment, discard_effect, game_values, structures};
+use skat_analysis::preplay::{
+    GameValues, Reach, commitment, discard_effect, game_values, structures,
+};
 use skat_core::{Action, Card, Game, GameType, Phase, PlayerView, RuleConfig, Suit};
 
 pub use crate::practice_deals::ATTEMPTS;
@@ -222,10 +224,22 @@ fn structure_from_deal(seed: u64) -> Option<FreshPosition> {
     ))
 }
 
+/// [`game_values`] lists only Hand and Hand Ouvert, not Hand with Schneider
+/// or Schwarz announced. Their lowest reaching value is the lowest of all
+/// Hand contracts only if Hand reaches `bid`, or if not even Hand with
+/// Schwarz announced (four levels above Hand, ISkO 5.1) does.
+fn lowest_is_listed(values: &GameValues, bid: u16) -> bool {
+    let (Some(hand), Some(base)) = (values.hand, values.game.base_value()) else {
+        return false;
+    };
+    hand.low >= bid || hand.low + 4 * base < bid
+}
+
 /// Draw a deal from `seed`, let the baseline opponent bid it and the
 /// declarer play Hand, and return that declarer's view with the lowest value
 /// of a named game (a Farbspiel or Grand) that reaches the bid whatever the
-/// Skat holds; the seed picks among the games with such a Hand contract.
+/// Skat holds; the seed picks among the games with such a Hand contract,
+/// leaving out those where an announced Schneider or Schwarz would be lower.
 /// Neither the bid nor the game is recommended. Family
 /// [`PracticeFamily::GameValue`]. `None` when no attempt yields one (for
 /// example every seat passes).
@@ -249,6 +263,7 @@ fn value_from_deal(seed: u64) -> Option<FreshPosition> {
         .into_iter()
         .filter(|v| TRUMP_GAMES.contains(&v.game))
         .filter(|v| v.against(bid).iter().any(|c| c.reach == Reach::Reached))
+        .filter(|v| lowest_is_listed(v, bid))
         .map(|v| v.game)
         .collect();
     let n = u64::try_from(reached.len()).ok().filter(|&n| n > 0)?;
