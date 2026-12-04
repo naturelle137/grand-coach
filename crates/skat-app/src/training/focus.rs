@@ -1062,6 +1062,8 @@ impl FocusSession {
         };
         let matching = matches!(response, ObservationResponse::Chosen(o)
             if self.position.accepted_observations().contains(&o));
+        // The history lists observations of catalogue answers only; a fresh
+        // position shows the response and stores nothing.
         if self.fresh.is_none() {
             history.record_observation(&ObservationEntry {
                 attempt: self.entry.attempt,

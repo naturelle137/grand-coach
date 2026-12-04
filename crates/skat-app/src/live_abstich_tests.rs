@@ -2538,11 +2538,19 @@ fn live_augen_persists_with_its_own_denominators_and_migrates() {
     let mut s = with_step(augen_defender());
     open_augen(&mut s);
     let id = select_open(&mut s, "ST");
-    assert_eq!(answer(&mut s, id, count(46)), R::Correct);
-    // No observation names the count, so the step is omitted.
-    assert!(s.live_abstich().unwrap().observation.is_none());
+    s.execute(Command::LiveAbstich(id, L::Answer(count(46))))
+        .unwrap();
+    // The observation step (#693): the count stays hidden until it is settled.
+    let v = s.live_abstich().unwrap();
+    assert!(v.augen.is_none() && v.response.is_none() && step_view(&s).pending);
+    // ST takes the trick: its two table cards are what the defenders get.
+    observe(&mut s, id, Observation::Card(c("SK"))).unwrap();
+    assert!(step_view(&s).matching);
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Correct));
+    // SQ loses it and the defenders have won nothing: no step.
     let id = select_open(&mut s, "SQ");
     assert_eq!(answer(&mut s, id, count(59)), R::Incorrect);
+    assert!(s.live_abstich().unwrap().observation.is_none());
     let id = select_open(&mut s, "S9");
     s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
     select_open(&mut s, "S8");
@@ -2568,6 +2576,8 @@ fn live_augen_persists_with_its_own_denominators_and_migrates() {
         assert_eq!(other[0].1.presented, 0);
     }
     let summary = reload(&h).summary();
+    assert_eq!(summary.augen_balance_observation_responses.matching, 1);
+    assert_eq!(summary.augen_target_observation_responses.responses, 0);
     assert_eq!(summary.live_augen_balance[0].presented, 4);
     assert_eq!(summary.live_next_lead[0].presented, 0);
     let value = serde_json::to_value(&h).unwrap();
@@ -3811,6 +3821,38 @@ fn live_augen_target_matches_enumeration_of_every_distribution() {
             && discarded > 0,
         "{checked} {seen:?} {declarer} {defender} {discarded}"
     );
+}
+
+#[test]
+fn live_augen_target_step_follows_an_unaided_answer_and_counts_apart() {
+    use crate::practice_catalogue::TargetSide::Declarer;
+    let mut s = with_step(fixture(0, false));
+    let expected = enumerated_target(&s.game.view(Seat::Vorhand), target(Declarer, 31))
+        .unwrap()
+        .2;
+    open_target(&mut s);
+    let id = select_target(&mut s, target(Declarer, 31));
+    s.execute(Command::LiveAbstich(id, L::Answer(expected)))
+        .unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.augen_target.is_none() && v.response.is_none() && step_view(&s).pending);
+    let accepted = live_position(&s.live_abstich.observations[0]).accepted_observations();
+    observe(&mut s, id, accepted[0]).unwrap();
+    assert!(step_view(&s).matching);
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Correct));
+    // Help before the answer: no step.
+    let id = select_target(&mut s, target(Declarer, 61));
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
+        .unwrap();
+    assert!(s.live_abstich().unwrap().observation.is_none());
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    let summary = reload(&h).summary();
+    assert_eq!(summary.augen_target_observation_responses.matching, 1);
+    assert_eq!(summary.augen_balance_observation_responses.responses, 0);
+    assert_eq!(reload(&h), h);
 }
 
 #[test]

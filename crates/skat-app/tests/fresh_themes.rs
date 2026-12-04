@@ -314,3 +314,39 @@ fn fresh_proven_void_without_proof_omits_observation() {
     }
     panic!("no deterministic fresh position without a proven void");
 }
+
+#[test]
+fn augen_fresh_positions_ask_the_observation_step_and_store_nothing() {
+    for family in [F::AugenBalance, F::AugenTarget] {
+        let mut h = LearningHistory::new();
+        let mut s = TrainingSession::catalogue(family, A::AnswerBeforeReveal, &mut h, true)
+            .unwrap()
+            .with_observation_step();
+        s.execute_focus(C::Skip, &mut h, true).unwrap();
+        let mut s = s.fresh_position(&mut h).unwrap();
+        let (mut steps, stored) = (0, h.observation_entries().len());
+        for _ in 0..6 {
+            let view = s.focus_view().unwrap();
+            let position = view.fresh.unwrap().reopen().unwrap();
+            let position = position.position();
+            let answer = focus_expected(&position.feedback()).unwrap();
+            s.execute_focus(C::Answer(answer), &mut h, true).unwrap();
+            let waiting = s.focus_view().unwrap();
+            let accepted = position.accepted_observations();
+            assert_eq!(waiting.observation.is_some(), !accepted.is_empty());
+            if let Some(step) = waiting.observation {
+                assert!(step.pending && waiting.feedback.is_none() && !waiting.settled);
+                s.execute_focus(C::Observe(accepted[0]), &mut h, true)
+                    .unwrap();
+                let done = s.focus_view().unwrap();
+                assert!(done.observation.unwrap().matching && done.feedback.is_some());
+                steps += 1;
+            }
+            s.execute_focus(C::Next, &mut h, true).unwrap();
+        }
+        assert!(steps > 0, "{family:?}");
+        assert_eq!(h.observation_entries().len(), stored);
+        let wire = serde_json::to_value(&h).unwrap();
+        assert!(load(&wire).is_some(), "{family:?}: history reopens");
+    }
+}
