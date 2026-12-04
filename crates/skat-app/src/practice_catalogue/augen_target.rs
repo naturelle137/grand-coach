@@ -326,7 +326,6 @@ mod tests {
                 Settled::Missed => FocusAnswer::Absent,
             };
             assert_eq!(focus_expected(&p.feedback()), Some(expected), "{id}");
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
 
             let (mut checked, mut lowest, mut highest) = (0, u8::MAX, 0);
             for seed in 0..300 {

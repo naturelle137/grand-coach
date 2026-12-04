@@ -789,13 +789,16 @@ impl TrainingSession {
         let source =
             FocusSession::next_source(s.family, history).ok_or(LearningError::NoFreshPosition)?;
         let mut focus = FocusSession::present_fresh(source, s.entry.assistance, history)?;
-        // Only the suit-reading families (#691) carry the step into fresh deals.
+        // Only the suit-reading (#691) and Augen (#693) families carry the step
+        // into fresh deals.
         focus.observation = s.observation
             && matches!(
                 s.family,
                 PracticeFamily::FollowSuit
                     | PracticeFamily::PublicReading
                     | PracticeFamily::TrickNews
+                    | PracticeFamily::AugenBalance
+                    | PracticeFamily::AugenTarget
             );
         Ok(Self {
             mode: TrainingMode::Catalogue(focus),

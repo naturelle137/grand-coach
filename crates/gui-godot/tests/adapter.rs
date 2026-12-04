@@ -2840,7 +2840,12 @@ fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered(
                     .iter()
                     .filter(|a| matches!(a, skat_app::Action::Play(_)))
                     .count();
-                if plays >= 2 {
+                // After a trick the defenders took, so their count rests on it.
+                if plays >= 2
+                    && v.last_trick
+                        .as_ref()
+                        .is_some_and(|t| Some(t.winner) != v.declarer)
+                {
                     break;
                 }
                 let next = if v.legal_actions.contains(&skat_app::Action::Pass) {
@@ -2888,9 +2893,16 @@ fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered(
                         skat_app::LiveAbstichAction::Answer(skat_app::FocusAnswer::Count(0)),
                     )))
                     .unwrap();
-                // No observation names the count: the answer settles at once.
-                let settled = open(&adapter).unwrap();
-                assert!(settled.observation.is_none() && settled.response.is_some());
+                // The cards of the trick the defenders took are among the evidence.
+                let won = v_won(&permitted);
+                let settled = assert_augen_observation_step(
+                    &mut adapter,
+                    id,
+                    won,
+                    "augen_balance_observation_responses",
+                );
+                assert!(settled.observation.unwrap().matching);
+                assert!(settled.response.is_some());
                 assert!(settled.augen.is_some_and(|a| !a.declarer));
                 let summary: serde_json::Value =
                     serde_json::from_str(&adapter.learning_summary_json()).unwrap();
@@ -2920,10 +2932,75 @@ fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered(
     assert!(asked, "no defender last-seat decision reached");
 }
 
-/// The observation step of an unaided live answer (#690, #691, #692): the
-/// answer and its finding stay hidden until the step is settled, and `Observe`
-/// of the accepted `choice` is accepted only while it is open. Returns the
-/// settled question.
+/// A card of the last completed trick, as an observation.
+fn v_won(v: &skat_app::TableView) -> skat_app::practice_catalogue::Observation {
+    let trick = v.last_trick.as_ref().expect("a completed trick");
+    skat_app::practice_catalogue::Observation::Card(trick.cards[0].card)
+}
+
+/// The observation step of an unaided Augen answer (#693), right after the
+/// answer: count and bound stay hidden until it is settled, `Observe` is
+/// accepted only while it is open and only for an offered option. Returns the
+/// question settled with `choice`.
+fn assert_augen_observation_step(
+    adapter: &mut Adapter,
+    id: skat_app::LiveAbstichId,
+    choice: skat_app::practice_catalogue::Observation,
+    counts: &str,
+) -> skat_app::LiveAbstichView {
+    use skat_app::{LiveAbstichAction, practice_catalogue::Observation};
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    let send = |adapter: &mut Adapter, action| {
+        adapter.execute_json(&command(Command::LiveAbstich(id, action)))
+    };
+    let recorded = |adapter: &Adapter| -> serde_json::Value {
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        summary[counts].clone()
+    };
+    let waiting = open(adapter);
+    let step = waiting.observation.clone().expect("step offered");
+    assert!(step.pending && step.response.is_none() && waiting.response.is_none());
+    assert!(waiting.augen.is_none() && waiting.augen_target.is_none());
+    let json = adapter.live_abstich_json();
+    assert!(!json.contains("\"lacking\"") && !json.contains("\"proven\""));
+    assert!(step.options.contains(&choice));
+    assert_eq!(recorded(adapter)["responses"], 0);
+    // A card that is not on the table is no option.
+    let hidden = skat_app::CardSet::ALL
+        .iter()
+        .find(|&c| !step.options.contains(&Observation::Card(c)))
+        .unwrap();
+    assert!(
+        send(
+            adapter,
+            LiveAbstichAction::Observe(Observation::Card(hidden))
+        )
+        .is_err()
+    );
+    send(adapter, LiveAbstichAction::Observe(choice)).unwrap();
+    let settled = open(adapter);
+    assert!(!settled.observation.as_ref().unwrap().pending);
+    assert!(
+        send(adapter, LiveAbstichAction::Observe(choice)).is_err(),
+        "the step is closed"
+    );
+    let row = recorded(adapter);
+    assert_eq!(
+        (&row["responses"], &row["unaided_chosen"]),
+        (&1.into(), &1.into())
+    );
+    settled
+}
+
+/// The observation step of an unaided live answer (#690, #691, #692): the answer
+/// and its finding stay hidden until the step is settled, and `Observe` of the
+/// accepted `choice` is accepted only while it is open. Returns the settled
+/// question.
 fn assert_live_observation_step(
     adapter: &mut Adapter,
     id: skat_app::LiveAbstichId,
@@ -3800,6 +3877,65 @@ fn live_augen_target_question_travels_as_plain_data_and_hides_the_bound_until_an
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_augen_target"][1]["presented"], 1);
+}
+
+#[test]
+fn live_augen_target_observation_step_hides_the_bound_until_settled() {
+    use skat_app::practice_catalogue::{Observation, TargetSide};
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveTarget};
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let leads = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        plays >= 2
+            && v.current_trick.is_empty()
+            && v.tricks_played > 0
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-augen-target-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveAugenTarget))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    let target = LiveTarget {
+        side: TargetSide::Defenders,
+        threshold: 90,
+    };
+    adapter
+        .execute_json(&command(Command::SelectLiveAugenTarget(q.boundary, target)))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let early = LiveAbstichAction::Observe(Observation::OwnHand);
+    assert!(
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, early)))
+            .is_err(),
+        "no step before the answer"
+    );
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Possible),
+        )))
+        .unwrap();
+    let settled = assert_augen_observation_step(
+        &mut adapter,
+        id,
+        Observation::OwnHand,
+        "augen_target_observation_responses",
+    );
+    // The own hand bounds the unplayed Augen unless the proven ones suffice.
+    let bound = serde_json::to_value(settled.augen_target.unwrap()).unwrap();
+    let reached = bound["status"] == "Reached";
+    assert_eq!(settled.observation.unwrap().matching, !reached);
 }
 
 #[test]

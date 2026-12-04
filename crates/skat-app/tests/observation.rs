@@ -22,6 +22,7 @@ fn reference(id: &str) -> Vec<O> {
     let three = [O::OwnHand, O::TrumpfCount, O::SeatOrder];
     let with = |cards: &[O]| [cards, &three].concat();
     let bound = |cards: &[O]| [cards, &[O::OwnHand, O::TrumpfCount]].concat();
+    let with_hand = |cards: &[O]| [cards, &[O::OwnHand]].concat();
     match id {
         "proven-void.intro" => vec![c(Kreuz, Ass), c(Kreuz, Bube)],
         "proven-void.changed" => vec![c(Kreuz, Bube), c(Herz, Ass)],
@@ -118,12 +119,7 @@ fn reference(id: &str) -> Vec<O> {
         | "druecken.intro"
         | "druecken.changed"
         | "druecken.boundary"
-        | "druecken.transfer"
-        // Augen balance: the named card and the tricks are the whole question.
-        | "augen-balance.intro"
-        | "augen-balance.changed"
-        | "augen-balance.boundary"
-        | "augen-balance.transfer" => vec![],
+        | "druecken.transfer" => vec![],
         // The beat-or-hold families (#692): seat order, the own hand when it
         // holds the led class, the played and void-proving cards of the class
         // and, where Trumpf is part of the answer, the Trumpf count and every
@@ -170,12 +166,6 @@ fn reference(id: &str) -> Vec<O> {
         | "null-exposure.changed"
         | "null-exposure.boundary"
         | "null-exposure.transfer" => vec![O::OwnHand, O::SeatOrder],
-        // Augen target: the completed tricks and the unknown Skat are the whole
-        // question, so no single accepted set follows from the evidence.
-        | "augen-target.intro"
-        | "augen-target.changed"
-        | "augen-target.boundary"
-        | "augen-target.transfer" => vec![],
         // The suit-reading families (#691): the suit's cards on the table and
         // the led and non-following card of each trick that proves a void in
         // it; for public reading the own hand too, if it sharpens the asked
@@ -195,6 +185,81 @@ fn reference(id: &str) -> Vec<O> {
         "trick-news.changed" => vec![c(Herz, Ass), c(Herz, Koenig), c(Kreuz, Sieben)],
         "trick-news.boundary" => vec![],
         "trick-news.transfer" => vec![c(Pik, Ass), c(Karo, Sieben), c(Kreuz, Sieben)],
+        // Augen balance (#693): the tricks the asked side has won, the table
+        // cards if it takes this trick too, and the own known Skat.
+        // The defenders take the first trick with the named Trumpf.
+        "augen-balance.intro" => vec![c(Kreuz, Zehn), c(Kreuz, Ass)],
+        // The declarer takes the first trick and counts the own discard.
+        "augen-balance.changed" => vec![
+            c(Pik, Sieben),
+            c(Pik, Neun),
+            c(Karo, Zehn),
+            c(Karo, Dame),
+        ],
+        // Two defender tricks and the third one the defenders are taking.
+        "augen-balance.boundary" => vec![
+            c(Karo, Sieben),
+            c(Karo, Zehn),
+            c(Karo, Ass),
+            c(Kreuz, Ass),
+            c(Kreuz, Sieben),
+            c(Kreuz, Zehn),
+            c(Pik, Ass),
+            c(Pik, Koenig),
+        ],
+        // The declarer loses the trick: only the discard counts.
+        "augen-balance.transfer" => vec![c(Herz, Zehn), c(Kreuz, Koenig)],
+        // Augen target (#693). Open: both sides' tricks and, for the unplayed
+        // Augen, the own hand; V has won all four tricks.
+        "augen-target.intro" => with_hand(&[
+            c(Kreuz, Ass),
+            c(Kreuz, Sieben),
+            c(Kreuz, Acht),
+            c(Pik, Ass),
+            c(Pik, Sieben),
+            c(Pik, Acht),
+            c(Herz, Ass),
+            c(Herz, Sieben),
+            c(Herz, Acht),
+            c(Karo, Ass),
+            c(Karo, Sieben),
+            c(Karo, Acht),
+        ]),
+        // Out of reach: only the other side's three tricks limit the declarer.
+        "augen-target.changed" => with_hand(&[
+            c(Kreuz, Sieben),
+            c(Kreuz, Ass),
+            c(Kreuz, Zehn),
+            c(Pik, Ass),
+            c(Pik, Zehn),
+            c(Pik, Sieben),
+            c(Herz, Ass),
+            c(Herz, Zehn),
+            c(Herz, Sieben),
+        ]),
+        "augen-target.boundary" => with_hand(&[
+            c(Kreuz, Ass),
+            c(Kreuz, Zehn),
+            c(Kreuz, Koenig),
+            c(Pik, Ass),
+            c(Pik, Zehn),
+            c(Pik, Koenig),
+            c(Herz, Zehn),
+            c(Herz, Sieben),
+            c(Herz, Acht),
+            c(Karo, Neun),
+            c(Karo, Sieben),
+            c(Karo, Acht),
+        ]),
+        // Reached by the defenders' two tricks alone.
+        "augen-target.transfer" => vec![
+            c(Pik, Sieben),
+            c(Pik, Ass),
+            c(Pik, Zehn),
+            c(Herz, Sieben),
+            c(Herz, Ass),
+            c(Herz, Acht),
+        ],
         // The Trumpf-bound families (#690): the Trumpf count, the own hand if
         // it holds Trumpf, every played Trumpf and the cards of another seat
         // that failed to follow Trumpf. All hands are bounded alike, so no
@@ -242,13 +307,19 @@ fn every_catalogue_case_accepts_its_hand_written_set() {
         );
         let options = position.observation_options();
         assert!(accepted.iter().all(|o| options.contains(o)));
-        // Options are public table cards and fixed kinds, never the hand.
+        // Options are public table cards, in an Augen case the declarer's own
+        // known Skat, and fixed kinds; never the hand's cards.
         let view = position.view();
+        let augen = matches!(case.family(), Some(F::AugenBalance | F::AugenTarget));
+        let skat = view
+            .own_skat
+            .filter(|_| augen && !view.contract.unwrap().hand);
         let table: Vec<_> = view
             .tricks
             .iter()
             .flat_map(|t| t.cards)
             .chain(view.current_trick.cards.iter().flatten().copied())
+            .chain(skat.into_iter().flat_map(|s| s.iter()))
             .collect();
         for o in &options {
             if let O::Card(card) = o {

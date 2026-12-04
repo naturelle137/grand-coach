@@ -4,6 +4,7 @@
 //! See `docs/practice-catalogue.md` for the independent reference contract.
 //! No session or learning-history format is changed by this catalogue.
 
+mod augen_observation;
 mod augen_target;
 mod beat_observation;
 mod follow_suit;
@@ -483,7 +484,8 @@ pub enum PracticeFeedback {
 /// never texts; none reveals an answer or a hidden card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Observation {
-    /// A card of an earlier or the current trick (public).
+    /// A card of an earlier or the current trick (public) or, in an Augen
+    /// question, of the declarer's own known Skat.
     Card(Card),
     /// The own hand as a whole.
     OwnHand,
@@ -863,15 +865,23 @@ impl PracticePosition {
         out
     }
 
-    /// The typed options of the observation step: all public table cards, the
-    /// own hand, the Trumpf count (no Trumpf in Null) and the seat order. They
-    /// depend only on the permitted view, never on the answer.
+    /// The typed options of the observation step: all public table cards, in an
+    /// Augen question the declarer's own known Skat, the own hand, the Trumpf
+    /// count (no Trumpf in Null) and the seat order. They depend only on the
+    /// permitted view and the kind of question, never on the answer.
     pub fn observation_options(&self) -> Vec<Observation> {
         let mut options: Vec<Observation> = self
             .table_cards()
             .into_iter()
             .map(Observation::Card)
             .collect();
+        if matches!(
+            self.question,
+            PracticeQuestion::Balance { .. } | PracticeQuestion::AugenTarget { .. }
+        ) {
+            let skat = self.known_skat().into_iter().flat_map(|s| s.iter());
+            options.extend(skat.map(Observation::Card));
+        }
         options.push(Observation::OwnHand);
         if self.view.contract.is_some_and(|c| c.game != GameType::Null) {
             options.push(Observation::TrumpfCount);
@@ -981,6 +991,10 @@ impl PracticePosition {
             PracticeQuestion::NullStay { .. } => {}
             PracticeQuestion::NullOvertake { .. } => {}
             PracticeQuestion::Discard { .. } => {}
+            PracticeQuestion::Balance {
+                action: Action::Play(card),
+                target,
+            } => found.extend(self.balance_observations(card, target)),
             PracticeQuestion::Balance { .. } => {}
             PracticeQuestion::PartnerLead {
                 action: Action::Play(card),
@@ -1001,7 +1015,9 @@ impl PracticePosition {
                 found.extend(self.last_trick_observations());
             }
             PracticeQuestion::TrickNews { .. } => {}
-            PracticeQuestion::AugenTarget { .. } => {}
+            PracticeQuestion::AugenTarget { side, threshold } => {
+                found.extend(self.target_observations(side, threshold));
+            }
             PracticeQuestion::TrumpfStanding { action }
                 if trumpf_standing::standing(v, action).is_some() =>
             {
@@ -3374,7 +3390,6 @@ mod tests {
             };
             assert_eq!(target.count(&found), Some(answer), "{id}");
             assert_eq!(focus_answer(&p), Some(answer));
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
             let skat = view.own_skat.map_or(0, CardSet::augen);
 
             let mut checked = 0;

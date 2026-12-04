@@ -249,9 +249,8 @@ that complete the same anchors: the view, prompt and feedback are identical
 and, after applying the card through core, the real tricks (and the real
 Skat) give the same hand-written numbers. They also check that the declarer's
 count of a Hand game is not offered and that non-legal cards have no balance.
-The observation step is omitted: the named card and the tricks are the whole
-question, so no accepted set follows from the evidence. No efficacy claim is
-made.
+The [observation step](#observation-step-534) is offered (#693). No efficacy
+claim is made.
 
 An eleventh family, higher Trumpf still out (seeds 552-555, revision 1), has
 the declarer lead and name one own Trumpf. It asks one exact count per case:
@@ -610,9 +609,8 @@ compatible) and derive the status from all pairs independently of the
 analysis, and replay 300 alternate hidden deals that complete the same anchors:
 view, prompt and feedback are identical, the real final range always lies in
 the bound, and both extremes of the Skat occur. A threshold other than 31, 61
-or 90 has no answer. The observation step is omitted: the completed tricks and
-the unknown Skat are the whole question, so no accepted set follows from the
-evidence. No efficacy claim is made.
+or 90 has no answer. The [observation step](#observation-step-534) is offered
+(#693). No efficacy claim is made.
 
 Existing families and their IDs, seeds, revisions and persisted histories are
 unchanged. These cases follow the existing ones in the catalogue order. The
@@ -709,8 +707,8 @@ proven-void answer and before feedback, which observation supported it
 show it). The answer is stored and scored first, unchanged. Feedback, the
 expected answer and the scored entry stay hidden until the step is settled.
 
-Typed options (`Observation`): every card of an earlier or the current trick,
-the own hand, the count of Trumpf not yet seen (not in Null) and the seat
+Typed options (`Observation`): every card of an earlier or the current trick
+(in the two Augen families also the declarer's own known Skat), the own hand, the count of Trumpf not yet seen (not in Null) and the seat
 order. They come from the permitted view only: no hidden card, no answer. Skip
 and help stay available; during the step Skip records an explicit skip and Help
 reveals the feedback and marks the response assisted. Assistance is sticky
@@ -726,7 +724,7 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Abstich / proven absence | own hand, Trumpf count, seat order, played cards of the card's suit or Trumpf, and void-proving cards of that suit |
 | Next lead | the two table cards and the seat order |
 | Drücken | none: the step is omitted |
-| Augen balance | none: the step is omitted |
+| Augen balance | every card of the tricks the asked side has won; the two table cards if the named card leaves it this trick; for the declarer the own known Skat |
 | Higher Trumpf still out | Trumpf count, every played Trumpf, void-proving cards of other seats that failed to follow Trumpf; own hand if it holds Trumpf |
 | Opposing Trumpf | as for higher Trumpf still out |
 | Null defender | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
@@ -737,9 +735,20 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Partner lead | seat order, own hand if it holds the led class, played and void-proving cards of that class, Trumpf count and played Trumpf (the partner or declarer may trump, or provably cannot) |
 | Trumpf range | as for higher Trumpf still out |
 | Declarer trick safety | as for partner lead, for the class led to the trick; a question about higher cards of a side suit only leaves Trumpf count and played Trumpf aside |
-| Augen target | none: the step is omitted |
+| Augen target | the tricks (and, for the declarer, the own known Skat) of the bounds that decide the status: reached, the asked side; out of reach, the other side; open, both; the own hand if it holds Augen and the status is not reached |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
+
+The two Augen families (#693) name cards, never a count. The smallest final
+total is what the asked side has proven; the largest is what the other side's
+tricks leave, so it rests on the unplayed Augen and thereby on the own hand.
+The Skat is named only when the view knows it (the declarer's own discard);
+where proven voids force Augen into an unknown Skat and that changes the status,
+every played card and the own hand are accepted too. A balance in which the
+asked side has won nothing and loses this trick, without a known Skat, names
+nothing. Tests check the eight catalogue cases against a hand-written reference,
+fresh seeds against plain rules (`augen_observation.rs`) and a deal with a
+forced Skat.
 
 The three Trumpf-bound families (#690) bound the unseen Trumpf in all other
 hands alike, so the seat order is not among them; outside Null a Bube follows
@@ -882,10 +891,11 @@ The side-Ass suit is the first unused one (rotated by the number of earlier
 side-Ass presentations) that yields a position. The session reuses the
 catalogue's commands (answer unaided or with help, skip, retry, next) and the
 same exact feedback; its Retry shows the same position again. The
-[observation step](#observation-step-534) is offered only for the
-public-reading, trick-news and follow-suit themes (#691), when the catalogue
-session they start from offers it. The response is shown and not stored: the
-history's `observations` list holds catalogue answers only.
+[observation step](#observation-step-534) is offered only for the follow-suit,
+public-reading, last-trick-news (#691), Augen balance and Augen target (#693)
+themes, when the catalogue session they start from offers it. The response is
+shown and not stored: the history's `observations` list holds catalogue answers
+only.
 
 Answers are stored in the history's own `fresh` list (format 15 for side
 Ass; format 16 for the opposing-Trumpf, higher-Trumpf, Augen-target and
