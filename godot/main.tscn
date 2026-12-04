@@ -286,6 +286,10 @@ layout_mode = 2
 [node name="Abstich" type="Button" parent="Layout/DialogueEntry"]
 layout_mode = 2
 
+[node name="HandValue" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
 [node name="Augen" type="Button" parent="Layout/DialogueEntry"]
 visible = false
 layout_mode = 2

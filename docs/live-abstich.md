@@ -489,6 +489,44 @@ and the played-trick comparison), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `partner_lead_flow` (German and English;
 screenshots: [German](screenshots/pr-659/partner-lead-de.png), [English](screenshots/pr-659/partner-lead-en.png)).
 
+## Which Spitzen and which game value at Reizen? (#676)
+
+`LiveKind::HandValue` is the one live question before card play: at the
+learner's own Reizen decision (bid, hold or pass offered) of an ordinary
+closed-display series. The learner picks a Farbspiel or Grand and answers its
+Spitzen ("mit" or "ohne" and the number) and the lowest game value without
+Hand, Schneider, Schwarz or Ouvert, as `FocusAnswer::HandValue`. All three must
+match. Spitzen are those of the `hand-structure` catalogue evaluator
+(`skat_analysis::preplay::structures`, `skat_core::spitzen`, ISkO 2.4: a Bube
+after a gap never counts); the value is base value × (Spitzen + 1)
+(`Structure::own_value`). Only the own ten cards count: the unknown Skat is
+never used, and the feedback states that it can change the Spitzen and so the
+value. No bid or game is recommended.
+
+Entry is `Command::StartLiveHandValue`, a separate button beside the Reizen
+dialogue, then `SelectLiveHandValue(boundary, game)`; Null is refused. The
+identity names the game in `asked`; its card is the first own card and means
+nothing, and its target is the viewer's own seat. Help, skip, return,
+stale-command refusal and privacy are those above. No catalogue observation
+names the finding, so the observation step is omitted, and there is no
+played-trick comparison. In card play the entry opens the default question;
+every other kind, practice, training and open display stay unsupported at
+Reizen. The practice offer after settlement is the `HandStructure` family.
+
+History format 28 adds the kind with its own summary
+(`LearningHistory::live_hand_value_summary`, `LearningSummary::live_hand_value`)
+and denominators; older files migrate unchanged and cannot contain the kind.
+egui offers no entry.
+
+It is checked in `live_abstich_tests.rs` (`live_hand_value_*`: hand-derived
+answers for every Farbspiel and Grand on three fixed hands against the shared
+evaluator, among them the catalogue case `hand-structure.boundary` with a Bube
+after a gap, help/skip/return/stale, hidden-deal substitution, modes,
+persistence and migration), `crates/gui-godot/tests/adapter.rs` and
+`godot/tests/interaction.gd` `hand_value_flow` (German and English;
+screenshots: [German](screenshots/issue-676/hand-value-de.png),
+[English](screenshots/issue-676/hand-value-en.png)).
+
 ## Looking back at the played trick (#558)
 
 Live questions end at the answer. After a **settled, supported** question
