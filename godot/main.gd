@@ -1143,10 +1143,10 @@ func _history() -> void:
 	var next_lead_steps: Dictionary = summary["next_lead_observation_responses"]
 	if next_lead_steps["responses"] > 0:
 		lines.append(texts.tr_key("godot-learning-next-lead-observations", {"responses": int(next_lead_steps["responses"]), "chosen": int(next_lead_steps["chosen"]), "matching": int(next_lead_steps["matching"]), "unaided": int(next_lead_steps["unaided_chosen"]), "unaided_matching": int(next_lead_steps["unaided_matching"]), "skipped": int(next_lead_steps["skipped"])}))
-	for key in [["trumpf_standing_observation_responses", "godot-learning-trumpf-standing-observations"], ["trumpf_left_observation_responses", "godot-learning-trumpf-observations"], ["trumpf_range_observation_responses", "godot-learning-trumpf-range-observations"], ["augen_balance_observation_responses", "godot-learning-augen-balance-observations"], ["augen_target_observation_responses", "godot-learning-augen-target-observations"]]:
-		var trumpf_steps: Dictionary = summary[key[0]]
-		if trumpf_steps["responses"] > 0:
-			lines.append(texts.tr_key(key[1], {"responses": int(trumpf_steps["responses"]), "chosen": int(trumpf_steps["chosen"]), "matching": int(trumpf_steps["matching"]), "unaided": int(trumpf_steps["unaided_chosen"]), "unaided_matching": int(trumpf_steps["unaided_matching"]), "skipped": int(trumpf_steps["skipped"])}))
+	for key in [["trumpf_standing_observation_responses", "godot-learning-trumpf-standing-observations"], ["trumpf_left_observation_responses", "godot-learning-trumpf-observations"], ["trumpf_range_observation_responses", "godot-learning-trumpf-range-observations"], ["trick_safety_observation_responses", "godot-learning-trick-safety-observations"], ["partner_lead_observation_responses", "godot-learning-partner-lead-observations"], ["null_exposure_observation_responses", "godot-learning-null-exposure-observations"], ["augen_balance_observation_responses", "godot-learning-augen-balance-observations"], ["augen_target_observation_responses", "godot-learning-augen-target-observations"]]:
+		var kind_steps: Dictionary = summary[key[0]]
+		if kind_steps["responses"] > 0:
+			lines.append(texts.tr_key(key[1], {"responses": int(kind_steps["responses"]), "chosen": int(kind_steps["chosen"]), "matching": int(kind_steps["matching"]), "unaided": int(kind_steps["unaided_chosen"]), "unaided_matching": int(kind_steps["unaided_matching"]), "skipped": int(kind_steps["skipped"])}))
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))

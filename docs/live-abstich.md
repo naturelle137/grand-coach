@@ -205,8 +205,8 @@ conditional ones. The exact result is
 `skat_analysis::null_exposure::null_low_lead_exposure` (#597) on the
 declarer's permitted view, including an unknown Skat, never a sample. The
 identity's target is the declarer. It says nothing about the third seat's reply,
-later tricks or the game, and recommends no card. No catalogue observation names
-the finding, so the observation step is omitted. The practice offer after
+later tricks or the game, and recommends no card. The
+[observation step](#observation-step-546) follows an unaided answer (#692). The practice offer after
 settlement is the `NullExposure` family. Recording replays do not offer it, and
 egui has no entry.
 
@@ -241,8 +241,8 @@ Entry is a separate command, `Command::StartLiveTrickSafety`, beside
 `StartLiveAbstich`; at the declarer's first or second seat `StartLiveAbstich`
 keeps opening the Abstich question and Godot offers both entries, so the learner
 chooses. Selection, help, skip, return, stale-command refusal and privacy are
-those above; the evidence is revealed only after an answer or help. No catalogue
-observation names the finding, so the observation step is omitted. A card that
+those above; the evidence is revealed only after an answer or help. The
+[observation step](#observation-step-546) follows an unaided answer (#692). A card that
 does not take the trick so far, the last seat, defenders, Null, Ouvert and every
 other mode are unsupported. The practice offer after settlement is the
 `TrickSafety` family. The played-trick comparison reports whether a defender
@@ -470,8 +470,8 @@ Abstich question and Godot offers both entries, so the learner chooses; neither
 is shown automatically. A selected card belongs to the question it was opened
 for, so the same card can be selected for both. Selection, help, skip, return,
 stale-command refusal and privacy are those above; the class is revealed only
-after an answer or help. No catalogue observation names the evidence, so the
-observation step is omitted. The declarer, other seats, Null, Ouvert and
+after an answer or help. The
+[observation step](#observation-step-546) follows an unaided answer (#692). The declarer, other seats, Null, Ouvert and
 ineligible modes are unsupported (the entry then opens the default question).
 The practice offer after settlement is the `PartnerLead` family
 ([practice catalogue](practice-catalogue.md)).
@@ -672,8 +672,8 @@ responses are counted per kind
 (`LearningSummary::trumpf_standing_observation_responses`,
 `trumpf_left_observation_responses`, `trumpf_range_observation_responses`) and
 listed in their own overview lines; no new history format. They are checked in
-`crates/gui-godot/tests/adapter.rs` (`assert_trumpf_observation_step`) and
-`godot/tests/interaction.gd` `trumpf_step` (German and English; screenshots:
+`crates/gui-godot/tests/adapter.rs` (`assert_live_observation_step`) and
+`godot/tests/interaction.gd` `live_step` (German and English; screenshots:
 higher Trumpf [German](screenshots/pr-690/trumpf-standing-step-de.png),
 [English](screenshots/pr-690/trumpf-standing-step-en.png); opposing Trumpf
 [German](screenshots/pr-690/trumpf-step-de.png),
@@ -697,6 +697,25 @@ new history format. They are checked in `crates/gui-godot/tests/adapter.rs`
 [English](screenshots/pr-693/augen-target-step-en.png); own Skat options in a
 catalogue case [German](screenshots/pr-693/augen-balance-skat-step-de.png),
 [English](screenshots/pr-693/augen-balance-skat-step-en.png)).
+
+The three beat-or-hold questions (#692: declarer trick safety, partner lead,
+Null suit exposure) use their rows of the same table, with the same Skip, Help
+and assistance rules. Their responses are counted per kind
+(`LearningSummary::trick_safety_observation_responses`,
+`partner_lead_observation_responses`, `null_exposure_observation_responses`)
+and listed in their own overview lines; no new history format. They are checked
+in `crates/gui-godot/tests/adapter.rs` (`assert_live_observation_step`) and
+`godot/tests/interaction.gd` `live_step` (German and English; screenshots:
+trick safety [German](screenshots/pr-692/trick-safety-step-de.png),
+[English](screenshots/pr-692/trick-safety-step-en.png), options
+[German](screenshots/pr-692/trick-safety-options-de.png),
+[English](screenshots/pr-692/trick-safety-options-en.png); partner lead
+[German](screenshots/pr-692/partner-lead-step-de.png),
+[English](screenshots/pr-692/partner-lead-step-en.png), options
+[German](screenshots/pr-692/partner-lead-options-de.png),
+[English](screenshots/pr-692/partner-lead-options-en.png); Null suit exposure
+[German](screenshots/pr-692/null-exposure-step-de.png),
+[English](screenshots/pr-692/null-exposure-step-en.png)).
 
 ## Practising from a settled question (#547)
 

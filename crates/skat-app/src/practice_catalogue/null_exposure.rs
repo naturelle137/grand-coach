@@ -240,7 +240,6 @@ mod tests {
                 (suit, lowest, lower)
             );
             assert_eq!(focus_expected(&p.feedback()), Some(answer), "{id}");
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
             // The enumeration of compatible distributions gives the answer.
             let (fewest, most) = enumerate(view, lower);
             let expected = match (fewest, most) {

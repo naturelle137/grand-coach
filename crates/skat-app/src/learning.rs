@@ -714,6 +714,10 @@ impl LearningHistory {
             trick_safety_observation_responses: self
                 .live_observation_counts(crate::LiveKind::TrickSafety),
             live_trick_safety: self.live_trick_safety_summary().map(|r| r.1),
+            partner_lead_observation_responses: self
+                .live_observation_counts(crate::LiveKind::PartnerLead),
+            null_exposure_observation_responses: self
+                .live_observation_counts(crate::LiveKind::NullExposure),
             trumpf_standing_observation_responses: self
                 .live_observation_counts(crate::LiveKind::TrumpfStanding),
             trumpf_left_observation_responses: self
@@ -1052,6 +1056,12 @@ pub struct LearningSummary {
     /// denominators, counts only (#656).
     #[serde(default)]
     pub live_trick_safety: [crate::MechanismCounts; 2],
+    /// Observation responses of live partner-lead questions (#692).
+    #[serde(default)]
+    pub partner_lead_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Null suit-exposure questions (#692).
+    #[serde(default)]
+    pub null_exposure_observation_responses: crate::training::ObservationCounts,
     /// Observation responses of live declarer higher-Trumpf questions (#690).
     #[serde(default)]
     pub trumpf_standing_observation_responses: crate::training::ObservationCounts,
