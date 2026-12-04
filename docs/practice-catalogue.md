@@ -841,6 +841,11 @@ unchanged; the app offers the position as described in the next section.
 
 ## Fresh practice sessions (#587, #642, #653, #654, #655)
 
+When the observation step is enabled, fresh positions offer it after an answer
+whenever their permitted-view analysis names accepted observations. Skip and help
+work as in catalogue sessions. Fresh observation responses are shown but not
+stored; the answer and its score remain in the existing fresh history.
+
 After a settled answer or skip in a catalogue session of one of twenty-one themes
 (`TrainingSession::fresh_position`, adapter `start_fresh_position`), Godot
 offers one fresh position of the same family. It is never forced: the

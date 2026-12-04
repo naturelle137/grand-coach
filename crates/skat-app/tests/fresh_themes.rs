@@ -248,3 +248,69 @@ const PINNED: [&str; 5] = [
     r#"{"NextLead":{"action":{"Play":22}}}"#,
     r#"{"Discard":{"action":{"Discard":8200},"game":{"Farbe":"Pik"},"fact":"OpenSuits"}}"#,
 ];
+
+#[test]
+fn fresh_observation_step_survives_retry_and_next_without_changing_history_format() {
+    for family in [
+        F::TrumpfStanding,
+        F::OpposingTrumpf,
+        F::TrumpfRange,
+        F::PartnerLead,
+        F::NullExposure,
+        F::NextLead,
+        F::RemainingTrumpf,
+    ] {
+        let mut h = LearningHistory::new();
+        let catalogue = settled(family, &mut h).with_observation_step();
+        let mut s = catalogue.fresh_position(&mut h).unwrap();
+        for command in [None, Some(C::Retry), Some(C::Next)] {
+            if let Some(command) = command {
+                s.execute_focus(command, &mut h, true).unwrap();
+            }
+            let source = s.focus_view().unwrap().fresh.unwrap();
+            let position = source.reopen().unwrap();
+            let accepted = position.position().accepted_observations();
+            let expected = focus_expected(&position.position().feedback()).unwrap();
+            s.execute_focus(C::Answer(expected), &mut h, true).unwrap();
+            let answer = h.fresh_entries().last().unwrap().clone();
+            let v = s.focus_view().unwrap();
+            if family == F::RemainingTrumpf {
+                assert!(accepted.is_empty());
+            } else {
+                assert!(!accepted.is_empty(), "{family:?}");
+            }
+            if let Some(&observation) = accepted.first() {
+                assert!(v.observation.unwrap().pending && v.feedback.is_none());
+                s.execute_focus(C::Observe(observation), &mut h, true)
+                    .unwrap();
+                assert!(s.focus_view().unwrap().observation.unwrap().matching);
+            } else {
+                assert!(v.observation.is_none() && v.settled);
+            }
+            assert_eq!(h.fresh_entries().last().unwrap(), &answer);
+            assert!(h.observation_entries().is_empty());
+            assert_eq!(load(&serde_json::to_value(&h).unwrap()).unwrap(), h);
+        }
+    }
+}
+
+#[test]
+fn fresh_proven_void_without_proof_omits_observation() {
+    let mut h = LearningHistory::new();
+    let catalogue = settled(F::ProvenVoid, &mut h).with_observation_step();
+    let mut s = catalogue.fresh_position(&mut h).unwrap();
+    for _ in 0..100 {
+        let source = s.focus_view().unwrap().fresh.unwrap();
+        let position = source.reopen().unwrap();
+        if position.position().accepted_observations().is_empty() {
+            let expected = focus_expected(&position.position().feedback()).unwrap();
+            s.execute_focus(C::Answer(expected), &mut h, true).unwrap();
+            let view = s.focus_view().unwrap();
+            assert!(view.settled && view.feedback.is_some() && view.observation.is_none());
+            return;
+        }
+        s.execute_focus(C::Skip, &mut h, true).unwrap();
+        s.execute_focus(C::Next, &mut h, true).unwrap();
+    }
+    panic!("no deterministic fresh position without a proven void");
+}

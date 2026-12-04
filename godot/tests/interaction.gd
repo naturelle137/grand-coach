@@ -245,6 +245,14 @@ func fresh_side_ass_flow(lang: String) -> void:
 			button.pressed.emit()
 			break
 	focus = JSON.parse_string(table.app.focus_view())
+	assert(focus["observation"]["pending"] and focus["feedback"] == null)
+	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
+		table.get_node("TrainingWindow").position = Vector2i(100, 100)
+		await create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-observation-" + lang + ".png")) == OK)
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	focus = JSON.parse_string(table.app.focus_view())
 	assert(focus["settled"] and focus["feedback"] != null and focus["fresh"] != null)
 	assert(text.text.contains(tr.tr_key("focus-correct" if focus["entry"]["action"]["Answer"]["given"] == focus["entry"]["action"]["Answer"]["expected"] else "focus-incorrect")))
 	table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
@@ -311,6 +319,9 @@ func fresh_themes_flow(lang: String) -> void:
 			assert(not choices.is_empty())
 			choices[0].pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
+		if focus["observation"] != null and focus["observation"]["pending"]:
+			controls.get_node("Skip").pressed.emit()
+			focus = JSON.parse_string(table.app.focus_view())
 		assert(focus["settled"] and focus["entry"]["assisted"] and focus["feedback"] == helped)
 		var answer: Dictionary = focus["entry"]["action"]["Answer"]
 		assert(text.text.contains(tr.tr_key("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
@@ -371,6 +382,9 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		else:
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		view = JSON.parse_string(table.app.focus_view())
+		if view["observation"] != null and view["observation"]["pending"]:
+			table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+			view = JSON.parse_string(table.app.focus_view())
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
 		if family in ["HandStructure", "GameValue"]:
