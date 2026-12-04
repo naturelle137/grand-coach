@@ -1943,6 +1943,7 @@ func hand_value_flow(lang: String) -> void:
 	var shown = dialogue.get_node("Text")
 	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-title")))
 	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-select")))
+	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-intro")))
 	press(table, texts.tr_key("game-grand"))
 	asked = JSON.parse_string(table.app.live_abstich())
 	assert(asked["id"]["asked"] == "Grand" and asked["hand_value"] == null and asked["response"] == null)
