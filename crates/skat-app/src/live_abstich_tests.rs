@@ -2657,7 +2657,9 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
                 && t.cards[i].suit() == v.id.card.suit()
                 && game.beats(v.id.card, t.cards[i], t.cards[i])
         }),
-        crate::LiveKind::PublicReading | crate::LiveKind::FollowSuit => {
+        crate::LiveKind::PublicReading
+        | crate::LiveKind::FollowSuit
+        | crate::LiveKind::TrickNews => {
             unreachable!("no card is named")
         }
         crate::LiveKind::AugenBalance
@@ -5873,5 +5875,294 @@ fn live_partner_lead_compares_with_the_played_trick() {
         assert_eq!(v.kind, crate::LiveKind::PartnerLead);
         assert_eq!(v.evidence.partner_lead, want);
         assert_eq!(v.occurred, Some(v.winner) == v.id.opponent);
+    }
+}
+
+// --- Before a lead: what did the last trick newly prove (#680) --------------
+
+fn open_news(s: &mut Session) {
+    s.execute(Command::StartLiveTrickNews).unwrap();
+}
+/// The answer counted from the shared evidence, written out independently of
+/// the catalogue helper: a seat has news if the trick proved a new void for it
+/// or moved its range beyond its own Trumpf play.
+fn news_seats(news: &skat_analysis::trick_news::TrickNews) -> u8 {
+    news.trumpf
+        .iter()
+        .filter(|t| {
+            let own = u8::from(t.played_trumpf);
+            news.new_voids[t.seat.index()].is_some()
+                || t.after.min != t.before.min.saturating_sub(own)
+                || t.after.max != t.before.max.saturating_sub(own)
+        })
+        .count() as u8
+}
+
+#[test]
+fn live_trick_news_is_presented_on_entry_and_hidden_until_answered() {
+    let mut s = fixture(0, false);
+    let view = s.game.view(Seat::Vorhand);
+    let news = skat_analysis::trick_news::trick_news(&view).unwrap();
+    open_news(&mut s);
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.kind, crate::LiveKind::TrickNews);
+    assert!(!v.unsupported && v.candidates.is_empty());
+    assert!(v.trick_news.is_none() && v.response.is_none());
+    assert_eq!(v.practice_family(), None);
+    let id = v.id.unwrap();
+    assert_eq!(
+        (id.kind, id.opponent, id.target, id.range),
+        (crate::LiveKind::TrickNews, view.declarer, None, None)
+    );
+    // Other answer shapes and impossible counts are refused.
+    for given in [A::Possible, A::Count(3), A::Bounds { min: 0, max: 1 }] {
+        assert_eq!(
+            s.execute(Command::LiveAbstich(id, L::Answer(given))),
+            Err(AppError::StaleLiveAbstich)
+        );
+    }
+    assert_eq!(answer(&mut s, id, A::Count(news_seats(&news))), R::Correct);
+    let shown = s.live_abstich().unwrap();
+    assert_eq!(shown.trick_news, Some(news));
+    assert_eq!(
+        shown.practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::TrickNews)
+    );
+    // Entering again returns to the same settled question; nothing was played
+    // and the placeholder card offers no comparison.
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_news(&mut s);
+    assert_eq!(s.live_abstich().unwrap().id, Some(id));
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Correct));
+    assert_eq!(s.live_abstich_observations().len(), 1);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    assert_eq!(s.game.view(Seat::Vorhand), view);
+    s.execute(Command::Act(Action::Play(id.card))).unwrap();
+    s.run_opponents();
+    assert!(s.live_compare().is_none());
+}
+
+#[test]
+fn live_trick_news_help_skip_return_stale_and_unsupported_modes() {
+    let mut s = fixture(0, false);
+    open_news(&mut s);
+    let id = s.live_abstich().unwrap().id.unwrap();
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.trick_news.is_some() && v.response.is_none());
+    let mut skipped = fixture(0, false);
+    open_news(&mut skipped);
+    let other = skipped.live_abstich().unwrap().id.unwrap();
+    skipped
+        .execute(Command::LiveAbstich(other, L::Skip))
+        .unwrap();
+    let v = skipped.live_abstich().unwrap();
+    assert_eq!(v.response, Some(R::Skipped));
+    assert!(v.trick_news.is_none());
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Help)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // It names nothing: a card, a suit or a range is refused, and so is the
+    // old identity under another entry.
+    open_news(&mut s);
+    let boundary = s.live_abstich().unwrap().boundary;
+    assert_eq!(
+        s.execute(Command::SelectLiveAbstich(boundary, id.card)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // The next decision refuses the old identity.
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Play(id.card))).unwrap();
+    s.run_opponents();
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Help)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // First trick, Null and a card already on the table: the question is not
+    // offered; entry stays available with the decision's default kind.
+    let first = at_position(
+        deal(
+            "CJ SJ HJ DJ CA CT CK CQ SA SK",
+            "C9 C8 C7 HA HT HK DA DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+            "HQ H9",
+        ),
+        vec![
+            Action::Hand,
+            Action::Announce(Announcement::plain(GameType::Farbe(Suit::Kreuz))),
+        ],
+        vec![],
+    );
+    for mut s in [first, null_first_seat(), fixture(1, false)] {
+        let view = s.game.view(human_seat(&s));
+        if view.current_trick.is_empty() && !view.tricks.is_empty() {
+            continue;
+        }
+        open_news(&mut s);
+        let v = s.live_abstich().unwrap();
+        assert_ne!(v.kind, crate::LiveKind::TrickNews);
+        assert!(v.id.is_none() && s.live_abstich_observations().is_empty());
+    }
+}
+
+/// Random Farbspiel and Grand games with the human in every seat; every own
+/// lead after the first trick is asked. 0 is an answer like any other.
+#[test]
+fn live_trick_news_scores_the_shared_evidence_in_random_games() {
+    let (mut seen, mut defender, mut empty) = ([0usize; 3], 0, 0);
+    for seed in 0..60u64 {
+        let game_type = match seed % 5 {
+            0 => GameType::Grand,
+            n => GameType::Farbe(Suit::ALL[n as usize - 1]),
+        };
+        let mut s = Session::new(SessionConfig {
+            kontra_re: false,
+            ..SessionConfig::default()
+        });
+        s.dealer = crate::PlayerId((seed % 3) as u8);
+        let human = crate::PlayerId::HUMAN.seat(s.dealer);
+        s.game = Game::new(seed, RuleConfig { kontra_re: false });
+        let mut step = seed;
+        while !s.game.legal_actions().is_empty() {
+            let legal = s.game.legal_actions();
+            let a = match s.game.phase() {
+                Phase::Reizen if legal.contains(&Action::Bid(23)) && s.game.bid() == 0 => {
+                    Action::Bid(23)
+                }
+                Phase::Reizen => Action::Pass,
+                Phase::SkatAufnahme => Action::Hand,
+                Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+                _ => {
+                    let view = s.game.view(human);
+                    if s.game.current_seat() == Some(human) && legal.len() > 1 {
+                        open_news(&mut s);
+                        let v = s.live_abstich().unwrap();
+                        let lead = view.current_trick.is_empty() && !view.tricks.is_empty();
+                        assert_eq!(v.kind == crate::LiveKind::TrickNews, lead);
+                        if lead {
+                            let news = skat_analysis::trick_news::trick_news(&view).unwrap();
+                            let n = news_seats(&news);
+                            // A void the trick proved only for the viewer is news
+                            // about no other seat.
+                            assert!(!news.is_empty() || n == 0);
+                            empty += usize::from(news.is_empty());
+                            seen[usize::from(n)] += 1;
+                            defender += usize::from(view.declarer != Some(human));
+                            let id = v.id.unwrap();
+                            let wrong = (n + 1) % 3;
+                            assert_eq!(
+                                answer(&mut s, id, A::Count(wrong)),
+                                R::Incorrect,
+                                "seed {seed}"
+                            );
+                            assert_eq!(s.live_abstich().unwrap().trick_news, Some(news));
+                        }
+                        s.execute(Command::CloseLiveAbstich).unwrap();
+                    }
+                    step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                    legal[(step >> 33) as usize % legal.len()]
+                }
+            };
+            if s.game.current_seat() == Some(human) {
+                s.execute(Command::Act(a)).unwrap();
+            } else {
+                s.apply(a).unwrap();
+            }
+        }
+    }
+    assert!(
+        seen.iter().all(|&n| n > 0) && defender > 0 && empty > 0,
+        "{seen:?} {defender} {empty}"
+    );
+}
+
+#[test]
+fn live_trick_news_hidden_substitution_changes_nothing() {
+    let ask = |swapped| {
+        let mut s = fixture(0, swapped);
+        open_news(&mut s);
+        let before = s.live_abstich().unwrap();
+        s.execute(Command::LiveAbstich(before.id.unwrap(), L::Help))
+            .unwrap();
+        (
+            s.game.view(Seat::Vorhand),
+            before,
+            s.live_abstich().unwrap().trick_news,
+        )
+    };
+    let (a, b) = (ask(false), ask(true));
+    assert_eq!(a.0, b.0, "the two deals share the permitted view");
+    assert_eq!(
+        (a.1.kind, a.1.trick_news, a.2),
+        (b.1.kind, b.1.trick_news, b.2)
+    );
+}
+
+#[test]
+fn live_trick_news_persists_with_its_own_denominators_and_migrates() {
+    let mut s = fixture(0, false);
+    let news = skat_analysis::trick_news::trick_news(&s.game.view(Seat::Vorhand)).unwrap();
+    open_news(&mut s);
+    let id = s.live_abstich().unwrap().id.unwrap();
+    answer(&mut s, id, A::Count(news_seats(&news)));
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_trick_news_summary(),
+        h.live_trick_news_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!((c.presented, c.scored, c.correct), (1, 1, 1));
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_follow_suit_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    assert_eq!(reload(&h).summary().live_trick_news[0].presented, 1);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the new kind; older files still load.
+    for older in [8, 21, 27] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(27);
+    assert_eq!(
+        load(&empty).unwrap().live_trick_news_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The placeholder card, the declarer and the answer shape are validated.
+    for (pointer, bad_value) in [
+        (
+            "/live_abstich/0/observation/id/opponent",
+            serde_json::Value::Null,
+        ),
+        (
+            "/live_abstich/0/observation/id/card",
+            serde_json::to_value(c("D7")).unwrap(),
+        ),
+        (
+            "/live_abstich/0/observation/given",
+            serde_json::json!({"Count": 3}),
+        ),
+    ] {
+        let mut bad = value.clone();
+        assert_ne!(bad.pointer(pointer), Some(&bad_value), "{pointer}");
+        *bad.pointer_mut(pointer).unwrap() = bad_value;
+        assert!(load(&bad).is_err(), "{pointer}");
     }
 }
