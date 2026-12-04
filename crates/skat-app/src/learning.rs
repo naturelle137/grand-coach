@@ -714,6 +714,12 @@ impl LearningHistory {
             trick_safety_observation_responses: self
                 .live_observation_counts(crate::LiveKind::TrickSafety),
             live_trick_safety: self.live_trick_safety_summary().map(|r| r.1),
+            trumpf_standing_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrumpfStanding),
+            trumpf_left_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrumpfLeft),
+            trumpf_range_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrumpfRange),
             live_null_exposure: self.live_null_exposure_summary().map(|r| r.1),
             live_augen_target: self.live_augen_target_summary().map(|r| r.1),
             live_public_reading: self.live_public_reading_summary().map(|r| r.1),
@@ -1042,6 +1048,15 @@ pub struct LearningSummary {
     /// denominators, counts only (#656).
     #[serde(default)]
     pub live_trick_safety: [crate::MechanismCounts; 2],
+    /// Observation responses of live declarer higher-Trumpf questions (#690).
+    #[serde(default)]
+    pub trumpf_standing_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live declarer Trumpf-lead questions (#690).
+    #[serde(default)]
+    pub trumpf_left_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live defender Trumpf-range questions (#690).
+    #[serde(default)]
+    pub trumpf_range_observation_responses: crate::training::ObservationCounts,
     /// Live public-reading answers: unaided, then assisted; own denominators,
     /// counts only (#669).
     #[serde(default)]

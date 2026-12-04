@@ -14,6 +14,7 @@ mod registry;
 mod reserved;
 pub(crate) mod trick_news;
 mod trick_safety;
+mod trumpf_observation;
 mod trumpf_range;
 mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
@@ -974,23 +975,38 @@ impl PracticePosition {
             PracticeQuestion::NullStay {
                 action: Action::Play(card),
             } => found.extend(null_defender::observations(self, card)),
-            PracticeQuestion::NullStay { .. }
-            | PracticeQuestion::NullOvertake { .. }
-            | PracticeQuestion::Discard { .. }
-            | PracticeQuestion::Balance { .. }
-            | PracticeQuestion::PartnerLead { .. }
-            | PracticeQuestion::Opposing { .. }
-            | PracticeQuestion::TrickNews { .. }
-            | PracticeQuestion::AugenTarget { .. }
-            | PracticeQuestion::TrumpfStanding { .. }
-            | PracticeQuestion::TrumpfRange { .. }
-            | PracticeQuestion::NullExposure { .. }
-            | PracticeQuestion::PublicReading { .. }
-            | PracticeQuestion::FollowSuit { .. }
-            | PracticeQuestion::TrickSafety { .. }
-            | PracticeQuestion::Consequence { .. }
-            | PracticeQuestion::Structure { .. }
-            | PracticeQuestion::LowestValue { .. } => {}
+            // One arm per variant, so later observation steps edit disjoint lines.
+            PracticeQuestion::NullStay { .. } => {}
+            PracticeQuestion::NullOvertake { .. } => {}
+            PracticeQuestion::Discard { .. } => {}
+            PracticeQuestion::Balance { .. } => {}
+            PracticeQuestion::PartnerLead { .. } => {}
+            PracticeQuestion::Opposing {
+                action: Action::Play(card),
+                ..
+            } if trumpf_left(v, card).is_some() => found.extend(self.trumpf_observations(game)),
+            PracticeQuestion::Opposing { .. } => {}
+            PracticeQuestion::TrickNews { .. } => {}
+            PracticeQuestion::AugenTarget { .. } => {}
+            PracticeQuestion::TrumpfStanding { action }
+                if trumpf_standing::standing(v, action).is_some() =>
+            {
+                found.extend(self.trumpf_observations(game));
+            }
+            PracticeQuestion::TrumpfStanding { .. } => {}
+            PracticeQuestion::TrumpfRange { whose, seat, .. }
+                if TrumpfEvidence::of(v, whose, seat).is_some() =>
+            {
+                found.extend(self.trumpf_observations(game));
+            }
+            PracticeQuestion::TrumpfRange { .. } => {}
+            PracticeQuestion::NullExposure { .. } => {}
+            PracticeQuestion::PublicReading { .. } => {}
+            PracticeQuestion::FollowSuit { .. } => {}
+            PracticeQuestion::TrickSafety { .. } => {}
+            PracticeQuestion::Consequence { .. } => {}
+            PracticeQuestion::Structure { .. } => {}
+            PracticeQuestion::LowestValue { .. } => {}
         }
         let options = self.observation_options();
         let mut out: Vec<Observation> = Vec::new();
@@ -3457,7 +3473,6 @@ mod tests {
             assert_eq!((t.min, t.max), (fewest, most), "{id}");
             assert_eq!(t.none_left, most == 0);
             assert_eq!(focus_answer(&p), Some(bound.count(&t)));
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
 
             // Every distribution of the unseen cards over the two followers
             // (six cards each) and the Skat (two) that respects proven voids.

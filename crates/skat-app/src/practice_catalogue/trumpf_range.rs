@@ -412,7 +412,6 @@ mod tests {
                 crate::focus_expected(&p.feedback()),
                 Some(FocusAnswer::Count(answer))
             );
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
 
             // The enumeration of compatible distributions of the unseen cards.
             let game = view.contract.unwrap().game;
