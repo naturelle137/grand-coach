@@ -280,9 +280,8 @@ and the number of higher Trumpf in the real other two hands, counted from the
 hands with the played cards removed, never leaves the hand-written range and
 reaches both ends of it (0 and 1 in the boundary case, a single value in the
 others). Non-Trumpf cards and non-card actions have no standing. The
-observation step is omitted: the own hand, the Skat and the seen Trumpf
-together are the question, so no single accepted set follows from the
-evidence. No efficacy claim is made.
+[observation step](#observation-step-534) is offered: the Trumpf count, the own
+hand and the played Trumpf. No efficacy claim is made.
 
 A twelfth family, opposing Trumpf (seeds 556-559, revision 1), is the
 declarer's view before a named Trumpf lead in a non-Ouvert Farbspiel or Grand
@@ -308,9 +307,10 @@ recommends no lead.
 The tests check the four pairs of bounds by hand, enumerate every distribution
 of the 14 unseen cards over M (6), H (6) and the Skat (2) that respects the
 proven voids, and replay 300 alternate hidden deals that complete the same
-anchors: view, prompt and feedback are identical. The observation step is
-omitted: the named lead and the tricks are the whole question, so no accepted
-set follows from the evidence. No efficacy claim is made.
+anchors: view, prompt and feedback are identical. The
+[observation step](#observation-step-534) is offered: the Trumpf count, the own
+hand, the played Trumpf and the cards that prove a Trumpf void. No efficacy
+claim is made.
 
 A thirteenth family, Null defender (seeds 560-563, revision 1), is the role
 change of the Null family: the acting seat is a defender of a non-Ouvert Null
@@ -538,9 +538,10 @@ of the unseen cards independently of `skat-analysis` (a Trumpf-void seat gets no
 Trumpf) and replay 300 alternate hidden deals that complete the same anchors:
 the view, prompt and feedback are identical and the real declarer and partner
 Trumpf counts lie inside the computed ranges. Positions whose named seat does
-not hold the asked role have no range. The observation step is omitted: the
-range follows from counting the whole view, so no accepted set follows from one
-named observation. No efficacy claim is made.
+not hold the asked role have no range. The
+[observation step](#observation-step-534) is offered: the Trumpf count, the own
+hand if it holds Trumpf, the played Trumpf and the cards that prove a Trumpf
+void. No efficacy claim is made.
 
 A twentieth family, declarer trick safety (seeds 588-591, revision 1), has the
 declarer in Farbspiel or Grand name one legal own card, leading or playing
@@ -721,19 +722,23 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Next lead | the two table cards and the seat order |
 | Drücken | none: the step is omitted |
 | Augen balance | none: the step is omitted |
-| Higher Trumpf still out | none: the step is omitted |
-| Opposing Trumpf | none: the step is omitted |
+| Higher Trumpf still out | Trumpf count, every played Trumpf, void-proving cards of other seats that failed to follow Trumpf; own hand if it holds Trumpf |
+| Opposing Trumpf | as for higher Trumpf still out |
 | Null defender | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Public reading | none: the step is omitted |
 | Null suit exposure | none: the step is omitted |
 | Last trick news | none: the step is omitted |
 | Follow suit | none: the step is omitted |
 | Partner lead | none: the step is omitted |
-| Trumpf range | none: the step is omitted |
+| Trumpf range | as for higher Trumpf still out |
 | Declarer trick safety | none: the step is omitted |
 | Augen target | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
+
+The three Trumpf-bound families (#690) bound the unseen Trumpf in all other
+hands alike, so the seat order is not among them; outside Null a Bube follows
+Trumpf.
 
 Where this names nothing, the step is omitted and never scored: remaining-Trumpf
 counts, a zero void count, Null, and an empty overtaking result. Tests compare
@@ -750,7 +755,7 @@ without percentages, mastery or efficacy claims.
 
 ### The same step in the live questions (#546)
 
-The Godot live Abstich and partner-overtaking questions
+The Godot live questions
 ([live-abstich](live-abstich.md#observation-step-546)) ask the same step after
 an **unaided** answer. They reuse `Observation` and the derivation above:
 `PracticePosition::live` wraps the question's frozen permitted view and

@@ -1244,6 +1244,32 @@ func augen_flow(lang: String) -> void:
 # The Trumpf-range question before a defender's lead (#668): chosen beside
 # Abstich, a seat role and end of the range named by the learner, a number
 # answered in both languages, with the practice offer.
+# The observation step of an unaided Trumpf-bound answer (#690): bounds hidden
+# until it is settled; the Trumpf count is always among the accepted ones.
+func trumpf_step(table: Node, dialogue: Node, shot: String) -> Dictionary:
+	var texts = table.texts
+	var lang: String = shot.get_slice("-", shot.get_slice_count("-") - 1)
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	var step = abstich["observation"]
+	assert(step != null and step["pending"] and abstich["response"] == null)
+	assert(abstich["trumpf_left"] == null and abstich["trumpf_range"] == null and abstich["trumpf_standing"] == null)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observe-title")))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await shoot_dialogue(table, dialogue, shot)
+	press(table, table._observation_label("TrumpfCount"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(not abstich["observation"]["pending"] and abstich["observation"]["matching"])
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported")))
+	return abstich
+
+# The summary line of one kind's single, matching observation response.
+func trumpf_step_line(table: Node, key: String) -> String:
+	return table.texts.tr_key(key, {"responses": 1, "chosen": 1, "matching": 1, "unaided": 1, "unaided_matching": 1, "skipped": 0})
+
 func trumpf_range_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://interaction-range.cfg"
@@ -1293,7 +1319,8 @@ func trumpf_range_flow(lang: String) -> void:
 	amount.value = 11
 	dialogue.get_node("Buttons/AugenSubmit").pressed.emit()
 	abstich = JSON.parse_string(table.app.live_abstich())
-	assert(abstich["observation"] == null and abstich["response"] != null and abstich["trumpf_range"] != null)
+	abstich = await trumpf_step(table, dialogue, "-trumpf-range-step-" + lang)
+	assert(abstich["response"] != null and abstich["trumpf_range"] != null)
 	var found: Dictionary = abstich["trumpf_range"]
 	var shown: String = dialogue.get_node("Text").text
 	var why := {"whose": asked["whose"], "seat": asked["seat"], "min": int(found["min"]), "max": int(found["max"]), "own": int(found["own"]), "played": int(found["played"]), "unseen": int(found["unseen"])}
@@ -1321,6 +1348,9 @@ func trumpf_range_flow(lang: String) -> void:
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	assert(entry.visible and entry.get_node("TrumpfRange").visible)
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	assert(table.get_node("History/Scroll/Summary").text.contains(trumpf_step_line(table, "godot-learning-trumpf-range-observations")))
+	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-range.cfg", "user://interaction-range-history.json"]:
@@ -1534,6 +1564,7 @@ func trumpf_flow(lang: String) -> void:
 	highest.value = 0
 	press(table, texts.tr_key("godot-trumpf-submit"))
 	abstich = JSON.parse_string(table.app.live_abstich())
+	abstich = await trumpf_step(table, dialogue, "-trumpf-step-" + lang)
 	assert(abstich["response"] != null and abstich["trumpf_left"] != null)
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-trumpf-note")) and not shown.contains("%"))
@@ -1559,6 +1590,9 @@ func trumpf_flow(lang: String) -> void:
 	await check_live_practice(table, abstich, "OpposingTrumpf", lang)
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	assert(table.get_node("History/Scroll/Summary").text.contains(trumpf_step_line(table, "godot-learning-trumpf-observations")))
+	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-trumpf.cfg", "user://interaction-trumpf-history.json"]:
@@ -1902,8 +1936,8 @@ func trumpf_standing_flow(lang: String) -> void:
 		await shoot_dialogue(table, dialogue, "-trumpf-standing-question-" + lang)
 	dialogue.get_node("Buttons").find_child("StandingSubmit", false, false).pressed.emit()
 	abstich = JSON.parse_string(table.app.live_abstich())
-	# No observation names the finding, so the answer settles at once.
-	assert(abstich["observation"] == null and abstich["response"] != null and abstich["trumpf_standing"] != null)
+	abstich = await trumpf_step(table, dialogue, "-trumpf-standing-step-" + lang)
+	assert(abstich["response"] != null and abstich["trumpf_standing"] != null)
 	var found: Dictionary = abstich["trumpf_standing"]
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-live-standing-answer", {"min": int(found["min"]), "max": int(found["max"])})) and not shown.contains("%"))
@@ -1920,6 +1954,7 @@ func trumpf_standing_flow(lang: String) -> void:
 	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
 	var correct := 1 if found["min"] == 1 and found["max"] == 1 else 0
 	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trumpf-standing", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": correct, "other": 1 - correct, "skipped": 0})))
+	assert(table.get_node("History/Scroll/Summary").text.contains(trumpf_step_line(table, "godot-learning-trumpf-standing-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -3430,7 +3465,7 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 4000 if family == "PartnerLead" else 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
-	assert(observed_steps == 6, "proven void, side card, partner overtaking, next lead, Null overtaking and Null defender offer the step; remaining Trumpf does not")
+	assert(observed_steps == 9, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender and the three Trumpf-bound families offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
 	table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 	table.get_node("TrainingWindow/Content/Families/NullDefender").pressed.emit()
@@ -3460,8 +3495,8 @@ func learning_flow(lang: String) -> void:
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-trumpf")))
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-voids")))
 	var observed: Dictionary = rows["observation_responses"]
-	assert(observed["responses"] == 7 and observed["chosen"] == 6 and observed["skipped"] == 1)
-	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 7, "chosen": 6, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
+	assert(observed["responses"] == 10 and observed["chosen"] == 9 and observed["skipped"] == 1)
+	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 10, "chosen": 9, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
 	assert(summary.text.contains(table.texts.tr_key("learning-observed", {"count": int(rows["totals"]["opportunities"]), "attempts": int(rows["attempts"])})))
 	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 		await process_frame

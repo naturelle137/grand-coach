@@ -21,6 +21,7 @@ fn roundtrip(h: &LearningHistory) -> LearningHistory {
 fn reference(id: &str) -> Vec<O> {
     let three = [O::OwnHand, O::TrumpfCount, O::SeatOrder];
     let with = |cards: &[O]| [cards, &three].concat();
+    let bound = |cards: &[O]| [cards, &[O::OwnHand, O::TrumpfCount]].concat();
     match id {
         "proven-void.intro" => vec![c(Kreuz, Ass), c(Kreuz, Bube)],
         "proven-void.changed" => vec![c(Kreuz, Bube), c(Herz, Ass)],
@@ -129,29 +130,12 @@ fn reference(id: &str) -> Vec<O> {
         | "partner-lead.changed"
         | "partner-lead.boundary"
         | "partner-lead.transfer" => vec![],
-        // Higher Trumpf still out: the own hand, the Skat and the seen Trumpf
-        // together are the question; no single accepted set follows.
-        | "trumpf-standing.intro"
-        | "trumpf-standing.changed"
-        | "trumpf-standing.boundary"
-        | "trumpf-standing.transfer" => vec![],
-        // Trumpf range: the range follows from counting, not from one named
-        // observation.
-        | "trumpf-range.intro"
-        | "trumpf-range.changed"
-        | "trumpf-range.boundary"
-        | "trumpf-range.transfer" => vec![],
         // Trick safety: what a later defender holds is the question; the
         // evidence is the unseen cards, so no single accepted set follows.
         | "trick-safety.intro"
         | "trick-safety.changed"
         | "trick-safety.boundary"
         | "trick-safety.transfer" => vec![],
-        // Opposing Trumpf: the named lead and the tricks are the whole question.
-        | "opposing-trumpf.intro"
-        | "opposing-trumpf.changed"
-        | "opposing-trumpf.boundary"
-        | "opposing-trumpf.transfer"
         // Null suit exposure: the own cards and the own discard are the whole question.
         | "null-exposure.intro"
         | "null-exposure.changed"
@@ -180,6 +164,35 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-target.changed"
         | "augen-target.boundary"
         | "augen-target.transfer" => vec![],
+        // The Trumpf-bound families (#690): the Trumpf count, the own hand if
+        // it holds Trumpf, every played Trumpf and the cards of another seat
+        // that failed to follow Trumpf. All hands are bounded alike, so no
+        // seat order.
+        "trumpf-standing.intro"
+        | "trumpf-standing.boundary"
+        // Four side-suit tricks: no Trumpf shown, no Trumpf void.
+        | "opposing-trumpf.intro"
+        | "trumpf-range.intro" => bound(&[]),
+        "trumpf-standing.changed" => bound(&[c(Kreuz, Bube), c(Karo, Bube), c(Pik, Bube)]),
+        // The lead of this first trick was no Trumpf.
+        "trumpf-standing.transfer" => bound(&[c(Pik, Neun)]),
+        // M's Karo 7 on the Kreuz Bube proves the void.
+        "opposing-trumpf.changed" => bound(&[c(Kreuz, Bube), c(Karo, Sieben), c(Karo, Bube)]),
+        // M's two Karo cards on the Pik Ass and Pik 10 prove the void.
+        "opposing-trumpf.boundary" => bound(&[
+            c(Pik, Ass),
+            c(Karo, Sieben),
+            c(Pik, Acht),
+            c(Pik, Zehn),
+            c(Karo, Acht),
+            c(Pik, Sieben),
+        ]),
+        // H's Pik 9 on the Karo Ass proves the void.
+        "opposing-trumpf.transfer" => bound(&[c(Karo, Ass), c(Karo, Sieben), c(Pik, Neun)]),
+        "trumpf-range.changed" => bound(&[c(Kreuz, Bube), c(Karo, Acht), c(Karo, Sieben)]),
+        "trumpf-range.boundary" => bound(&[c(Kreuz, Bube), c(Kreuz, Sieben), c(Pik, Sieben)]),
+        // The viewer holds no Trumpf and none was played.
+        "trumpf-range.transfer" => vec![O::TrumpfCount],
         other => panic!("no reference for {other}"),
     }
 }
