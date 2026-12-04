@@ -34,6 +34,7 @@ func run() -> void:
 		await trick_safety_flow(lang)
 		await trumpf_standing_flow(lang)
 		await hand_value_flow(lang)
+		await live_discard_flow(lang)
 		await public_reading_flow(lang)
 		await follow_suit_flow(lang)
 		await augen_flow(lang)
@@ -774,7 +775,7 @@ func dialogue_buttons(table: Node) -> Array:
 	var buttons := []
 	for node in table.get_node("Layout/Dialogue/Buttons").get_children():
 		if not node.is_queued_for_deletion():
-			buttons.append_array(node.get_children() if node is HBoxContainer else [node])
+			buttons.append_array(node.get_children() if node is HBoxContainer or node is HFlowContainer else [node])
 	return buttons
 
 # A face strip shows exactly `cards` (null = concealed) with the selected deck.
@@ -1987,6 +1988,100 @@ func hand_value_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-hand-value.cfg", "user://interaction-hand-value-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Drücken question (#677): its own entry beside the Drücken dialogue, two
+# marked cards and a game, the two-part answer and the history line; nothing is
+# discarded.
+func live_discard_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-live-discard.cfg"
+	table.learning_path = "user://interaction-live-discard-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.seed_value = 1
+	table._start_series()
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("Layout/Status").text)
+		view = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			continue
+		if view["phase"] == "Druecken" and not view["legal_actions"].is_empty():
+			break
+		if view["legal_actions"].is_empty():
+			table._act("NextGame" if view["can_next_game"] else "EndSeries")
+			continue
+		# Bid and pick up the Skat until the learner declares.
+		var wanted: Array = view["legal_actions"].filter(func(a): return not (a is String and a in ["Pass", "Hand"]))
+		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
+	assert(view["phase"] == "Druecken" and view["hand"].size() == 12)
+	table._show()
+	var start: Button = entry.get_node("Discard")
+	assert(entry.visible and start.visible and entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
+	assert(start.text == texts.tr_key("godot-live-discard-start"))
+	start.pressed.emit()
+	var asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked is Dictionary and asked["kind"] == "Discard" and dialogue.visible and not asked["unsupported"] and asked["id"] == null)
+	var shown = dialogue.get_node("Text")
+	for key in ["godot-live-discard-title", "godot-live-discard-intro", "godot-live-discard-select"]:
+		assert(shown.text.contains(texts.tr_key(key)))
+	var buttons = dialogue.get_node("Buttons")
+	var cards: Array = buttons.find_child("DiscardCards", false, false).get_children()
+	var games = buttons.find_child("DiscardGames", false, false)
+	assert(cards.size() == 12 and games.get_child_count() == 5)
+	assert(games.get_children().all(func(b): return b.disabled))
+	# Two own cards: their Augen and the side suits the other ten leave open.
+	var own: Array = view["hand"].map(func(c): return int(c))
+	var two: Array = [own[0], own[1]]
+	for mark in cards:
+		if two.has(mark.name.trim_prefix("DiscardCard").to_int()):
+			mark.button_pressed = true
+	assert(games.get_children().all(func(b): return not b.disabled))
+	var augen := 0
+	for card in two:
+		augen += [0, 0, 0, 10, 2, 3, 4, 11][card % 8]
+	var open: Array = [0, 1, 2, 3].filter(func(suit): return not own.any(func(c): return not two.has(c) and c / 8 == suit and c % 8 != 4))
+	press(table, texts.tr_key("game-grand"))
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["id"]["asked"] == "Grand" and int(asked["id"]["discard"]) == (1 << two[0]) | (1 << two[1]))
+	assert(asked["discard"] == null and asked["response"] == null)
+	assert(shown.text.contains(texts.tr_key("godot-live-discard-question", {"game": texts.tr_key("game-grand"), "first": table._card(mini(two[0], two[1])), "second": table._card(maxi(two[0], two[1]))})))
+	var amount: SpinBox = buttons.find_child("DiscardAugen", false, false)
+	var empty: SpinBox = buttons.find_child("DiscardOpen", false, false)
+	assert(amount.accessibility_name == texts.tr_key("godot-live-discard-augen-amount") and amount.max_value == 22)
+	assert(empty.accessibility_name == texts.tr_key("godot-live-discard-open-amount") and empty.max_value == 4)
+	amount.value = augen
+	empty.value = open.size()
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		await shoot_dialogue(table, dialogue, "-live-discard-question-" + lang)
+	buttons.find_child("DiscardSubmit", false, false).pressed.emit()
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["observation"] == null and asked["response"] == "Correct", str(asked))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(shown.text.contains(texts.tr_key("godot-live-discard-title")) and shown.text.contains(texts.tr_key("godot-live-discard-yours")))
+		assert(shown.text.contains(texts.tr_key("godot-live-discard-augen", {"game": texts.tr_key("game-grand"), "augen": augen})))
+	assert(shown.text.contains(texts.tr_key("godot-live-discard-correct")))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		await shoot_dialogue(table, dialogue, "-live-discard-" + lang)
+	await check_live_practice(table, asked, "Druecken", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	assert(JSON.parse_string(table.app.view())["legal_actions"] == view["legal_actions"])
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-discard", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1, "other": 0, "skipped": 0})))
+	table.get_node("History").hide()
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-live-discard.cfg", "user://interaction-live-discard-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 

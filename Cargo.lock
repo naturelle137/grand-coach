@@ -4032,7 +4032,9 @@ dependencies = [
  "godot",
  "serde",
  "serde_json",
+ "skat-analysis",
  "skat-app",
+ "skat-core",
 ]
 
 [[package]]

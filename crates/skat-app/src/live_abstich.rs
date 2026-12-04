@@ -9,6 +9,7 @@ use skat_analysis::mechanism::{
     null_overtake, null_stay_under, trumpf_left,
 };
 use skat_analysis::partner_takes::{PartnerTakes, partner_takes};
+use skat_analysis::preplay::{DiscardEffect, discard_effect};
 use skat_analysis::trick_news::{TrickNews, trick_news};
 use skat_analysis::trick_safety::{Safety, TrickSafety, trick_safety};
 
@@ -18,11 +19,12 @@ use skat_analysis::null_exposure::{Exposure, SuitExposure, null_low_lead_exposur
 use skat_analysis::public_reading::{Following, public_following};
 use skat_analysis::standing::Standing;
 use skat_analysis::trump_standing::outstanding_higher_trump;
-use skat_core::{GameType, Rank, Suit};
+use skat_core::{CardSet, GameType, Rank, Suit};
 
 use crate::practice_catalogue::{
-    FollowEvidence, Observation, PracticeFeedback, PracticePosition, PublicEvidence, RangeBound,
-    RangeSeat, TargetSide, TrumpfEvidence, follow_evidence, public_evidence, seats_with_news,
+    DiscardFact, FollowEvidence, Observation, PracticeFeedback, PracticePosition, PublicEvidence,
+    RangeBound, RangeSeat, TargetSide, TrumpfEvidence, follow_evidence, public_evidence,
+    seats_with_news,
 };
 use crate::training::{ObservationCounts, ObservationResponse, ObservationView};
 use crate::{
@@ -101,6 +103,11 @@ pub enum LiveKind {
     /// the game in `asked`; its card is the first own card and means nothing,
     /// `opponent` is the viewer's seat.
     HandValue,
+    /// What a hypothetical two-card discard fixes for a named Farbspiel or
+    /// Grand, at the viewer's own Drücken decision (format 30). The identity
+    /// names the game in `asked` and the two cards in `discard`; its card is
+    /// the first own card and means nothing, `opponent` is the viewer's seat.
+    Discard,
 }
 
 /// The shared answer of a live Spitzen and game-value question (#676).
@@ -179,10 +186,23 @@ pub struct LiveAbstichId {
     /// kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<LiveRange>,
-    /// Asked game of a Spitzen and game-value question; absent for every
-    /// other kind.
+    /// Asked game of a Spitzen and game-value or a Drücken question; absent
+    /// for every other kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<GameType>,
+    /// The two cards of a Drücken question; absent for every other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discard: Option<CardSet>,
+}
+
+/// The asked game of a question before card play and, at Drücken, the two
+/// hypothetically discarded cards.
+type Asked = (GameType, Option<CardSet>);
+
+impl LiveAbstichId {
+    fn asked_pair(&self) -> Option<Asked> {
+        self.asked.map(|game| (game, self.discard))
+    }
 }
 
 /// Shared evidence of one question: a possible/certain Abstich, or (question
@@ -234,6 +254,9 @@ pub(crate) enum Proof {
     TrickNews(TrickNews, Seat),
     /// Spitzen and lowest value of the asked game, and the viewer's seat.
     HandValue(LiveHandValue, Seat),
+    /// Augen of the two cards, side suits left without a card, and the
+    /// viewer's seat (the full effect is recomputed for display).
+    Discard(u8, u8, Seat),
 }
 
 /// The Augen the own side still lacks after the card (#569). For the declarer
@@ -293,6 +316,7 @@ impl Proof {
             Proof::Higher(_, declarer) => declarer,
             Proof::TrickNews(_, declarer) => declarer,
             Proof::HandValue(_, viewer) => viewer,
+            Proof::Discard(_, _, viewer) => viewer,
         }
     }
 }
@@ -421,6 +445,16 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
                     .expect("validated hand-value identity names a game");
             return PracticePosition::live_spitzen(o.provenance.clone(), game);
         }
+        LiveKind::Discard => {
+            let (game, cards) = asked_discard(o.id.asked_pair())
+                .expect("validated Drücken identity names a discard");
+            return PracticePosition::live_discard(
+                o.provenance.clone(),
+                cards,
+                game,
+                DiscardFact::Augen,
+            );
+        }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
 }
@@ -468,7 +502,8 @@ impl LiveAbstichObservation {
                         MechanismResponse::Incorrect
                     }
                 }
-                (FocusAnswer::HandValue { .. }, Some(proof @ Proof::HandValue(..))) => {
+                (FocusAnswer::HandValue { .. }, Some(proof @ Proof::HandValue(..)))
+                | (FocusAnswer::Discard { .. }, Some(proof @ Proof::Discard(..))) => {
                     if given == expected(proof) {
                         MechanismResponse::Correct
                     } else {
@@ -515,10 +550,11 @@ impl LiveAbstichObservation {
             || v.tricks.len() > 10
             || v.bidding.len() > crate::MAX_RECORDING_ACTIONS
             || v.legal_actions.len()
-                > if self.id.kind == LiveKind::HandValue {
-                    64
-                } else {
-                    12
+                > match self.id.kind {
+                    LiveKind::HandValue => 64,
+                    // Every pair of the twelve cards.
+                    LiveKind::Discard => 66,
+                    _ => 12,
                 }
             || v.own_skat.is_some()
                 != (v.declarer == Some(v.seat) && v.contract.is_some_and(|c| !c.hand))
@@ -526,14 +562,15 @@ impl LiveAbstichObservation {
             || !eligible_for(v, self.id.kind)
             || if suit_question(self.id.kind) {
                 self.id.card != suit_marker(self.id.card.suit()) || self.id.opponent.is_none()
-            } else if self.id.kind == LiveKind::HandValue {
+            } else if preplay_question(self.id.kind) {
                 false
             } else {
                 !v.legal_actions.contains(&Action::Play(self.id.card))
             }
             || self.id.target.is_some() != (self.id.kind == LiveKind::AugenTarget)
             || self.id.range.is_some() != (self.id.kind == LiveKind::TrumpfRange)
-            || self.id.asked.is_some() != (self.id.kind == LiveKind::HandValue)
+            || self.id.asked.is_some() != preplay_question(self.id.kind)
+            || self.id.discard.is_some() != (self.id.kind == LiveKind::Discard)
             || (placeholder_card(self.id.kind)
                 && placeholder(v, self.id.kind) != Some(self.id.card))
             || self.given.is_some_and(|g| !answer_allowed(self.id.kind, g))
@@ -548,7 +585,7 @@ impl LiveAbstichObservation {
             self.id.opponent,
             self.id.target,
             self.id.range,
-            self.id.asked,
+            self.id.asked_pair(),
         )
         .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
         let null = v.contract.is_some_and(|c| c.game == crate::GameType::Null);
@@ -610,6 +647,10 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
         },
         null_exposure: match proof {
             Proof::NullExposure(..) => suit_exposure(&o.provenance, o.id.card),
+            _ => None,
+        },
+        discard: match proof {
+            Proof::Discard(..) => discard_evidence(&o.provenance, o.id.asked_pair()),
             _ => None,
         },
         hand_value: match proof {
@@ -681,6 +722,7 @@ pub(crate) fn replay_question(
             target: None,
             range: None,
             asked: None,
+            discard: None,
         },
         provenance: view.clone(),
         evidence: Some(evidence),
@@ -756,6 +798,10 @@ fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
         (LiveKind::HandValue, FocusAnswer::HandValue { spitzen, .. }) => {
             (1..=11).contains(&spitzen)
         }
+        // Two cards hold at most 22 Augen; Grand has four side suits.
+        (LiveKind::Discard, FocusAnswer::Discard { augen, open_suits }) => {
+            augen <= 22 && open_suits <= 4
+        }
         // A hand holds at most 11 Trumpf: four Buben and seven suit cards.
         (LiveKind::TrumpfRange, FocusAnswer::Count(n)) => n <= 11,
         // There are two other seats.
@@ -766,12 +812,17 @@ fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
             | LiveKind::TrumpfStanding
             | LiveKind::TrumpfLeft
             | LiveKind::TrumpfRange
-            | LiveKind::HandValue,
+            | LiveKind::HandValue
+            | LiveKind::Discard,
             _,
         )
-        | (_, FocusAnswer::Count(_) | FocusAnswer::Bounds { .. } | FocusAnswer::HandValue { .. }) => {
-            false
-        }
+        | (
+            _,
+            FocusAnswer::Count(_)
+            | FocusAnswer::Bounds { .. }
+            | FocusAnswer::HandValue { .. }
+            | FocusAnswer::Discard { .. },
+        ) => false,
         (LiveKind::NextLead, _) | (_, FocusAnswer::NextLead(_)) => false,
         (_, g) => matches!(
             g,
@@ -804,19 +855,64 @@ fn bidding_seat(v: &PlayerView) -> bool {
         && !v.legal_actions.is_empty()
 }
 
+/// The permitted view of the own Drücken decision: the twelve own cards after
+/// picking up the Skat, no contract yet and only discards to choose from.
+fn discard_provenance(v: &PlayerView) -> bool {
+    v.hand.len() == 12
+        && v.contract.is_none()
+        && v.hand_game == Some(false)
+        && v.own_skat.is_none()
+        && v.result.is_none()
+        && v.tricks.is_empty()
+        && v.current_trick.is_empty()
+        && v.legal_actions
+            .iter()
+            .all(|a| matches!(a, Action::Discard(c) if c.len() == 2 && c.is_subset(v.hand)))
+}
+
+/// The human declarer's own Drücken decision (#677).
+fn discard_seat(v: &PlayerView) -> bool {
+    v.phase == Phase::Druecken
+        && v.current_seat == Some(v.seat)
+        && v.declarer == Some(v.seat)
+        && v.declarer_cards.is_none()
+        && !v.legal_actions.is_empty()
+}
+
 /// Whether the decision can carry a question of `kind`: the Reizen question
-/// at a bidding decision, every other kind in card play.
+/// at a bidding decision, the Drücken question at the own discard, every other
+/// kind in card play.
 fn eligible_for(v: &PlayerView, kind: LiveKind) -> bool {
-    if kind == LiveKind::HandValue {
-        bidding_seat(v)
-    } else {
-        eligible(v)
+    match kind {
+        LiveKind::HandValue => bidding_seat(v),
+        LiveKind::Discard => discard_seat(v),
+        _ => eligible(v),
     }
+}
+
+/// Kinds asked before card play: their identity names a game in `asked`.
+fn preplay_question(kind: LiveKind) -> bool {
+    matches!(kind, LiveKind::HandValue | LiveKind::Discard)
+}
+
+/// The named game and cards of a Drücken question.
+fn asked_discard(asked: Option<Asked>) -> Option<(GameType, CardSet)> {
+    let (game, cards) = asked?;
+    Some((game, cards?))
+}
+
+/// The shared effect of the named discard, as in the catalogue family.
+fn discard_evidence(v: &PlayerView, asked: Option<Asked>) -> Option<DiscardEffect> {
+    let (game, cards) = asked_discard(asked)?;
+    discard_effect(v, game, cards)
 }
 
 fn valid_provenance(v: &PlayerView) -> bool {
     if v.phase == Phase::Reizen {
         return bidding_provenance(v);
+    }
+    if v.phase == Phase::Druecken {
+        return discard_provenance(v);
     }
     let Some(contract) = v.contract else {
         return false;
@@ -922,6 +1018,7 @@ fn asks(v: &PlayerView, kind: LiveKind) -> bool {
         LiveKind::TrumpfStanding => trumpf_lead_seat(v),
         LiveKind::PartnerLead => lead_seat(v),
         LiveKind::HandValue => bidding_seat(v),
+        LiveKind::Discard => discard_seat(v),
         _ => question_kind(v, None) == kind,
     }
 }
@@ -965,13 +1062,17 @@ fn range_evidence(v: &PlayerView, range: Option<LiveRange>) -> Option<TrumpfEvid
 fn placeholder_card(kind: LiveKind) -> bool {
     matches!(
         kind,
-        LiveKind::AugenTarget | LiveKind::TrumpfRange | LiveKind::TrickNews | LiveKind::HandValue
+        LiveKind::AugenTarget
+            | LiveKind::TrumpfRange
+            | LiveKind::TrickNews
+            | LiveKind::HandValue
+            | LiveKind::Discard
     )
 }
-/// The identity card of a question that names none: the first own card at
-/// Reizen, the first legal one in card play.
+/// The identity card of a question that names none: the first own card before
+/// card play, the first legal one in card play.
 fn placeholder(v: &PlayerView, kind: LiveKind) -> Option<Card> {
-    if kind == LiveKind::HandValue {
+    if preplay_question(kind) {
         v.hand.iter().next()
     } else {
         first_legal(v)
@@ -1106,13 +1207,17 @@ fn deduction(
     named: Option<Seat>,
     target: Option<LiveTarget>,
     range: Option<LiveRange>,
-    asked: Option<GameType>,
+    asked: Option<Asked>,
 ) -> Option<Proof> {
+    if kind == LiveKind::Discard {
+        return discard_evidence(v, asked)
+            .map(|e| Proof::Discard(e.augen, e.open_suits.len() as u8, v.seat));
+    }
     if kind == LiveKind::HandValue {
         // The `hand-structure` evaluator of the catalogue, from the same view.
         let PracticeFeedback::Structure {
             structure: Some(s), ..
-        } = PracticePosition::live_spitzen(v.clone(), asked?).feedback()
+        } = PracticePosition::live_spitzen(v.clone(), asked?.0).feedback()
         else {
             return None;
         };
@@ -1214,6 +1319,7 @@ fn bounds_of(s: Standing) -> FocusAnswer {
 }
 fn expected(p: Proof) -> FocusAnswer {
     match p {
+        Proof::Discard(augen, open_suits, _) => FocusAnswer::Discard { augen, open_suits },
         Proof::HandValue(e, _) => FocusAnswer::HandValue {
             mit: e.mit,
             spitzen: e.spitzen,
@@ -1308,6 +1414,7 @@ impl LiveAbstichView {
             LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
             LiveKind::TrickNews => PracticeFamily::TrickNews,
             LiveKind::HandValue => PracticeFamily::HandStructure,
+            LiveKind::Discard => PracticeFamily::Druecken,
         })
     }
 }
@@ -1360,6 +1467,8 @@ pub struct LiveEvidence {
     pub trick_news: Option<TrickNews>,
     /// Spitzen and lowest value of the asked game at Reizen.
     pub hand_value: Option<LiveHandValue>,
+    /// What the hypothetical discard fixes for the asked game.
+    pub discard: Option<DiscardEffect>,
 }
 
 /// An optional look back at the trick a settled live question was about
@@ -1445,6 +1554,9 @@ pub struct LiveAbstichView {
     /// Spitzen and lowest value of the asked game at Reizen, revealed like
     /// `evidence`.
     pub hand_value: Option<LiveHandValue>,
+    /// What the hypothetical discard of the Drücken question fixes, revealed
+    /// like `evidence`.
+    pub discard: Option<DiscardEffect>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -1607,6 +1719,10 @@ impl Session {
                     Some(Proof::HandValue(e, _)) => Some(e),
                     _ => None,
                 }),
+            discard: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .filter(|o| matches!(o.evidence, Some(Proof::Discard(..))))
+                .and_then(|o| discard_evidence(&o.provenance, o.id.asked_pair())),
             response: o_shown
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -1684,7 +1800,10 @@ impl Session {
             Proof::NullOvertake(..) => t.winner != o.provenance.seat,
             // A count has no occurrence to compare with the trick (#569).
             // No card is named, so none is compared (#669, #586).
-            Proof::PublicReading(..) | Proof::FollowSuit(..) | Proof::HandValue(..) => return None,
+            Proof::PublicReading(..)
+            | Proof::FollowSuit(..)
+            | Proof::HandValue(..)
+            | Proof::Discard(..) => return None,
             Proof::Augen(..)
             | Proof::AugenTarget(..)
             | Proof::Higher(..)
@@ -1930,7 +2049,31 @@ impl Session {
                     && game != GameType::Null
             })
             .ok_or(crate::AppError::StaleLiveAbstich)?;
-        self.select_live(boundary, card, None, None, None, Some(game))
+        self.select_live(boundary, card, None, None, None, Some((game, None)))
+    }
+    /// Open the question about a hypothetical discard at the own Drücken
+    /// decision (#677).
+    pub(crate) fn start_live_discard(&mut self) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::Discard);
+        Ok(events)
+    }
+    /// Name the Farbspiel or Grand and the two own cards of the opened Drücken
+    /// question. Nothing is discarded.
+    pub(crate) fn select_live_discard(
+        &mut self,
+        boundary: (u64, u32, usize),
+        game: GameType,
+        cards: CardSet,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let view = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
+        let card = placeholder(&view, LiveKind::Discard)
+            .filter(|_| {
+                question_kind(&view, self.live_abstich.chosen) == LiveKind::Discard
+                    && discard_effect(&view, game, cards).is_some()
+            })
+            .ok_or(crate::AppError::StaleLiveAbstich)?;
+        self.select_live(boundary, card, None, None, None, Some((game, Some(cards))))
     }
     pub(crate) fn select_live_abstich(
         &mut self,
@@ -1954,7 +2097,7 @@ impl Session {
         named: Option<Seat>,
         target: Option<LiveTarget>,
         range: Option<LiveRange>,
-        asked: Option<GameType>,
+        asked: Option<Asked>,
     ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
         let kind = question_kind(
             &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
@@ -1971,7 +2114,8 @@ impl Session {
         }
         if let Some(i) = self.live_abstich.observations.iter().position(|o| {
             let id = o.id;
-            (id.card, id.kind, id.target, id.range, id.asked) == (card, kind, target, range, asked)
+            (id.card, id.kind, id.target, id.range, id.asked_pair())
+                == (card, kind, target, range, asked)
                 && named.is_none_or(|s| id.opponent == Some(s))
         }) {
             self.live_abstich.selected = Some(i);
@@ -1992,7 +2136,8 @@ impl Session {
                 kind,
                 target,
                 range,
-                asked,
+                asked: asked.map(|a| a.0),
+                discard: asked.and_then(|a| a.1),
             };
             self.live_abstich.selected = Some(self.live_abstich.observations.len());
             self.live_abstich.observations.push(LiveAbstichObservation {
@@ -2386,6 +2531,10 @@ impl LearningHistory {
     pub fn live_hand_value_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::HandValue)
     }
+    /// The Drücken discard observations with their own denominators.
+    pub fn live_discard_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::Discard)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -2435,6 +2584,7 @@ mod practice_offer_tests {
                 target: None,
                 range: None,
                 asked: None,
+                discard: None,
             }),
             unsupported: false,
             evidence: None,
@@ -2455,6 +2605,7 @@ mod practice_offer_tests {
             trumpf_standing: None,
             trick_news: None,
             hand_value: None,
+            discard: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,

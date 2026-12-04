@@ -47,8 +47,9 @@
 //! kind; format 24 adds the declarer's Trumpf-lead kind; format 25 adds the live
 //! follow-suit kind; format 26 adds the declarer's higher-Trumpf kind; format 27
 //! adds the partner-lead kind; format 28 adds the live trick-news kind; format
-//! 29 adds the live Spitzen and game-value kind of the learner's Reizen decision
-//! (older files migrate unchanged); the next save writes version 29.
+//! 29 adds the live Spitzen and game-value kind of the learner's Reizen
+//! decision; format 30 adds the live discard kind of the learner's Drücken
+//! decision (older files migrate unchanged); the next save writes version 30.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -68,7 +69,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 29;
+pub const LEARNING_FORMAT: u32 = 30;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -104,6 +105,7 @@ const fn first_live_format(kind: LiveKind) -> u32 {
         K::PartnerLead => 27,
         K::TrickNews => 28,
         K::HandValue => 29,
+        K::Discard => 30,
     }
 }
 
@@ -720,6 +722,7 @@ impl LearningHistory {
             live_public_reading: self.live_public_reading_summary().map(|r| r.1),
             live_trumpf_standing: self.live_trumpf_standing_summary().map(|r| r.1),
             live_hand_value: self.live_hand_value_summary().map(|r| r.1),
+            live_discard: self.live_discard_summary().map(|r| r.1),
             live_trumpf_range: self.live_trumpf_range_summary().map(|r| r.1),
             live_follow_suit: self.live_follow_suit_summary().map(|r| r.1),
             live_trick_news: self.live_trick_news_summary().map(|r| r.1),
@@ -1054,6 +1057,10 @@ pub struct LearningSummary {
     /// own denominators, counts only (#676).
     #[serde(default)]
     pub live_hand_value: [crate::MechanismCounts; 2],
+    /// Live discard answers at Drücken: unaided, then assisted; own
+    /// denominators, counts only (#677).
+    #[serde(default)]
+    pub live_discard: [crate::MechanismCounts; 2],
     /// Live Null suit-exposure answers: unaided, then assisted; own
     /// denominators, counts only (#658).
     #[serde(default)]
