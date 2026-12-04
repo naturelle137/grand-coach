@@ -529,7 +529,7 @@ screenshots: [German](screenshots/pr-680/trick-news-de.png),
 
 ## Which Spitzen and which game value at Reizen? (#676)
 
-`LiveKind::HandValue` is the one live question before card play: at the
+`LiveKind::HandValue` is a live question before card play: at the
 learner's own Reizen decision (bid, hold or pass offered) of an ordinary
 closed-display series. The learner picks a Farbspiel or Grand and answers its
 Spitzen ("mit" or "ohne" and the number) and the lowest game value without
@@ -564,6 +564,46 @@ persistence and migration), `crates/gui-godot/tests/adapter.rs` and
 `godot/tests/interaction.gd` `hand_value_flow` (German and English;
 screenshots: [German](screenshots/issue-676/hand-value-de.png),
 [English](screenshots/issue-676/hand-value-en.png)).
+
+## What does a discard leave behind at Drücken? (#677)
+
+`LiveKind::Discard` is asked at the human declarer's own Drücken decision after
+picking up the Skat (never in a Hand game) of an ordinary closed-display series.
+The learner marks two of the twelve own cards as a hypothetical discard, picks a
+Farbspiel or Grand, and answers the Augen of the two cards (they count for the
+declarer, ISkO 5.7) and the number of side suits of that game in which the other
+ten cards hold no card, as `FocusAnswer::Discard`. Both must match. The facts are
+those of `skat_analysis::preplay::discard_effect`, as in the Drücken catalogue
+family: Buben and the Trumpf suit are no side-suit cards, Grand has four side
+suits, and the feedback names the open ones. No discard and no game is
+recommended; the answer chooses no contract, every discard stays legal and the
+real one stays the learner's.
+
+Entry is `Command::StartLiveDiscard`, a separate button beside the Drücken
+dialogue, then `SelectLiveDiscard(boundary, game, cards)`; Null and anything but
+two own cards are refused. The identity names the game in `asked` and the cards
+in `discard`; its card is the first own card and means nothing, and its target is
+the viewer's own seat. Each game and discard is its own opportunity. Help, skip,
+return, stale-command refusal and privacy are those above; the view holds the
+twelve own cards and the public bidding. No catalogue observation names the
+finding, so the observation step is omitted, and there is no played-trick
+comparison. At Reizen and in card play the entry opens the default question;
+every other kind, practice, training and open display stay unsupported at
+Drücken. The practice offer after settlement is the `Druecken` family.
+
+History format 31 adds the kind with its own summary
+(`LearningHistory::live_discard_summary`, `LearningSummary::live_discard`) and
+denominators; older files migrate unchanged and cannot contain the kind. egui
+offers no entry.
+
+It is checked in `live_abstich_tests.rs` (`live_discard_*`: hand-written answers
+including a Bube-only discard and Grand, all 66 discards in every Farbspiel and
+Grand against the shared function, help/skip/return/stale, hidden-deal
+substitution, modes, persistence and migration), `crates/gui-godot/tests/adapter.rs`
+(`live_discard_feedback_equals_discard_effect_for_every_game_type`) and
+`godot/tests/interaction.gd` `live_discard_flow` (German and English;
+screenshots: [German](screenshots/issue-677/live-discard-de.png),
+[English](screenshots/issue-677/live-discard-en.png)).
 
 ## Looking back at the played trick (#558)
 

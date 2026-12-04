@@ -47,6 +47,10 @@ var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
 var FOCUS_FAMILIES := {}
 var discard_selection: Array[int] = []
+# The hypothetical discard of the live Drücken question (#677), apart from the
+# real one, and the decision it belongs to.
+var live_discard_selection: Array[int] = []
+var live_discard_boundary := ""
 var display_scale := 1.0
 var augen_held := false
 var augen_game := ""
@@ -190,6 +194,7 @@ func _ready() -> void:
 	$Layout/DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	$Layout/DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
 	$Layout/DialogueEntry/HandValue.pressed.connect(_act.bind("StartLiveHandValue"))
+	$Layout/DialogueEntry/Discard.pressed.connect(_act.bind("StartLiveDiscard"))
 	$Layout/DialogueEntry/Augen.pressed.connect(_act.bind("StartLiveAugen"))
 	$Layout/DialogueEntry/Safety.pressed.connect(_act.bind("StartLiveTrickSafety"))
 	$Layout/DialogueEntry/PartnerLead.pressed.connect(_act.bind("StartLivePartnerLead"))
@@ -1108,6 +1113,10 @@ func _history() -> void:
 		var safety_live: Dictionary = summary["live_trick_safety"][row[0]]
 		if safety_live["presented"] > 0:
 			lines.append(texts.tr_key("godot-learning-trick-safety", {"kind": texts.tr_key(row[1]), "presented": int(safety_live["presented"]), "answered": int(safety_live["answered"]), "correct": int(safety_live["correct"]), "other": int(safety_live["overstated"]) + int(safety_live["denied"]) + int(safety_live["false_presence"]) + int(safety_live["understated"]), "skipped": int(safety_live["skipped"])}))
+	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
+		var discard_live: Dictionary = summary["live_discard"][row[0]]
+		if discard_live["presented"] > 0:
+			lines.append(texts.tr_key("godot-learning-discard", {"kind": texts.tr_key(row[1]), "presented": int(discard_live["presented"]), "answered": int(discard_live["answered"]), "correct": int(discard_live["correct"]), "other": int(discard_live["incorrect"]), "skipped": int(discard_live["skipped"])}))
 	for row in [[0, "focus-unaided"], [1, "live-abstich-assisted"]]:
 		var value_live: Dictionary = summary["live_hand_value"][row[0]]
 		if value_live["presented"] > 0:
@@ -3041,6 +3050,8 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 		and not view["contract"]["ouvert"] and view["current_trick"].size() == 2
 	$Layout/DialogueEntry/HandValue.text = texts.tr_key("godot-live-hand-value-start")
 	$Layout/DialogueEntry/HandValue.visible = view["phase"] == "Reizen"
+	$Layout/DialogueEntry/Discard.text = texts.tr_key("godot-live-discard-start")
+	$Layout/DialogueEntry/Discard.visible = view["phase"] == "Druecken"
 	$Layout/DialogueEntry/Augen.text = texts.tr_key("godot-augen-start")
 	$Layout/DialogueEntry/Augen.visible = last_seat
 	$Layout/DialogueEntry/Safety.text = texts.tr_key("godot-trick-safety-start")
@@ -3791,7 +3802,11 @@ func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes
 		if info["seat"] == identity["opponent"]:
 			player = int(info["player"])
 	var card := {"card": _card(int(identity["card"]))}
-	if kind == "HandValue":
+	if kind == "Discard":
+		var two := _mask_list(int(identity["discard"]))
+		lines.append(texts.tr_key("godot-live-discard-question", {"game": _game_name(identity["asked"]), "first": _card(two[0]), "second": _card(two[1])}))
+		if notes: lines.append(texts.tr_key("godot-live-discard-note"))
+	elif kind == "HandValue":
 		lines.append(texts.tr_key("godot-live-hand-value-question", {"game": _game_name(identity["asked"])}))
 		if notes: lines.append(texts.tr_key("godot-live-hand-value-note"))
 	elif kind == "TrumpfLeft":
@@ -3847,6 +3862,8 @@ func _question_lines(kind: String, identity: Dictionary, view: Dictionary, notes
 	return lines
 
 func _response_key(kind: String, response: Variant) -> String:
+	if kind == "Discard" and str(response) in ["Correct", "Incorrect"]:
+		return "godot-live-discard-correct" if str(response) == "Correct" else "godot-live-discard-other"
 	if kind == "HandValue" and str(response) in ["Correct", "Incorrect"]:
 		return "godot-live-hand-value-correct" if str(response) == "Correct" else "godot-live-hand-value-other"
 	if kind == "TrumpfStanding" and str(response) in ["Correct", "Incorrect"]:
@@ -3933,6 +3950,12 @@ func _evidence_lines(abstich: Dictionary, identity: Variant) -> Array[String]:
 		lines.append(texts.tr_key({"Absent": "godot-live-safety-absent", "Possible": "godot-live-safety-possible", "Certain": "godot-live-safety-certain"}[safety["any"]]))
 		lines.append(texts.tr_key("godot-live-safety-facets", {"higher": texts.tr_key(facets[str(safety["higher"])]), "trumping": texts.tr_key(facets[str(safety["trumping"])])}))
 		lines.append(texts.tr_key("godot-focus-safety-note-after"))
+	var put = abstich.get("discard")
+	if put != null:
+		var open: Array = put["open_suits"].map(func(s): return _suit_name(SUITS[s]))
+		lines.append(texts.tr_key("godot-live-discard-augen", {"game": _game_name(put["game"]), "augen": int(put["augen"])}))
+		lines.append(texts.tr_key("godot-live-discard-open", {"count": open.size(), "suits": ", ".join(open)}) if not open.is_empty() else texts.tr_key("godot-live-discard-open-none"))
+		lines.append(texts.tr_key("godot-live-discard-yours"))
 	var worth = abstich.get("hand_value")
 	if worth != null:
 		lines.append(texts.tr_key("godot-live-hand-value-answer", {"game": _game_name(worth["game"]),
@@ -4009,6 +4032,59 @@ func _toggle_compare() -> void:
 	compare_open = not compare_open
 	_show()
 
+# The cards of a card-set mask, in index order.
+func _mask_list(mask: int) -> Array[int]:
+	var cards: Array[int] = []
+	for i in range(32):
+		if mask & (1 << i):
+			cards.append(i)
+	return cards
+
+# The Drücken question (#677): two of the twelve own cards as a hypothetical
+# discard and a game. Marking a card changes nothing; choosing a game with two
+# marked cards asks the question. The real discard stays on the table below.
+func _discard_choices(abstich: Dictionary, identity: Variant, view: Dictionary) -> void:
+	var boundary := JSON.stringify(abstich["boundary"])
+	if boundary != live_discard_boundary:
+		live_discard_boundary = boundary
+		live_discard_selection.clear()
+	var cards := HFlowContainer.new()
+	cards.name = "DiscardCards"
+	$Layout/Dialogue/Buttons.add_child(cards)
+	var games := HFlowContainer.new()
+	games.name = "DiscardGames"
+	$Layout/Dialogue/Buttons.add_child(games)
+	var ready := func():
+		for button in games.get_children():
+			button.disabled = live_discard_selection.size() != 2
+	for card in view["hand"]:
+		var index := int(card)
+		var mark := Button.new()
+		mark.name = "DiscardCard%d" % index
+		mark.icon = _face(index)
+		mark.add_theme_constant_override("icon_max_width", 44)
+		mark.text = _card(index)
+		mark.toggle_mode = true
+		mark.button_pressed = live_discard_selection.has(index)
+		mark.toggled.connect(func(on):
+			live_discard_selection.erase(index)
+			if on:
+				live_discard_selection.append(index)
+			ready.call())
+		cards.add_child(mark)
+	for game in [{"Farbe": "Kreuz"}, {"Farbe": "Pik"}, {"Farbe": "Herz"}, {"Farbe": "Karo"}, "Grand"]:
+		var button := Button.new()
+		button.text = _game_name(game)
+		button.toggle_mode = identity != null and _game_name(identity["asked"]) == _game_name(game)
+		button.button_pressed = button.toggle_mode
+		button.pressed.connect(func():
+			var mask := 0
+			for index in live_discard_selection:
+				mask |= 1 << index
+			_act({"SelectLiveDiscard": [abstich["boundary"], game, mask]}))
+		games.add_child(button)
+	ready.call()
+
 # A labelled count of at most ten (the Trumpf above any card) in the dialogue.
 func _count_box(id: String, key: String) -> SpinBox:
 	var box := SpinBox.new()
@@ -4035,12 +4111,17 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 	var asks_trumpf: bool = abstich["kind"] == "TrumpfLeft"
 	var asks_range: bool = abstich["kind"] == "TrumpfRange"
 	var asks_value: bool = abstich["kind"] == "HandValue"
+	var asks_discard: bool = abstich["kind"] == "Discard"
 	var asks_news: bool = abstich["kind"] == "TrickNews"
-	var lines: Array[String] = [texts.tr_key("godot-live-hand-value-title" if asks_value else "godot-live-news-title" if asks_news else "godot-partner-lead-title" if asks_partner_lead else "godot-live-standing-title" if asks_standing else "godot-trumpf-title" if asks_trumpf else "godot-live-range-title" if asks_range else "godot-live-reading-title" if asks_reading else "godot-live-follow-title" if asks_follow else "godot-live-target-title" if asks_target else "godot-trick-safety-title" if asks_safety else "godot-live-null-exposure-title" if asks_exposure else "godot-augen-title" if asks_augen else "godot-null-stay-title" if asks_stay else "godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("godot-live-hand-value-intro" if asks_value else "live-abstich-note")]
+	var lines: Array[String] = [texts.tr_key("godot-live-discard-title" if asks_discard else "godot-live-hand-value-title" if asks_value else "godot-live-news-title" if asks_news else "godot-partner-lead-title" if asks_partner_lead else "godot-live-standing-title" if asks_standing else "godot-trumpf-title" if asks_trumpf else "godot-live-range-title" if asks_range else "godot-live-reading-title" if asks_reading else "godot-live-follow-title" if asks_follow else "godot-live-target-title" if asks_target else "godot-trick-safety-title" if asks_safety else "godot-live-null-exposure-title" if asks_exposure else "godot-augen-title" if asks_augen else "godot-null-stay-title" if asks_stay else "godot-null-overtake-title" if asks_null else "godot-next-lead-title" if asks_lead else ("godot-overtake-title" if partner else "live-abstich-title")), texts.tr_key("godot-live-discard-intro" if asks_discard else "godot-live-hand-value-intro" if asks_value else "live-abstich-note")]
 	var identity = abstich["id"]
 	if abstich["unsupported"]:
 		lines.append(texts.tr_key("live-abstich-unsupported"))
-	if asks_value:
+	if asks_discard:
+		if not abstich["unsupported"] or identity != null:
+			lines.append(texts.tr_key("godot-live-discard-select"))
+			_discard_choices(abstich, identity, view)
+	elif asks_value:
 		if not abstich["unsupported"] or identity != null:
 			lines.append(texts.tr_key("godot-live-hand-value-select"))
 			for game in [{"Farbe": "Kreuz"}, {"Farbe": "Pik"}, {"Farbe": "Herz"}, {"Farbe": "Karo"}, "Grand"]:
@@ -4096,7 +4177,17 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		for option in step["options"]:
 			_dialogue_button(_observation_label(option), {"LiveAbstich": [identity, {"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}]})
 	if identity != null and identity["opponent"] != null and response == null and not observing:
-		if asks_value:
+		if asks_discard:
+			var augen := _count_box("DiscardAugen", "godot-live-discard-augen-amount")
+			augen.max_value = 22
+			var open := _count_box("DiscardOpen", "godot-live-discard-open-amount")
+			open.max_value = 4
+			var send := Button.new()
+			send.name = "DiscardSubmit"
+			send.text = texts.tr_key("godot-live-discard-submit")
+			send.pressed.connect(func(): _act({"LiveAbstich": [identity, {"Answer": {"Discard": {"augen": int(augen.value), "open_suits": int(open.value)}}}]}))
+			$Layout/Dialogue/Buttons.add_child(send)
+		elif asks_value:
 			var held := OptionButton.new()
 			held.name = "HandValueHeld"
 			held.accessibility_name = texts.tr_key("godot-live-hand-value-held")

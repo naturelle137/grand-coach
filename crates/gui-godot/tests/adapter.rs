@@ -1214,6 +1214,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::TrickNews => PracticeFamily::TrickNews,
                 skat_app::LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
                 skat_app::LiveKind::HandValue => PracticeFamily::HandStructure,
+                skat_app::LiveKind::Discard => PracticeFamily::Druecken,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -4280,4 +4281,141 @@ fn live_hand_value_feedback_follows_the_spitzen_rule_for_every_suit_and_grand() 
             serde_json::from_str(&adapter.learning_summary_json()).unwrap();
         assert_eq!(summary["live_hand_value"][0]["correct"], 5);
     }
+}
+
+/// The declarer's Drücken view with exactly `twelve` own cards; the rest of
+/// the deal is arbitrary and never part of the view's discard facts.
+fn druecken_view(twelve: skat_app::CardSet) -> skat_app::PlayerView {
+    use skat_app::{Action, CardSet, Deal, RuleConfig, Seat};
+    let first = |set: CardSet, n: usize| -> CardSet { set.iter().take(n).collect() };
+    let own = first(twelve, 10);
+    let rest = CardSet::ALL - twelve;
+    let middle = first(rest, 10);
+    let deal = Deal::new([own, middle, rest - middle], twelve - own).unwrap();
+    let mut game = skat_core::Game::from_deal(deal, RuleConfig { kontra_re: false });
+    for action in [
+        Action::Bid(18),
+        Action::Hold,
+        Action::Pass,
+        Action::Pass,
+        Action::TakeSkat,
+    ] {
+        game.apply(action).unwrap();
+    }
+    let view = game.view(Seat::Vorhand);
+    assert_eq!(view.hand, twelve);
+    view
+}
+
+#[test]
+fn live_discard_feedback_equals_discard_effect_for_every_game_type() {
+    use skat_analysis::preplay::discard_effect;
+    use skat_app::{
+        Card, CardSet, FocusAnswer, GameType, LiveAbstichAction, LiveKind, MechanismResponse,
+        Phase, Rank, Suit,
+    };
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveDiscard).unwrap(),
+        "\"StartLiveDiscard\""
+    );
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    let games = [
+        GameType::Farbe(Suit::Kreuz),
+        GameType::Farbe(Suit::Pik),
+        GameType::Farbe(Suit::Herz),
+        GameType::Farbe(Suit::Karo),
+        GameType::Grand,
+    ];
+    let buben = |v: &TableView| -> Vec<Card> {
+        v.hand
+            .iter()
+            .copied()
+            .filter(|c| c.rank() == Rank::Bube)
+            .collect()
+    };
+    // A fixed series seed whose declarer holds two Buben to discard.
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        let v = s.view();
+        v.phase == Phase::Druecken && buben(&v).len() >= 2
+    });
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-discard"));
+    let permitted = view(&adapter);
+    assert_eq!(
+        (permitted.phase, permitted.hand.len()),
+        (Phase::Druecken, 12)
+    );
+    let twelve: CardSet = permitted.hand.iter().copied().collect();
+    let reference = druecken_view(twelve);
+    let jacks = buben(&permitted);
+    let mut sorted = permitted.hand.clone();
+    sorted.sort_by_key(|c| (c.augen(), c.index()));
+    // Only Buben, the two lowest and the two highest cards by Augen.
+    let discards = [
+        [jacks[0], jacks[1]],
+        [sorted[0], sorted[1]],
+        [sorted[10], sorted[11]],
+    ];
+    adapter
+        .execute_json(&command(Command::StartLiveDiscard))
+        .unwrap();
+    let q = open(&adapter);
+    assert!(q.kind == LiveKind::Discard && !q.unsupported && q.id.is_none());
+    for (i, two) in discards.into_iter().enumerate() {
+        let two: CardSet = two.into_iter().collect();
+        for game in games {
+            adapter
+                .execute_json(&command(Command::SelectLiveDiscard(q.boundary, game, two)))
+                .unwrap();
+            let selected = open(&adapter);
+            assert!(selected.discard.is_none() && selected.response.is_none());
+            let effect = discard_effect(&reference, game, two).unwrap();
+            if i == 0 {
+                // Buben are Trumpf: discarding them fills or opens no side
+                // suit, so the open ones are those the hand lacks anyway.
+                let lacking = Suit::ALL
+                    .into_iter()
+                    .filter(|&s| game != GameType::Farbe(s))
+                    .filter(|&s| {
+                        !permitted
+                            .hand
+                            .iter()
+                            .any(|c| c.suit() == s && c.rank() != Rank::Bube)
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!((effect.augen, &effect.open_suits), (4, &lacking));
+            }
+            let given = FocusAnswer::Discard {
+                augen: effect.augen,
+                open_suits: effect.open_suits.len() as u8,
+            };
+            adapter
+                .execute_json(&command(Command::LiveAbstich(
+                    selected.id.unwrap(),
+                    LiveAbstichAction::Answer(given),
+                )))
+                .unwrap();
+            let settled = open(&adapter);
+            assert_eq!(
+                settled.response,
+                Some(MechanismResponse::Correct),
+                "{game:?}"
+            );
+            assert_eq!(settled.discard, Some(effect));
+            assert_eq!(
+                adapter.live_practice_family_json(),
+                Some("\"Druecken\"".to_string())
+            );
+        }
+    }
+    let after = view(&adapter);
+    assert_eq!(after.legal_actions, permitted.legal_actions);
+    assert_eq!(after.hand, permitted.hand);
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_discard"][0]["correct"], 15);
 }
