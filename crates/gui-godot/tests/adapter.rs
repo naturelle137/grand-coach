@@ -1212,6 +1212,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::TrumpfRange => PracticeFamily::TrumpfRange,
                 skat_app::LiveKind::FollowSuit => PracticeFamily::FollowSuit,
                 skat_app::LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
+                skat_app::LiveKind::HandValue => PracticeFamily::HandStructure,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));

@@ -305,6 +305,16 @@ pub fn structures(view: &PlayerView) -> Vec<Structure> {
         .collect()
 }
 
+impl Structure {
+    /// The lowest value level of the game with [`Structure::spitzen`]:
+    /// Spitzen and game only, no Hand, Schneider, Schwarz or Ouvert (ISkO
+    /// 5.1). An unknown Skat is not used and can change the Spitzen.
+    pub fn own_value(&self) -> u16 {
+        let base = self.game.base_value().expect("suit or Grand");
+        base * (u16::from(self.spitzen.count) + 1)
+    }
+}
+
 /// The game values of each game type, in the order Kreuz, Pik, Herz,
 /// Karo, Grand, Null, for the contracts still possible; empty outside
 /// bidder and declarer decisions before card play.

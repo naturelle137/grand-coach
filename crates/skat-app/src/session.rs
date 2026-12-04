@@ -326,6 +326,11 @@ pub enum Command {
     SelectLiveTrumpfRange((u64, u32, usize), crate::LiveRange),
     /// Enter the Trumpf question at a declarer lead instead of the default one.
     StartLiveTrumpf,
+    /// Enter the Spitzen and game-value question at an own Reizen decision.
+    StartLiveHandValue,
+    /// Name the Farbspiel or Grand of the Reizen question; echoes the
+    /// decision boundary.
+    SelectLiveHandValue((u64, u32, usize), skat_core::GameType),
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1067,6 +1072,10 @@ impl Session {
                 return self.select_live_trumpf_range(boundary, range);
             }
             Command::StartLiveTrumpf => return self.start_live_trumpf(),
+            Command::StartLiveHandValue => return self.start_live_hand_value(),
+            Command::SelectLiveHandValue(boundary, game) => {
+                return self.select_live_hand_value(boundary, game);
+            }
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1155,6 +1164,8 @@ impl Session {
             | Command::StartLiveTrumpfRange
             | Command::SelectLiveTrumpfRange(..)
             | Command::StartLiveTrumpf
+            | Command::StartLiveHandValue
+            | Command::SelectLiveHandValue(..)
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),
