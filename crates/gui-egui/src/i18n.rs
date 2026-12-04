@@ -475,6 +475,7 @@ mod tests {
                     "trumping",
                     "held",
                     "spitzen",
+                    "second",
                 ] {
                     args.set(name, "x");
                 }

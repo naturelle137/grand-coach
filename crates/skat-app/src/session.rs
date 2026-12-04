@@ -334,6 +334,11 @@ pub enum Command {
     /// Name the Farbspiel or Grand of the Reizen question; echoes the
     /// decision boundary.
     SelectLiveHandValue((u64, u32, usize), skat_core::GameType),
+    /// Enter the discard question at the own Drücken decision.
+    StartLiveDiscard,
+    /// Name the Farbspiel or Grand and two own cards of the Drücken question;
+    /// echoes the decision boundary. Nothing is discarded.
+    SelectLiveDiscard((u64, u32, usize), skat_core::GameType, skat_core::CardSet),
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1080,6 +1085,10 @@ impl Session {
             Command::SelectLiveHandValue(boundary, game) => {
                 return self.select_live_hand_value(boundary, game);
             }
+            Command::StartLiveDiscard => return self.start_live_discard(),
+            Command::SelectLiveDiscard(boundary, game, cards) => {
+                return self.select_live_discard(boundary, game, cards);
+            }
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1171,6 +1180,8 @@ impl Session {
             | Command::StartLiveTrumpf
             | Command::StartLiveHandValue
             | Command::SelectLiveHandValue(..)
+            | Command::StartLiveDiscard
+            | Command::SelectLiveDiscard(..)
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),

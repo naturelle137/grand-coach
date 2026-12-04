@@ -114,7 +114,7 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
         assert!(load(&old).is_none());
     }
     // Formats 17 and 18 read the #642 families, but not those of format 19
-    // or 31.
+    // or 32.
     for (families, loads) in [(&THEMES[..5], true), (&THEMES[5..], false)] {
         for &(family, _) in families {
             let mut h = LearningHistory::new();

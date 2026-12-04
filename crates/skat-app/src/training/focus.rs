@@ -74,6 +74,14 @@ pub enum FocusAnswer {
         /// Lowest game value without Hand, Schneider, Schwarz or Ouvert.
         value: u16,
     },
+    /// Augen of two discarded cards and the side suits of a named game left
+    /// without a card; only the live Drücken question asks for it.
+    Discard {
+        /// Augen of the two cards.
+        augen: u8,
+        /// Number of side suits without a non-Bube card among the other ten.
+        open_suits: u8,
+    },
     /// At least one permitted hidden distribution, but not every one.
     Possible,
     /// Every permitted hidden distribution has this narrow mechanism.
@@ -540,6 +548,7 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
                 | FocusAnswer::NextLead(_)
                 | FocusAnswer::Bounds { .. }
                 | FocusAnswer::HandValue { .. }
+                | FocusAnswer::Discard { .. }
         ),
     }
 }

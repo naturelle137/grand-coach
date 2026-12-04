@@ -19,6 +19,11 @@ serde_json.workspace = true
 fluent-bundle = "0.16"
 godot = { version = "=0.5.5", default-features = false, features = ["api-4-4"] }
 
+[dev-dependencies]
+# Reference values for adapter tests only; the adapter itself uses skat-app.
+skat-analysis.workspace = true
+skat-core.workspace = true
+
 # gdext's entry point needs one `unsafe impl`; everything else stays safe.
 [lints.rust]
 unsafe_code = "deny"
