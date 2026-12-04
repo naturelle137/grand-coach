@@ -3134,11 +3134,16 @@ fn live_null_exposure_persists_with_its_own_denominators_and_migrates() {
     let id = select_exposure(&mut s, c("H8"));
     s.execute(Command::LiveAbstich(id, L::Answer(A::Possible)))
         .unwrap();
-    // No observation names the finding: the answer settles at once.
-    assert!(s.live_abstich().unwrap().observation.is_none());
+    // The step (#692): the finding stays hidden until it is settled.
+    let v = s.live_abstich().unwrap();
+    assert!(v.response.is_none() && v.null_exposure.is_none() && step_view(&s).pending);
+    observe(&mut s, id, Observation::OwnHand).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.response.is_some() && v.null_exposure.is_some() && step_view(&s).matching);
     let id = select_exposure(&mut s, c("C7"));
     s.execute(Command::LiveAbstich(id, L::Answer(A::Certain)))
         .unwrap();
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
     let id = select_exposure(&mut s, c("D8"));
     s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
     select_exposure(&mut s, c("S7"));
@@ -3161,6 +3166,11 @@ fn live_null_exposure_persists_with_its_own_denominators_and_migrates() {
         assert_eq!(other[0].1.presented, 0);
     }
     assert_eq!(reload(&h).summary().live_null_exposure[0].presented, 4);
+    let steps = reload(&h).summary().null_exposure_observation_responses;
+    assert_eq!(
+        (steps.responses, steps.chosen, steps.matching, steps.skipped),
+        (2, 1, 1, 1)
+    );
     let value = serde_json::to_value(&h).unwrap();
     assert_eq!(value["format"], crate::LEARNING_FORMAT);
     let load = |v: &serde_json::Value| {
@@ -5803,7 +5813,14 @@ fn live_partner_lead_persists_with_its_own_denominators_and_migrates() {
     let cards = lead_cards(&s);
     let id = pick(&mut s, cards[0]);
     let right = partner_answer(enumerated_partner(&s, cards[0]).unwrap());
-    assert_eq!(answer(&mut s, id, right), R::Correct);
+    s.execute(Command::LiveAbstich(id, L::Answer(right)))
+        .unwrap();
+    // The step (#692): the class stays hidden until it is settled.
+    let v = s.live_abstich().unwrap();
+    assert!(v.response.is_none() && v.partner_lead.is_none() && step_view(&s).pending);
+    observe(&mut s, id, Observation::SeatOrder).unwrap();
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Correct));
+    assert!(step_view(&s).matching);
     let id = pick(&mut s, cards[1]);
     s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
     pick(&mut s, cards[2]);
@@ -5829,6 +5846,9 @@ fn live_partner_lead_persists_with_its_own_denominators_and_migrates() {
     let summary = reload(&h).summary();
     assert_eq!(summary.live_partner_lead[0].presented, 3);
     assert_eq!(summary.live_next_lead[0].presented, 0);
+    let steps = summary.partner_lead_observation_responses;
+    assert_eq!((steps.responses, steps.chosen, steps.matching), (1, 1, 1));
+    assert_eq!(summary.trick_safety_observation_responses.responses, 0);
     let value = serde_json::to_value(&h).unwrap();
     assert_eq!(value["format"], crate::LEARNING_FORMAT);
     let load = |v: &serde_json::Value| {

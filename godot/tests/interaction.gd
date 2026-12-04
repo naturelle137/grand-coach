@@ -1090,7 +1090,8 @@ func null_exposure_flow(lang: String) -> void:
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-null-exposure-note")))
 	press(table, texts.tr_key("godot-live-null-exposure-possible"))
 	abstich = JSON.parse_string(table.app.live_abstich())
-	assert(abstich["observation"] == null and abstich["response"] != null and abstich["null_exposure"] != null)
+	abstich = await live_step(table, dialogue, "-null-exposure-step-" + lang, "OwnHand")
+	assert(abstich["response"] != null and abstich["null_exposure"] != null)
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-focus-null-exposure-limit")) and not shown.contains("%"))
 	if abstich["response"] != "Correct":
@@ -1109,6 +1110,7 @@ func null_exposure_flow(lang: String) -> void:
 	await check_live_practice(table, abstich, "NullExposure", lang)
 	table._history()
 	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-null-exposure", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if abstich["response"] == "Correct" else 0, "other": 0 if abstich["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-null-exposure-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -1244,15 +1246,16 @@ func augen_flow(lang: String) -> void:
 # The Trumpf-range question before a defender's lead (#668): chosen beside
 # Abstich, a seat role and end of the range named by the learner, a number
 # answered in both languages, with the practice offer.
-# The observation step of an unaided Trumpf-bound answer (#690): bounds hidden
-# until it is settled; the Trumpf count is always among the accepted ones.
-func trumpf_step(table: Node, dialogue: Node, shot: String) -> Dictionary:
+# The observation step of an unaided live answer (#690, #692): the finding is
+# hidden until it is settled; `choice` is always among the accepted ones.
+func live_step(table: Node, dialogue: Node, shot: String, choice: String = "TrumpfCount") -> Dictionary:
 	var texts = table.texts
 	var lang: String = shot.get_slice("-", shot.get_slice_count("-") - 1)
 	var abstich = JSON.parse_string(table.app.live_abstich())
 	var step = abstich["observation"]
 	assert(step != null and step["pending"] and abstich["response"] == null)
-	assert(abstich["trumpf_left"] == null and abstich["trumpf_range"] == null and abstich["trumpf_standing"] == null)
+	for finding in ["trumpf_left", "trumpf_range", "trumpf_standing", "trick_safety", "partner_lead", "null_exposure"]:
+		assert(abstich[finding] == null, finding)
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
@@ -1260,14 +1263,14 @@ func trumpf_step(table: Node, dialogue: Node, shot: String) -> Dictionary:
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		table.get_node("TrainingWindow").hide()
 		await shoot_dialogue(table, dialogue, shot)
-	press(table, table._observation_label("TrumpfCount"))
+	press(table, table._observation_label(choice))
 	abstich = JSON.parse_string(table.app.live_abstich())
 	assert(not abstich["observation"]["pending"] and abstich["observation"]["matching"])
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported")))
 	return abstich
 
 # The summary line of one kind's single, matching observation response.
-func trumpf_step_line(table: Node, key: String) -> String:
+func step_line(table: Node, key: String) -> String:
 	return table.texts.tr_key(key, {"responses": 1, "chosen": 1, "matching": 1, "unaided": 1, "unaided_matching": 1, "skipped": 0})
 
 func trumpf_range_flow(lang: String) -> void:
@@ -1319,7 +1322,7 @@ func trumpf_range_flow(lang: String) -> void:
 	amount.value = 11
 	dialogue.get_node("Buttons/AugenSubmit").pressed.emit()
 	abstich = JSON.parse_string(table.app.live_abstich())
-	abstich = await trumpf_step(table, dialogue, "-trumpf-range-step-" + lang)
+	abstich = await live_step(table, dialogue, "-trumpf-range-step-" + lang)
 	assert(abstich["response"] != null and abstich["trumpf_range"] != null)
 	var found: Dictionary = abstich["trumpf_range"]
 	var shown: String = dialogue.get_node("Text").text
@@ -1349,7 +1352,7 @@ func trumpf_range_flow(lang: String) -> void:
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	assert(entry.visible and entry.get_node("TrumpfRange").visible)
 	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(trumpf_step_line(table, "godot-learning-trumpf-range-observations")))
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-range-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -1564,7 +1567,7 @@ func trumpf_flow(lang: String) -> void:
 	highest.value = 0
 	press(table, texts.tr_key("godot-trumpf-submit"))
 	abstich = JSON.parse_string(table.app.live_abstich())
-	abstich = await trumpf_step(table, dialogue, "-trumpf-step-" + lang)
+	abstich = await live_step(table, dialogue, "-trumpf-step-" + lang)
 	assert(abstich["response"] != null and abstich["trumpf_left"] != null)
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-trumpf-note")) and not shown.contains("%"))
@@ -1591,7 +1594,7 @@ func trumpf_flow(lang: String) -> void:
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(trumpf_step_line(table, "godot-learning-trumpf-observations")))
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -1662,8 +1665,8 @@ func trick_safety_flow(lang: String) -> void:
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-safety-note")))
 	press(table, texts.tr_key("godot-live-safety-possible"))
 	abstich = JSON.parse_string(table.app.live_abstich())
-	# No observation names the finding, so the answer settles at once.
-	assert(abstich["observation"] == null and abstich["response"] != null and abstich["trick_safety"] != null)
+	abstich = await live_step(table, dialogue, "-trick-safety-step-" + lang, "SeatOrder")
+	assert(abstich["response"] != null and abstich["trick_safety"] != null)
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-focus-safety-note-after")) and not shown.contains("%"))
 	for other in ["de", "en", lang]:
@@ -1687,6 +1690,9 @@ func trick_safety_flow(lang: String) -> void:
 	await check_live_practice(table, abstich, "TrickSafety", lang)
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trick-safety-observations")))
+	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-safety.cfg", "user://interaction-safety-history.json"]:
@@ -1936,7 +1942,7 @@ func trumpf_standing_flow(lang: String) -> void:
 		await shoot_dialogue(table, dialogue, "-trumpf-standing-question-" + lang)
 	dialogue.get_node("Buttons").find_child("StandingSubmit", false, false).pressed.emit()
 	abstich = JSON.parse_string(table.app.live_abstich())
-	abstich = await trumpf_step(table, dialogue, "-trumpf-standing-step-" + lang)
+	abstich = await live_step(table, dialogue, "-trumpf-standing-step-" + lang)
 	assert(abstich["response"] != null and abstich["trumpf_standing"] != null)
 	var found: Dictionary = abstich["trumpf_standing"]
 	var shown: String = dialogue.get_node("Text").text
@@ -1954,7 +1960,7 @@ func trumpf_standing_flow(lang: String) -> void:
 	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
 	var correct := 1 if found["min"] == 1 and found["max"] == 1 else 0
 	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trumpf-standing", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": correct, "other": 1 - correct, "skipped": 0})))
-	assert(table.get_node("History/Scroll/Summary").text.contains(trumpf_step_line(table, "godot-learning-trumpf-standing-observations")))
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-standing-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -2195,7 +2201,8 @@ func partner_lead_flow(lang: String) -> void:
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-partner-lead-prompt-note")))
 	press(table, texts.tr_key("godot-focus-partner-lead-possible"))
 	abstich = JSON.parse_string(table.app.live_abstich())
-	assert(abstich["observation"] == null and abstich["response"] != null and abstich["partner_lead"] != null)
+	abstich = await live_step(table, dialogue, "-partner-lead-step-" + lang, "SeatOrder")
+	assert(abstich["response"] != null and abstich["partner_lead"] != null)
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-focus-partner-lead-note")) and not shown.contains("%"))
 	for other in ["de", "en", lang]:
@@ -2219,6 +2226,9 @@ func partner_lead_flow(lang: String) -> void:
 	await check_live_practice(table, abstich, "PartnerLead", lang)
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-partner-lead-observations")))
+	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-partner-lead.cfg", "user://interaction-partner-lead-history.json"]:
@@ -3396,7 +3406,7 @@ func learning_flow(lang: String) -> void:
 		if family == "PartnerLead":
 			var takes: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(takes["given"] == "Certain" and takes["given"] == takes["expected"] and focus["feedback"]["PartnerLead"] == "Certain")
-			assert(focus["observation"] == null and text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-certain")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-note")))
+			assert(focus["observation"]["response"] != null and text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-certain")) and text.text.contains(table.texts.tr_key("godot-focus-partner-lead-note")))
 			assert(not text.text.contains(table.texts.tr_key("godot-focus-partner-lead-absent")))
 		if family == "Druecken":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-druecken-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
@@ -3465,7 +3475,7 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 4000 if family == "PartnerLead" else 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
-	assert(observed_steps == 9, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender and the three Trumpf-bound families offer the step; remaining Trumpf does not")
+	assert(observed_steps == 12, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender, the three Trumpf-bound and the three beat-or-hold families offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
 	table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 	table.get_node("TrainingWindow/Content/Families/NullDefender").pressed.emit()
@@ -3495,8 +3505,8 @@ func learning_flow(lang: String) -> void:
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-trumpf")))
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-voids")))
 	var observed: Dictionary = rows["observation_responses"]
-	assert(observed["responses"] == 10 and observed["chosen"] == 9 and observed["skipped"] == 1)
-	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 10, "chosen": 9, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
+	assert(observed["responses"] == 13 and observed["chosen"] == 12 and observed["skipped"] == 1)
+	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 13, "chosen": 12, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
 	assert(summary.text.contains(table.texts.tr_key("learning-observed", {"count": int(rows["totals"]["opportunities"]), "attempts": int(rows["attempts"])})))
 	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 		await process_frame

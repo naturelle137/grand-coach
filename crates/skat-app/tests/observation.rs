@@ -123,24 +123,53 @@ fn reference(id: &str) -> Vec<O> {
         | "augen-balance.intro"
         | "augen-balance.changed"
         | "augen-balance.boundary"
-        | "augen-balance.transfer"
-        // Partner lead: the unseen cards, voids and the Skat decide the class,
-        // not a table card; no accepted set follows from the evidence.
-        | "partner-lead.intro"
-        | "partner-lead.changed"
-        | "partner-lead.boundary"
-        | "partner-lead.transfer" => vec![],
-        // Trick safety: what a later defender holds is the question; the
-        // evidence is the unseen cards, so no single accepted set follows.
-        | "trick-safety.intro"
-        | "trick-safety.changed"
-        | "trick-safety.boundary"
-        | "trick-safety.transfer" => vec![],
-        // Null suit exposure: the own cards and the own discard are the whole question.
-        | "null-exposure.intro"
+        | "augen-balance.transfer" => vec![],
+        // The beat-or-hold families (#692): seat order, the own hand when it
+        // holds the led class, the played and void-proving cards of the class
+        // and, where Trumpf is part of the answer, the Trumpf count and every
+        // played Trumpf. No tricks yet; a side suit, so no table card.
+        "trick-safety.intro" | "trick-safety.changed" => with(&[]),
+        // Only a higher Karo is asked about: Trumpf is left aside.
+        "trick-safety.boundary" => vec![O::OwnHand, O::SeatOrder],
+        // The Pik 7 led to the current trick.
+        "trick-safety.transfer" => with(&[c(Pik, Sieben)]),
+        // Kreuz lead: the second trick showed three Kreuz, nobody void.
+        "partner-lead.intro" => with(&[c(Kreuz, Zehn), c(Kreuz, Neun), c(Kreuz, Sieben)]),
+        // H's Kreuz König on the Karo Dame proves H has no Trumpf.
+        "partner-lead.changed" => with(&[
+            c(Karo, Zehn),
+            c(Karo, Ass),
+            c(Kreuz, Bube),
+            c(Karo, Dame),
+            c(Karo, Neun),
+            c(Kreuz, Koenig),
+        ]),
+        // H's Herz 9 on the Pik König proves H has no Trumpf.
+        "partner-lead.boundary" => with(&[
+            c(Karo, Bube),
+            c(Herz, Bube),
+            c(Pik, Ass),
+            c(Pik, Dame),
+            c(Pik, Acht),
+            c(Kreuz, Bube),
+            c(Pik, Koenig),
+            c(Herz, Neun),
+            c(Pik, Neun),
+        ]),
+        // H's Kreuz König on the Herz Bube proves H has no Trumpf.
+        "partner-lead.transfer" => with(&[
+            c(Herz, Zehn),
+            c(Herz, Ass),
+            c(Pik, Bube),
+            c(Herz, Bube),
+            c(Kreuz, Koenig),
+            c(Kreuz, Bube),
+        ]),
+        // Before the first lead: no table card and no Trumpf in Null.
+        "null-exposure.intro"
         | "null-exposure.changed"
         | "null-exposure.boundary"
-        | "null-exposure.transfer" => vec![],
+        | "null-exposure.transfer" => vec![O::OwnHand, O::SeatOrder],
         // Public reading: the played cards, the seat order and the own hand are
         // the question; no single accepted set follows from the evidence.
         | "public-reading.intro"

@@ -402,9 +402,10 @@ unseen cards the view allows (every pair for an unknown Skat, none for a known
 one) and replay 300 alternate hidden deals that complete the same anchors:
 view, prompt and feedback are identical and the number of lower cards in the
 real defender hands never leaves the enumerated range and reaches both of its
-ends (0 and 1 in the boundary case). The observation step is omitted: the own
-cards and the own discard are the whole question, so no accepted set follows
-from the evidence. No efficacy claim is made.
+ends (0 and 1 in the boundary case). The
+[observation step](#observation-step-534) is offered: the seat order and the
+own hand, which holds the named suit; before the first lead no table card
+exists. No efficacy claim is made.
 
 A sixteenth family, what the last trick newly proved (seeds 572-575,
 revision 1), is the view of the seat that leads after a completed trick
@@ -501,10 +502,10 @@ certain), replay 300 alternate hidden deals that complete the same anchors
 (identical view, prompt and feedback; the real hands show the same ability)
 and check that a card outside the hand, a non-play and a seat that does not
 lead have no class. Two positions pin the last four cards of the seat that
-proved its Trumpf void, so that no seed gives it a Trumpf. The observation step
-is omitted: the unseen cards, the voids and the Skat decide the class, not a
-table card, so no accepted set follows from the evidence. No efficacy claim is
-made.
+proved its Trumpf void, so that no seed gives it a Trumpf. The
+[observation step](#observation-step-534) is offered: the seat order, the own
+hand, the led class's played and void-proving cards, the Trumpf count and every
+played Trumpf. No efficacy claim is made.
 
 A nineteenth family, Trumpf range (seeds 584-587, revision 1), starts at the
 lead of a defender in a non-Ouvert Farbspiel or Grand (Hand game, so the Skat
@@ -571,9 +572,9 @@ that complete the same anchors: the view, prompt and feedback are identical
 and, from the real hands of the later defenders with the played cards removed,
 an absent answer never has a beating play, and a possible answer has both
 deals with and without one. Cards that do not win the trick so far and
-non-card actions have no answer. The observation step is omitted: the unseen
-cards and the hidden hands are the question, so no single accepted set follows
-from the evidence. No efficacy claim is made.
+non-card actions have no answer. The
+[observation step](#observation-step-534) is offered (table row Declarer trick
+safety). No efficacy claim is made.
 
 A twenty-first family, Augen target (seeds 592-595, revision 1), is the view of
 the seat that is to lead a fresh trick in a Hand game (the Skat stays
@@ -726,12 +727,12 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Opposing Trumpf | as for higher Trumpf still out |
 | Null defender | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Public reading | none: the step is omitted |
-| Null suit exposure | none: the step is omitted |
+| Null suit exposure | seat order, played cards of the named suit, void-proving cards of that suit, own hand (it holds the suit); no Trumpf in Null |
 | Last trick news | none: the step is omitted |
 | Follow suit | none: the step is omitted |
-| Partner lead | none: the step is omitted |
+| Partner lead | seat order, own hand if it holds the led class, played and void-proving cards of that class, Trumpf count and played Trumpf (the partner or declarer may trump, or provably cannot) |
 | Trumpf range | as for higher Trumpf still out |
-| Declarer trick safety | none: the step is omitted |
+| Declarer trick safety | as for partner lead, for the class led to the trick; a question about higher cards of a side suit only leaves Trumpf count and played Trumpf aside |
 | Augen target | none: the step is omitted |
 | Null overtaking | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
 | Overtaking | seat order, played cards of the led class, void-proving cards; own hand if it holds that class; Trumpf count and played Trumpf if trumping is feasible or Trumpf was led |
