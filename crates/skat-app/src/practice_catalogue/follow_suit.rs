@@ -326,7 +326,6 @@ mod tests {
                 Certain => FocusAnswer::Certain,
             };
             assert_eq!(focus_expected(&p.feedback()), Some(answer), "{id}");
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
 
             // Every distribution that fits the view, counted independently.
             let class = game.cards_of(Follow::Farbe(suit));

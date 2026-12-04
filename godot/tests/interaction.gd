@@ -319,9 +319,12 @@ func fresh_themes_flow(lang: String) -> void:
 			assert(not choices.is_empty())
 			choices[0].pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
-		if focus["observation"] != null and focus["observation"]["pending"]:
+		var step = focus.get("observation")
+		if step != null and step["pending"]:
+			# The observation step follows in a fresh deal too (#699).
 			controls.get_node("Skip").pressed.emit()
 			focus = JSON.parse_string(table.app.focus_view())
+			assert(focus["observation"]["response"] == "Skipped")
 		assert(focus["settled"] and focus["entry"]["assisted"] and focus["feedback"] == helped)
 		var answer: Dictionary = focus["entry"]["action"]["Answer"]
 		assert(text.text.contains(tr.tr_key("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
@@ -382,17 +385,21 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		else:
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		view = JSON.parse_string(table.app.focus_view())
+		# The observation step follows in fresh deals wherever the position names
+		# accepted observations (#699); these two families always do here.
+		if family in ["PublicReading", "AugenTarget"]:
+			assert(view["observation"] != null and view["observation"]["pending"] and not view["settled"])
 		if family == "AugenTarget":
-			# The Augen families carry the observation step into fresh deals (#693).
 			# As in the catalogue, feedback stays hidden unless help came first.
-			assert(view["observation"]["pending"] and (view["feedback"] == null) != helped and not view["settled"])
+			assert((view["feedback"] == null) != helped)
 			var option: String = table._observation_label(view["observation"]["options"][0])
 			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion() and b.text == option)[0].pressed.emit()
 			view = JSON.parse_string(table.app.focus_view())
 			assert(not view["observation"]["pending"])
-		elif view["observation"] != null and view["observation"]["pending"]:
+		elif view.get("observation") != null and view["observation"]["pending"]:
 			table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
 			view = JSON.parse_string(table.app.focus_view())
+			assert(view["observation"]["response"] == "Skipped")
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
 		if family in ["HandStructure", "GameValue"]:
@@ -1273,15 +1280,15 @@ func augen_flow(lang: String) -> void:
 # The Trumpf-range question before a defender's lead (#668): chosen beside
 # Abstich, a seat role and end of the range named by the learner, a number
 # answered in both languages, with the practice offer.
-# The observation step of an unaided live answer (#690, #692): the finding is
-# hidden until it is settled; `choice` is always among the accepted ones.
-func live_step(table: Node, dialogue: Node, shot: String, choice: String = "TrumpfCount") -> Dictionary:
+# The observation step of an unaided live answer (#690, #691, #692): the finding
+# is hidden until it is settled; `choice` is always among the accepted ones.
+func live_step(table: Node, dialogue: Node, shot: String, choice: Variant = "TrumpfCount") -> Dictionary:
 	var texts = table.texts
 	var lang: String = shot.get_slice("-", shot.get_slice_count("-") - 1)
 	var abstich = JSON.parse_string(table.app.live_abstich())
 	var step = abstich["observation"]
 	assert(step != null and step["pending"] and abstich["response"] == null)
-	for finding in ["trumpf_left", "trumpf_range", "trumpf_standing", "trick_safety", "partner_lead", "null_exposure"]:
+	for finding in ["trumpf_left", "trumpf_range", "trumpf_standing", "trick_safety", "partner_lead", "null_exposure", "public_reading", "follow_suit", "trick_news"]:
 		assert(abstich[finding] == null, finding)
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
@@ -1295,6 +1302,28 @@ func live_step(table: Node, dialogue: Node, shot: String, choice: String = "Trum
 	assert(not abstich["observation"]["pending"] and abstich["observation"]["matching"])
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported")))
 	return abstich
+
+# The first side-suit card of the last completed trick, or -1: a suit asked
+# about it has a card on the table to name.
+func table_card(view: Dictionary) -> int:
+	if view["last_trick"] == null:
+		return -1
+	var game: Variant = view["contract"]["game"]
+	var trumpf: int = {"Karo": 0, "Herz": 1, "Pik": 2, "Kreuz": 3}[game["Farbe"]] if game is Dictionary else -1
+	for entry in view["last_trick"]["cards"]:
+		var card := int(entry["card"])
+		if card % 8 != 4 and card / 8 != trumpf:
+			return card
+	return -1
+
+# The first trick, in which another player failed to follow: the news is not zero.
+func first_trick_proved_void(view: Dictionary) -> bool:
+	if int(view["tricks_played"]) != 1:
+		return false
+	var game: Variant = view["contract"]["game"]
+	var trumpf: int = {"Karo": 0, "Herz": 1, "Pik": 2, "Kreuz": 3}[game["Farbe"]] if game is Dictionary else -1
+	var classes: Array = view["last_trick"]["cards"].map(func(e): return -1 if int(e["card"]) % 8 == 4 or int(e["card"]) / 8 == trumpf else int(e["card"]) / 8)
+	return range(1, 3).any(func(i): return classes[i] != classes[0] and int(view["last_trick"]["cards"][i]["player"]) != 0)
 
 # The observation step of an unaided Augen answer (#693): counts and bounds
 # stay hidden until it is settled with the named choice.
@@ -1423,15 +1452,27 @@ func trick_news_flow(lang: String) -> void:
 	var texts = table.texts
 	var entry = table.get_node("Layout/DialogueEntry")
 	var dialogue = table.get_node("Layout/Dialogue")
-	table.series_games = 12
-	table._start_series()
-	var view: Variant = await next_card_choice(table, false, true)
-	while view != null:
-		if view["declarer"] != null and view["current_trick"].is_empty() and int(view["tricks_played"]) > 0 \
-				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+	var found := false
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			var view: Dictionary = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
+					and plays.size() >= 2 and view["current_trick"].is_empty() and view["last_trick"] != null and first_trick_proved_void(view):
+				found = true
+				break
+			if view["legal_actions"].is_empty():
+				break
+			table._act({"Act": "Pass" if view["legal_actions"].has("Pass") else view["legal_actions"][0]})
+		if found:
 			break
-		view = await next_card_choice(table, true, true)
-	assert(view != null, "no later lead decision")
+	assert(found, "no lead after a first trick with a new void in 400 seeds")
 	table._show()
 	var button: Button = entry.get_node("TrickNews")
 	assert(entry.visible and button.visible and not button.disabled)
@@ -1446,7 +1487,9 @@ func trick_news_flow(lang: String) -> void:
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-question-news")))
 	press(table, texts.tr_key("godot-live-news-answer-1"))
 	asked = JSON.parse_string(table.app.live_abstich())
-	assert(asked["observation"] == null and asked["response"] != null and asked["trick_news"] != null)
+	var last_card := int(JSON.parse_string(table.app.view())["last_trick"]["cards"][0]["card"])
+	asked = await live_step(table, dialogue, "-trick-news-step-" + lang, {"Card": last_card})
+	assert(asked["response"] != null and asked["trick_news"] != null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key(table._response_key("TrickNews", asked["response"]))))
 	for line in table._focus_news_feedback(asked["trick_news"], "godot-live-news-none"):
 		assert(dialogue.get_node("Text").text.contains(line))
@@ -1472,6 +1515,7 @@ func trick_news_flow(lang: String) -> void:
 	await check_live_practice(table, asked, "TrickNews", lang)
 	table._history()
 	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trick-news", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trick-news-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -1776,7 +1820,7 @@ func public_reading_flow(lang: String) -> void:
 				continue
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
-					and plays.size() >= 2 and view["current_trick"].is_empty() and int(view["tricks_played"]) >= 1:
+					and plays.size() >= 2 and view["current_trick"].is_empty() and table_card(view) >= 0:
 				found = true
 				break
 			if view["legal_actions"].is_empty():
@@ -1795,7 +1839,8 @@ func public_reading_flow(lang: String) -> void:
 	var asked = JSON.parse_string(table.app.live_abstich())
 	assert(asked is Dictionary and asked["kind"] == "PublicReading" and asked["id"] == null and dialogue.visible)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-reading-title")))
-	var suit := int(asked["candidates"][0]) / 8
+	var shown_card := table_card(JSON.parse_string(table.app.view()))
+	var suit := shown_card / 8
 	var seat := "Hinterhand"
 	press(table, "%s · %s" % [table._suit_name(suit), table._seat_name(seat)])
 	asked = JSON.parse_string(table.app.live_abstich())
@@ -1804,7 +1849,8 @@ func public_reading_flow(lang: String) -> void:
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-question-reading", names)))
 	press(table, texts.tr_key("godot-focus-reading-possible", names))
 	asked = JSON.parse_string(table.app.live_abstich())
-	assert(asked["observation"] == null and asked["response"] != null and asked["public_reading"] != null)
+	asked = await live_step(table, dialogue, "-public-reading-step-" + lang, {"Card": shown_card})
+	assert(asked["response"] != null and asked["public_reading"] != null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-reading-skat")))
 	assert(not dialogue.get_node("Text").text.contains("%"))
 	for other in ["de", "en", lang]:
@@ -1828,6 +1874,7 @@ func public_reading_flow(lang: String) -> void:
 	await check_live_practice(table, asked, "PublicReading", lang)
 	table._history()
 	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-public-reading", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-public-reading-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -1860,7 +1907,7 @@ func follow_suit_flow(lang: String) -> void:
 				continue
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
-					and plays.size() >= 2 and view["current_trick"].is_empty() and table._side_lead(view["contract"]["game"], plays):
+					and plays.size() >= 2 and view["current_trick"].is_empty() and table._side_lead(view["contract"]["game"], plays) and table_card(view) >= 0:
 				found = true
 				break
 			if view["legal_actions"].is_empty():
@@ -1879,7 +1926,8 @@ func follow_suit_flow(lang: String) -> void:
 	var asked = JSON.parse_string(table.app.live_abstich())
 	assert(asked is Dictionary and asked["kind"] == "FollowSuit" and asked["id"] == null and dialogue.visible)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-follow-title")))
-	var suit := int(asked["candidates"][0]) / 8
+	var shown_card := table_card(JSON.parse_string(table.app.view()))
+	var suit := shown_card / 8
 	var own := ""
 	for info in JSON.parse_string(table.app.view())["players"]:
 		if int(info["player"]) == 0:
@@ -1893,7 +1941,8 @@ func follow_suit_flow(lang: String) -> void:
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-follow-question", names)))
 	press(table, texts.tr_key("godot-focus-follow-possible", names))
 	asked = JSON.parse_string(table.app.live_abstich())
-	assert(asked["observation"] == null and asked["response"] != null and asked["follow_suit"] != null)
+	asked = await live_step(table, dialogue, "-follow-suit-step-" + lang, {"Card": shown_card})
+	assert(asked["response"] != null and asked["follow_suit"] != null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-follow-skat")))
 	assert(not dialogue.get_node("Text").text.contains("%"))
 	for other in ["de", "en", lang]:
@@ -1917,6 +1966,7 @@ func follow_suit_flow(lang: String) -> void:
 	await check_live_practice(table, asked, "FollowSuit", lang)
 	table._history()
 	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-follow-suit", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-follow-suit-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -3536,7 +3586,7 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 4000 if family == "PartnerLead" else 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
-	assert(observed_steps == 14, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender, the three Trumpf-bound, the three beat-or-hold and the two Augen families offer the step; remaining Trumpf does not")
+	assert(observed_steps == 17, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender, the three Trumpf-bound, the three beat-or-hold, the three suit-reading and the two Augen families offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
 	table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 	table.get_node("TrainingWindow/Content/Families/NullDefender").pressed.emit()
@@ -3566,8 +3616,8 @@ func learning_flow(lang: String) -> void:
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-trumpf")))
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-voids")))
 	var observed: Dictionary = rows["observation_responses"]
-	assert(observed["responses"] == 15 and observed["chosen"] == 14 and observed["skipped"] == 1)
-	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 15, "chosen": 14, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
+	assert(observed["responses"] == 18 and observed["chosen"] == 17 and observed["skipped"] == 1)
+	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 18, "chosen": 17, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
 	assert(summary.text.contains(table.texts.tr_key("learning-observed", {"count": int(rows["totals"]["opportunities"]), "attempts": int(rows["attempts"])})))
 	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 		await process_frame

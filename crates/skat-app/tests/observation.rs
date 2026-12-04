@@ -166,23 +166,25 @@ fn reference(id: &str) -> Vec<O> {
         | "null-exposure.changed"
         | "null-exposure.boundary"
         | "null-exposure.transfer" => vec![O::OwnHand, O::SeatOrder],
-        // Public reading: the played cards, the seat order and the own hand are
-        // the question; no single accepted set follows from the evidence.
-        | "public-reading.intro"
-        | "public-reading.changed"
-        | "public-reading.boundary"
-        | "public-reading.transfer" => vec![],
-        // Last trick news: the trick and the own hand are the whole question.
-        | "trick-news.intro"
-        | "trick-news.changed"
-        | "trick-news.boundary"
-        | "trick-news.transfer" => vec![],
-        // Follow suit: the own hand, the earlier tricks, the voids and the
-        // unknown Skat are the question; no single accepted set follows.
-        | "follow-suit.intro"
-        | "follow-suit.changed"
-        | "follow-suit.boundary"
-        | "follow-suit.transfer" => vec![],
+        // The suit-reading families (#691): the suit's cards on the table and
+        // the led and non-following card of each trick that proves a void in
+        // it; for public reading the own hand too, if it sharpens the asked
+        // seat's answer (only the boundary case). Last-trick news: the cards
+        // of the last completed trick, nothing for a zero answer.
+        "follow-suit.intro" => vec![c(Kreuz, Ass), c(Kreuz, Sieben), c(Herz, Sieben)],
+        "follow-suit.changed" => vec![c(Pik, Ass), c(Karo, Acht), c(Pik, Sieben)],
+        "follow-suit.boundary" => vec![c(Karo, Ass), c(Pik, Acht), c(Karo, Sieben)],
+        "follow-suit.transfer" => vec![c(Karo, Sieben), c(Karo, Ass), c(Kreuz, Acht)],
+        "public-reading.intro" => vec![c(Pik, Ass), c(Karo, Acht), c(Pik, Acht)],
+        "public-reading.changed" => vec![c(Karo, Ass), c(Pik, Acht), c(Karo, Sieben)],
+        "public-reading.boundary" => {
+            vec![c(Pik, Ass), c(Pik, Koenig), c(Pik, Sieben), O::OwnHand]
+        }
+        "public-reading.transfer" => vec![c(Karo, Sieben), c(Karo, Ass), c(Kreuz, Acht)],
+        "trick-news.intro" => vec![c(Kreuz, Ass), c(Kreuz, Sieben), c(Pik, Acht)],
+        "trick-news.changed" => vec![c(Herz, Ass), c(Herz, Koenig), c(Kreuz, Sieben)],
+        "trick-news.boundary" => vec![],
+        "trick-news.transfer" => vec![c(Pik, Ass), c(Karo, Sieben), c(Kreuz, Sieben)],
         // Augen balance (#693): the tricks the asked side has won, the table
         // cards if it takes this trick too, and the own known Skat.
         // The defenders take the first trick with the named Trumpf.
@@ -532,4 +534,44 @@ fn a_response_needs_a_stored_answer_and_an_offered_step() {
     entry.task.id = "nope".into();
     assert!(h.record_observation(&entry).is_err());
     assert!(h.observation_entries().is_empty());
+}
+
+#[test]
+fn suit_reading_families_offer_the_step_in_fresh_positions_and_store_nothing_new() {
+    for (family, answer) in [
+        (F::FollowSuit, R::Possible),
+        (F::PublicReading, R::Possible),
+        (F::TrickNews, R::Count(1)),
+    ] {
+        let mut h = LearningHistory::new();
+        let mut catalogue = TrainingSession::catalogue(family, A::AnswerBeforeReveal, &mut h, true)
+            .unwrap()
+            .with_observation_step();
+        catalogue.execute_focus(C::Skip, &mut h, true).unwrap();
+        let mut s = catalogue.fresh_position(&mut h).unwrap();
+        // A position whose evidence names nothing settles at once.
+        let step = loop {
+            s.execute_focus(C::Answer(answer), &mut h, true).unwrap();
+            let v = s.focus_view().unwrap();
+            if let Some(step) = v.observation {
+                assert!(!v.settled && v.feedback.is_none());
+                assert_eq!(v.entry.action, FocusAction::Presented);
+                break step;
+            }
+            s.execute_focus(C::Next, &mut h, true).unwrap();
+        };
+        assert!(step.pending);
+        s.execute_focus(C::Observe(step.options[0]), &mut h, true)
+            .unwrap();
+        let v = s.focus_view().unwrap();
+        assert!(v.settled && v.feedback.is_some() && !v.observation.unwrap().pending);
+        // Retry shows the same position and offers the step again; Skip
+        // settles it. The history gains no observation and still reopens.
+        s.execute_focus(C::Retry, &mut h, true).unwrap();
+        s.execute_focus(C::Answer(answer), &mut h, true).unwrap();
+        s.execute_focus(C::Skip, &mut h, true).unwrap();
+        assert!(s.focus_view().unwrap().settled, "{family:?}");
+        assert!(h.observation_entries().is_empty());
+        assert_eq!(roundtrip(&h), h);
+    }
 }

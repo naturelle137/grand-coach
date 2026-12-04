@@ -2997,7 +2997,7 @@ fn assert_augen_observation_step(
     settled
 }
 
-/// The observation step of an unaided live answer (#690, #692): the answer
+/// The observation step of an unaided live answer (#690, #691, #692): the answer
 /// and its finding stay hidden until the step is settled, and `Observe` of the
 /// accepted `choice` is accepted only while it is open. Returns the settled
 /// question.
@@ -3032,6 +3032,9 @@ fn assert_live_observation_step(
         waiting.trumpf_left.is_none()
             && waiting.trumpf_range.is_none()
             && waiting.trumpf_standing.is_none()
+            && waiting.public_reading.is_none()
+            && waiting.follow_suit.is_none()
+            && waiting.trick_news.is_none()
             && waiting.trick_safety.is_none()
             && waiting.partner_lead.is_none()
             && waiting.null_exposure.is_none()
@@ -3251,6 +3254,17 @@ fn live_null_stay_question_travels_as_plain_data_and_hides_the_outcome_until_ans
     }
 }
 
+/// The first card of the last completed trick that follows a side suit.
+fn side_card_on_table(v: &skat_app::TableView) -> Option<skat_app::Card> {
+    let game = v.contract?.game;
+    v.last_trick
+        .as_ref()?
+        .cards
+        .iter()
+        .map(|p| p.card)
+        .find(|&c| matches!(game.follow(c), skat_app::Follow::Farbe(_)))
+}
+
 #[test]
 fn live_public_reading_question_travels_as_plain_data_and_hides_the_evidence_until_answered() {
     use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind, Seat};
@@ -3273,7 +3287,9 @@ fn live_public_reading_question_travels_as_plain_data_and_hides_the_evidence_unt
             && v.contract
                 .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
     };
-    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads_later(&s.view()));
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        leads_later(&s.view()) && side_card_on_table(&s.view()).is_some()
+    });
     let (mut adapter, mut direct) = replay(&cfg, &path);
     adapter.use_learning_file(temp_file("live-public-reading"));
     let permitted = view(&adapter);
@@ -3287,7 +3303,8 @@ fn live_public_reading_question_travels_as_plain_data_and_hides_the_evidence_unt
     let q = open(&adapter).unwrap();
     assert_eq!(q.kind, LiveKind::PublicReading);
     assert_eq!(q.candidates, direct.live_abstich().unwrap().candidates);
-    let suit = q.candidates[0].suit();
+    let shown = side_card_on_table(&permitted).unwrap();
+    let suit = shown.suit();
     adapter
         .execute_json(&command(Command::SelectLivePublicReading(
             q.boundary,
@@ -3341,6 +3358,29 @@ fn live_public_reading_question_travels_as_plain_data_and_hides_the_evidence_unt
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_public_reading"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-public-reading-step"));
+    adapter
+        .execute_json(&command(Command::StartLivePublicReading))
+        .unwrap();
+    let boundary = open(&adapter).unwrap().boundary;
+    adapter
+        .execute_json(&command(Command::SelectLivePublicReading(
+            boundary,
+            suit,
+            Seat::Hinterhand,
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Possible,
+        skat_app::practice_catalogue::Observation::Card(shown),
+        "public_reading_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.public_reading.is_some());
 }
 
 #[test]
@@ -3364,7 +3404,9 @@ fn live_follow_suit_question_travels_as_plain_data_and_hides_the_evidence_until_
             && v.contract
                 .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
     };
-    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        leads(&s.view()) && side_card_on_table(&s.view()).is_some()
+    });
     let (mut adapter, mut direct) = replay(&cfg, &path);
     adapter.use_learning_file(temp_file("live-follow-suit"));
     let permitted = view(&adapter);
@@ -3378,7 +3420,8 @@ fn live_follow_suit_question_travels_as_plain_data_and_hides_the_evidence_until_
     let q = open(&adapter).unwrap();
     assert_eq!(q.kind, LiveKind::FollowSuit);
     assert_eq!(q.candidates, direct.live_abstich().unwrap().candidates);
-    let suit = q.candidates[0].suit();
+    let shown = side_card_on_table(&permitted).unwrap();
+    let suit = shown.suit();
     let own = permitted.players[0].seat;
     let seat = Seat::from_index(own.index() + 1);
     let third = Seat::from_index(own.index() + 2);
@@ -3423,6 +3466,27 @@ fn live_follow_suit_question_travels_as_plain_data_and_hides_the_evidence_until_
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_follow_suit"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-follow-suit-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveFollowSuit))
+        .unwrap();
+    let boundary = open(&adapter).unwrap().boundary;
+    adapter
+        .execute_json(&command(Command::SelectLiveFollowSuit(
+            boundary, suit, seat,
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Possible,
+        skat_app::practice_catalogue::Observation::Card(shown),
+        "follow_suit_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.follow_suit.is_some());
 }
 
 #[test]
@@ -3447,10 +3511,24 @@ fn live_trick_news_question_travels_as_plain_data_and_hides_the_evidence_until_a
             && v.contract
                 .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
     };
-    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    // The first trick, in which another player failed to follow: some news.
+    let proved_void = |v: &skat_app::TableView| {
+        let (Some(c), Some(t)) = (v.contract, &v.last_trick) else {
+            return false;
+        };
+        let led = c.game.follow(t.cards[0].card);
+        v.tricks_played == 1
+            && t.cards[1..]
+                .iter()
+                .any(|p| p.player != skat_app::PlayerId::HUMAN && c.game.follow(p.card) != led)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        leads(&s.view()) && proved_void(&s.view())
+    });
     let (mut adapter, mut direct) = replay(&cfg, &path);
     adapter.use_learning_file(temp_file("live-trick-news"));
     let permitted = view(&adapter);
+    let shown = permitted.last_trick.as_ref().unwrap().cards[0].card;
     assert!(leads(&permitted));
     adapter
         .execute_json(&command(Command::StartLiveTrickNews))
@@ -3496,6 +3574,21 @@ fn live_trick_news_question_travels_as_plain_data_and_hides_the_evidence_until_a
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_trick_news"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-news-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrickNews))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Count(1),
+        skat_app::practice_catalogue::Observation::Card(shown),
+        "trick_news_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trick_news.is_some());
 }
 
 #[test]

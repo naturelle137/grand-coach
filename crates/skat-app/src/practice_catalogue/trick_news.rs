@@ -319,7 +319,6 @@ mod tests {
                 Some(FocusAnswer::Count(answer))
             );
             assert_eq!(news.is_empty(), answer == 0, "{id}");
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
             for (shift, (seat, before, after)) in news.trumpf.iter().zip(seats) {
                 assert_eq!(shift.seat, seat, "{id}");
                 assert_eq!(
