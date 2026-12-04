@@ -46,9 +46,9 @@
 //! public-reading kind of live questions; format 23 adds the live Trumpf-range
 //! kind; format 24 adds the declarer's Trumpf-lead kind; format 25 adds the live
 //! follow-suit kind; format 26 adds the declarer's higher-Trumpf kind; format 27
-//! adds the partner-lead kind; format 28 adds fresh positions of the
-//! hand-structure and game-value themes (older files migrate unchanged); the
-//! next save writes version 28.
+//! adds the partner-lead kind; format 28 adds the live trick-news kind; format
+//! 29 adds fresh positions of the hand-structure and game-value themes (older
+//! files migrate unchanged); the next save writes version 29.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -68,7 +68,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 28;
+pub const LEARNING_FORMAT: u32 = 29;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -102,6 +102,7 @@ const fn first_live_format(kind: LiveKind) -> u32 {
         K::FollowSuit => 25,
         K::TrumpfStanding => 26,
         K::PartnerLead => 27,
+        K::TrickNews => 28,
     }
 }
 
@@ -122,7 +123,7 @@ const fn first_fresh_format(family: PracticeFamily) -> u32 {
         | F::RemainingTrumpf
         | F::ProvenVoid => 19,
         F::PublicReading | F::TrickSafety | F::PartnerLead => 20,
-        F::HandStructure | F::GameValue => 28,
+        F::HandStructure | F::GameValue => 29,
     }
 }
 
@@ -718,6 +719,7 @@ impl LearningHistory {
             live_trumpf_standing: self.live_trumpf_standing_summary().map(|r| r.1),
             live_trumpf_range: self.live_trumpf_range_summary().map(|r| r.1),
             live_follow_suit: self.live_follow_suit_summary().map(|r| r.1),
+            live_trick_news: self.live_trick_news_summary().map(|r| r.1),
             rows,
             totals,
             responses,
@@ -1061,6 +1063,10 @@ pub struct LearningSummary {
     /// counts only (#586).
     #[serde(default)]
     pub live_follow_suit: [crate::MechanismCounts; 2],
+    /// Live trick-news answers: unaided, then assisted; own denominators,
+    /// counts only (#680).
+    #[serde(default)]
+    pub live_trick_news: [crate::MechanismCounts; 2],
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.
