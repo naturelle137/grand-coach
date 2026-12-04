@@ -347,7 +347,7 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		# A known own Skat is subtracted from the answer, so it must be shown.
 		var shown_text: String = table.get_node("TrainingWindow/Content/Scroll/Text").text
 		var skat = view["position"]["own_skat"]
-		assert(shown_text.contains(table.texts.tr_key("training-skat-unknown") if skat == null else table.texts.tr_key("training-skat-own", {"cards": table._focus_cards(int(skat))})))
+		assert(shown_text.contains(table.texts.tr_key("training-skat-unknown") if skat == null else table.texts.tr_key("godot-focus-skat-own", {"cards": table._focus_cards(int(skat))})))
 	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
 		await process_frame
 		await RenderingServer.frame_post_draw

@@ -589,7 +589,7 @@ func _focus_show() -> void:
 	if pos["own_skat"] == null:
 		lines.append(texts.tr_key("training-skat-unknown"))
 	else:
-		lines.append(texts.tr_key("training-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
+		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
 	if question.has("Count"):
 		lines.append(_question_text(question["Count"]))
 	elif question.has("Balance"):
