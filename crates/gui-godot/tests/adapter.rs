@@ -2900,9 +2900,70 @@ fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered(
     assert!(asked, "no defender last-seat decision reached");
 }
 
+/// The observation step of an unaided Trumpf-bound answer (#690): the answer
+/// and its bounds stay hidden until the step is settled, and `Observe` is
+/// accepted only while it is open. Returns the settled question.
+fn assert_trumpf_observation_step(
+    adapter: &mut Adapter,
+    id: skat_app::LiveAbstichId,
+    answer: skat_app::FocusAnswer,
+    counts: &str,
+) -> skat_app::LiveAbstichView {
+    use skat_app::{LiveAbstichAction, practice_catalogue::Observation};
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    let send = |adapter: &mut Adapter, action| {
+        adapter.execute_json(&command(Command::LiveAbstich(id, action)))
+    };
+    let recorded = |adapter: &Adapter| -> serde_json::Value {
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        summary[counts].clone()
+    };
+    let observe = LiveAbstichAction::Observe(Observation::TrumpfCount);
+    assert!(send(adapter, observe).is_err(), "no step before the answer");
+    send(adapter, LiveAbstichAction::Answer(answer)).unwrap();
+    let waiting = open(adapter);
+    let step = waiting.observation.clone().expect("step offered");
+    assert!(step.pending && step.response.is_none() && waiting.response.is_none());
+    assert!(
+        waiting.trumpf_left.is_none()
+            && waiting.trumpf_range.is_none()
+            && waiting.trumpf_standing.is_none()
+    );
+    assert!(step.options.contains(&Observation::TrumpfCount));
+    assert_eq!(recorded(adapter)["responses"], 0);
+    // A card that is not on the table is no option.
+    let hidden = skat_app::CardSet::ALL
+        .iter()
+        .find(|&c| !step.options.contains(&Observation::Card(c)))
+        .unwrap();
+    assert!(
+        send(
+            adapter,
+            LiveAbstichAction::Observe(Observation::Card(hidden))
+        )
+        .is_err()
+    );
+    send(adapter, observe).unwrap();
+    let settled = open(adapter);
+    let step = settled.observation.clone().unwrap();
+    assert!(!step.pending && step.matching);
+    assert!(send(adapter, observe).is_err(), "the step is closed");
+    let row = recorded(adapter);
+    assert_eq!(
+        (&row["responses"], &row["matching"], &row["unaided_chosen"]),
+        (&1.into(), &1.into(), &1.into())
+    );
+    settled
+}
+
 #[test]
 fn live_trumpf_question_travels_as_plain_data_and_hides_the_bounds_until_answered() {
-    use skat_app::{Action, Announcement, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    use skat_app::{Action, Announcement, FocusAnswer, GameType, LiveKind};
     // The wire shape of the two-number answer the Godot frontend sends.
     assert_eq!(
         serde_json::to_value(FocusAnswer::Bounds { min: 1, max: 3 }).unwrap(),
@@ -2989,13 +3050,12 @@ fn live_trumpf_question_travels_as_plain_data_and_hides_the_bounds_until_answere
             assert!(selected.trumpf_left.is_none() && selected.response.is_none());
             assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
             assert!(!adapter.live_abstich_json().contains("\"none_left\":true"));
-            adapter
-                .execute_json(&command(Command::LiveAbstich(
-                    id,
-                    LiveAbstichAction::Answer(FocusAnswer::Bounds { min: 0, max: 0 }),
-                )))
-                .unwrap();
-            let settled = open(&adapter).unwrap();
+            let settled = assert_trumpf_observation_step(
+                &mut adapter,
+                id,
+                FocusAnswer::Bounds { min: 0, max: 0 },
+                "trumpf_left_observation_responses",
+            );
             assert!(settled.response.is_some() && settled.trumpf_left.is_some());
             let summary: serde_json::Value =
                 serde_json::from_str(&adapter.learning_summary_json()).unwrap();
@@ -3500,6 +3560,24 @@ fn live_trumpf_range_question_travels_as_plain_data_and_hides_the_range_until_an
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_trumpf_range"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-range-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfRange))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    adapter
+        .execute_json(&command(Command::SelectLiveTrumpfRange(q.boundary, range)))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_trumpf_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Count(0),
+        "trumpf_range_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trumpf_range.is_some());
 }
 
 #[test]
@@ -3662,6 +3740,27 @@ fn live_trumpf_standing_question_travels_as_plain_data_and_hides_the_counts_unti
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_trumpf_standing"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-standing-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfStanding))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    adapter
+        .execute_json(&command(Command::SelectLiveAbstich(
+            q.boundary,
+            q.candidates[0],
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_trumpf_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Bounds { min: 0, max: 0 },
+        "trumpf_standing_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trumpf_standing.is_some());
 }
 
 #[test]

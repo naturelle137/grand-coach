@@ -267,7 +267,6 @@ mod tests {
                 focus_expected(&p.feedback()),
                 Some(FocusAnswer::Count(answer))
             );
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
             let named = above(game, card);
 
             let (mut checked, mut lowest, mut highest) = (0, u8::MAX, 0);

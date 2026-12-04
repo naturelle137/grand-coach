@@ -319,10 +319,11 @@ names role and end instead of a card; each of the four pairs is its own
 observation, stored in the identity's `range`. The identity's `card` is the
 first legal card and means nothing; its `opponent` is the asked seat. Help,
 skip, return, stale-command refusal and privacy are those above, as is the
-shared exclusion of a forced card. The shared analysis names no observation, so
-the observation step is omitted, and since no card is asked about there is no
-look back at the played trick. The declarer, a position within a trick, Null,
-Ouvert and every other mode have no such question. The practice offer after
+shared exclusion of a forced card. The
+[observation step](#observation-step-546) follows an unaided answer (#690),
+and since no card is asked about there is no look back at the played trick.
+The declarer, a position within a trick, Null, Ouvert and every other mode have
+no such question. The practice offer after
 settlement is the `TrumpfRange` family.
 
 History format 23 adds the `TrumpfRange` kind and the `range` field with its
@@ -356,10 +357,9 @@ Entry is a separate command, `Command::StartLiveTrumpf`, beside
 `StartLiveAbstich`, which keeps opening the Abstich question at a declarer lead;
 the learner chooses and nothing is shown automatically. Selection, help, skip,
 return, stale-command refusal and privacy are those above; the bounds are
-revealed only after an answer or help. The catalogue names no observation for
-the bounds, so the observation step follows the shared accepted-set derivation
-and is omitted where it is empty. The practice offer after settlement is the
-`OpposingTrumpf` family (#566). The look back at the trick (#558) offers nothing
+revealed only after an answer or help. The
+[observation step](#observation-step-546) follows an unaided answer (#690).
+The practice offer after settlement is the `OpposingTrumpf` family (#566). The look back at the trick (#558) offers nothing
 for a count. Null, Ouvert, other seats and ineligible modes are unsupported.
 
 History format 24 adds the `TrumpfLeft` kind with its own summary
@@ -429,9 +429,9 @@ Entry is `Command::StartLiveTrumpfStanding`, beside `StartLiveAbstich` and
 `StartLiveTrickSafety`, whose questions stay available at the same decision, so
 the learner chooses. Godot offers it at the declarer's lead; without a legal own
 Trumpf the question opens as unsupported. Selection, help, skip, return,
-stale-command refusal and privacy are those above. No catalogue observation
-names the finding, so the observation step is omitted, and a count has no
-played-trick comparison. Defenders, a declarer who does not lead, Null, Ouvert
+stale-command refusal and privacy are those above. The
+[observation step](#observation-step-546) follows an unaided answer (#690);
+a count has no played-trick comparison. Defenders, a declarer who does not lead, Null, Ouvert
 and every other mode are unsupported. The practice offer after settlement is the
 `TrumpfStanding` family.
 
@@ -596,7 +596,8 @@ unchanged state), `crates/gui-godot/tests/adapter.rs` and `godot/tests/interacti
 
 In the Godot frontend (`Session::offer_live_observation_step`; egui and
 sessions that do not switch it on never show it) an **unaided** answer to
-either question is followed, before feedback, by the optional step of
+a question with an accepted set is followed, before feedback, by the optional
+step of
 [#534](practice-catalogue.md#observation-step-534): which observation
 supported the answer. Options and the accepted set are the shared
 `PracticePosition::accepted_observations` of the question's permitted view
@@ -622,6 +623,22 @@ The overview counts them per question kind
 `overtake_observation_responses` and `next_lead_observation_responses`: recorded, named, named by the analysis,
 without help, skipped), separate from the catalogue counts and from the
 answer categories. Counts only; no percentage, mastery or efficacy claim.
+
+The three Trumpf-bound questions (#690: higher Trumpf, opposing Trumpf after a
+Trumpf lead, Trumpf range) use their rows of the
+[observation table](practice-catalogue.md#observation-step-534). Their
+responses are counted per kind
+(`LearningSummary::trumpf_standing_observation_responses`,
+`trumpf_left_observation_responses`, `trumpf_range_observation_responses`) and
+listed in their own overview lines; no new history format. They are checked in
+`crates/gui-godot/tests/adapter.rs` (`assert_trumpf_observation_step`) and
+`godot/tests/interaction.gd` `trumpf_step` (German and English; screenshots:
+higher Trumpf [German](screenshots/pr-690/trumpf-standing-step-de.png),
+[English](screenshots/pr-690/trumpf-standing-step-en.png); opposing Trumpf
+[German](screenshots/pr-690/trumpf-step-de.png),
+[English](screenshots/pr-690/trumpf-step-en.png); range
+[German](screenshots/pr-690/trumpf-range-step-de.png),
+[English](screenshots/pr-690/trumpf-range-step-en.png)).
 
 ## Practising from a settled question (#547)
 
