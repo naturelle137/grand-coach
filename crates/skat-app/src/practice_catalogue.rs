@@ -958,23 +958,24 @@ impl PracticePosition {
             PracticeQuestion::NullStay {
                 action: Action::Play(card),
             } => found.extend(null_defender::observations(self, card)),
-            PracticeQuestion::NullStay { .. }
-            | PracticeQuestion::NullOvertake { .. }
-            | PracticeQuestion::Discard { .. }
-            | PracticeQuestion::Balance { .. }
-            | PracticeQuestion::PartnerLead { .. }
-            | PracticeQuestion::Opposing { .. }
-            | PracticeQuestion::TrickNews { .. }
-            | PracticeQuestion::AugenTarget { .. }
-            | PracticeQuestion::TrumpfStanding { .. }
-            | PracticeQuestion::TrumpfRange { .. }
-            | PracticeQuestion::NullExposure { .. }
-            | PracticeQuestion::PublicReading { .. }
-            | PracticeQuestion::FollowSuit { .. }
-            | PracticeQuestion::TrickSafety { .. }
-            | PracticeQuestion::Consequence { .. }
-            | PracticeQuestion::Structure { .. }
-            | PracticeQuestion::LowestValue { .. } => {}
+            // One arm per variant, so later observation steps edit disjoint lines.
+            PracticeQuestion::NullStay { .. } => {}
+            PracticeQuestion::NullOvertake { .. } => {}
+            PracticeQuestion::Discard { .. } => {}
+            PracticeQuestion::Balance { .. } => {}
+            PracticeQuestion::PartnerLead { .. } => {}
+            PracticeQuestion::Opposing { .. } => {}
+            PracticeQuestion::TrickNews { .. } => {}
+            PracticeQuestion::AugenTarget { .. } => {}
+            PracticeQuestion::TrumpfStanding { .. } => {}
+            PracticeQuestion::TrumpfRange { .. } => {}
+            PracticeQuestion::NullExposure { .. } => {}
+            PracticeQuestion::PublicReading { .. } => {}
+            PracticeQuestion::FollowSuit { .. } => {}
+            PracticeQuestion::TrickSafety { .. } => {}
+            PracticeQuestion::Consequence { .. } => {}
+            PracticeQuestion::Structure { .. } => {}
+            PracticeQuestion::LowestValue { .. } => {}
         }
         let options = self.observation_options();
         let mut out: Vec<Observation> = Vec::new();
