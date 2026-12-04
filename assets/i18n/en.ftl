@@ -1516,6 +1516,17 @@ godot-live-range-choice-partner-largest = Partner: at most
 godot-live-range-amount = Number of Trumpf
 godot-live-response-range-other = Differs from the exact count over every fitting distribution
 godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
+godot-live-standing-start = Count higher Trumpf before a Trumpf lead
+godot-live-standing-title = Live question: how many higher Trumpf can still be out?
+godot-live-standing-select = Name one of your own Trumpf. This does not play a card.
+godot-live-standing-question = You are the declarer and lead. Suppose you play { $card }: what are the fewest and the most higher Trumpf that can be in the hands of the other two players? Counted are the Trumpf above { $card } that are neither in your hand nor were seen in earlier tricks or your discarded Skat.
+godot-live-standing-min = At least
+godot-live-standing-max = At most
+godot-live-standing-submit = Answer with these two numbers
+godot-live-standing-answer = At least { $min }, at most { $max } higher Trumpf.
+godot-live-standing-correct = Both numbers match the analysis
+godot-live-standing-other = The numbers differ from the analysis
+godot-learning-trumpf-standing = Live question on higher Trumpf before the declarer’s lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 
 godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.

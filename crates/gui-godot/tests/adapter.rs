@@ -1210,6 +1210,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::PublicReading => PracticeFamily::PublicReading,
                 skat_app::LiveKind::TrumpfRange => PracticeFamily::TrumpfRange,
                 skat_app::LiveKind::FollowSuit => PracticeFamily::FollowSuit,
+                skat_app::LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -3504,6 +3505,87 @@ fn live_augen_target_question_travels_as_plain_data_and_hides_the_bound_until_an
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_augen_target"][1]["presented"], 1);
+}
+
+#[test]
+fn live_trumpf_standing_question_travels_as_plain_data_and_hides_the_counts_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrumpfStanding).unwrap(),
+        "\"StartLiveTrumpfStanding\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // The human declares a non-Ouvert Farbspiel or Grand, leads and holds a Trumpf.
+    let declarer_lead = |v: &skat_app::TableView| {
+        v.declarer == Some(skat_app::PlayerId::HUMAN)
+            && v.current_trick.is_empty()
+            && v.legal_actions
+                .iter()
+                .filter(|a| matches!(a, Action::Play(_)))
+                .count()
+                >= 2
+            && v.contract.is_some_and(|c| {
+                c.game != GameType::Null
+                    && !c.ouvert
+                    && v.legal_actions
+                        .iter()
+                        .any(|a| matches!(a, Action::Play(card) if c.game.is_trump(*card)))
+            })
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| declarer_lead(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-standing"));
+    let permitted = view(&adapter);
+    assert!(declarer_lead(&permitted));
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfStanding))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrumpfStanding);
+    adapter
+        .execute_json(&command(Command::SelectLiveAbstich(
+            q.boundary,
+            q.candidates[0],
+        )))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    assert!(!selected.unsupported);
+    assert!(selected.trumpf_standing.is_none() && selected.response.is_none());
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    assert!(!adapter.live_abstich_json().contains("\"none_above\""));
+    adapter
+        .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+        .unwrap();
+    let shown = open(&adapter).unwrap().trumpf_standing.unwrap();
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Bounds {
+                min: shown.min,
+                max: shown.max,
+            }),
+        )))
+        .unwrap();
+    assert_eq!(
+        open(&adapter).unwrap().response,
+        Some(skat_app::MechanismResponse::Correct)
+    );
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrumpfStanding\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale = Command::SelectLiveAbstich(
+        (q.boundary.0, q.boundary.1, q.boundary.2 + 1),
+        q.candidates[0],
+    );
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trumpf_standing"][1]["presented"], 1);
 }
 
 #[test]

@@ -1516,6 +1516,17 @@ godot-live-range-choice-partner-largest = Partner: höchstens
 godot-live-range-amount = Anzahl Trumpf
 godot-live-response-range-other = Weicht von der exakten Anzahl über alle passenden Verteilungen ab
 godot-learning-trumpf-range = Live-Frage nach der Trumpf-Spanne vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-live-standing-start = Höhere Trümpfe vor dem Trumpf-Anspiel zählen
+godot-live-standing-title = Live-Frage: Wie viele höhere Trümpfe können noch draußen sein?
+godot-live-standing-select = Nenne einen eigenen Trumpf. Dabei wird keine Karte gespielt.
+godot-live-standing-question = Du bist Alleinspieler und spielst aus. Angenommen, du spielst { $card }: Wie viele höhere Trümpfe sind dann mindestens und höchstens in den Händen der beiden anderen Spieler? Gezählt werden die Trümpfe über { $card }, die weder auf deiner Hand liegen noch in den bisherigen Stichen oder deinem gedrückten Skat zu sehen waren.
+godot-live-standing-min = Mindestens
+godot-live-standing-max = Höchstens
+godot-live-standing-submit = Mit diesen zwei Zahlen antworten
+godot-live-standing-answer = Mindestens { $min }, höchstens { $max } höhere Trümpfe.
+godot-live-standing-correct = Beide Zahlen passen zur Analyse
+godot-live-standing-other = Die Zahlen weichen von der Analyse ab
+godot-learning-trumpf-standing = Live-Frage zu höheren Trümpfen vor dem Anspiel des Alleinspielers ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 
 godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.

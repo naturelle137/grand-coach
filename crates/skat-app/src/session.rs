@@ -307,6 +307,9 @@ pub enum Command {
     /// Name the side suit and other seat of the follow-suit question; echoes
     /// the decision boundary.
     SelectLiveFollowSuit((u64, u32, usize), skat_core::Suit, skat_core::Seat),
+    /// Enter the higher-Trumpf question at a declarer lead instead of the
+    /// default one.
+    StartLiveTrumpfStanding,
     /// Enter the suit-exposure question at a Null declarer lead instead of the
     /// default one.
     StartLiveNullExposure,
@@ -1050,6 +1053,7 @@ impl Session {
             Command::SelectLiveFollowSuit(boundary, suit, seat) => {
                 return self.select_live_follow_suit(boundary, suit, seat);
             }
+            Command::StartLiveTrumpfStanding => return self.start_live_trumpf_standing(),
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
             Command::StartLiveAugenTarget => return self.start_live_augen_target(),
             Command::SelectLiveAugenTarget(boundary, target) => {
@@ -1140,6 +1144,7 @@ impl Session {
             | Command::SelectLivePublicReading(..)
             | Command::StartLiveFollowSuit
             | Command::SelectLiveFollowSuit(..)
+            | Command::StartLiveTrumpfStanding
             | Command::StartLiveNullExposure
             | Command::StartLiveAugenTarget
             | Command::SelectLiveAugenTarget(..)

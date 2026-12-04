@@ -413,6 +413,42 @@ independent enumeration of every compatible distribution),
 [German](screenshots/pr-586/follow-suit-de.png),
 [English](screenshots/pr-586/follow-suit-en.png)).
 
+## How many higher Trumpf can still be out? (#666)
+
+`LiveKind::TrumpfStanding` is asked of the declarer leading a trick of a
+non-Ouvert Farbspiel or Grand. The learner names any legal own Trumpf (the only
+candidates) and gives two numbers, `FocusAnswer::Bounds`: the fewest and the
+most higher Trumpf that can still be in the other two hands. The exact result is
+`skat_analysis::trump_standing::outstanding_higher_trump` on the declarer's
+permitted view: the own discard or the unknown Skat, hand sizes and proven voids
+decide. Both numbers must match; reversed bounds or more than ten are refused.
+No lead is recommended. The identity's target is the declarer and is never part
+of the answer.
+
+Entry is `Command::StartLiveTrumpfStanding`, beside `StartLiveAbstich` and
+`StartLiveTrickSafety`, whose questions stay available at the same decision, so
+the learner chooses. Godot offers it at the declarer's lead; without a legal own
+Trumpf the question opens as unsupported. Selection, help, skip, return,
+stale-command refusal and privacy are those above. No catalogue observation
+names the finding, so the observation step is omitted, and a count has no
+played-trick comparison. Defenders, a declarer who does not lead, Null, Ouvert
+and every other mode are unsupported. The practice offer after settlement is the
+`TrumpfStanding` family.
+
+History format 26 adds the kind with its own summary
+(`LearningHistory::live_trumpf_standing_summary`,
+`LearningSummary::live_trumpf_standing`) and denominators; older files migrate
+unchanged and cannot contain the kind. egui offers no entry.
+
+It is checked in `live_abstich_tests.rs` (`live_trumpf_standing_*`: fixed
+bounds with the Skat known and unknown, the choice beside Abstich,
+help/skip/return/stale, hidden-deal substitution, persistence and migration, and
+seeded Farbspiel and Grand leads against the enumeration of every compatible
+distribution), `crates/gui-godot/tests/adapter.rs` and
+`godot/tests/interaction.gd` `trumpf_standing_flow` (German and English;
+screenshots: [German](screenshots/pr-666/trumpf-standing-de.png),
+[English](screenshots/pr-666/trumpf-standing-en.png)).
+
 ## Looking back at the played trick (#558)
 
 Live questions end at the answer. After a **settled, supported** question
