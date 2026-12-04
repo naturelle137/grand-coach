@@ -830,7 +830,7 @@ unchanged; the app offers the position as described in the next section.
 
 ## Fresh practice sessions (#587, #642, #653, #654, #655)
 
-After a settled answer or skip in a catalogue session of one of nineteen themes
+After a settled answer or skip in a catalogue session of one of twenty-one themes
 (`TrainingSession::fresh_position`, adapter `start_fresh_position`), Godot
 offers one fresh position of the same family. It is never forced: the
 catalogue session continues unchanged without it. Reserved validation never
