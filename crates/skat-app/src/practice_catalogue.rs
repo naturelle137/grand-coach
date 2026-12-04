@@ -3641,6 +3641,43 @@ mod tests {
         assert_eq!(PRACTICE_CASES[23].position().unwrap().view().bid, 36);
     }
 
+    // #688: Hand with only Schneider announced reaches this bid below 72, so
+    // the question must name the two contracts it compares, in both languages.
+    #[test]
+    fn game_value_question_names_the_compared_contracts() {
+        use crate::{FocusAnswer as R, focus_expected};
+        let p = PracticeCase::find("game-value.changed", 1)
+            .unwrap()
+            .position()
+            .unwrap();
+        let view = p.view();
+        let karo = GameType::Farbe(Suit::Karo);
+        assert_eq!(p.question(), PracticeQuestion::LowestValue { game: karo });
+        let own = skat_core::spitzen(karo, view.hand).unwrap();
+        assert_eq!((own.mit, own.count), (true, 1));
+        // Karo 9 x (mit 1 + game + Hand + Schneider announced 2) = 45.
+        let announced = 9 * (u16::from(own.count) + 4);
+        assert_eq!(announced, 45);
+        assert!(view.bid <= announced);
+        assert_eq!(focus_expected(&p.feedback()), Some(R::Value(72)));
+        for (text, named) in [
+            (
+                include_str!("../../../assets/i18n/de.ftl"),
+                "nur zwei Spiele: Hand ohne Ansage und Hand Ouvert",
+            ),
+            (
+                include_str!("../../../assets/i18n/en.ftl"),
+                "only two contracts: Hand with nothing announced, and Hand Ouvert",
+            ),
+        ] {
+            let question = text
+                .lines()
+                .find(|l| l.starts_with("godot-focus-question-value ="))
+                .unwrap();
+            assert!(question.contains(named), "{question}");
+        }
+    }
+
     // Hand-derived in docs/practice-catalogue.md (transfer cases): Pik, ohne 2
     // and ohne 1, the latter's Hand value checked against every possible Skat.
     #[test]

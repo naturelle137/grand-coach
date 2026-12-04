@@ -95,6 +95,11 @@ range minimum of the contracts that reach it. Values follow ISkO 5.1: base
 value (Karo 9, Grand 24) times (Spitzen + 1 + Hand 1 [+ Schneider 2, Schwarz 2,
 Ouvert 1 for Hand Ouvert]); Null is fixed at 35 (Hand) and 59 (Hand Ouvert).
 Schneider and Schwarz made during play are not included.
+The question names these two contracts: Hand with only Schneider or Schwarz
+announced is also a Hand contract and is not compared (in `game-value.changed`
+Hand with Schneider announced guarantees 45). The wording was narrowed to this
+set (#688); deals, prefixes, scored answers and revisions are unchanged, so
+stored answers are not rescored.
 
 | Stable ID | Seed | Seat / position | Independent answer and reason |
 | --- | --- | --- | --- |
