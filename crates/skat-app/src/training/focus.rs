@@ -628,6 +628,7 @@ impl FocusSession {
         source: FreshSource,
         assistance: AssistanceLevel,
         history: &mut LearningHistory,
+        observation: bool,
     ) -> Result<Self, LearningError> {
         let fresh = source.reopen().ok_or(LearningError::NoFreshPosition)?;
         let position = fresh.position().clone();
@@ -660,7 +661,7 @@ impl FocusSession {
             entry,
             position,
             settled: false,
-            observation: false,
+            observation,
             observing: false,
             observation_help: false,
             observed: None,
@@ -788,13 +789,8 @@ impl TrainingSession {
         }
         let source =
             FocusSession::next_source(s.family, history).ok_or(LearningError::NoFreshPosition)?;
-        let mut focus = FocusSession::present_fresh(source, s.entry.assistance, history)?;
-        // Only the Augen families (#693) carry the step into fresh deals.
-        focus.observation = s.observation
-            && matches!(
-                s.family,
-                PracticeFamily::AugenBalance | PracticeFamily::AugenTarget
-            );
+        let focus =
+            FocusSession::present_fresh(source, s.entry.assistance, history, s.observation)?;
         Ok(Self {
             mode: TrainingMode::Catalogue(focus),
         })
@@ -953,9 +949,12 @@ impl TrainingSession {
                     } else {
                         source
                     };
-                    let observation = s.observation;
-                    *s = FocusSession::present_fresh(source, s.entry.assistance, history)?;
-                    s.observation = observation;
+                    *s = FocusSession::present_fresh(
+                        source,
+                        s.entry.assistance,
+                        history,
+                        s.observation,
+                    )?;
                     return Ok(());
                 }
                 let index = if command == FocusCommand::Next {
