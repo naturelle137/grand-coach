@@ -942,6 +942,7 @@ training-your-turn = Du bist am Zug. Zähle, bevor du eine Karte wählst.
 training-hand = Deine Hand
 training-discard = Dein eigenes Drücken (dir bekannt)
 training-skat-unknown = Den Skat kennst du nicht.
+training-skat-own = Dein Drück: { $cards }
 learning-context-training = Zähltraining
 learning-context-training-repeat = Zähltraining, Wiederholung
 learning-responses-title = Antworten nach beobachtetem Ergebnis

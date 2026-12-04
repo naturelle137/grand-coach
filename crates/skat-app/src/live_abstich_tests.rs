@@ -6006,7 +6006,8 @@ fn every_fresh_family_is_accepted_exactly_from_its_first_format() {
         }
         F::NullDefender | F::NullExposure | F::TrickNews | F::FollowSuit => Some(19),
         F::PublicReading | F::TrickSafety | F::PartnerLead => Some(20),
-        F::RemainingTrumpf | F::ProvenVoid | F::HandStructure | F::GameValue => None,
+        F::RemainingTrumpf | F::ProvenVoid => Some(28),
+        F::HandStructure | F::GameValue => None,
     };
     for family in [
         F::RemainingTrumpf,

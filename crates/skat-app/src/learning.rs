@@ -46,8 +46,9 @@
 //! public-reading kind of live questions; format 23 adds the live Trumpf-range
 //! kind; format 24 adds the declarer's Trumpf-lead kind; format 25 adds the live
 //! follow-suit kind; format 26 adds the declarer's higher-Trumpf kind; format 27
-//! adds the partner-lead kind (older files migrate unchanged); the next save
-//! writes version 27.
+//! adds the partner-lead kind; format 28 adds fresh positions of the
+//! remaining-Trumpf and proven-void themes (older files migrate unchanged); the
+//! next save writes version 28.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -67,7 +68,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 27;
+pub const LEARNING_FORMAT: u32 = 28;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -118,11 +119,10 @@ const fn first_fresh_format(family: PracticeFamily) -> u32 {
         | F::NullExposure
         | F::TrickNews
         | F::FollowSuit
-        | F::RemainingTrumpf
-        | F::ProvenVoid
         | F::HandStructure
         | F::GameValue => 19,
         F::PublicReading | F::TrickSafety | F::PartnerLead => 20,
+        F::RemainingTrumpf | F::ProvenVoid => 28,
     }
 }
 

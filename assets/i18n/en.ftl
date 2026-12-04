@@ -942,6 +942,7 @@ training-your-turn = It is your turn. Count before you choose a card.
 training-hand = Your hand
 training-discard = Your own discard (known to you)
 training-skat-unknown = You do not know the Skat.
+training-skat-own = Your discard: { $cards }
 learning-context-training = Counting training
 learning-context-training-repeat = Counting training, repeat
 learning-responses-title = Answers by observed result

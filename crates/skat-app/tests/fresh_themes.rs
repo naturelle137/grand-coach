@@ -128,6 +128,51 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
 }
 
 #[test]
+fn counting_themes_give_exact_feedback_and_migrate() {
+    for (family, task) in COUNTING {
+        let mut h = LearningHistory::new();
+        let catalogue = settled(family, &mut h);
+        let focus = h.focus_entries().to_vec();
+        let mut s = catalogue.fresh_position(&mut h).unwrap();
+        let view = s.focus_view().unwrap();
+        let source = view.fresh.expect("fresh");
+        assert_eq!((view.family, source.family), (family, family));
+        assert_eq!(view.entry.task.id, task);
+        assert!(view.feedback.is_none() && !view.entry.eligible && !view.fresh_offer);
+        let reopened = source.reopen().expect("reopens");
+        assert_eq!(reopened.position().view(), &view.position);
+        let exact = reopened.position().feedback();
+        let expected = focus_expected(&exact).expect("supported question");
+        s.execute_focus(C::Answer(expected), &mut h, true).unwrap();
+        assert_eq!(feedback(&s), exact);
+        assert_eq!(s.focus_view().unwrap().entry.correct(), Some(true));
+        s.execute_focus(C::Retry, &mut h, true).unwrap();
+        s.execute_focus(C::Help, &mut h, true).unwrap();
+        assert_eq!(feedback(&s), exact);
+        s.execute_focus(C::Answer(expected), &mut h, true).unwrap();
+        assert!(s.focus_view().unwrap().entry.assisted);
+        s.execute_focus(C::Next, &mut h, true).unwrap();
+        let next = s.focus_view().unwrap().fresh.unwrap();
+        assert!(next.family == family && next.seed > source.seed);
+        assert_eq!(h.focus_entries(), focus, "no catalogue exposure");
+
+        let value = serde_json::to_value(&h).unwrap();
+        assert_eq!(load(&value).expect("loads"), h);
+        for format in [15, 27] {
+            let mut old = value.clone();
+            old["format"] = format.into();
+            assert!(load(&old).is_none(), "{family:?} in format {format}");
+        }
+        // The previous format without such entries migrates without loss.
+        let mut h = LearningHistory::new();
+        settled(family, &mut h);
+        let mut old = serde_json::to_value(&h).unwrap();
+        old["format"] = 27.into();
+        assert_eq!(load(&old).expect("migrates"), h);
+    }
+}
+
+#[test]
 fn older_side_ass_histories_migrate_without_loss() {
     let mut h = LearningHistory::new();
     let mut s = settled(F::SideCardVulnerability, &mut h)
