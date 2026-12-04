@@ -724,6 +724,10 @@ impl LearningHistory {
                 .live_observation_counts(crate::LiveKind::TrumpfLeft),
             trumpf_range_observation_responses: self
                 .live_observation_counts(crate::LiveKind::TrumpfRange),
+            augen_balance_observation_responses: self
+                .live_observation_counts(crate::LiveKind::AugenBalance),
+            augen_target_observation_responses: self
+                .live_observation_counts(crate::LiveKind::AugenTarget),
             live_null_exposure: self.live_null_exposure_summary().map(|r| r.1),
             live_augen_target: self.live_augen_target_summary().map(|r| r.1),
             live_public_reading: self.live_public_reading_summary().map(|r| r.1),
@@ -1067,6 +1071,12 @@ pub struct LearningSummary {
     /// Observation responses of live defender Trumpf-range questions (#690).
     #[serde(default)]
     pub trumpf_range_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Augen balance questions (#693).
+    #[serde(default)]
+    pub augen_balance_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Augen target questions (#693).
+    #[serde(default)]
+    pub augen_target_observation_responses: crate::training::ObservationCounts,
     /// Live public-reading answers: unaided, then assisted; own denominators,
     /// counts only (#669).
     #[serde(default)]

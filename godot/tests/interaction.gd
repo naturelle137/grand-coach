@@ -311,6 +311,11 @@ func fresh_themes_flow(lang: String) -> void:
 			assert(not choices.is_empty())
 			choices[0].pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
+		if focus["observation"] != null and focus["observation"]["pending"]:
+			# The Augen balance carries the observation step into fresh deals (#693).
+			assert(family == "AugenBalance")
+			controls.get_node("Skip").pressed.emit()
+			focus = JSON.parse_string(table.app.focus_view())
 		assert(focus["settled"] and focus["entry"]["assisted"] and focus["feedback"] == helped)
 		var answer: Dictionary = focus["entry"]["action"]["Answer"]
 		assert(text.text.contains(tr.tr_key("focus-correct" if answer["given"] == answer["expected"] else "focus-incorrect")))
@@ -371,6 +376,14 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		else:
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		view = JSON.parse_string(table.app.focus_view())
+		if family == "AugenTarget":
+			# The Augen families carry the observation step into fresh deals (#693).
+			# As in the catalogue, feedback stays hidden unless help came first.
+			assert(view["observation"]["pending"] and (view["feedback"] == null) != helped and not view["settled"])
+			var option: String = table._observation_label(view["observation"]["options"][0])
+			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion() and b.text == option)[0].pressed.emit()
+			view = JSON.parse_string(table.app.focus_view())
+			assert(not view["observation"]["pending"])
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
 		if family in ["HandStructure", "GameValue"]:
@@ -1192,10 +1205,11 @@ func augen_flow(lang: String) -> void:
 	var view: Variant = await next_card_choice(table, false, true)
 	while view != null:
 		if view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2 \
-				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
+				and view["last_trick"] != null and int(view["last_trick"]["winner"]) != int(view["declarer"]):
 			break
 		view = await next_card_choice(table, true, true)
-	assert(view != null, "no defender last-seat decision")
+	assert(view != null, "no defender last-seat decision after a defender trick")
 	table._show()
 	assert(entry.visible and entry.get_node("Augen").visible)
 	assert(entry.get_node("Abstich").text == texts.tr_key("godot-next-lead-start"))
@@ -1218,9 +1232,10 @@ func augen_flow(lang: String) -> void:
 	assert(amount != null and amount.accessibility_name == texts.tr_key("godot-augen-amount"))
 	amount.value = 60
 	press(table, texts.tr_key("godot-augen-submit"))
-	abstich = JSON.parse_string(table.app.live_abstich())
-	# No observation names the count, so the answer settles at once.
-	assert(abstich["observation"] == null and abstich["response"] != null and abstich["augen"] != null)
+	# The defenders' last trick is among what they have won, so its cards count.
+	var won: Variant = {"Card": view["last_trick"]["cards"][0]["card"]}
+	abstich = await augen_step(table, dialogue, "-augen-balance-step-" + lang, won)
+	assert(abstich["observation"]["matching"] and abstich["response"] != null and abstich["augen"] != null)
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-augen-note")) and not shown.contains("%"))
 	assert(dialogue.get_node("Buttons").find_child("AugenAmount", false, false) == null)
@@ -1237,6 +1252,9 @@ func augen_flow(lang: String) -> void:
 	await check_live_practice(table, abstich, "AugenBalance", lang)
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-augen-balance-observations")))
+	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-augen.cfg", "user://interaction-augen-history.json"]:
@@ -1267,6 +1285,28 @@ func live_step(table: Node, dialogue: Node, shot: String, choice: String = "Trum
 	abstich = JSON.parse_string(table.app.live_abstich())
 	assert(not abstich["observation"]["pending"] and abstich["observation"]["matching"])
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported")))
+	return abstich
+
+# The observation step of an unaided Augen answer (#693): counts and bounds
+# stay hidden until it is settled with the named choice.
+func augen_step(table: Node, dialogue: Node, shot: String, choice: Variant) -> Dictionary:
+	var texts = table.texts
+	var lang: String = shot.get_slice("-", shot.get_slice_count("-") - 1)
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	var step = abstich["observation"]
+	assert(step != null and step["pending"] and abstich["response"] == null)
+	assert(abstich["augen"] == null and abstich["augen_target"] == null)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observe-title")))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await shoot_dialogue(table, dialogue, shot)
+	press(table, table._observation_label(choice))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(not abstich["observation"]["pending"])
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-observed-supported" if abstich["observation"]["matching"] else "godot-focus-observed-other")))
 	return abstich
 
 # The summary line of one kind's single, matching observation response.
@@ -1465,9 +1505,10 @@ func augen_target_flow(lang: String) -> void:
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-question-target-defenders", {"threshold": 31})))
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-target-note")))
 	press(table, texts.tr_key("godot-focus-target-open"))
-	abstich = JSON.parse_string(table.app.live_abstich())
-	# No observation names the bound, so the answer settles at once.
-	assert(abstich["observation"] == null and abstich["response"] != null and abstich["augen_target"] != null)
+	abstich = await augen_step(table, dialogue, "-augen-target-step-" + lang, "OwnHand")
+	assert(abstich["response"] != null and abstich["augen_target"] != null)
+	# The own hand bounds the unplayed Augen unless the proven ones suffice.
+	assert(abstich["observation"]["matching"] == (abstich["augen_target"]["status"] != "Reached"))
 	var bound: Dictionary = abstich["augen_target"]
 	var shown: String = dialogue.get_node("Text").text
 	assert(shown.contains(texts.tr_key("godot-focus-why-target-defenders", {"threshold": 31, "proven": int(bound["proven"]), "min": int(bound["min"]), "max": int(bound["max"])})))
@@ -1493,6 +1534,10 @@ func augen_target_flow(lang: String) -> void:
 	await check_live_practice(table, abstich, "AugenTarget", lang)
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	var matched := 1 if abstich["observation"]["matching"] else 0
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-augen-target-observations", {"responses": 1, "chosen": 1, "matching": matched, "unaided": 1, "unaided_matching": matched, "skipped": 0})))
+	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-target.cfg", "user://interaction-target-history.json"]:
@@ -3358,6 +3403,13 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
 		focus = JSON.parse_string(table.app.focus_view())
 		var step = focus["observation"]
+		if step != null and family == "AugenBalance":
+			# The discard options are named as the own Skat, not as table cards (#693).
+			var own: Array = table._own_skat(focus["position"]["own_skat"])
+			assert(own.size() == 2)
+			var labels: Array = table.get_node("TrainingWindow/Content/FocusControls").get_children().map(func(b): return b.text)
+			for card in own:
+				assert(table.texts.tr_key("godot-focus-observe-skat-card", {"card": table._card(card)}) in labels)
 		if step != null:
 			# The observation step: answer stored, feedback and answer hidden,
 			# typed options only, Retry/Next and a second answer closed.
@@ -3475,7 +3527,7 @@ func learning_flow(lang: String) -> void:
 			table.get_node("TrainingWindow/Content/Scroll").scroll_vertical = 4000 if family == "PartnerLead" else 330
 			await RenderingServer.frame_post_draw
 			assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("catalogue-" + family.to_lower() + "-" + lang + ".png")) == OK)
-	assert(observed_steps == 12, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender, the three Trumpf-bound and the three beat-or-hold families offer the step; remaining Trumpf does not")
+	assert(observed_steps == 14, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender, the three Trumpf-bound, the three beat-or-hold and the two Augen families offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
 	table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
 	table.get_node("TrainingWindow/Content/Families/NullDefender").pressed.emit()
@@ -3505,8 +3557,8 @@ func learning_flow(lang: String) -> void:
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-trumpf")))
 	assert(summary.text.contains(table.texts.tr_key("learning-topic-voids")))
 	var observed: Dictionary = rows["observation_responses"]
-	assert(observed["responses"] == 13 and observed["chosen"] == 12 and observed["skipped"] == 1)
-	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 13, "chosen": 12, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
+	assert(observed["responses"] == 15 and observed["chosen"] == 14 and observed["skipped"] == 1)
+	assert(summary.text.contains(table.texts.tr_key("godot-learning-observations", {"responses": 15, "chosen": 14, "matching": int(observed["matching"]), "unaided": int(observed["unaided_chosen"]), "unaided_matching": int(observed["unaided_matching"]), "skipped": 1})))
 	assert(summary.text.contains(table.texts.tr_key("learning-observed", {"count": int(rows["totals"]["opportunities"]), "attempts": int(rows["attempts"])})))
 	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
 		await process_frame
