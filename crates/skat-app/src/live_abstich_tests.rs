@@ -2656,7 +2656,9 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
                 && t.cards[i].suit() == v.id.card.suit()
                 && game.beats(v.id.card, t.cards[i], t.cards[i])
         }),
-        crate::LiveKind::PublicReading => unreachable!("no card is named"),
+        crate::LiveKind::PublicReading | crate::LiveKind::FollowSuit => {
+            unreachable!("no card is named")
+        }
         crate::LiveKind::AugenBalance
         | crate::LiveKind::AugenTarget
         | crate::LiveKind::TrumpfRange
@@ -4867,4 +4869,313 @@ fn live_trumpf_persists_with_its_own_denominators_and_migrates() {
     let mut bad = value.clone();
     bad["live_abstich"][0]["observation"]["id"]["kind"] = serde_json::json!("AugenBalance");
     assert!(load(&bad).is_err());
+}
+
+// --- Before a lead: can another seat still follow a side suit (#586) --------
+
+fn open_follow(s: &mut Session) {
+    s.execute(Command::StartLiveFollowSuit).unwrap();
+}
+fn select_follow(s: &mut Session, suit: Suit, seat: Seat) -> LiveAbstichId {
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveFollowSuit(boundary, suit, seat))
+        .unwrap();
+    s.live_abstich().unwrap().id.unwrap()
+}
+/// The side suits among the cards the viewer may lead.
+fn led_side_suits(view: &PlayerView) -> Vec<Suit> {
+    let game = view.contract.unwrap().game;
+    Suit::ALL
+        .into_iter()
+        .filter(|&s| {
+            view.legal_actions.iter().any(|a| {
+                matches!(a, Action::Play(c) if game.cards_of(skat_core::Follow::Farbe(s)).contains(*c))
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn live_follow_suit_is_chosen_beside_abstich_and_scores_the_exact_answer() {
+    let mut s = fixture(0, false);
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(s.live_abstich().unwrap().kind, crate::LiveKind::Abstich);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    open_follow(&mut s);
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.kind, crate::LiveKind::FollowSuit);
+    assert!(!v.unsupported && v.id.is_none() && v.follow_suit.is_none());
+    let view = s.game.view(Seat::Vorhand);
+    let suits: Vec<Suit> = v.candidates.iter().map(|c| c.suit()).collect();
+    assert_eq!(suits, led_side_suits(&view));
+    // Kreuz is Trumpf.
+    assert!(!suits.is_empty() && !suits.contains(&Suit::Kreuz));
+    let suit = suits[0];
+    let id = select_follow(&mut s, suit, Seat::Mittelhand);
+    assert_eq!(
+        (id.kind, id.opponent),
+        (crate::LiveKind::FollowSuit, Some(Seat::Mittelhand))
+    );
+    let hidden = s.live_abstich().unwrap();
+    assert!(hidden.follow_suit.is_none() && hidden.response.is_none());
+    assert_eq!(hidden.practice_family(), None);
+    let counted = counted(&view, suit, true);
+    assert_eq!(answer(&mut s, id, reading_answer(counted[1])), R::Correct);
+    let shown = s.live_abstich().unwrap();
+    let e = shown.follow_suit.unwrap();
+    assert_eq!(
+        (e.suit, e.seat, e.answer()),
+        (suit, Seat::Mittelhand, counted[1])
+    );
+    assert_eq!(
+        e.seats,
+        [
+            (Seat::Mittelhand, counted[1]),
+            (Seat::Hinterhand, counted[2])
+        ]
+    );
+    assert_eq!(
+        shown.practice_family(),
+        Some(crate::practice_catalogue::PracticeFamily::FollowSuit)
+    );
+    // The other seat is its own question; the first keeps its answer.
+    let other = select_follow(&mut s, suit, Seat::Hinterhand);
+    assert!(s.live_abstich().unwrap().response.is_none());
+    assert_ne!(id, other);
+    assert_eq!(select_follow(&mut s, suit, Seat::Mittelhand), id);
+    assert_eq!(s.live_abstich().unwrap().response, Some(R::Correct));
+    assert_eq!(s.live_abstich_observations().len(), 2);
+    // Nothing was played; the identity card is a marker, so even playing it
+    // offers no comparison.
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    assert_eq!(s.game.view(Seat::Vorhand), view);
+    if s.game.legal_actions().contains(&Action::Play(id.card)) {
+        s.execute(Command::Act(Action::Play(id.card))).unwrap();
+        s.run_opponents();
+        assert!(s.live_compare().is_none());
+    }
+}
+
+#[test]
+fn live_follow_suit_help_skip_return_stale_and_unsupported_modes() {
+    let mut s = fixture(0, false);
+    open_follow(&mut s);
+    let boundary = s.live_abstich().unwrap().boundary;
+    let suit = s.live_abstich().unwrap().candidates[0].suit();
+    let id = select_follow(&mut s, suit, Seat::Hinterhand);
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Answer(A::Count(1)))),
+        Err(AppError::StaleLiveAbstich)
+    );
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert!(v.assisted && v.follow_suit.is_some() && v.response.is_none());
+    let id = select_follow(&mut s, suit, Seat::Mittelhand);
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    let v = s.live_abstich().unwrap();
+    assert_eq!(v.response, Some(R::Skipped));
+    assert!(v.follow_suit.is_none());
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    assert_eq!(
+        s.execute(Command::LiveAbstich(id, L::Help)),
+        Err(AppError::StaleLiveAbstich)
+    );
+    open_follow(&mut s);
+    // Stale boundary, the Trumpf suit, the own seat and a bare card are
+    // refused.
+    for command in [
+        Command::SelectLiveFollowSuit(
+            (boundary.0, boundary.1, boundary.2 + 1),
+            suit,
+            Seat::Mittelhand,
+        ),
+        Command::SelectLiveFollowSuit(boundary, Suit::Kreuz, Seat::Mittelhand),
+        Command::SelectLiveFollowSuit(boundary, suit, Seat::Vorhand),
+        Command::SelectLiveAbstich(boundary, c("S7")),
+        Command::SelectLivePublicReading(boundary, suit, Seat::Mittelhand),
+    ] {
+        assert_eq!(
+            s.execute(command),
+            Err(AppError::StaleLiveAbstich),
+            "{command:?}"
+        );
+    }
+    // Another kind's entry does not accept a suit and seat.
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert_eq!(
+        s.execute(Command::SelectLiveFollowSuit(
+            boundary,
+            suit,
+            Seat::Mittelhand
+        )),
+        Err(AppError::StaleLiveAbstich)
+    );
+    // Null: the question is not offered; the default kind remains.
+    let mut null = null_first_seat();
+    open_follow(&mut null);
+    assert_eq!(
+        null.live_abstich().unwrap().kind,
+        crate::LiveKind::NullOvertake
+    );
+}
+
+/// Random Farbspiel and Grand games with the human in every seat; at each own
+/// lead, the first trick included, every side suit of the own leads and both
+/// other seats are asked.
+#[test]
+fn live_follow_suit_matches_enumeration_of_every_distribution() {
+    let (mut checked, mut seen, mut first, mut defender) = (0, [0usize; 3], 0, 0);
+    for seed in 0..60u64 {
+        let game_type = match seed % 5 {
+            0 => GameType::Grand,
+            n => GameType::Farbe(Suit::ALL[n as usize - 1]),
+        };
+        let mut s = Session::new(SessionConfig {
+            kontra_re: false,
+            ..SessionConfig::default()
+        });
+        s.dealer = crate::PlayerId((seed % 3) as u8);
+        let human = crate::PlayerId::HUMAN.seat(s.dealer);
+        s.game = Game::new(seed, RuleConfig { kontra_re: false });
+        let mut step = seed;
+        while !s.game.legal_actions().is_empty() {
+            let legal = s.game.legal_actions();
+            let a = match s.game.phase() {
+                Phase::Reizen if legal.contains(&Action::Bid(23)) && s.game.bid() == 0 => {
+                    Action::Bid(23)
+                }
+                Phase::Reizen => Action::Pass,
+                Phase::SkatAufnahme => Action::Hand,
+                Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+                _ => {
+                    let view = s.game.view(human);
+                    if s.game.current_seat() == Some(human)
+                        && view.current_trick.is_empty()
+                        && legal.len() > 1
+                    {
+                        open_follow(&mut s);
+                        let v = s.live_abstich().unwrap();
+                        // A lead of Trumpf only has no follow-suit question.
+                        let offered = !led_side_suits(&view).is_empty();
+                        assert_eq!(v.kind == crate::LiveKind::FollowSuit, offered);
+                        let candidates = if offered { v.candidates } else { vec![] };
+                        let suits: Vec<Suit> = candidates.iter().map(|c| c.suit()).collect();
+                        assert_eq!(suits, led_side_suits(&view), "seed {seed}");
+                        for suit in suits {
+                            let counted = counted(&view, suit, true);
+                            for seat in Seat::ALL.into_iter().filter(|&x| x != human) {
+                                let id = select_follow(&mut s, suit, seat);
+                                let expected = counted[seat.index()];
+                                seen[expected as usize] += 1;
+                                assert_eq!(
+                                    answer(&mut s, id, reading_answer(expected)),
+                                    R::Correct,
+                                    "seed {seed} {suit:?} {seat:?}"
+                                );
+                                let e = s.live_abstich().unwrap().follow_suit.unwrap();
+                                for (other, status) in e.seats {
+                                    assert_eq!(status, counted[other.index()]);
+                                }
+                                checked += 1;
+                                first += usize::from(view.tricks.is_empty());
+                                defender += usize::from(view.declarer != Some(human));
+                            }
+                        }
+                        s.execute(Command::CloseLiveAbstich).unwrap();
+                    }
+                    step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                    legal[(step >> 33) as usize % legal.len()]
+                }
+            };
+            if s.game.current_seat() == Some(human) {
+                s.execute(Command::Act(a)).unwrap();
+            } else {
+                s.apply(a).unwrap();
+            }
+        }
+    }
+    assert!(
+        checked > 250 && seen.iter().all(|&n| n > 0) && first > 0 && defender > 0,
+        "{checked} {seen:?} {first} {defender}"
+    );
+}
+
+#[test]
+fn live_follow_suit_hidden_substitution_changes_nothing() {
+    let ask = |swapped| {
+        let mut s = fixture(0, swapped);
+        open_follow(&mut s);
+        let suit = s.live_abstich().unwrap().candidates[0].suit();
+        let id = select_follow(&mut s, suit, Seat::Mittelhand);
+        let before = s.live_abstich().unwrap();
+        s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+        (
+            s.game.view(Seat::Vorhand),
+            before,
+            s.live_abstich().unwrap().follow_suit,
+        )
+    };
+    let (a, b) = (ask(false), ask(true));
+    assert_eq!(a.0, b.0, "the two deals share the permitted view");
+    assert_eq!((a.1.candidates, a.2), (b.1.candidates, b.2));
+}
+
+#[test]
+fn live_follow_suit_persists_with_its_own_denominators_and_migrates() {
+    let mut s = fixture(0, false);
+    open_follow(&mut s);
+    let view = s.game.view(Seat::Vorhand);
+    let suit = s.live_abstich().unwrap().candidates[0].suit();
+    let id = select_follow(&mut s, suit, Seat::Mittelhand);
+    answer(&mut s, id, reading_answer(counted(&view, suit, true)[1]));
+    let id = select_follow(&mut s, suit, Seat::Hinterhand);
+    s.execute(Command::LiveAbstich(id, L::Skip)).unwrap();
+    let mut h = LearningHistory::new();
+    let a = h.begin_attempt(AttemptKind::Series).unwrap();
+    persist(&mut h, a, &s);
+    persist(&mut h, a, &s);
+    for rows in [
+        reload(&h).live_follow_suit_summary(),
+        h.live_follow_suit_summary(),
+    ] {
+        let c = rows[0].1;
+        assert_eq!((c.presented, c.scored, c.correct), (2, 1, 1));
+    }
+    for other in [
+        reload(&h).live_abstich_summary(),
+        reload(&h).live_public_reading_summary(),
+    ] {
+        assert_eq!(other[0].1.presented, 0);
+    }
+    assert_eq!(reload(&h).summary().live_follow_suit[0].presented, 2);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the new kind; older files still load.
+    for older in [8, 22, 24] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut empty = serde_json::to_value(LearningHistory::new()).unwrap();
+    empty["format"] = serde_json::json!(24);
+    assert_eq!(
+        load(&empty).unwrap().live_follow_suit_summary()[0]
+            .1
+            .presented,
+        0
+    );
+    // The named seat and the marker card are part of the validated identity.
+    for (field, bad_value) in [
+        ("opponent", serde_json::Value::Null),
+        ("opponent", serde_json::to_value(Seat::Vorhand).unwrap()),
+        ("card", serde_json::to_value(c("CA")).unwrap()),
+    ] {
+        let mut bad = value.clone();
+        bad["live_abstich"][0]["observation"]["id"][field] = bad_value;
+        assert!(load(&bad).is_err(), "{field}");
+    }
 }

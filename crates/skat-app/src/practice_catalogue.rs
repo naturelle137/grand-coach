@@ -17,6 +17,7 @@ mod trick_safety;
 mod trumpf_range;
 mod trumpf_standing;
 pub use follow_suit::FollowEvidence;
+pub(crate) use follow_suit::evidence as follow_evidence;
 pub use public_reading::PublicEvidence;
 pub(crate) use public_reading::evidence as public_evidence;
 use registry::{CASE_COUNT, Entry};
