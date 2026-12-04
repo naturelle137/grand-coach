@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Seeded fresh positions for three families that otherwise end after a few
-//! catalogue cases (#615): the Augen balance, the next lead and Drücken.
+//! Seeded fresh positions for families that otherwise end after a few
+//! catalogue cases (#615, #679): the Augen balance, the next lead, Drücken,
+//! hand structure and game value.
 //! Each generator draws a legal deal from a seed, plays it with the
 //! deterministic baseline opponent on every seat and returns the permitted
 //! view of the seat that decides, the family question and the family, as a
@@ -14,6 +15,10 @@
 //!   where the declarer then plays ([`PracticeFamily::NextLead`]).
 //! * [`druecken_position`]: the declarer's twelve cards and a named legal
 //!   discard for a named game ([`PracticeFamily::Druecken`]).
+//! * [`hand_structure_position`]: a bidder's ten cards and the own Trumpf or
+//!   Spitzen of a named game ([`PracticeFamily::HandStructure`]).
+//! * [`game_value_position`]: a Hand declarer's ten cards and the lowest
+//!   value of a named game reaching the bid ([`PracticeFamily::GameValue`]).
 //!
 //! The position is only returned when the shared analysis supports the
 //! question (the same function that gives the feedback). Each generator
@@ -23,17 +28,28 @@
 //! the question and the family are returned: no answer, seed or hidden card.
 //! No session, history or catalogue format is touched.
 
-use crate::practice_catalogue::{BalanceTarget, DiscardFact, PracticeFamily, PracticePosition};
+use crate::practice_catalogue::{
+    BalanceTarget, DiscardFact, HandFact, PracticeFamily, PracticePosition,
+};
 use crate::practice_deals::FreshPosition;
 use skat_ai::BaselineOpponent;
 use skat_analysis::mechanism::{augen_balance, next_lead};
-use skat_analysis::preplay::discard_effect;
+use skat_analysis::preplay::{Reach, commitment, discard_effect, game_values, structures};
 use skat_core::{Action, Card, Game, GameType, Phase, PlayerView, RuleConfig, Suit};
 
 pub use crate::practice_deals::ATTEMPTS;
 
 #[cfg(test)]
 mod tests;
+
+/// The Farbspiele and Grand a pre-play question can name.
+const TRUMP_GAMES: [GameType; 5] = [
+    GameType::Farbe(Suit::Kreuz),
+    GameType::Farbe(Suit::Pik),
+    GameType::Farbe(Suit::Herz),
+    GameType::Farbe(Suit::Karo),
+    GameType::Grand,
+];
 
 /// The moves a deal offers, as `(view, candidate)` pairs chosen by `pick`;
 /// the baseline opponent plays every seat.
@@ -142,13 +158,6 @@ pub fn druecken_position(seed: u64) -> Option<FreshPosition> {
 }
 
 fn druecken_from_deal(seed: u64) -> Option<FreshPosition> {
-    let games = [
-        GameType::Farbe(Suit::Kreuz),
-        GameType::Farbe(Suit::Pik),
-        GameType::Farbe(Suit::Herz),
-        GameType::Farbe(Suit::Karo),
-        GameType::Grand,
-    ];
     let found = candidates(seed, |view| {
         if view.phase == Phase::Druecken && view.declarer == Some(view.seat) {
             vec![()]
@@ -167,7 +176,7 @@ fn druecken_from_deal(seed: u64) -> Option<FreshPosition> {
         .collect();
     let n = u64::try_from(discards.len()).ok().filter(|&n| n > 0)?;
     let cards = discards[usize::try_from(seed % n).ok()?];
-    let game = games[usize::try_from((seed / n) % 5).ok()?];
+    let game = TRUMP_GAMES[usize::try_from((seed / n) % 5).ok()?];
     let fact = if (seed / (5 * n)).is_multiple_of(2) {
         DiscardFact::Augen
     } else {
@@ -177,5 +186,75 @@ fn druecken_from_deal(seed: u64) -> Option<FreshPosition> {
     Some(FreshPosition::new(
         PracticePosition::live_discard(view, cards, game, fact),
         PracticeFamily::Druecken,
+    ))
+}
+
+/// Draw a deal from `seed` and return one bidding decision of it (the
+/// baseline opponent bids) with the number of own Trumpf or Spitzen of a
+/// named game (a Farbspiel or Grand) among the seat's ten cards; the seed
+/// picks the decision, game and fact. The Skat stays unknown and no bid or
+/// game is recommended. Family [`PracticeFamily::HandStructure`]. `None`
+/// when no attempt yields one.
+pub fn hand_structure_position(seed: u64) -> Option<FreshPosition> {
+    (0..ATTEMPTS).find_map(|i| structure_from_deal(seed.wrapping_add(i)))
+}
+
+fn structure_from_deal(seed: u64) -> Option<FreshPosition> {
+    let found = candidates(seed, |view| {
+        if view.phase == Phase::Reizen {
+            vec![()]
+        } else {
+            Vec::new()
+        }
+    })?;
+    let n = u64::try_from(found.len()).ok().filter(|&n| n > 0)?;
+    let (view, ()) = choose(seed, found)?;
+    let game = TRUMP_GAMES[usize::try_from((seed / n) % 5).ok()?];
+    let fact = if (seed / (5 * n)).is_multiple_of(2) {
+        HandFact::Spitzen
+    } else {
+        HandFact::Trumpf
+    };
+    structures(&view).iter().find(|s| s.game == game)?;
+    Some(FreshPosition::new(
+        PracticePosition::live_structure(view, game, fact),
+        PracticeFamily::HandStructure,
+    ))
+}
+
+/// Draw a deal from `seed`, let the baseline opponent bid it and the
+/// declarer play Hand, and return that declarer's view with the lowest value
+/// of a named game (a Farbspiel or Grand) that reaches the bid whatever the
+/// Skat holds; the seed picks among the games with such a Hand contract.
+/// Neither the bid nor the game is recommended. Family
+/// [`PracticeFamily::GameValue`]. `None` when no attempt yields one (for
+/// example every seat passes).
+pub fn game_value_position(seed: u64) -> Option<FreshPosition> {
+    (0..ATTEMPTS).find_map(|i| value_from_deal(seed.wrapping_add(i)))
+}
+
+fn value_from_deal(seed: u64) -> Option<FreshPosition> {
+    let mut game = Game::new(seed, RuleConfig { kontra_re: false });
+    while game.phase() == Phase::Reizen {
+        let view = game.view(game.current_seat()?);
+        game.apply(BaselineOpponent.decide(&view)?).ok()?;
+    }
+    if game.phase() != Phase::SkatAufnahme {
+        return None;
+    }
+    game.apply(Action::Hand).ok()?;
+    let view = game.view(game.current_seat()?);
+    let bid = commitment(&view)?;
+    let reached: Vec<GameType> = game_values(&view)
+        .into_iter()
+        .filter(|v| TRUMP_GAMES.contains(&v.game))
+        .filter(|v| v.against(bid).iter().any(|c| c.reach == Reach::Reached))
+        .map(|v| v.game)
+        .collect();
+    let n = u64::try_from(reached.len()).ok().filter(|&n| n > 0)?;
+    let asked = reached[usize::try_from(seed % n).ok()?];
+    Some(FreshPosition::new(
+        PracticePosition::live_lowest_value(view, asked),
+        PracticeFamily::GameValue,
     ))
 }

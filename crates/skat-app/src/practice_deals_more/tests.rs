@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::practice_catalogue::{PracticeFeedback, PracticeQuestion};
+use skat_analysis::preplay::{Reach, game_values, structures};
 use skat_core::{CardSet, Rank, Seat, trick_winner};
 use std::collections::BTreeSet;
 
@@ -23,12 +24,14 @@ fn common(p: &FreshPosition, family: PracticeFamily) {
 
 #[test]
 fn same_seed_same_position_and_permitted_view_only() {
-    let mut found = [0; 3];
+    let mut found = [0; 5];
     for seed in 0..12 {
         for (i, f) in [
             augen_balance_position,
             next_lead_position,
             druecken_position,
+            hand_structure_position,
+            game_value_position,
         ]
         .into_iter()
         .enumerate()
@@ -193,4 +196,151 @@ fn druecken_matches_independent_count_and_real_discard() {
     }
     assert!(augen.len() >= 5, "{augen:?}");
     assert_eq!((games.len(), facts.len()), (5, 2));
+}
+
+/// ISkO 2.4 by hand: the unbroken run from the Kreuz Bube down the Trumpf
+/// order that `cards` hold ("mit") or miss ("ohne").
+fn spitzen_reference(game: GameType, cards: CardSet) -> (bool, u16) {
+    let mut order: Vec<Card> = [Suit::Kreuz, Suit::Pik, Suit::Herz, Suit::Karo]
+        .map(|s| Card::new(s, Rank::Bube))
+        .to_vec();
+    if let GameType::Farbe(s) = game {
+        order.extend(
+            [
+                Rank::Ass,
+                Rank::Zehn,
+                Rank::Koenig,
+                Rank::Dame,
+                Rank::Neun,
+                Rank::Acht,
+                Rank::Sieben,
+            ]
+            .map(|r| Card::new(s, r)),
+        );
+    }
+    let mit = cards.contains(order[0]);
+    let run = order
+        .iter()
+        .take_while(|&&c| cards.contains(c) == mit)
+        .count();
+    (mit, run as u16)
+}
+
+/// Farbspiel or Grand, "mit" or "ohne", and a "mit" run ended by a missing
+/// Bube although a lower Bube is held.
+fn spitzen_shape(game: GameType, hand: CardSet) -> (bool, bool, bool) {
+    let (mit, run) = spitzen_reference(game, hand);
+    let buben = (hand & GameType::BUBEN).len() as u16;
+    (game == GameType::Grand, mit, mit && run < 4 && buben > run)
+}
+
+fn assert_covered(shapes: &BTreeSet<(bool, bool, bool)>) {
+    for grand in [false, true] {
+        for mit in [false, true] {
+            assert!(
+                shapes.iter().any(|s| (s.0, s.1) == (grand, mit)),
+                "{shapes:?}"
+            );
+        }
+    }
+    assert!(shapes.iter().any(|s| s.2), "{shapes:?}");
+}
+
+#[test]
+fn hand_structure_matches_shared_analysis_and_hand_count() {
+    let (mut shapes, mut facts) = (BTreeSet::new(), BTreeSet::new());
+    for seed in 0..200 {
+        let Some(p) = hand_structure_position(seed * 7) else {
+            continue;
+        };
+        common(&p, PracticeFamily::HandStructure);
+        let PracticeQuestion::Structure { game, fact } = p.position().question() else {
+            panic!("question")
+        };
+        let v = p.position().view();
+        assert_eq!(
+            (v.phase, v.hand.len(), v.own_skat),
+            (Phase::Reizen, 10, None)
+        );
+        let shared = structures(v).into_iter().find(|s| s.game == game).unwrap();
+        let expected = match fact {
+            HandFact::Trumpf => {
+                let own = v
+                    .hand
+                    .iter()
+                    .filter(|c| c.rank() == Rank::Bube || game == GameType::Farbe(c.suit()))
+                    .count() as u8;
+                assert_eq!(usize::from(own), shared.trumpf.len() as usize);
+                own
+            }
+            HandFact::Spitzen => {
+                let (mit, run) = spitzen_reference(game, v.hand);
+                assert_eq!(
+                    (mit, run),
+                    (shared.spitzen.mit, shared.spitzen.count.into())
+                );
+                shapes.insert(spitzen_shape(game, v.hand));
+                run as u8
+            }
+        };
+        assert_eq!(
+            crate::focus_expected(&p.position().feedback()),
+            Some(crate::FocusAnswer::Count(expected)),
+            "seed {seed}"
+        );
+        facts.insert(fact as u8);
+    }
+    assert_eq!(facts.len(), 2);
+    assert_covered(&shapes);
+}
+
+#[test]
+fn game_value_matches_shared_analysis_and_every_skat() {
+    let mut shapes = BTreeSet::new();
+    for seed in 0..200 {
+        let Some(p) = game_value_position(seed * 7) else {
+            continue;
+        };
+        common(&p, PracticeFamily::GameValue);
+        let PracticeQuestion::LowestValue { game } = p.position().question() else {
+            panic!("question")
+        };
+        let v = p.position().view();
+        assert_eq!(
+            (v.phase, v.hand.len(), v.own_skat),
+            (Phase::Ansage, 10, None)
+        );
+        assert_eq!((v.declarer, v.hand_game), (Some(v.seat), Some(true)));
+        // Every pair of unseen cards may be the Skat.
+        let unseen: Vec<Card> = (CardSet::ALL - v.hand).iter().collect();
+        let mut fewest = u16::MAX;
+        for (i, &a) in unseen.iter().enumerate() {
+            for &b in &unseen[i + 1..] {
+                let cards = v.hand | CardSet::single(a) | CardSet::single(b);
+                fewest = fewest.min(spitzen_reference(game, cards).1);
+            }
+        }
+        // Base value x (Spitzen + game + Hand); Hand Ouvert adds Schneider
+        // and Schwarz, each twice, and Ouvert (ISkO 5.1, 5.2.6).
+        let base = game.base_value().unwrap();
+        let expected = [base * (fewest + 2), base * (fewest + 7)]
+            .into_iter()
+            .find(|&value| value >= v.bid)
+            .expect("a Hand contract reaches the bid");
+        let shared = game_values(v).into_iter().find(|g| g.game == game).unwrap();
+        let lowest = shared
+            .against(v.bid)
+            .into_iter()
+            .filter(|c| c.reach == Reach::Reached)
+            .map(|c| c.range.low)
+            .min();
+        assert_eq!(lowest, Some(expected), "seed {seed}");
+        assert_eq!(
+            crate::focus_expected(&p.position().feedback()),
+            Some(crate::FocusAnswer::Value(expected)),
+            "seed {seed}"
+        );
+        shapes.insert(spitzen_shape(game, v.hand));
+    }
+    assert_covered(&shapes);
 }

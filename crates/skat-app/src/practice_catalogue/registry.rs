@@ -126,26 +126,38 @@ pub(super) const ENTRIES: &[Entry] = &[
         &["partner-overtaking.transfer"],
         525,
     ),
-    entry(
-        F::HandStructure,
-        "focus-hand-structure",
-        &[
-            "hand-structure.intro",
-            "hand-structure.changed",
-            "hand-structure.boundary",
-        ],
-        526,
-    ),
-    entry(
-        F::GameValue,
-        "focus-game-value",
-        &[
-            "game-value.intro",
-            "game-value.changed",
-            "game-value.boundary",
-        ],
-        529,
-    ),
+    Entry {
+        fresh: Some((
+            "fresh-hand-structure",
+            crate::practice_deals_more::hand_structure_position,
+        )),
+        ..entry(
+            F::HandStructure,
+            "focus-hand-structure",
+            &[
+                "hand-structure.intro",
+                "hand-structure.changed",
+                "hand-structure.boundary",
+            ],
+            526,
+        )
+    },
+    Entry {
+        fresh: Some((
+            "fresh-game-value",
+            crate::practice_deals_more::game_value_position,
+        )),
+        ..entry(
+            F::GameValue,
+            "focus-game-value",
+            &[
+                "game-value.intro",
+                "game-value.changed",
+                "game-value.boundary",
+            ],
+            529,
+        )
+    },
     entry(
         F::SideCardVulnerability,
         "focus-side",

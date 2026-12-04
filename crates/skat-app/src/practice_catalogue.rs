@@ -554,6 +554,22 @@ impl PracticePosition {
         Self::live_balance(view, card, target)
     }
 
+    /// The position of a fresh hand-structure question (#679).
+    pub(crate) fn live_structure(view: PlayerView, game: GameType, fact: HandFact) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::Structure { game, fact },
+        }
+    }
+
+    /// The position of a fresh game-value question (#679).
+    pub(crate) fn live_lowest_value(view: PlayerView, game: GameType) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::LowestValue { game },
+        }
+    }
+
     /// The position of a fresh Drücken question (#615).
     pub(crate) fn live_discard(
         view: PlayerView,

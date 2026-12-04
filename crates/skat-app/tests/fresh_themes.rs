@@ -2,15 +2,16 @@
 
 //! Fresh positions of the Null declarer, partner overtaking, Augen balance,
 //! next lead and Drücken themes (#642) and of the Null defender, Null suit
-//! exposure, trick-news and follow-suit themes (#654) through the session of
-//! #587; the pinned first positions also cover the themes of #655.
+//! exposure, trick-news and follow-suit themes (#654) and of the hand-structure
+//! and game-value themes (#679) through the session of #587; the pinned first
+//! positions also cover the themes of #655.
 use skat_app::practice_catalogue::{PracticeFamily as F, PracticeFeedback};
 use skat_app::{
     AssistanceLevel as A, FocusAction, FocusCommand as C, LearningError, LearningHistory,
     TrainingSession, focus_expected,
 };
 
-const THEMES: [(F, &str); 9] = [
+const THEMES: [(F, &str); 11] = [
     (F::NullOvertaking, "fresh-null-overtaking"),
     (F::PartnerOvertaking, "fresh-partner-overtaking"),
     (F::AugenBalance, "fresh-augen-balance"),
@@ -20,6 +21,8 @@ const THEMES: [(F, &str); 9] = [
     (F::NullExposure, "fresh-null-exposure"),
     (F::TrickNews, "fresh-trick-news"),
     (F::FollowSuit, "fresh-follow-suit"),
+    (F::HandStructure, "fresh-hand-structure"),
+    (F::GameValue, "fresh-game-value"),
 ];
 
 fn settled(family: F, h: &mut LearningHistory) -> TrainingSession {
@@ -104,7 +107,8 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
         old["format"] = format.into();
         assert!(load(&old).is_none());
     }
-    // Formats 17 and 18 read the #642 families, but not those of format 19.
+    // Formats 17 and 18 read the #642 families, but not those of format 19
+    // or 28.
     for (families, loads) in [(&THEMES[..5], true), (&THEMES[5..], false)] {
         for &(family, _) in families {
             let mut h = LearningHistory::new();
@@ -157,8 +161,14 @@ fn first_position_of_each_theme_is_pinned() {
         .collect();
     assert_eq!(&questions[..5], PINNED);
     assert_eq!(&questions[5..9], NEW_PINNED);
-    assert_eq!(&questions[9..], FORMAT_20_PINNED);
+    assert_eq!(&questions[9..11], FORMAT_28_PINNED);
+    assert_eq!(&questions[11..], FORMAT_20_PINNED);
 }
+
+const FORMAT_28_PINNED: [&str; 2] = [
+    r#"{"Structure":{"game":{"Farbe":"Pik"},"fact":"Trumpf"}}"#,
+    r#"{"LowestValue":{"game":{"Farbe":"Kreuz"}}}"#,
+];
 
 const NEW_PINNED: [&str; 4] = [
     r#"{"NullStay":{"action":{"Play":11}}}"#,

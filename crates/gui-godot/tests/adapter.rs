@@ -4002,3 +4002,62 @@ fn fresh_registered_families_open_and_reopen() {
         );
     }
 }
+
+/// Fresh pre-play positions (#679): offered after a settled catalogue
+/// session, the exact answer is scored over the wire, Retry shows the same
+/// position, Next another one of the family; entries reopen from the file.
+#[test]
+fn fresh_pre_play_positions_are_offered_scored_and_reopened() {
+    use skat_app::practice_catalogue::PracticeFamily as F;
+    for (family, task) in [
+        (F::HandStructure, "fresh-hand-structure"),
+        (F::GameValue, "fresh-game-value"),
+    ] {
+        let path = temp_file(task);
+        let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+        adapter.use_learning_file(path.clone());
+        let game = adapter.view_json();
+        let parse = |adapter: &Adapter| -> serde_json::Value {
+            serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap()
+        };
+        adapter
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        assert!(adapter.start_fresh_position().is_err());
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        assert_eq!(parse(&adapter)["fresh_offer"], true);
+        adapter.start_fresh_position().unwrap();
+        let first = parse(&adapter);
+        assert_eq!(first["family"], serde_json::json!(family));
+        assert_eq!(first["entry"]["task"]["id"], task);
+        assert!(first["feedback"].is_null());
+        let source: skat_app::FreshSource = serde_json::from_value(first["fresh"].clone()).unwrap();
+        let exact = source.reopen().unwrap().position().feedback();
+        let answer = serde_json::json!({"Answer": skat_app::focus_expected(&exact).unwrap()});
+        adapter.focus_command_json(&answer.to_string()).unwrap();
+        let settled = parse(&adapter);
+        assert_eq!(
+            settled["entry"]["action"]["Answer"]["given"],
+            settled["entry"]["action"]["Answer"]["expected"]
+        );
+        adapter.focus_command_json(r#""Retry""#).unwrap();
+        assert_eq!(parse(&adapter)["fresh"], first["fresh"]);
+        adapter.focus_command_json(r#""Help""#).unwrap();
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        adapter.focus_command_json(r#""Next""#).unwrap();
+        let next = parse(&adapter);
+        assert_eq!(next["fresh"]["family"], first["fresh"]["family"]);
+        assert_ne!(next["fresh"]["seed"], first["fresh"]["seed"]);
+        adapter.stop_training();
+        assert_eq!(adapter.view_json(), game, "unchanged game");
+        let history = skat_app::LearningHistory::open_local(&path).unwrap();
+        assert_eq!(history.fresh_entries().len(), 6);
+        assert!(
+            history
+                .fresh_entries()
+                .iter()
+                .all(|e| e.entry.task.id == task)
+        );
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+}
