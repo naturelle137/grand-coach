@@ -108,7 +108,7 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
         assert!(load(&old).is_none());
     }
     // Formats 17 and 18 read the #642 families, but not those of format 19
-    // or 29.
+    // or 30.
     for (families, loads) in [(&THEMES[..5], true), (&THEMES[5..], false)] {
         for &(family, _) in families {
             let mut h = LearningHistory::new();
@@ -161,11 +161,11 @@ fn first_position_of_each_theme_is_pinned() {
         .collect();
     assert_eq!(&questions[..5], PINNED);
     assert_eq!(&questions[5..9], NEW_PINNED);
-    assert_eq!(&questions[9..11], FORMAT_29_PINNED);
+    assert_eq!(&questions[9..11], FORMAT_30_PINNED);
     assert_eq!(&questions[11..], FORMAT_20_PINNED);
 }
 
-const FORMAT_29_PINNED: [&str; 2] = [
+const FORMAT_30_PINNED: [&str; 2] = [
     r#"{"Structure":{"game":{"Farbe":"Pik"},"fact":"Trumpf"}}"#,
     r#"{"LowestValue":{"game":{"Farbe":"Kreuz"}}}"#,
 ];

@@ -33,6 +33,7 @@ func run() -> void:
 		await null_stay_flow(lang)
 		await trick_safety_flow(lang)
 		await trumpf_standing_flow(lang)
+		await hand_value_flow(lang)
 		await public_reading_flow(lang)
 		await follow_suit_flow(lang)
 		await augen_flow(lang)
@@ -1917,6 +1918,84 @@ func trumpf_standing_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-standing.cfg", "user://interaction-standing-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Reizen question (#676): its own entry beside the Reizen dialogue, a game
+# selector, the three-part answer and the history line; nothing is bid.
+func hand_value_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-hand-value.cfg"
+	table.learning_path = "user://interaction-hand-value-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.seed_value = 1
+	table._start_series()
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if not view["opponent_to_move"] and not view["legal_actions"].is_empty():
+			break
+	assert(view["phase"] == "Reizen")
+	table._show()
+	var start: Button = entry.get_node("HandValue")
+	assert(entry.visible and start.visible and entry.get_node("Guided").visible)
+	assert(start.text == texts.tr_key("godot-live-hand-value-start"))
+	start.pressed.emit()
+	var asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked is Dictionary and asked["kind"] == "HandValue" and dialogue.visible and not asked["unsupported"])
+	var shown = dialogue.get_node("Text")
+	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-title")))
+	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-select")))
+	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-intro")))
+	press(table, texts.tr_key("game-grand"))
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["id"]["asked"] == "Grand" and asked["hand_value"] == null and asked["response"] == null)
+	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-question", {"game": texts.tr_key("game-grand")})))
+	var buttons = dialogue.get_node("Buttons")
+	var held: OptionButton = buttons.find_child("HandValueHeld", false, false)
+	var spitzen: SpinBox = buttons.find_child("HandValueSpitzen", false, false)
+	var value: SpinBox = buttons.find_child("HandValueValue", false, false)
+	assert(held.accessibility_name == texts.tr_key("godot-live-hand-value-held") and spitzen.accessibility_name == texts.tr_key("godot-live-hand-value-spitzen"))
+	assert(value.accessibility_name == texts.tr_key("godot-live-hand-value-value") and spitzen.min_value == 1 and spitzen.max_value == 11)
+	# Grand Spitzen of the own ten cards (Buben are the ranks 4 of each suit).
+	var own: Array = view["hand"].map(func(c): return int(c))
+	var mit: bool = own.has(4)
+	var run := 0
+	while run < 4 and own.has(4 + 8 * run) == mit:
+		run += 1
+	held.select(0 if mit else 1)
+	spitzen.value = run
+	value.value = 24 * (run + 1)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		await shoot_dialogue(table, dialogue, "-hand-value-question-" + lang)
+	buttons.find_child("HandValueSubmit", false, false).pressed.emit()
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["observation"] == null and asked["response"] == "Correct", str(asked))
+	var answer: String = texts.tr_key("godot-live-hand-value-answer", {"game": texts.tr_key("game-grand"),
+		"held": texts.tr_key("godot-live-hand-value-mit" if mit else "godot-live-hand-value-ohne"), "spitzen": run, "value": 24 * (run + 1)})
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(shown.text.contains(texts.tr_key("godot-live-hand-value-title")) and shown.text.contains(texts.tr_key("godot-live-hand-value-skat")))
+	assert(shown.text.contains(answer) and shown.text.contains(texts.tr_key("godot-live-hand-value-correct")))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		await shoot_dialogue(table, dialogue, "-hand-value-" + lang)
+	await check_live_practice(table, asked, "HandStructure", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	assert(JSON.parse_string(table.app.view())["legal_actions"] == view["legal_actions"])
+	table.get_node("Layout/PracticeControls/HistoryButton").pressed.emit()
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-hand-value", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1, "other": 0, "skipped": 0})))
+	table.get_node("History").hide()
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-hand-value.cfg", "user://interaction-hand-value-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 

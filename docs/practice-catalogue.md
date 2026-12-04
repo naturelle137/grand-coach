@@ -871,7 +871,7 @@ Ass; format 16 for the opposing-Trumpf, higher-Trumpf, Augen-target and
 Trumpf-range themes; format 17 for the Null overtaking, partner overtaking,
 Augen-balance, next-lead and Drücken themes; format 19 for the Null defender,
 Null exposure, trick-news and follow-suit themes; format 20 for public reading,
-trick safety and partner lead; format 29 for hand structure and game value;
+trick safety and partner lead; format 30 for hand structure and game value;
 older files migrate unchanged, and format-15 entries without a family are side Ass). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
 `practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,
@@ -879,7 +879,7 @@ action, assistance) with the family's task ID. An entry reopens by
 regenerating its position; loading refuses an unknown revision, a position
 that no longer gives the stored question, a changed answer or any eligibility
 flag. The revision covers all generators; a test pins the first positions of
-the format-17, format-19, format-20 and format-29 themes. Fresh entries never enter `focus`, so they are no
+the format-17, format-19, format-20 and format-30 themes. Fresh entries never enter `focus`, so they are no
 catalogue exposure, no unseen changed case and no catalogue denominator. If no
 position is found (`LearningError::NoFreshPosition`), the window says so and
 the session stays; closing it returns to the unchanged game. No efficacy or

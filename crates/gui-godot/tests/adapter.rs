@@ -1213,6 +1213,7 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 skat_app::LiveKind::FollowSuit => PracticeFamily::FollowSuit,
                 skat_app::LiveKind::TrickNews => PracticeFamily::TrickNews,
                 skat_app::LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
+                skat_app::LiveKind::HandValue => PracticeFamily::HandStructure,
             };
             let wire = serde_json::to_string(&family).unwrap();
             assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
@@ -4133,5 +4134,108 @@ fn fresh_pre_play_positions_are_offered_scored_and_reopened() {
                 .all(|e| e.entry.task.id == task)
         );
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn live_hand_value_feedback_follows_the_spitzen_rule_for_every_suit_and_grand() {
+    use skat_app::{
+        FocusAnswer, GameType, LiveAbstichAction, LiveKind, MechanismResponse, Phase, Suit,
+    };
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveHandValue).unwrap(),
+        "\"StartLiveHandValue\""
+    );
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    // Base values of ISkO 5.1.
+    let games = [
+        (GameType::Farbe(Suit::Kreuz), 12),
+        (GameType::Farbe(Suit::Pik), 11),
+        (GameType::Farbe(Suit::Herz), 10),
+        (GameType::Farbe(Suit::Karo), 9),
+        (GameType::Grand, 24),
+    ];
+    // Fixed series seeds; the second condition is the boundary case: no Kreuz
+    // Bube but a later one, which must never count after the gap.
+    let bidding = |v: &TableView| v.phase == Phase::Reizen && !v.legal_actions.is_empty();
+    let jack = |v: &TableView, suit| {
+        v.hand
+            .contains(&skat_app::Card::new(suit, skat_app::Rank::Bube))
+    };
+    let gap = |v: &TableView| bidding(v) && !jack(v, Suit::Kreuz) && jack(v, Suit::Pik);
+    for (name, wanted) in [
+        ("any", &bidding as &dyn Fn(&TableView) -> bool),
+        ("gap", &gap),
+    ] {
+        let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| wanted(&s.view()));
+        let (mut adapter, _) = replay(&cfg, &path);
+        adapter.use_learning_file(temp_file(&format!("live-hand-value-{name}")));
+        let permitted = view(&adapter);
+        assert!(wanted(&permitted));
+        adapter
+            .execute_json(&command(Command::StartLiveHandValue))
+            .unwrap();
+        let q = open(&adapter);
+        assert_eq!(q.kind, LiveKind::HandValue);
+        for (game, base) in games {
+            adapter
+                .execute_json(&command(Command::SelectLiveHandValue(q.boundary, game)))
+                .unwrap();
+            let selected = open(&adapter);
+            assert!(selected.hand_value.is_none() && selected.response.is_none());
+            let mut order: Vec<_> = [Suit::Kreuz, Suit::Pik, Suit::Herz, Suit::Karo]
+                .map(|s| skat_app::Card::new(s, skat_app::Rank::Bube))
+                .to_vec();
+            if let GameType::Farbe(suit) = game {
+                use skat_app::Rank::*;
+                order.extend(
+                    [Ass, Zehn, Koenig, Dame, Neun, Acht, Sieben]
+                        .map(|r| skat_app::Card::new(suit, r)),
+                );
+            }
+            let mit = permitted.hand.contains(&order[0]);
+            let spitzen = order
+                .iter()
+                .take_while(|c| permitted.hand.contains(c) == mit)
+                .count() as u8;
+            if name == "gap" {
+                assert_eq!((mit, spitzen), (false, 1));
+            }
+            let value = base * (u16::from(spitzen) + 1);
+            let given = FocusAnswer::HandValue {
+                mit,
+                spitzen,
+                value,
+            };
+            adapter
+                .execute_json(&command(Command::LiveAbstich(
+                    selected.id.unwrap(),
+                    LiveAbstichAction::Answer(given),
+                )))
+                .unwrap();
+            let settled = open(&adapter);
+            assert_eq!(
+                settled.response,
+                Some(MechanismResponse::Correct),
+                "{game:?}"
+            );
+            let found = settled.hand_value.unwrap();
+            assert_eq!(
+                (found.mit, found.spitzen, found.value),
+                (mit, spitzen, value)
+            );
+            assert_eq!(
+                adapter.live_practice_family_json(),
+                Some("\"HandStructure\"".to_string())
+            );
+        }
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_hand_value"][0]["correct"], 5);
     }
 }
