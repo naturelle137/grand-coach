@@ -56,8 +56,8 @@ pub enum FocusAnswer {
     Value(u16),
     /// Next leader and the declarer's position in the following trick.
     NextLead(NextLead),
-    /// The fewest and the most (inclusive, `min <= max`) of a count; only live
-    /// questions ask for both.
+    /// The fewest and the most (inclusive bounds, `min <= max`) of a count;
+    /// only live questions ask for both.
     Bounds {
         /// Smallest count that can occur.
         min: u8,

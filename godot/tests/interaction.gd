@@ -35,7 +35,9 @@ func run() -> void:
 		await trumpf_standing_flow(lang)
 		await public_reading_flow(lang)
 		await augen_flow(lang)
+		await trumpf_flow(lang)
 		await augen_target_flow(lang)
+		await trumpf_range_flow(lang)
 		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
@@ -247,7 +249,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 23)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 25)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
@@ -1186,6 +1188,8 @@ func augen_flow(lang: String) -> void:
 		if abstich["id"] != null and abstich["id"]["opponent"] != null:
 			break
 	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	# Only this question is asked, never the Abstich one beside it.
+	assert(not dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
 	assert(abstich["augen"] == null and abstich["response"] == null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-augen-prompt-note")))
 	var amount = dialogue.get_node("Buttons").find_child("AugenAmount", false, false)
@@ -1214,6 +1218,92 @@ func augen_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-augen.cfg", "user://interaction-augen-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Trumpf-range question before a defender's lead (#668): chosen beside
+# Abstich, a seat role and end of the range named by the learner, a number
+# answered in both languages, with the practice offer.
+func trumpf_range_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-range.cfg"
+	table.learning_path = "user://interaction-range-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.series_games = 12
+	table._start_series()
+	var view: Variant = await next_card_choice(table, false, true)
+	while view != null:
+		if view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].is_empty() \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+			break
+		view = await next_card_choice(table, true, true)
+	assert(view != null, "no defender lead")
+	table._show()
+	assert(entry.visible and entry.get_node("TrumpfRange").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("TrumpfRange").text == texts.tr_key("godot-live-range-start"))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		var outer: Node = entry
+		while outer != null and not outer is ScrollContainer:
+			outer = outer.get_parent()
+		for frame in range(3):
+			await process_frame
+		outer.scroll_vertical = int(entry.global_position.y - outer.global_position.y + outer.scroll_vertical) - 300
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trumpf-range-entry-" + lang + ".png")
+	entry.get_node("TrumpfRange").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "TrumpfRange" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-range-title")))
+	press(table, texts.tr_key("godot-live-range-choice-declarer-largest"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["id"]["range"]["whose"] == "Declarer" and abstich["id"]["range"]["bound"] == "Largest")
+	assert(abstich["trumpf_range"] == null and abstich["response"] == null)
+	var asked := {"whose": texts.tr_key("godot-focus-range-declarer"), "seat": table._seat_name(abstich["id"]["opponent"])}
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-question-range-largest", asked)))
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-range-note")))
+	var amount: SpinBox = dialogue.get_node("Buttons/AugenAmount")
+	assert(amount.max_value == 11 and amount.accessibility_name == texts.tr_key("godot-live-range-amount"))
+	amount.value = 11
+	dialogue.get_node("Buttons/AugenSubmit").pressed.emit()
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["trumpf_range"] != null)
+	var found: Dictionary = abstich["trumpf_range"]
+	var shown: String = dialogue.get_node("Text").text
+	var why := {"whose": asked["whose"], "seat": asked["seat"], "min": int(found["min"]), "max": int(found["max"]), "own": int(found["own"]), "played": int(found["played"]), "unseen": int(found["unseen"])}
+	assert(shown.contains(texts.tr_key("godot-focus-why-range", why)))
+	assert(shown.contains(texts.tr_key("live-response-correct" if int(found["max"]) == 11 else "godot-live-response-range-other")) and not shown.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-range-title")))
+	for key in ["godot-live-range-start", "godot-live-range-title", "godot-live-range-select", "godot-live-range-choice-declarer-smallest", "godot-live-range-choice-declarer-largest", "godot-live-range-choice-partner-smallest", "godot-live-range-choice-partner-largest", "godot-live-range-amount", "godot-live-response-range-other", "godot-learning-trumpf-range"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trumpf-range-" + lang + ".png")
+	await check_live_practice(table, abstich, "TrumpfRange", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	assert(entry.visible and entry.get_node("TrumpfRange").visible)
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-range.cfg", "user://interaction-range-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
@@ -1284,6 +1374,105 @@ func augen_target_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-target.cfg", "user://interaction-target-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The Trumpf question at a declarer lead (#577): reached by declaring a Grand
+# Hand, then asked beside the default question; the answer is two numbers.
+func trumpf_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-trumpf.cfg"
+	table.learning_path = "user://interaction-trumpf-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	var view: Variant = null
+	for seed in range(1, 400):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("Layout/Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
+			if view["declarer"] != null and int(view["declarer"]) == 0 and plays.size() >= 2:
+				break
+			var chosen: Variant = null
+			for want in [{"Bid": 18}, "Hand", "Hold", "Pass"]:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			for legal in view["legal_actions"]:
+				if legal is Dictionary and legal.has("Announce") and str(legal["Announce"]["game"]) == "Grand" \
+						and not legal["Announce"]["ouvert"] and not legal["Announce"]["schneider"]:
+					chosen = legal
+			if chosen == null:
+				view = null
+				break
+			table._act({"Act": chosen})
+		if view != null and view["declarer"] != null and int(view["declarer"]) == 0 and view["current_trick"].is_empty() \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) == "Grand":
+			break
+		view = null
+	assert(view != null, "no Grand declarer lead in 400 seeds")
+	table._show()
+	assert(entry.visible and entry.get_node("Trumpf").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("Trumpf").text == texts.tr_key("godot-trumpf-start"))
+	entry.get_node("Trumpf").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "TrumpfLeft" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trumpf-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	# Only this question is asked, never the Abstich one beside it.
+	assert(not dialogue.get_node("Text").text.contains(texts.tr_key("live-abstich-definition")))
+	assert(abstich["trumpf_left"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trumpf-prompt-note")))
+	var lowest = dialogue.get_node("Buttons").find_child("TrumpfMin", false, false)
+	var highest = dialogue.get_node("Buttons").find_child("TrumpfMax", false, false)
+	assert(lowest != null and lowest.accessibility_name == texts.tr_key("godot-trumpf-min"))
+	assert(highest != null and highest.accessibility_name == texts.tr_key("godot-trumpf-max"))
+	lowest.value = 0
+	highest.value = 0
+	press(table, texts.tr_key("godot-trumpf-submit"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["response"] != null and abstich["trumpf_left"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-trumpf-note")) and not shown.contains("%"))
+	assert(dialogue.get_node("Buttons").find_child("TrumpfMin", false, false) == null)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-trumpf-title")))
+	for key in ["godot-trumpf-start", "godot-trumpf-min", "godot-trumpf-max", "godot-trumpf-submit", "godot-trumpf-question", "godot-trumpf-result", "godot-live-response-trumpf-other", "godot-learning-trumpf"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1, "card": "x", "min": 1, "max": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trumpf-" + lang + ".png")
+	await check_live_practice(table, abstich, "OpposingTrumpf", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-trumpf.cfg", "user://interaction-trumpf-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 

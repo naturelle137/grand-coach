@@ -28,7 +28,7 @@ use skat_analysis::mechanism::declarer_trumpf;
 use skat_analysis::partner_trumpf::partner_trumpf;
 
 /// Whose Trumpf is asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RangeSeat {
     /// The declarer.
     Declarer,
@@ -37,7 +37,7 @@ pub enum RangeSeat {
 }
 
 /// Which end of the range is asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RangeBound {
     /// The fewest Trumpf in any compatible distribution.
     Smallest,
@@ -79,7 +79,7 @@ impl TrumpfEvidence {
     /// The range of `seat` in the role `whose`, or None when the view is not a
     /// defender's lead of an empty trick in a Farbspiel or Grand or `seat`
     /// does not hold that role.
-    pub(super) fn of(view: &PlayerView, whose: RangeSeat, seat: Seat) -> Option<Self> {
+    pub(crate) fn of(view: &PlayerView, whose: RangeSeat, seat: Seat) -> Option<Self> {
         let declarer = view.declarer?;
         let (min, max) = match whose {
             RangeSeat::Declarer if seat == declarer => {

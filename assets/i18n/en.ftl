@@ -1427,6 +1427,17 @@ godot-augen-result-defender = Your side still lacks { $lacks } Augen to 60 ({ $c
 godot-augen-skat-not-counted = The Skat, unknown to you, is not counted; the declarer lacks at most this many Augen.
 godot-augen-note = This is only the count after this card, not a recommendation and not a statement about winning the game. Every other legal card remains valid.
 godot-learning-augen = Live question on the missing Augen ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the count, { $other } differing, { $skipped } skipped. Counts only.
+godot-trumpf-start = Consider how many opposing Trumpf can remain
+godot-trumpf-title = Live question: how many opposing Trumpf can remain
+godot-trumpf-question = Suppose you lead the legal Trumpf { $card } as declarer and both defenders follow: what is the fewest and what is the most opposing Trumpf that can remain in the defenders' hands afterwards? Counted over every distribution that fits your view.
+godot-trumpf-prompt-note = The question asks for two numbers and recommends no lead; every legal card remains valid. A card that is not a Trumpf is not asked about.
+godot-trumpf-min = Fewest opposing Trumpf
+godot-trumpf-max = Most opposing Trumpf
+godot-trumpf-submit = Answer with these two numbers
+godot-trumpf-result = After this trick at least { $min } and at most { $max } opposing Trumpf can remain.
+godot-trumpf-note = This is only the count after this lead, not a recommendation and not a statement about winning the game. Every other legal card remains valid.
+godot-live-response-trumpf-other = Differs from the bounds the analysis shows for your view
+godot-learning-trumpf = Live question on the opposing Trumpf after a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching both bounds, { $other } differing, { $skipped } skipped. Counts only.
 
 
 # Comparison with the trick that was played (#558)
@@ -1488,6 +1499,16 @@ godot-live-target-choice-declarer = Declarer: { $threshold } Augen
 godot-live-target-choice-defenders = Defenders: { $threshold } Augen
 godot-live-response-target-other = Differs from what the counting bound shows
 godot-learning-augen-target = Live question about an Augen target before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the counting bound, { $other } differing, { $skipped } skipped. Counts only.
+godot-live-range-start = Consider the others' Trumpf range
+godot-live-range-title = Live question: Trumpf range of declarer or partner
+godot-live-range-select = Choose whose Trumpf and which end of the range yourself:
+godot-live-range-choice-declarer-smallest = Declarer: at least
+godot-live-range-choice-declarer-largest = Declarer: at most
+godot-live-range-choice-partner-smallest = Partner: at least
+godot-live-range-choice-partner-largest = Partner: at most
+godot-live-range-amount = Number of Trumpf
+godot-live-response-range-other = Differs from the exact count over every fitting distribution
+godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 godot-live-standing-start = Count higher Trumpf before a Trumpf lead
 godot-live-standing-title = Live question: how many higher Trumpf can still be out?
 godot-live-standing-select = Name one of your own Trumpf. This does not play a card.

@@ -1427,6 +1427,17 @@ godot-augen-result-defender = Deiner Seite fehlen noch { $lacks } Augen bis 60 (
 godot-augen-skat-not-counted = Der dir unbekannte Skat ist nicht mitgezählt; dem Alleinspieler fehlen höchstens so viele Augen.
 godot-augen-note = Das ist nur die Zählung nach dieser Karte, keine Empfehlung und keine Aussage, ob das Spiel gewonnen wird. Jede andere legale Karte bleibt gültig.
 godot-learning-augen = Live-Frage nach den fehlenden Augen ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Zählung, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-trumpf-start = Bedenken, wie viele gegnerische Trumpf bleiben können
+godot-trumpf-title = Live-Frage: Wie viele gegnerische Trumpf können bleiben
+godot-trumpf-question = Angenommen, du spielst als Alleinspieler den legalen Trumpf { $card } aus und beide Gegenspieler bedienen: Wie viele gegnerische Trumpf können danach höchstens und wie viele mindestens in den Händen der Gegenspieler bleiben? Gezählt wird über jede Verteilung, die zu deiner Sicht passt.
+godot-trumpf-prompt-note = Die Frage verlangt zwei Zahlen und empfiehlt keinen Ausspielzug; jede legale Karte bleibt gültig. Nach einer Karte, die kein Trumpf ist, wird nicht gefragt.
+godot-trumpf-min = Mindestens gegnerische Trumpf
+godot-trumpf-max = Höchstens gegnerische Trumpf
+godot-trumpf-submit = Mit diesen zwei Zahlen antworten
+godot-trumpf-result = Nach diesem Stich können mindestens { $min } und höchstens { $max } gegnerische Trumpf bleiben.
+godot-trumpf-note = Das ist nur die Zählung nach diesem Ausspiel, keine Empfehlung und keine Aussage, ob das Spiel gewonnen wird. Jede andere legale Karte bleibt gültig.
+godot-live-response-trumpf-other = Weicht von den Grenzen ab, die die Analyse für deine Sicht zeigt
+godot-learning-trumpf = Live-Frage nach den gegnerischen Trumpf nach einem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } mit beiden Grenzen passend, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 
 
 # Vergleich mit dem gespielten Stich (#558)
@@ -1488,6 +1499,16 @@ godot-live-target-choice-declarer = Alleinspieler: { $threshold } Augen
 godot-live-target-choice-defenders = Gegenspieler: { $threshold } Augen
 godot-live-response-target-other = Weicht von dem ab, was die Zählgrenze zeigt
 godot-learning-augen-target = Live-Frage nach einem Augenziel vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Zählgrenze, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-live-range-start = Trumpf-Spanne der anderen bedenken
+godot-live-range-title = Live-Frage: Trumpf-Spanne von Alleinspieler oder Partner
+godot-live-range-select = Wähle selbst, wessen Trumpf und welches Ende der Spanne:
+godot-live-range-choice-declarer-smallest = Alleinspieler: mindestens
+godot-live-range-choice-declarer-largest = Alleinspieler: höchstens
+godot-live-range-choice-partner-smallest = Partner: mindestens
+godot-live-range-choice-partner-largest = Partner: höchstens
+godot-live-range-amount = Anzahl Trumpf
+godot-live-response-range-other = Weicht von der exakten Anzahl über alle passenden Verteilungen ab
+godot-learning-trumpf-range = Live-Frage nach der Trumpf-Spanne vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 godot-live-standing-start = Höhere Trümpfe vor dem Trumpf-Anspiel zählen
 godot-live-standing-title = Live-Frage: Wie viele höhere Trümpfe können noch draußen sein?
 godot-live-standing-select = Nenne einen eigenen Trumpf. Dabei wird keine Karte gespielt.

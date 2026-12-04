@@ -312,6 +312,13 @@ pub enum Command {
     StartLiveAugenTarget,
     /// Name the side and threshold of the Augen-target question.
     SelectLiveAugenTarget((u64, u32, usize), crate::LiveTarget),
+    /// Enter the Trumpf-range question at a defender's lead instead of the
+    /// default one.
+    StartLiveTrumpfRange,
+    /// Name the seat role and bound of the Trumpf-range question.
+    SelectLiveTrumpfRange((u64, u32, usize), crate::LiveRange),
+    /// Enter the Trumpf question at a declarer lead instead of the default one.
+    StartLiveTrumpf,
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -1043,6 +1050,11 @@ impl Session {
             Command::SelectLiveAugenTarget(boundary, target) => {
                 return self.select_live_augen_target(boundary, target);
             }
+            Command::StartLiveTrumpfRange => return self.start_live_trumpf_range(),
+            Command::SelectLiveTrumpfRange(boundary, range) => {
+                return self.select_live_trumpf_range(boundary, range);
+            }
+            Command::StartLiveTrumpf => return self.start_live_trumpf(),
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1125,6 +1137,9 @@ impl Session {
             | Command::StartLiveNullExposure
             | Command::StartLiveAugenTarget
             | Command::SelectLiveAugenTarget(..)
+            | Command::StartLiveTrumpfRange
+            | Command::SelectLiveTrumpfRange(..)
+            | Command::StartLiveTrumpf
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),
