@@ -318,7 +318,6 @@ mod tests {
                 Facet::Certain => FocusAnswer::Certain,
             };
             assert_eq!(focus_expected(&p.feedback()), Some(given));
-            assert!(p.accepted_observations().is_empty(), "{id}: no step");
 
             let game = view.contract.unwrap().game;
             let before = view.current_trick.len();

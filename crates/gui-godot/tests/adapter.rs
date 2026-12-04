@@ -2654,6 +2654,25 @@ fn live_null_exposure_question_travels_as_plain_data_and_hides_the_finding_until
             serde_json::from_str(&adapter.learning_summary_json()).unwrap();
         assert_eq!(summary["live_null_exposure"][1]["presented"], 1);
         assert_eq!(summary["live_null_overtake"][1]["presented"], 0);
+        // Another suit, unaided: the observation step follows (#692).
+        adapter
+            .execute_json(&command(Command::StartLiveNullExposure))
+            .unwrap();
+        adapter
+            .execute_json(&command(Command::SelectLiveAbstich(
+                q.boundary,
+                q.candidates[1],
+            )))
+            .unwrap();
+        let id = open(&adapter).unwrap().id.unwrap();
+        let settled = assert_live_observation_step(
+            &mut adapter,
+            id,
+            skat_app::FocusAnswer::Possible,
+            skat_app::practice_catalogue::Observation::OwnHand,
+            "null_exposure_observation_responses",
+        );
+        assert!(settled.response.is_some() && settled.null_exposure.is_some());
         asked = true;
         break;
     }
@@ -2901,15 +2920,15 @@ fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered(
     assert!(asked, "no defender last-seat decision reached");
 }
 
-/// The observation step of an unaided answer (#690, #691): the answer and its
-/// evidence stay hidden until the step is settled, and `Observe` is accepted
-/// only while it is open. `pick` is an observation the kind names. Returns the
+/// The observation step of an unaided live answer (#690, #691, #692): the
+/// answer and its finding stay hidden until the step is settled, and `Observe`
+/// of the accepted `choice` is accepted only while it is open. Returns the
 /// settled question.
-fn assert_observation_step(
+fn assert_live_observation_step(
     adapter: &mut Adapter,
     id: skat_app::LiveAbstichId,
     answer: skat_app::FocusAnswer,
-    pick: skat_app::practice_catalogue::Observation,
+    choice: skat_app::practice_catalogue::Observation,
     counts: &str,
 ) -> skat_app::LiveAbstichView {
     use skat_app::{LiveAbstichAction, practice_catalogue::Observation};
@@ -2926,7 +2945,7 @@ fn assert_observation_step(
             serde_json::from_str(&adapter.learning_summary_json()).unwrap();
         summary[counts].clone()
     };
-    let observe = LiveAbstichAction::Observe(pick);
+    let observe = LiveAbstichAction::Observe(choice);
     assert!(send(adapter, observe).is_err(), "no step before the answer");
     send(adapter, LiveAbstichAction::Answer(answer)).unwrap();
     let waiting = open(adapter);
@@ -2939,8 +2958,11 @@ fn assert_observation_step(
             && waiting.public_reading.is_none()
             && waiting.follow_suit.is_none()
             && waiting.trick_news.is_none()
+            && waiting.trick_safety.is_none()
+            && waiting.partner_lead.is_none()
+            && waiting.null_exposure.is_none()
     );
-    assert!(step.options.contains(&pick));
+    assert!(step.options.contains(&choice));
     assert_eq!(recorded(adapter)["responses"], 0);
     // A card that is not on the table is no option.
     let hidden = skat_app::CardSet::ALL
@@ -3056,7 +3078,7 @@ fn live_trumpf_question_travels_as_plain_data_and_hides_the_bounds_until_answere
             assert!(selected.trumpf_left.is_none() && selected.response.is_none());
             assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
             assert!(!adapter.live_abstich_json().contains("\"none_left\":true"));
-            let settled = assert_observation_step(
+            let settled = assert_live_observation_step(
                 &mut adapter,
                 id,
                 FocusAnswer::Bounds { min: 0, max: 0 },
@@ -3274,7 +3296,7 @@ fn live_public_reading_question_travels_as_plain_data_and_hides_the_evidence_unt
         )))
         .unwrap();
     let id = open(&adapter).unwrap().id.unwrap();
-    let settled = assert_observation_step(
+    let settled = assert_live_observation_step(
         &mut adapter,
         id,
         FocusAnswer::Possible,
@@ -3380,7 +3402,7 @@ fn live_follow_suit_question_travels_as_plain_data_and_hides_the_evidence_until_
         )))
         .unwrap();
     let id = open(&adapter).unwrap().id.unwrap();
-    let settled = assert_observation_step(
+    let settled = assert_live_observation_step(
         &mut adapter,
         id,
         FocusAnswer::Possible,
@@ -3482,7 +3504,7 @@ fn live_trick_news_question_travels_as_plain_data_and_hides_the_evidence_until_a
         .execute_json(&command(Command::StartLiveTrickNews))
         .unwrap();
     let id = open(&adapter).unwrap().id.unwrap();
-    let settled = assert_observation_step(
+    let settled = assert_live_observation_step(
         &mut adapter,
         id,
         FocusAnswer::Count(1),
@@ -3573,6 +3595,27 @@ fn live_trick_safety_question_travels_as_plain_data_and_hides_the_outcome_until_
     let summary: serde_json::Value =
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary["live_trick_safety"][1]["presented"], 1);
+    // Unaided, the observation step follows (#692).
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-safety-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrickSafety))
+        .unwrap();
+    adapter
+        .execute_json(&command(Command::SelectLiveAbstich(
+            open(&adapter).unwrap().boundary,
+            id.card,
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Possible,
+        skat_app::practice_catalogue::Observation::SeatOrder,
+        "trick_safety_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trick_safety.is_some());
 }
 
 #[test]
@@ -3668,7 +3711,7 @@ fn live_trumpf_range_question_travels_as_plain_data_and_hides_the_range_until_an
         .execute_json(&command(Command::SelectLiveTrumpfRange(q.boundary, range)))
         .unwrap();
     let id = open(&adapter).unwrap().id.unwrap();
-    let settled = assert_observation_step(
+    let settled = assert_live_observation_step(
         &mut adapter,
         id,
         FocusAnswer::Count(0),
@@ -3852,7 +3895,7 @@ fn live_trumpf_standing_question_travels_as_plain_data_and_hides_the_counts_unti
         )))
         .unwrap();
     let id = open(&adapter).unwrap().id.unwrap();
-    let settled = assert_observation_step(
+    let settled = assert_live_observation_step(
         &mut adapter,
         id,
         FocusAnswer::Bounds { min: 0, max: 0 },
@@ -4096,14 +4139,14 @@ fn live_partner_lead_question_travels_as_plain_data_and_hides_the_class_until_an
                 assert!(selected.partner_lead.is_none() && selected.response.is_none());
                 assert_eq!(view(&adapter).legal_actions, table.legal_actions);
                 assert!(!adapter.live_abstich_json().contains("\"partner_lead\":\""));
-                adapter
-                    .execute_json(&command(Command::LiveAbstich(
-                        id,
-                        skat_app::LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
-                    )))
-                    .unwrap();
-                let settled = open(&adapter).unwrap();
-                assert!(settled.observation.is_none() && settled.response.is_some());
+                let settled = assert_live_observation_step(
+                    &mut adapter,
+                    id,
+                    skat_app::FocusAnswer::Possible,
+                    skat_app::practice_catalogue::Observation::SeatOrder,
+                    "partner_lead_observation_responses",
+                );
+                assert!(settled.response.is_some());
                 assert!(settled.partner_lead.is_some());
                 let summary: serde_json::Value =
                     serde_json::from_str(&adapter.learning_summary_json()).unwrap();
