@@ -2667,7 +2667,8 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
         | crate::LiveKind::TrumpfRange
         | crate::LiveKind::TrumpfLeft
         | crate::LiveKind::TrumpfStanding
-        | crate::LiveKind::HandValue => {
+        | crate::LiveKind::HandValue
+        | crate::LiveKind::Discard => {
             unreachable!("a count or counting bound has no compare view")
         }
     }
@@ -5961,6 +5962,11 @@ fn pinned_live(kind: crate::LiveKind) -> (u32, Session) {
             open_hand_value(&mut s, GameType::Grand);
             (29, s)
         }
+        K::Discard => {
+            let mut s = druecken(false);
+            open_discard(&mut s, GameType::Grand, "CJ SJ");
+            (31, s)
+        }
         K::PartnerLead => {
             let mut s = late_partner_lead();
             open_partner_lead(&mut s);
@@ -5997,6 +6003,7 @@ fn every_live_kind_is_accepted_exactly_from_its_first_format() {
         K::TrumpfStanding,
         K::TrickNews,
         K::HandValue,
+        K::Discard,
     ] {
         let (first, s) = pinned_live(kind);
         assert_eq!(s.live_abstich().unwrap().kind, kind);
@@ -6662,6 +6669,256 @@ fn live_hand_value_history_has_its_own_counts_and_migrates_losslessly() {
         ("kind", serde_json::json!("Abstich")),
         ("asked", serde_json::json!("Null")),
         ("asked", serde_json::Value::Null),
+    ] {
+        let mut v = value.clone();
+        v["live_abstich"][0]["observation"]["id"][key] = bad;
+        assert!(load(&v).is_err(), "{key}");
+    }
+}
+
+// --- At the own Drücken decision: a hypothetical discard (#677) -------------
+
+use skat_analysis::preplay::discard_effect;
+
+/// The declarer Vorhand after picking up the Skat C8 C7; `swapped` exchanges
+/// two cards between the defenders.
+fn druecken(swapped: bool) -> Session {
+    let (middle, rear) = if swapped {
+        (
+            "ST DJ CQ C9 HK HQ H9 DK DQ D7",
+            "HJ SQ S9 S8 S7 H8 H7 DT D9 D8",
+        )
+    } else {
+        (
+            "HJ DJ CQ C9 HK HQ H9 DK DQ D7",
+            "ST SQ S9 S8 S7 H8 H7 DT D9 D8",
+        )
+    };
+    at_position(
+        deal("CJ SJ CA CT CK SA SK HA HT DA", middle, rear, "C8 C7"),
+        vec![Action::TakeSkat],
+        vec![],
+    )
+}
+
+fn select_discard(s: &mut Session, game: GameType, discard: &str) -> LiveAbstichId {
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveDiscard(boundary, game, cards(discard)))
+        .unwrap();
+    s.live_abstich().unwrap().id.unwrap()
+}
+
+fn open_discard(s: &mut Session, game: GameType, discard: &str) -> LiveAbstichId {
+    s.execute(Command::StartLiveDiscard).unwrap();
+    select_discard(s, game, discard)
+}
+
+fn discarded(augen: u8, open_suits: u8) -> A {
+    A::Discard { augen, open_suits }
+}
+
+#[test]
+fn live_discard_scores_the_shared_effect_for_every_game_and_discard() {
+    // Hand-written (discard, game, Augen, side suits without a non-Bube card)
+    // for the twelve cards CJ SJ CA CT CK C8 C7 SA SK HA HT DA.
+    for (discard, game, augen, open) in [
+        // A Bube-only discard fills or opens no side suit.
+        ("CJ SJ", GameType::Grand, 4, 0),
+        ("CJ SJ", GameType::Farbe(Suit::Herz), 4, 0),
+        // Grand has four side suits, Kreuz is one of them.
+        ("HA HT", GameType::Grand, 21, 1),
+        // The Trumpf suit is no side suit.
+        ("HA HT", GameType::Farbe(Suit::Herz), 21, 0),
+        ("DA SJ", GameType::Farbe(Suit::Kreuz), 13, 1),
+        ("SA SK", GameType::Farbe(Suit::Karo), 15, 1),
+        ("C8 C7", GameType::Grand, 0, 0),
+    ] {
+        let mut s = druecken(false);
+        let before = s.view();
+        s.execute(Command::StartLiveDiscard).unwrap();
+        let opened = s.live_abstich().unwrap();
+        assert_eq!(opened.kind, crate::LiveKind::Discard);
+        assert!(opened.id.is_none() && !opened.unsupported && opened.candidates.is_empty());
+        let id = select_discard(&mut s, game, discard);
+        assert_eq!((id.asked, id.discard), (Some(game), Some(cards(discard))));
+        let pending = s.live_abstich().unwrap();
+        assert!(pending.discard.is_none() && pending.response.is_none());
+        assert_eq!(answer(&mut s, id, discarded(augen, open)), R::Correct);
+        let found = s.live_abstich().unwrap().discard.unwrap();
+        assert_eq!((found.augen, found.open_suits.len()), (augen, open.into()));
+        // Nothing was discarded and no contract chosen.
+        s.execute(Command::CloseLiveAbstich).unwrap();
+        assert_eq!(s.view(), before);
+    }
+    // Every legal discard and game agrees with the shared function.
+    let mut s = druecken(false);
+    let view = s.game.view(Seat::Vorhand);
+    assert_eq!(view.legal_actions.len(), 66);
+    s.execute(Command::StartLiveDiscard).unwrap();
+    for &action in &view.legal_actions {
+        let Action::Discard(two) = action else {
+            panic!("only discards at Drücken")
+        };
+        for game in HAND_GAMES {
+            let boundary = s.live_abstich().unwrap().boundary;
+            s.execute(Command::SelectLiveDiscard(boundary, game, two))
+                .unwrap();
+            let id = s.live_abstich().unwrap().id.unwrap();
+            let effect = discard_effect(&view, game, two).unwrap();
+            let open = effect.open_suits.len() as u8;
+            assert_eq!(
+                answer(&mut s, id, discarded(effect.augen, open)),
+                R::Correct
+            );
+            assert_eq!(s.live_abstich().unwrap().discard, Some(effect));
+        }
+    }
+    // Every one stayed legal: the real discard is still the learner's.
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    assert_eq!(s.view().legal_actions, view.legal_actions);
+}
+
+#[test]
+fn live_discard_wrong_help_skip_return_stale_and_privacy() {
+    let grand = GameType::Grand;
+    for wrong in [discarded(0, 1), discarded(21, 0), discarded(20, 2)] {
+        let mut s = druecken(false);
+        let id = open_discard(&mut s, grand, "HA HT");
+        assert_eq!(answer(&mut s, id, wrong), R::Incorrect);
+    }
+    let mut s = druecken(false);
+    let legal = s.view().legal_actions;
+    let id = open_discard(&mut s, grand, "HA HT");
+    assert_eq!(
+        s.execute(Command::Act(legal[0])),
+        Err(crate::AppError::QuestionPending)
+    );
+    for bad in [discarded(23, 0), discarded(0, 5), A::Count(1), A::Possible] {
+        assert!(s.execute(Command::LiveAbstich(id, L::Answer(bad))).is_err());
+    }
+    // Return keeps the unanswered presentation; help is sticky.
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    assert_eq!(open_discard(&mut s, grand, "HA HT"), id);
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    assert!(s.live_abstich().unwrap().discard.is_some());
+    assert_eq!(answer(&mut s, id, discarded(21, 1)), R::Correct);
+    assert!(s.live_abstich().unwrap().assisted);
+    // Another game or discard is its own opportunity; skip reveals nothing.
+    let other = select_discard(&mut s, GameType::Farbe(Suit::Pik), "HA HT");
+    assert_ne!(other, id);
+    s.execute(Command::LiveAbstich(other, L::Skip)).unwrap();
+    let skipped = s.live_abstich().unwrap();
+    assert_eq!(skipped.response, Some(R::Skipped));
+    assert!(skipped.discard.is_none());
+    // Null, one or three cards, a foreign card, a wrong boundary and the
+    // other entries' selections are stale.
+    let boundary = skipped.boundary;
+    for command in [
+        Command::SelectLiveDiscard(boundary, GameType::Null, cards("HA HT")),
+        Command::SelectLiveDiscard(boundary, grand, cards("HA")),
+        Command::SelectLiveDiscard(boundary, grand, cards("HA HT DA")),
+        Command::SelectLiveDiscard(boundary, grand, cards("HA HJ")),
+        Command::SelectLiveDiscard(
+            (boundary.0, boundary.1, boundary.2 + 1),
+            grand,
+            cards("HA HT"),
+        ),
+        Command::SelectLiveAbstich(boundary, c("HA")),
+        Command::SelectLiveHandValue(boundary, grand),
+    ] {
+        assert_eq!(s.execute(command), Err(crate::AppError::StaleLiveAbstich));
+    }
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(Action::Discard(cards("C8 C7"))))
+        .unwrap();
+    assert!(
+        s.execute(Command::LiveAbstich(id, L::Help)).is_err(),
+        "an advanced decision invalidates old commands"
+    );
+    assert!(s.live_compare().is_none());
+    // The defenders' hands never change the question or its answer.
+    let observe = |mut s: Session| {
+        open_discard(&mut s, grand, "HA HT");
+        s.live_abstich_observations()[0].clone()
+    };
+    let (a, b) = (observe(druecken(false)), observe(druecken(true)));
+    assert_eq!(a.provenance, b.provenance);
+    assert_eq!(a.evidence, b.evidence);
+}
+
+#[test]
+fn live_discard_is_offered_only_at_an_own_druecken_decision() {
+    // The default question at Drücken stays unsupported.
+    let mut s = druecken(false);
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert!(s.live_abstich().unwrap().unsupported);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    // Reizen and card play open their default question instead.
+    for mut other in [gap(), fixture(1, false)] {
+        other.execute(Command::StartLiveDiscard).unwrap();
+        let v = other.live_abstich().unwrap();
+        assert_eq!(v.kind, crate::LiveKind::Abstich);
+        assert!(
+            other
+                .execute(Command::SelectLiveDiscard(
+                    v.boundary,
+                    GameType::Grand,
+                    cards("HA HT")
+                ))
+                .is_err()
+        );
+    }
+    // An open display scores nothing.
+    let mut open = druecken(false);
+    open.config.display = crate::TableDisplay::Open;
+    open.execute(Command::StartLiveDiscard).unwrap();
+    let v = open.live_abstich().unwrap();
+    assert!(v.unsupported);
+    assert!(
+        open.execute(Command::SelectLiveDiscard(
+            v.boundary,
+            GameType::Grand,
+            cards("HA HT")
+        ))
+        .is_err()
+    );
+}
+
+#[test]
+fn live_discard_history_has_its_own_counts_and_migrates_losslessly() {
+    let mut h = LearningHistory::new();
+    let attempt = h.begin_attempt(AttemptKind::Series).unwrap();
+    let mut s = druecken(false);
+    let id = open_discard(&mut s, GameType::Grand, "HA HT");
+    answer(&mut s, id, discarded(21, 1));
+    persist(&mut h, attempt, &s);
+    let loaded = reload(&h);
+    assert_eq!(loaded, h);
+    assert_eq!(loaded.summary().live_discard[0].correct, 1);
+    assert_eq!(loaded.summary().live_hand_value[0].presented, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // A format-30 file with a Reizen question migrates unchanged.
+    let mut earlier = LearningHistory::new();
+    let attempt = earlier.begin_attempt(AttemptKind::Series).unwrap();
+    let mut bidding = gap();
+    open_hand_value(&mut bidding, GameType::Grand);
+    persist(&mut earlier, attempt, &bidding);
+    let mut old = serde_json::to_value(&earlier).unwrap();
+    old["format"] = serde_json::json!(30);
+    assert_eq!(load(&old).unwrap(), earlier);
+    // Tampered identities are refused.
+    for (key, bad) in [
+        ("kind", serde_json::json!("HandValue")),
+        ("asked", serde_json::json!("Null")),
+        ("asked", serde_json::Value::Null),
+        ("discard", serde_json::Value::Null),
+        ("discard", serde_json::to_value(cards("HA")).unwrap()),
+        ("discard", serde_json::to_value(cards("HA HJ")).unwrap()),
     ] {
         let mut v = value.clone();
         v["live_abstich"][0]["observation"]["id"][key] = bad;
