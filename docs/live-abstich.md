@@ -591,7 +591,7 @@ comparison. At Reizen and in card play the entry opens the default question;
 every other kind, practice, training and open display stay unsupported at
 Drücken. The practice offer after settlement is the `Druecken` family.
 
-History format 30 adds the kind with its own summary
+History format 31 adds the kind with its own summary
 (`LearningHistory::live_discard_summary`, `LearningSummary::live_discard`) and
 denominators; older files migrate unchanged and cannot contain the kind. egui
 offers no entry.

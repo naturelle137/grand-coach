@@ -47,9 +47,10 @@
 //! kind; format 24 adds the declarer's Trumpf-lead kind; format 25 adds the live
 //! follow-suit kind; format 26 adds the declarer's higher-Trumpf kind; format 27
 //! adds the partner-lead kind; format 28 adds the live trick-news kind; format
-//! 29 adds the live Spitzen and game-value kind of the learner's Reizen
-//! decision; format 30 adds the live discard kind of the learner's Drücken
-//! decision (older files migrate unchanged); the next save writes version 30.
+//! 29 adds the live Spitzen and game-value kind of the learner's Reizen decision;
+//! format 30 adds fresh positions of the remaining-Trumpf and proven-void
+//! themes; format 31 adds the live discard kind of the learner's Drücken
+//! decision (older files migrate unchanged); the next save writes version 31.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -69,7 +70,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 30;
+pub const LEARNING_FORMAT: u32 = 31;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -105,7 +106,7 @@ const fn first_live_format(kind: LiveKind) -> u32 {
         K::PartnerLead => 27,
         K::TrickNews => 28,
         K::HandValue => 29,
-        K::Discard => 30,
+        K::Discard => 31,
     }
 }
 
@@ -123,11 +124,10 @@ const fn first_fresh_format(family: PracticeFamily) -> u32 {
         | F::NullExposure
         | F::TrickNews
         | F::FollowSuit
-        | F::RemainingTrumpf
-        | F::ProvenVoid
         | F::HandStructure
         | F::GameValue => 19,
         F::PublicReading | F::TrickSafety | F::PartnerLead => 20,
+        F::RemainingTrumpf | F::ProvenVoid => 30,
     }
 }
 

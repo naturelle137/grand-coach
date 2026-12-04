@@ -5965,7 +5965,7 @@ fn pinned_live(kind: crate::LiveKind) -> (u32, Session) {
         K::Discard => {
             let mut s = druecken(false);
             open_discard(&mut s, GameType::Grand, "CJ SJ");
-            (30, s)
+            (31, s)
         }
         K::PartnerLead => {
             let mut s = late_partner_lead();
@@ -6028,7 +6028,8 @@ fn every_fresh_family_is_accepted_exactly_from_its_first_format() {
         }
         F::NullDefender | F::NullExposure | F::TrickNews | F::FollowSuit => Some(19),
         F::PublicReading | F::TrickSafety | F::PartnerLead => Some(20),
-        F::RemainingTrumpf | F::ProvenVoid | F::HandStructure | F::GameValue => None,
+        F::RemainingTrumpf | F::ProvenVoid => Some(30),
+        F::HandStructure | F::GameValue => None,
     };
     for family in [
         F::RemainingTrumpf,
@@ -6901,14 +6902,14 @@ fn live_discard_history_has_its_own_counts_and_migrates_losslessly() {
     let load = |v: &serde_json::Value| {
         LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
     };
-    // A format-29 file with a Reizen question migrates unchanged.
+    // A format-30 file with a Reizen question migrates unchanged.
     let mut earlier = LearningHistory::new();
     let attempt = earlier.begin_attempt(AttemptKind::Series).unwrap();
     let mut bidding = gap();
     open_hand_value(&mut bidding, GameType::Grand);
     persist(&mut earlier, attempt, &bidding);
     let mut old = serde_json::to_value(&earlier).unwrap();
-    old["format"] = serde_json::json!(29);
+    old["format"] = serde_json::json!(30);
     assert_eq!(load(&old).unwrap(), earlier);
     // Tampered identities are refused.
     for (key, bad) in [

@@ -104,7 +104,7 @@ pub enum LiveKind {
     /// `opponent` is the viewer's seat.
     HandValue,
     /// What a hypothetical two-card discard fixes for a named Farbspiel or
-    /// Grand, at the viewer's own Drücken decision (format 30). The identity
+    /// Grand, at the viewer's own Drücken decision (format 31). The identity
     /// names the game in `asked` and the two cards in `discard`; its card is
     /// the first own card and means nothing, `opponent` is the viewer's seat.
     Discard,

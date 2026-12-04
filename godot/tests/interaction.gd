@@ -19,7 +19,7 @@ func run() -> void:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
-		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead"]:
+		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
 	for lang in ["de", "en"]:
@@ -346,6 +346,11 @@ func fresh_family_flow(lang: String, family: String) -> void:
 	offer.pressed.emit()
 	var view: Dictionary = JSON.parse_string(table.app.focus_view())
 	assert(view["family"] == family and view["fresh"] != null and view["feedback"] == null)
+	if family == "RemainingTrumpf":
+		# A known own Skat is subtracted from the answer, so it must be shown.
+		var shown_text: String = table.get_node("TrainingWindow/Content/Scroll/Text").text
+		var skat = view["position"]["own_skat"]
+		assert(shown_text.contains(table.texts.tr_key("training-skat-unknown") if skat == null else table.texts.tr_key("godot-focus-skat-own", {"cards": table._focus_cards(int(skat))})))
 	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
 		await process_frame
 		await RenderingServer.frame_post_draw
