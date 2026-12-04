@@ -60,6 +60,8 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::counting::QuestionKind;
 
+use crate::LiveKind;
+use crate::practice_catalogue::PracticeFamily;
 use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent};
 
 /// Format version of the learning history written by this build. Versions
@@ -67,36 +69,62 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// migrated; see [`LEARNING_FORMATS_READ`].
 pub const LEARNING_FORMAT: u32 = 27;
 
-/// Format versions this build reads: 1 through 8 (migrated), and 9.
-pub const LEARNING_FORMATS_READ: [u32; 27] = [
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18,
-    19,
-    20,
-    21,
-    22,
-    23,
-    24,
-    25,
-    26,
-    LEARNING_FORMAT,
-];
+/// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
+/// older ones migrated.
+pub const LEARNING_FORMATS_READ: [u32; LEARNING_FORMAT as usize] = {
+    let mut formats = [0; LEARNING_FORMAT as usize];
+    let mut i = 0;
+    while i < formats.len() {
+        formats[i] = i as u32 + 1;
+        i += 1;
+    }
+    formats
+};
+
+/// First format that may hold a live question of `kind`. A new kind adds its
+/// row here and raises [`LEARNING_FORMAT`].
+const fn first_live_format(kind: LiveKind) -> u32 {
+    use LiveKind as K;
+    match kind {
+        K::Abstich => 6,
+        K::Overtake => 9,
+        K::NextLead => 11,
+        K::NullOvertake => 12,
+        K::NullStay => 13,
+        K::AugenBalance => 14,
+        K::NullExposure => 16,
+        K::TrickSafety => 18,
+        K::AugenTarget => 21,
+        K::PublicReading => 22,
+        K::TrumpfRange => 23,
+        K::TrumpfLeft => 24,
+        K::FollowSuit => 25,
+        K::TrumpfStanding => 26,
+        K::PartnerLead => 27,
+    }
+}
+
+/// First format that may hold a fresh position of `family`. Families without
+/// fresh positions are refused by the entry check in every format.
+const fn first_fresh_format(family: PracticeFamily) -> u32 {
+    use PracticeFamily as F;
+    match family {
+        F::SideCardVulnerability => 15,
+        F::OpposingTrumpf | F::TrumpfStanding | F::AugenTarget | F::TrumpfRange => 16,
+        F::NullOvertaking | F::PartnerOvertaking | F::AugenBalance | F::NextLead | F::Druecken => {
+            17
+        }
+        F::NullDefender
+        | F::NullExposure
+        | F::TrickNews
+        | F::FollowSuit
+        | F::RemainingTrumpf
+        | F::ProvenVoid
+        | F::HandStructure
+        | F::GameValue => 19,
+        F::PublicReading | F::TrickSafety | F::PartnerLead => 20,
+    }
+}
 
 /// Most events one history holds. Further events are refused, never
 /// replacing older ones; [`LearningSummary::full`] reports it.
@@ -465,135 +493,14 @@ impl LearningHistory {
         if self.format < 10 && !self.live_observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
-        if self.format < 22
-            && self
-                .live_abstich
+        if self
+            .live_abstich
+            .iter()
+            .any(|e| self.format < first_live_format(e.observation.id.kind))
+            || self
+                .fresh
                 .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::PublicReading)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 26
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::TrumpfStanding)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 18
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::TrickSafety)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 21
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::AugenTarget)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 23
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::TrumpfRange)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 25
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::FollowSuit)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        use crate::practice_catalogue::PracticeFamily as F;
-        // Format 15 stored side Ass only, format 16 also the four Trumpf and
-        // Augen-target families, format 17 five further ones; the Null defender,
-        // Null exposure and trick-reading families need format 19;
-        // public reading, trick safety and partner lead need format 20.
-        if self.fresh.iter().any(|e| match e.source.family {
-            F::SideCardVulnerability => self.format < 15,
-            F::OpposingTrumpf | F::TrumpfStanding | F::AugenTarget | F::TrumpfRange => {
-                self.format < 16
-            }
-            F::NullOvertaking
-            | F::PartnerOvertaking
-            | F::AugenBalance
-            | F::NextLead
-            | F::Druecken => self.format < 17,
-            F::PublicReading | F::TrickSafety | F::PartnerLead => self.format < 20,
-            _ => self.format < 19,
-        }) {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 24
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::TrumpfLeft)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 16
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::NullExposure)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 27
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::PartnerLead)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 14
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::AugenBalance)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 13
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::NullStay)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 12
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::NullOvertake)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 11
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind == crate::LiveKind::NextLead)
-        {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 9
-            && self
-                .live_abstich
-                .iter()
-                .any(|e| e.observation.id.kind != crate::LiveKind::Abstich)
+                .any(|e| self.format < first_fresh_format(e.source.family))
         {
             return Err(LearningError::InvalidProvenance);
         }
@@ -601,9 +508,6 @@ impl LearningHistory {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 7 && !self.strategic.is_empty() {
-            return Err(LearningError::InvalidProvenance);
-        }
-        if self.format < 6 && !self.live_abstich.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 4 && (!self.focus.is_empty() || self.exposure_complete) {
@@ -644,7 +548,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5..=26 => {
+            5..LEARNING_FORMAT => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
