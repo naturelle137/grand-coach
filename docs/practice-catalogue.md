@@ -373,9 +373,11 @@ proven voids, once for the public answers (all unplayed cards unplaced) and
 once for the viewer's own answers (the own hand fixed), and replay 300
 alternate hidden deals that complete the same anchors: view, prompt and
 feedback are identical, and no real hand contradicts an absent or certain
-status. The observation step is omitted: the played cards, the seat order and
-the own hand together are the question, so no accepted set follows from the
-evidence. No efficacy claim is made.
+status. The
+[observation step](#observation-step-534) is offered: the cards of the named
+suit on the table and the led and non-following card of each trick that proves a
+void in it; the own hand too where the own cards sharpen the asked seat's public
+answer (the boundary case only). No efficacy claim is made.
 A fifteenth family, Null suit exposure (seeds 568-571, revision 1), is the
 non-Ouvert Null declarer's view before the first lead (Vorhand leads; a later
 declarer lead cannot occur, because a Null declarer who wins a trick has lost)
@@ -436,8 +438,9 @@ the proven voids (before and after the trick), and replay 300 alternate hidden
 deals that complete the same anchors: the view, prompt and feedback are
 identical and the real Trumpf counts stay inside the hand-written ranges. A
 position with a card on the table or without a completed trick has no news. The
-observation step is omitted: the trick and the own hand are the whole question,
-so no accepted set follows from the evidence. No efficacy claim is made.
+[observation step](#observation-step-534) is offered: the three cards of the
+last completed trick. A zero answer names nothing, so the boundary case has no
+step. No efficacy claim is made.
 
 A seventeenth family, follow suit (seeds 576-579, revision 1), is the viewer's
 whole view before a lead in a non-Ouvert Farbspiel or Grand
@@ -453,9 +456,10 @@ lead and says nothing of what a seat will play. The answer reuses
 `FocusAnswer::Possible`, `Certain` and `Absent`, so stored histories need no
 migration and reopen unchanged. The cases are fixed positions, so the same
 case always gives the same prompt and feedback, whichever hidden cards a seed
-completes. The observation step is omitted: the own hand, the earlier tricks,
-the voids and the Skat together are the question, so no accepted set follows
-from the evidence.
+completes. The [observation step](#observation-step-534) is offered: the cards
+of the named suit on the table and the led and non-following card of each trick
+that proves another seat void in it. Where no such card was played the step is
+omitted; the own hand and the unknown Skat alone are not named.
 
 | Stable ID | Seed | Role / game / viewer | Independent answer and reason |
 | --- | --- | --- | --- |
@@ -725,10 +729,10 @@ structured provenance of `counting::derive` / `mechanism::mechanisms` (and
 | Higher Trumpf still out | Trumpf count, every played Trumpf, void-proving cards of other seats that failed to follow Trumpf; own hand if it holds Trumpf |
 | Opposing Trumpf | as for higher Trumpf still out |
 | Null defender | seat order, the led suit's table cards, the own hand if it holds that suit, void-proving cards of that suit |
-| Public reading | none: the step is omitted |
+| Public reading | the named suit's cards on the table and the led and non-following card of each trick proving a void in it; own hand if it sharpens the asked seat's answer |
 | Null suit exposure | none: the step is omitted |
-| Last trick news | none: the step is omitted |
-| Follow suit | none: the step is omitted |
+| Last trick news | the cards of the last completed trick; none for a zero answer |
+| Follow suit | the named suit's cards on the table and the led and non-following card of each trick proving another seat void in it |
 | Partner lead | none: the step is omitted |
 | Trumpf range | as for higher Trumpf still out |
 | Declarer trick safety | none: the step is omitted |
@@ -741,8 +745,9 @@ hands alike, so the seat order is not among them; outside Null a Bube follows
 Trumpf.
 
 Where this names nothing, the step is omitted and never scored: remaining-Trumpf
-counts, a zero void count, Null, and an empty overtaking result. Tests compare
-every catalogue case with a hand-written reference.
+counts, a zero void count, a zero last-trick news answer, Null, and an empty
+overtaking result. Tests compare every catalogue case with a hand-written
+reference.
 
 The response is a separate `observations` list of the history (format 8:
 attempt, task, choice or skip, whether it matched, assistance, sticky
@@ -875,8 +880,11 @@ largest seed that family has presented, so Next gives a disjoint deal window.
 The side-Ass suit is the first unused one (rotated by the number of earlier
 side-Ass presentations) that yields a position. The session reuses the
 catalogue's commands (answer unaided or with help, skip, retry, next) and the
-same exact feedback; its Retry shows the same position again. No observation
-step is offered.
+same exact feedback; its Retry shows the same position again. The
+[observation step](#observation-step-534) is offered only for the
+public-reading, trick-news and follow-suit themes (#691), when the catalogue
+session they start from offers it. The response is shown and not stored: the
+history's `observations` list holds catalogue answers only.
 
 Answers are stored in the history's own `fresh` list (format 15 for side
 Ass; format 16 for the opposing-Trumpf, higher-Trumpf, Augen-target and

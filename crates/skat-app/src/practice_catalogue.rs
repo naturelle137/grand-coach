@@ -12,6 +12,7 @@ mod partner_lead;
 mod public_reading;
 mod registry;
 mod reserved;
+mod suit_observation;
 pub(crate) mod trick_news;
 mod trick_safety;
 mod trumpf_observation;
@@ -986,6 +987,12 @@ impl PracticePosition {
                 ..
             } if trumpf_left(v, card).is_some() => found.extend(self.trumpf_observations(game)),
             PracticeQuestion::Opposing { .. } => {}
+            PracticeQuestion::TrickNews { .. }
+                if skat_analysis::trick_news::trick_news(v)
+                    .is_some_and(|n| trick_news::seats_with_news(&n) > 0) =>
+            {
+                found.extend(self.last_trick_observations());
+            }
             PracticeQuestion::TrickNews { .. } => {}
             PracticeQuestion::AugenTarget { .. } => {}
             PracticeQuestion::TrumpfStanding { action }
@@ -1001,7 +1008,22 @@ impl PracticePosition {
             }
             PracticeQuestion::TrumpfRange { .. } => {}
             PracticeQuestion::NullExposure { .. } => {}
-            PracticeQuestion::PublicReading { .. } => {}
+            PracticeQuestion::PublicReading { suit, seat } => {
+                if let Some(e) = public_reading::evidence(v, suit, seat) {
+                    // Public voids of every seat, the viewer's included.
+                    found.extend(self.suit_observations(game, suit, [true; 3]));
+                    if e.sharpened[seat.index()] {
+                        found.push(Observation::OwnHand);
+                    }
+                }
+            }
+            PracticeQuestion::FollowSuit { suit, seat }
+                if follow_suit::evidence(v, suit, seat).is_some() =>
+            {
+                // What the viewer holds is not unseen: its own void proves
+                // nothing about the others.
+                found.extend(self.suit_observations(game, suit, Seat::ALL.map(|s| s != v.seat)));
+            }
             PracticeQuestion::FollowSuit { .. } => {}
             PracticeQuestion::TrickSafety { .. } => {}
             PracticeQuestion::Consequence { .. } => {}

@@ -395,9 +395,10 @@ marker that is never played, and its `opponent` is the named seat. Help, skip,
 return, stale-command refusal and privacy are those above, as is the shared
 exclusion of a forced card. A lead without a side card, the own seat, a
 position within a trick, Null, Ouvert and every other mode have no such
-question. The shared analysis names no observation, so the observation step is
-omitted, and since no card is asked about there is no look back at the played
-trick. The practice offer after settlement is the `FollowSuit` family (#578).
+question. The [observation step](#observation-step-546) follows an unaided
+answer (#691), and since no card is asked about there is no look back at the
+played trick. The practice offer after settlement is the `FollowSuit` family
+(#578).
 
 History format 25 adds the `FollowSuit` kind with its own summary
 (`LearningHistory::live_follow_suit_summary`,
@@ -507,9 +508,10 @@ decision, so the learner chooses; none is shown automatically. The question
 names nothing, so entering it presents it: there is no selection command, and
 entering again at the same decision returns to the same question. The identity
 carries the first legal card as a placeholder and the declarer as its seat.
-Help, skip, return, stale-command refusal and privacy are those above. No
-catalogue observation names the evidence, so the observation step is omitted,
-and no card is named, so there is no look back at the played trick. The first
+Help, skip, return, stale-command refusal and privacy are those above. The
+[observation step](#observation-step-546) follows an unaided answer unless that
+news is zero (#691); no card is named, so there is no look back at the played
+trick. The first
 trick, a card on the table, Null, Ouvert and ineligible modes are unsupported
 (the entry then opens the default question). The practice offer after
 settlement is the `TrickNews` family ([practice catalogue](practice-catalogue.md)).
@@ -671,14 +673,29 @@ responses are counted per kind
 (`LearningSummary::trumpf_standing_observation_responses`,
 `trumpf_left_observation_responses`, `trumpf_range_observation_responses`) and
 listed in their own overview lines; no new history format. They are checked in
-`crates/gui-godot/tests/adapter.rs` (`assert_trumpf_observation_step`) and
-`godot/tests/interaction.gd` `trumpf_step` (German and English; screenshots:
+`crates/gui-godot/tests/adapter.rs` (`assert_observation_step`) and
+`godot/tests/interaction.gd` `observation_step` (German and English; screenshots:
 higher Trumpf [German](screenshots/pr-690/trumpf-standing-step-de.png),
 [English](screenshots/pr-690/trumpf-standing-step-en.png); opposing Trumpf
 [German](screenshots/pr-690/trumpf-step-de.png),
 [English](screenshots/pr-690/trumpf-step-en.png); range
 [German](screenshots/pr-690/trumpf-range-step-de.png),
 [English](screenshots/pr-690/trumpf-range-step-en.png)).
+
+The three suit-reading questions (#691: follow suit, public reading, last-trick
+news) work the same way. Their responses are counted per kind
+(`LearningSummary::follow_suit_observation_responses`,
+`public_reading_observation_responses`, `trick_news_observation_responses`) and
+listed in their own overview lines; no new history format. They are checked in
+`crates/gui-godot/tests/adapter.rs` (`assert_observation_step`) and the
+`follow_suit_flow`, `public_reading_flow` and `trick_news_flow` of
+`godot/tests/interaction.gd` (German and English; screenshots: follow suit
+[German](screenshots/pr-691/follow-suit-step-de.png),
+[English](screenshots/pr-691/follow-suit-step-en.png); public reading
+[German](screenshots/pr-691/public-reading-step-de.png),
+[English](screenshots/pr-691/public-reading-step-en.png); last trick
+[German](screenshots/pr-691/trick-news-step-de.png),
+[English](screenshots/pr-691/trick-news-step-en.png)).
 
 ## Practising from a settled question (#547)
 
@@ -815,8 +832,8 @@ unplayed cards of the suit, every seat's public status and the seats
 analysis refuses a card on the table, so there is no question later in a trick;
 Null, Ouvert, the Trumpf suit, the first trick and other modes are unsupported.
 No card is named, so there is no look back at the played trick. The practice
-offer after settlement is the `PublicReading` family; its catalogue position
-names no observations, so there is no observation step.
+offer after settlement is the `PublicReading` family. The
+[observation step](#observation-step-546) follows an unaided answer (#691).
 
 The stored identity card is the Sieben of the suit (a marker, never played) and
 `opponent` is the named seat; each suit and seat is its own question. History

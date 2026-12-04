@@ -720,6 +720,12 @@ impl LearningHistory {
                 .live_observation_counts(crate::LiveKind::TrumpfLeft),
             trumpf_range_observation_responses: self
                 .live_observation_counts(crate::LiveKind::TrumpfRange),
+            public_reading_observation_responses: self
+                .live_observation_counts(crate::LiveKind::PublicReading),
+            follow_suit_observation_responses: self
+                .live_observation_counts(crate::LiveKind::FollowSuit),
+            trick_news_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrickNews),
             live_null_exposure: self.live_null_exposure_summary().map(|r| r.1),
             live_augen_target: self.live_augen_target_summary().map(|r| r.1),
             live_public_reading: self.live_public_reading_summary().map(|r| r.1),
@@ -1057,6 +1063,15 @@ pub struct LearningSummary {
     /// Observation responses of live defender Trumpf-range questions (#690).
     #[serde(default)]
     pub trumpf_range_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live public-reading questions (#691).
+    #[serde(default)]
+    pub public_reading_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live follow-suit questions (#691).
+    #[serde(default)]
+    pub follow_suit_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live trick-news questions (#691).
+    #[serde(default)]
+    pub trick_news_observation_responses: crate::training::ObservationCounts,
     /// Live public-reading answers: unaided, then assisted; own denominators,
     /// counts only (#669).
     #[serde(default)]
