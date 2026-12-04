@@ -245,6 +245,14 @@ func fresh_side_ass_flow(lang: String) -> void:
 			button.pressed.emit()
 			break
 	focus = JSON.parse_string(table.app.focus_view())
+	assert(focus["observation"]["pending"] and focus["feedback"] == null)
+	if OS.has_environment("GODOT_FRESH_SCREENSHOTS"):
+		table.get_node("TrainingWindow").position = Vector2i(100, 100)
+		await create_timer(0.5).timeout
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("TrainingWindow").get_texture().get_image().save_png(OS.get_environment("GODOT_FRESH_SCREENSHOTS").path_join("fresh-observation-" + lang + ".png")) == OK)
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	focus = JSON.parse_string(table.app.focus_view())
 	assert(focus["settled"] and focus["feedback"] != null and focus["fresh"] != null)
 	assert(text.text.contains(tr.tr_key("focus-correct" if focus["entry"]["action"]["Answer"]["given"] == focus["entry"]["action"]["Answer"]["expected"] else "focus-incorrect")))
 	table.get_node("TrainingWindow/Content/Controls/Next").pressed.emit()
@@ -313,9 +321,7 @@ func fresh_themes_flow(lang: String) -> void:
 		focus = JSON.parse_string(table.app.focus_view())
 		var step = focus.get("observation")
 		if step != null and step["pending"]:
-			# A suit-reading (#691) or Augen balance (#693) step follows in a
-			# fresh deal too.
-			assert(["TrickNews", "FollowSuit", "AugenBalance"].has(family))
+			# The observation step follows in a fresh deal too (#699).
 			controls.get_node("Skip").pressed.emit()
 			focus = JSON.parse_string(table.app.focus_view())
 			assert(focus["observation"]["response"] == "Skipped")
@@ -379,22 +385,21 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		else:
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		view = JSON.parse_string(table.app.focus_view())
-		# Public reading (#691) and the Augen target (#693) carry the observation
-		# step into fresh deals.
-		assert((view.get("observation") != null) == (family in ["PublicReading", "AugenTarget"]))
-		if family == "PublicReading":
-			assert(view["observation"]["pending"] and not view["settled"])
-			table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
-			view = JSON.parse_string(table.app.focus_view())
-			assert(view["observation"]["response"] == "Skipped")
+		# The observation step follows in fresh deals wherever the position names
+		# accepted observations (#699); these two families always do here.
+		if family in ["PublicReading", "AugenTarget"]:
+			assert(view["observation"] != null and view["observation"]["pending"] and not view["settled"])
 		if family == "AugenTarget":
-			# The Augen families carry the observation step into fresh deals (#693).
 			# As in the catalogue, feedback stays hidden unless help came first.
-			assert(view["observation"]["pending"] and (view["feedback"] == null) != helped and not view["settled"])
+			assert((view["feedback"] == null) != helped)
 			var option: String = table._observation_label(view["observation"]["options"][0])
 			extra.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion() and b.text == option)[0].pressed.emit()
 			view = JSON.parse_string(table.app.focus_view())
 			assert(not view["observation"]["pending"])
+		elif view.get("observation") != null and view["observation"]["pending"]:
+			table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+			view = JSON.parse_string(table.app.focus_view())
+			assert(view["observation"]["response"] == "Skipped")
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
 		if family in ["HandStructure", "GameValue"]:

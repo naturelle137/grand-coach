@@ -855,6 +855,11 @@ unchanged; the app offers the position as described in the next section.
 
 ## Fresh practice sessions (#587, #642, #653, #654, #655)
 
+When the observation step is enabled, fresh positions offer it after an answer
+whenever their permitted-view analysis names accepted observations. Skip and help
+work as in catalogue sessions. Fresh observation responses are shown but not
+stored; the answer and its score remain in the existing fresh history.
+
 After a settled answer or skip in a catalogue session of one of twenty-one themes
 (`TrainingSession::fresh_position`, adapter `start_fresh_position`), Godot
 offers one fresh position of the same family. It is never forced: the
@@ -891,11 +896,8 @@ The side-Ass suit is the first unused one (rotated by the number of earlier
 side-Ass presentations) that yields a position. The session reuses the
 catalogue's commands (answer unaided or with help, skip, retry, next) and the
 same exact feedback; its Retry shows the same position again. The
-[observation step](#observation-step-534) is offered only for the follow-suit,
-public-reading, last-trick-news (#691), Augen balance and Augen target (#693)
-themes, when the catalogue session they start from offers it. The response is
-shown and not stored: the history's `observations` list holds catalogue answers
-only.
+[observation step](#observation-step-534) follows as described at the start of
+this section; the history's `observations` list holds catalogue answers only.
 
 Answers are stored in the history's own `fresh` list (format 15 for side
 Ass; format 16 for the opposing-Trumpf, higher-Trumpf, Augen-target and
