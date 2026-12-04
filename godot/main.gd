@@ -4112,8 +4112,8 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 			for answer in [["godot-focus-follow-possible", "Possible"], ["godot-focus-follow-certain", "Certain"], ["godot-focus-follow-absent", "Absent"]]:
 				_dialogue_button(texts.tr_key(answer[0], names), {"LiveAbstich": [identity, {"Answer": answer[1]}]})
 		elif asks_news:
-			for count in 3:
-				_dialogue_button(texts.tr_key("godot-live-news-answer-%d" % count), {"LiveAbstich": [identity, {"Answer": {"Count": count}}]})
+			for answer in [["godot-live-news-answer-0", 0], ["godot-live-news-answer-1", 1], ["godot-live-news-answer-2", 2]]:
+				_dialogue_button(texts.tr_key(answer[0]), {"LiveAbstich": [identity, {"Answer": {"Count": answer[1]}}]})
 		elif asks_lead:
 			for leader in ["Vorhand", "Mittelhand", "Hinterhand"]:
 				for position in [1, 2, 3]:
