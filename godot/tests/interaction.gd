@@ -378,6 +378,13 @@ func fresh_family_flow(lang: String, family: String) -> void:
 		else:
 			table.get_node("TrainingWindow/Content/Controls/Answer").pressed.emit()
 		view = JSON.parse_string(table.app.focus_view())
+		# Public reading carries the observation step into fresh deals (#691).
+		assert((view.get("observation") != null) == (family == "PublicReading"))
+		if family == "PublicReading":
+			assert(view["observation"]["pending"] and not view["settled"])
+			table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+			view = JSON.parse_string(table.app.focus_view())
+			assert(view["observation"]["response"] == "Skipped")
 		assert(view["settled"] and view["feedback"] != null and view["entry"]["action"].has("Answer"))
 		assert(view["entry"]["assisted"] == helped)
 		if family in ["HandStructure", "GameValue"]:
