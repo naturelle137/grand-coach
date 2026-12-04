@@ -2,8 +2,9 @@
 
 //! Fresh positions of the Null declarer, partner overtaking, Augen balance,
 //! next lead and Drücken themes (#642) and of the Null defender, Null suit
-//! exposure, trick-news and follow-suit themes (#654) through the session of
-//! #587; the pinned first positions also cover the themes of #655.
+//! exposure, trick-news and follow-suit themes (#654) and of the remaining-Trumpf
+//! and proven-void themes (#681) through the session of #587; the pinned first
+//! positions also cover the themes of #655.
 use skat_app::practice_catalogue::{PracticeFamily as F, PracticeFeedback};
 use skat_app::{
     AssistanceLevel as A, FocusAction, FocusCommand as C, LearningError, LearningHistory,
@@ -20,6 +21,11 @@ const THEMES: [(F, &str); 9] = [
     (F::NullExposure, "fresh-null-exposure"),
     (F::TrickNews, "fresh-trick-news"),
     (F::FollowSuit, "fresh-follow-suit"),
+];
+
+const COUNTING: [(F, &str); 2] = [
+    (F::RemainingTrumpf, "fresh-remaining-trumpf"),
+    (F::ProvenVoid, "fresh-proven-void"),
 ];
 
 fn settled(family: F, h: &mut LearningHistory) -> TrainingSession {
@@ -147,6 +153,7 @@ fn first_position_of_each_theme_is_pinned() {
         .map(|(family, _)| family)
         .into_iter()
         .chain([F::PublicReading, F::TrickSafety, F::PartnerLead])
+        .chain(COUNTING.map(|(family, _)| family))
         .map(|family| {
             let mut h = LearningHistory::new();
             let s = settled(family, &mut h).fresh_position(&mut h).unwrap();
@@ -157,8 +164,14 @@ fn first_position_of_each_theme_is_pinned() {
         .collect();
     assert_eq!(&questions[..5], PINNED);
     assert_eq!(&questions[5..9], NEW_PINNED);
-    assert_eq!(&questions[9..], FORMAT_20_PINNED);
+    assert_eq!(&questions[9..12], FORMAT_20_PINNED);
+    assert_eq!(&questions[12..], COUNTING_PINNED);
 }
+
+const COUNTING_PINNED: [&str; 2] = [
+    r#"{"Count":"TrumpfOutside"}"#,
+    r#"{"Count":{"ProvenVoids":{"class":{"Farbe":"Herz"}}}}"#,
+];
 
 const NEW_PINNED: [&str; 4] = [
     r#"{"NullStay":{"action":{"Play":11}}}"#,

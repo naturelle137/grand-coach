@@ -512,6 +512,14 @@ impl PracticePosition {
         }
     }
 
+    /// The position of a fresh counting question (#681).
+    pub(crate) fn live_count(view: PlayerView, question: QuestionKind) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::Count(question),
+        }
+    }
+
     /// The position of a live next-lead question (#556).
     pub(crate) fn live_next_lead(view: PlayerView, card: Card) -> Self {
         Self {
