@@ -158,7 +158,7 @@ fn counting_themes_give_exact_feedback_and_migrate() {
 
         let value = serde_json::to_value(&h).unwrap();
         assert_eq!(load(&value).expect("loads"), h);
-        for format in [15, 27] {
+        for format in [15, 28] {
             let mut old = value.clone();
             old["format"] = format.into();
             assert!(load(&old).is_none(), "{family:?} in format {format}");
@@ -167,7 +167,7 @@ fn counting_themes_give_exact_feedback_and_migrate() {
         let mut h = LearningHistory::new();
         settled(family, &mut h);
         let mut old = serde_json::to_value(&h).unwrap();
-        old["format"] = 27.into();
+        old["format"] = 28.into();
         assert_eq!(load(&old).expect("migrates"), h);
     }
 }

@@ -40,6 +40,7 @@ func run() -> void:
 		await partner_lead_flow(lang)
 		await augen_target_flow(lang)
 		await trumpf_range_flow(lang)
+		await trick_news_flow(lang)
 		await compare_flow(lang)
 		await reizen_dialogue_flow(lang)
 		await preplay_dialogue_flow(lang)
@@ -1318,6 +1319,75 @@ func trumpf_range_flow(lang: String) -> void:
 # The Augen-target question before a lead (#667): chosen beside Abstich by
 # either side of a later trick, a side and threshold named by the learner,
 # answered in both languages, with the practice offer.
+# The trick-news question (#680): a lead of the human after a completed trick
+# in a Farbspiel or Grand, chosen beside Abstich, in both languages.
+func trick_news_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-news.cfg"
+	table.learning_path = "user://interaction-news-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.series_games = 12
+	table._start_series()
+	var view: Variant = await next_card_choice(table, false, true)
+	while view != null:
+		if view["declarer"] != null and view["current_trick"].is_empty() and int(view["tricks_played"]) > 0 \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+			break
+		view = await next_card_choice(table, true, true)
+	assert(view != null, "no later lead decision")
+	table._show()
+	var button: Button = entry.get_node("TrickNews")
+	assert(entry.visible and button.visible and not button.disabled)
+	assert(button.text == texts.tr_key("godot-live-news-start"))
+	assert(entry.get_node("Abstich").visible and entry.get_node("PublicReading").visible)
+	var before := played_state(table)
+	button.pressed.emit()
+	var asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked is Dictionary and asked["kind"] == "TrickNews" and asked["id"] != null and dialogue.visible)
+	assert(asked["candidates"].is_empty() and asked["trick_news"] == null and asked["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-news-title")))
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-question-news")))
+	press(table, texts.tr_key("godot-live-news-answer-1"))
+	asked = JSON.parse_string(table.app.live_abstich())
+	assert(asked["observation"] == null and asked["response"] != null and asked["trick_news"] != null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key(table._response_key("TrickNews", asked["response"]))))
+	for line in table._focus_news_feedback(asked["trick_news"], "godot-live-news-none"):
+		assert(dialogue.get_node("Text").text.contains(line))
+	assert(not dialogue.get_node("Text").text.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-news-title")))
+	for key in ["godot-live-news-start", "godot-live-news-title", "godot-live-news-answer-0", "godot-live-news-answer-1", "godot-live-news-answer-2", "godot-live-news-none", "godot-live-response-news-other", "godot-learning-trick-news"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trick-news-" + lang + ".png")
+	await check_live_practice(table, asked, "TrickNews", lang)
+	table._history()
+	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trick-news", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	table.get_node("History").hide()
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-news.cfg", "user://interaction-news-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
 func augen_target_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://interaction-target.cfg"

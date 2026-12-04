@@ -307,6 +307,9 @@ pub enum Command {
     /// Name the side suit and other seat of the follow-suit question; echoes
     /// the decision boundary.
     SelectLiveFollowSuit((u64, u32, usize), skat_core::Suit, skat_core::Seat),
+    /// Enter and present the trick-news question before a lead instead of the
+    /// default one.
+    StartLiveTrickNews,
     /// Enter the higher-Trumpf question at a declarer lead instead of the
     /// default one.
     StartLiveTrumpfStanding,
@@ -1055,6 +1058,7 @@ impl Session {
             Command::SelectLiveFollowSuit(boundary, suit, seat) => {
                 return self.select_live_follow_suit(boundary, suit, seat);
             }
+            Command::StartLiveTrickNews => return self.start_live_trick_news(),
             Command::StartLiveTrumpfStanding => return self.start_live_trumpf_standing(),
             Command::StartLivePartnerLead => return self.start_live_partner_lead(),
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
@@ -1147,6 +1151,7 @@ impl Session {
             | Command::SelectLivePublicReading(..)
             | Command::StartLiveFollowSuit
             | Command::SelectLiveFollowSuit(..)
+            | Command::StartLiveTrickNews
             | Command::StartLiveTrumpfStanding
             | Command::StartLivePartnerLead
             | Command::StartLiveNullExposure
