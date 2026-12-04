@@ -5,6 +5,7 @@
 //! No session or learning-history format is changed by this catalogue.
 
 mod augen_target;
+mod beat_observation;
 mod follow_suit;
 mod null_defender;
 mod null_exposure;
@@ -980,6 +981,12 @@ impl PracticePosition {
             PracticeQuestion::NullOvertake { .. } => {}
             PracticeQuestion::Discard { .. } => {}
             PracticeQuestion::Balance { .. } => {}
+            PracticeQuestion::PartnerLead {
+                action: Action::Play(card),
+            } if partner_lead::feedback(v, Action::Play(card)).is_some() => {
+                // The partner or the declarer may trump a side-suit lead.
+                found.extend(self.class_observations(game, game.follow(card), true));
+            }
             PracticeQuestion::PartnerLead { .. } => {}
             PracticeQuestion::Opposing {
                 action: Action::Play(card),
@@ -1000,9 +1007,22 @@ impl PracticePosition {
                 found.extend(self.trumpf_observations(game));
             }
             PracticeQuestion::TrumpfRange { .. } => {}
-            PracticeQuestion::NullExposure { .. } => {}
+            PracticeQuestion::NullExposure { suit } => {
+                if let Some(e) = null_exposure::exposure(v, suit) {
+                    found.extend(self.class_observations(game, game.follow(e.lowest), false));
+                }
+            }
             PracticeQuestion::PublicReading { .. } => {}
             PracticeQuestion::FollowSuit { .. } => {}
+            PracticeQuestion::TrickSafety {
+                action: Action::Play(card),
+                aspect,
+            } if trick_safety::facts(v, Action::Play(card)).is_some() => {
+                let class = game.follow(v.current_trick.led().unwrap_or(card));
+                // A question about higher cards of a side suit leaves Trumpf aside.
+                let trumpf = class == Follow::Trumpf || aspect != SafetyAspect::Higher;
+                found.extend(self.class_observations(game, class, trumpf));
+            }
             PracticeQuestion::TrickSafety { .. } => {}
             PracticeQuestion::Consequence { .. } => {}
             PracticeQuestion::Structure { .. } => {}

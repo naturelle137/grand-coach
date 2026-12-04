@@ -438,10 +438,6 @@ mod tests {
                 PracticeFeedback::PartnerLead(Some(answer)),
                 "{id}"
             );
-            assert!(
-                p.accepted_observations().is_empty(),
-                "{id}: no observation step"
-            );
 
             let partner = Seat::ALL
                 .into_iter()
