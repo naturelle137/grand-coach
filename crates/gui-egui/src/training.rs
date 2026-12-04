@@ -617,7 +617,8 @@ fn answer_message(answer: FocusAnswer) -> &'static str {
         FocusAnswer::Count(_)
         | FocusAnswer::Value(_)
         | FocusAnswer::NextLead(_)
-        | FocusAnswer::Bounds { .. } => "focus-count",
+        | FocusAnswer::Bounds { .. }
+        | FocusAnswer::HandValue { .. } => "focus-count",
         FocusAnswer::Possible => "focus-possible",
         FocusAnswer::Certain => "focus-certain",
         FocusAnswer::Absent => "focus-absent",

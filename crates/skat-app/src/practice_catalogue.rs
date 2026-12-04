@@ -615,6 +615,18 @@ impl PracticePosition {
         }
     }
 
+    /// The `hand-structure` Spitzen question about `game`, asked live at a
+    /// Reizen decision (#676).
+    pub(crate) fn live_spitzen(view: PlayerView, game: GameType) -> Self {
+        Self {
+            view,
+            question: PracticeQuestion::Structure {
+                game,
+                fact: HandFact::Spitzen,
+            },
+        }
+    }
+
     /// The position of a live Null defender stay-under question (#568).
     pub(crate) fn live_null_stay(view: PlayerView, card: Card) -> Self {
         Self {

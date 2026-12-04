@@ -18,11 +18,11 @@ use skat_analysis::null_exposure::{Exposure, SuitExposure, null_low_lead_exposur
 use skat_analysis::public_reading::{Following, public_following};
 use skat_analysis::standing::Standing;
 use skat_analysis::trump_standing::outstanding_higher_trump;
-use skat_core::{Rank, Suit};
+use skat_core::{GameType, Rank, Suit};
 
 use crate::practice_catalogue::{
-    FollowEvidence, Observation, PracticePosition, PublicEvidence, RangeBound, RangeSeat,
-    TargetSide, TrumpfEvidence, follow_evidence, public_evidence, seats_with_news,
+    FollowEvidence, Observation, PracticeFeedback, PracticePosition, PublicEvidence, RangeBound,
+    RangeSeat, TargetSide, TrumpfEvidence, follow_evidence, public_evidence, seats_with_news,
 };
 use crate::training::{ObservationCounts, ObservationResponse, ObservationView};
 use crate::{
@@ -96,6 +96,24 @@ pub enum LiveKind {
     /// Farbspiel or Grand trick (format 28). Nothing is named: the card is
     /// the first legal card and means nothing; `opponent` is the declarer.
     TrickNews,
+    /// The Spitzen and the lowest game value of a named Farbspiel or Grand,
+    /// at the viewer's own Reizen decision (format 29). The identity names
+    /// the game in `asked`; its card is the first own card and means nothing,
+    /// `opponent` is the viewer's seat.
+    HandValue,
+}
+
+/// The shared answer of a live Spitzen and game-value question (#676).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveHandValue {
+    /// The asked Farbspiel or Grand.
+    pub game: GameType,
+    /// Played "with" the Kreuz Bube.
+    pub mit: bool,
+    /// Spitzen of the own ten cards; the unknown Skat can change them.
+    pub spitzen: u8,
+    /// Lowest game value without Hand, Schneider, Schwarz or Ouvert.
+    pub value: u16,
 }
 
 /// Whose Trumpf and which end of the range a live question asks about (#668).
@@ -161,6 +179,10 @@ pub struct LiveAbstichId {
     /// kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<LiveRange>,
+    /// Asked game of a Spitzen and game-value question; absent for every
+    /// other kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<GameType>,
 }
 
 /// Shared evidence of one question: a possible/certain Abstich, or (question
@@ -210,6 +232,8 @@ pub(crate) enum Proof {
     /// What the last completed trick newly proved; the seat is the declarer,
     /// never part of the answer.
     TrickNews(TrickNews, Seat),
+    /// Spitzen and lowest value of the asked game, and the viewer's seat.
+    HandValue(LiveHandValue, Seat),
 }
 
 /// The Augen the own side still lacks after the card (#569). For the declarer
@@ -268,6 +292,7 @@ impl Proof {
             Proof::Trumpf(_, declarer) => declarer,
             Proof::Higher(_, declarer) => declarer,
             Proof::TrickNews(_, declarer) => declarer,
+            Proof::HandValue(_, viewer) => viewer,
         }
     }
 }
@@ -390,6 +415,12 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
                 crate::practice_catalogue::TrumpfBound::Fewest,
             );
         }
+        LiveKind::HandValue => {
+            let game =
+                o.id.asked
+                    .expect("validated hand-value identity names a game");
+            return PracticePosition::live_spitzen(o.provenance.clone(), game);
+        }
     };
     PracticePosition::live(o.provenance.clone(), o.id.card, kind)
 }
@@ -437,6 +468,13 @@ impl LiveAbstichObservation {
                         MechanismResponse::Incorrect
                     }
                 }
+                (FocusAnswer::HandValue { .. }, Some(proof @ Proof::HandValue(..))) => {
+                    if given == expected(proof) {
+                        MechanismResponse::Correct
+                    } else {
+                        MechanismResponse::Incorrect
+                    }
+                }
                 (FocusAnswer::Bounds { .. }, Some(Proof::Higher(s, _))) => {
                     if given == bounds_of(s) {
                         MechanismResponse::Correct
@@ -476,19 +514,28 @@ impl LiveAbstichObservation {
             || self.id.actions > crate::MAX_RECORDING_ACTIONS
             || v.tricks.len() > 10
             || v.bidding.len() > crate::MAX_RECORDING_ACTIONS
-            || v.legal_actions.len() > 12
+            || v.legal_actions.len()
+                > if self.id.kind == LiveKind::HandValue {
+                    64
+                } else {
+                    12
+                }
             || v.own_skat.is_some()
                 != (v.declarer == Some(v.seat) && v.contract.is_some_and(|c| !c.hand))
             || !valid_provenance(v)
-            || !eligible(v)
+            || !eligible_for(v, self.id.kind)
             || if suit_question(self.id.kind) {
                 self.id.card != suit_marker(self.id.card.suit()) || self.id.opponent.is_none()
+            } else if self.id.kind == LiveKind::HandValue {
+                false
             } else {
                 !v.legal_actions.contains(&Action::Play(self.id.card))
             }
             || self.id.target.is_some() != (self.id.kind == LiveKind::AugenTarget)
             || self.id.range.is_some() != (self.id.kind == LiveKind::TrumpfRange)
-            || (placeholder_card(self.id.kind) && first_legal(v) != Some(self.id.card))
+            || self.id.asked.is_some() != (self.id.kind == LiveKind::HandValue)
+            || (placeholder_card(self.id.kind)
+                && placeholder(v, self.id.kind) != Some(self.id.card))
             || self.given.is_some_and(|g| !answer_allowed(self.id.kind, g))
             || (self.skipped && self.given.is_some())
         {
@@ -501,6 +548,7 @@ impl LiveAbstichObservation {
             self.id.opponent,
             self.id.target,
             self.id.range,
+            self.id.asked,
         )
         .filter(|e| matches!(e, Proof::Absent(_)) == (self.id.version == 2));
         let null = v.contract.is_some_and(|c| c.game == crate::GameType::Null);
@@ -564,6 +612,10 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
             Proof::NullExposure(..) => suit_exposure(&o.provenance, o.id.card),
             _ => None,
         },
+        hand_value: match proof {
+            Proof::HandValue(e, _) => Some(e),
+            _ => None,
+        },
         trumpf_standing: match proof {
             Proof::Higher(s, _) => Some(s),
             _ => None,
@@ -612,7 +664,7 @@ pub(crate) fn replay_question(
         return None;
     }
     let kind = question_kind(view, None);
-    let evidence = deduction(view, card, kind, None, None, None)?;
+    let evidence = deduction(view, card, kind, None, None, None, None)?;
     Some(LiveAbstichObservation {
         id: LiveAbstichId {
             lineage: 0,
@@ -628,6 +680,7 @@ pub(crate) fn replay_question(
             kind,
             target: None,
             range: None,
+            asked: None,
         },
         provenance: view.clone(),
         evidence: Some(evidence),
@@ -699,6 +752,10 @@ fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
         // At most ten Trumpf rank above any card.
         (LiveKind::TrumpfStanding, FocusAnswer::Bounds { min, max }) => min <= max && max <= 10,
         (LiveKind::TrumpfLeft, FocusAnswer::Bounds { min, max }) => min <= max && max <= 11,
+        // At most eleven Trumpf, so at most eleven Spitzen.
+        (LiveKind::HandValue, FocusAnswer::HandValue { spitzen, .. }) => {
+            (1..=11).contains(&spitzen)
+        }
         // A hand holds at most 11 Trumpf: four Buben and seven suit cards.
         (LiveKind::TrumpfRange, FocusAnswer::Count(n)) => n <= 11,
         // There are two other seats.
@@ -708,10 +765,13 @@ fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
             | LiveKind::TrickNews
             | LiveKind::TrumpfStanding
             | LiveKind::TrumpfLeft
-            | LiveKind::TrumpfRange,
+            | LiveKind::TrumpfRange
+            | LiveKind::HandValue,
             _,
         )
-        | (_, FocusAnswer::Count(_) | FocusAnswer::Bounds { .. }) => false,
+        | (_, FocusAnswer::Count(_) | FocusAnswer::Bounds { .. } | FocusAnswer::HandValue { .. }) => {
+            false
+        }
         (LiveKind::NextLead, _) | (_, FocusAnswer::NextLead(_)) => false,
         (_, g) => matches!(
             g,
@@ -720,7 +780,44 @@ fn answer_allowed(kind: LiveKind, answer: FocusAnswer) -> bool {
     }
 }
 
+/// The permitted view of an own Reizen decision: ten own cards, nothing of
+/// the Skat and only bidding calls to choose from.
+fn bidding_provenance(v: &PlayerView) -> bool {
+    v.hand.len() == 10
+        && v.contract.is_none()
+        && v.hand_game.is_none()
+        && v.own_skat.is_none()
+        && v.result.is_none()
+        && v.tricks.is_empty()
+        && v.current_trick.is_empty()
+        && v.legal_actions
+            .iter()
+            .all(|a| matches!(a, Action::Bid(_) | Action::Hold | Action::Pass))
+}
+
+/// The viewer's own Reizen decision, with bid, hold or pass offered (#676).
+fn bidding_seat(v: &PlayerView) -> bool {
+    v.phase == Phase::Reizen
+        && v.current_seat == Some(v.seat)
+        && v.declarer.is_none()
+        && v.declarer_cards.is_none()
+        && !v.legal_actions.is_empty()
+}
+
+/// Whether the decision can carry a question of `kind`: the Reizen question
+/// at a bidding decision, every other kind in card play.
+fn eligible_for(v: &PlayerView, kind: LiveKind) -> bool {
+    if kind == LiveKind::HandValue {
+        bidding_seat(v)
+    } else {
+        eligible(v)
+    }
+}
+
 fn valid_provenance(v: &PlayerView) -> bool {
+    if v.phase == Phase::Reizen {
+        return bidding_provenance(v);
+    }
     let Some(contract) = v.contract else {
         return false;
     };
@@ -824,6 +921,7 @@ fn asks(v: &PlayerView, kind: LiveKind) -> bool {
         LiveKind::TrumpfRange => trumpf_range_lead(v),
         LiveKind::TrumpfStanding => trumpf_lead_seat(v),
         LiveKind::PartnerLead => lead_seat(v),
+        LiveKind::HandValue => bidding_seat(v),
         _ => question_kind(v, None) == kind,
     }
 }
@@ -867,10 +965,19 @@ fn range_evidence(v: &PlayerView, range: Option<LiveRange>) -> Option<TrumpfEvid
 fn placeholder_card(kind: LiveKind) -> bool {
     matches!(
         kind,
-        LiveKind::AugenTarget | LiveKind::TrumpfRange | LiveKind::TrickNews
+        LiveKind::AugenTarget | LiveKind::TrumpfRange | LiveKind::TrickNews | LiveKind::HandValue
     )
 }
-/// The first legal card: the placeholder card of a question that names none.
+/// The identity card of a question that names none: the first own card at
+/// Reizen, the first legal one in card play.
+fn placeholder(v: &PlayerView, kind: LiveKind) -> Option<Card> {
+    if kind == LiveKind::HandValue {
+        v.hand.iter().next()
+    } else {
+        first_legal(v)
+    }
+}
+/// The first legal card.
 fn first_legal(v: &PlayerView) -> Option<Card> {
     v.legal_actions.iter().find_map(|a| match a {
         Action::Play(c) => Some(*c),
@@ -999,7 +1106,24 @@ fn deduction(
     named: Option<Seat>,
     target: Option<LiveTarget>,
     range: Option<LiveRange>,
+    asked: Option<GameType>,
 ) -> Option<Proof> {
+    if kind == LiveKind::HandValue {
+        // The `hand-structure` evaluator of the catalogue, from the same view.
+        let PracticeFeedback::Structure {
+            structure: Some(s), ..
+        } = PracticePosition::live_spitzen(v.clone(), asked?).feedback()
+        else {
+            return None;
+        };
+        let found = LiveHandValue {
+            game: s.game,
+            mit: s.spitzen.mit,
+            spitzen: s.spitzen.count,
+            value: s.own_value(),
+        };
+        return Some(Proof::HandValue(found, v.seat));
+    }
     if kind == LiveKind::TrumpfRange {
         let bound = range?.bound;
         return range_evidence(v, range).map(|e| Proof::TrumpfRange(bound.count(&e), e.seat));
@@ -1090,6 +1214,11 @@ fn bounds_of(s: Standing) -> FocusAnswer {
 }
 fn expected(p: Proof) -> FocusAnswer {
     match p {
+        Proof::HandValue(e, _) => FocusAnswer::HandValue {
+            mit: e.mit,
+            spitzen: e.spitzen,
+            value: e.value,
+        },
         Proof::Danger(a) => match a.certainty {
             Certainty::Possible => FocusAnswer::Possible,
             Certainty::Certain => FocusAnswer::Certain,
@@ -1178,6 +1307,7 @@ impl LiveAbstichView {
             LiveKind::TrumpfLeft => PracticeFamily::OpposingTrumpf,
             LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
             LiveKind::TrickNews => PracticeFamily::TrickNews,
+            LiveKind::HandValue => PracticeFamily::HandStructure,
         })
     }
 }
@@ -1228,6 +1358,8 @@ pub struct LiveEvidence {
     pub trumpf_standing: Option<Standing>,
     /// What the last completed trick newly proved.
     pub trick_news: Option<TrickNews>,
+    /// Spitzen and lowest value of the asked game at Reizen.
+    pub hand_value: Option<LiveHandValue>,
 }
 
 /// An optional look back at the trick a settled live question was about
@@ -1310,6 +1442,9 @@ pub struct LiveAbstichView {
     pub trumpf_standing: Option<Standing>,
     /// What the last completed trick newly proved, revealed like `evidence`.
     pub trick_news: Option<TrickNews>,
+    /// Spitzen and lowest value of the asked game at Reizen, revealed like
+    /// `evidence`.
+    pub hand_value: Option<LiveHandValue>,
     /// Descriptive settlement, only after explicit answer or skip; withheld
     /// while the observation step is open unless help was requested there.
     pub response: Option<MechanismResponse>,
@@ -1372,7 +1507,7 @@ impl Session {
                 .map_or((0, 0, 0), |k| (k.lineage, k.number, k.actions)),
             candidates: self.view_candidates(kind),
             id: o.map(|o| o.id),
-            unsupported: !self.live_abstich_eligible()
+            unsupported: !self.live_abstich_eligible(kind)
                 || o.is_some_and(|o| o.evidence.is_none())
                 // A declarer lead without a Trumpf has nothing to name.
                 || (kind == LiveKind::TrumpfStanding && self.view_candidates(kind).is_empty()),
@@ -1466,6 +1601,12 @@ impl Session {
                     Some(Proof::TrickNews(n, _)) => Some(n),
                     _ => None,
                 }),
+            hand_value: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .and_then(|o| match o.evidence {
+                    Some(Proof::HandValue(e, _)) => Some(e),
+                    _ => None,
+                }),
             response: o_shown
                 .filter(|o| o.given.is_some() || o.skipped)
                 .map(|o| o.response()),
@@ -1543,7 +1684,7 @@ impl Session {
             Proof::NullOvertake(..) => t.winner != o.provenance.seat,
             // A count has no occurrence to compare with the trick (#569).
             // No card is named, so none is compared (#669, #586).
-            Proof::PublicReading(..) | Proof::FollowSuit(..) => return None,
+            Proof::PublicReading(..) | Proof::FollowSuit(..) | Proof::HandValue(..) => return None,
             Proof::Augen(..)
             | Proof::AugenTarget(..)
             | Proof::Higher(..)
@@ -1616,11 +1757,14 @@ impl Session {
             })
             .collect()
     }
-    fn live_abstich_eligible(&self) -> bool {
+    fn live_abstich_eligible(&self, kind: LiveKind) -> bool {
         !self.is_practice()
             && !self.config().shows_all_cards()
             && self.human_decision().is_some()
-            && eligible(&self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)))
+            && eligible_for(
+                &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
+                kind,
+            )
     }
     pub(crate) fn start_live_abstich(&mut self) -> Result<Vec<crate::AppEvent>, crate::AppError> {
         if self.quiz.is_pending() || self.guided.is_some() || self.coach.pending.is_some() {
@@ -1707,7 +1851,7 @@ impl Session {
                     && THRESHOLDS.contains(&target.threshold)
             })
             .ok_or(crate::AppError::StaleLiveAbstich)?;
-        self.select_live(boundary, card, None, Some(target), None)
+        self.select_live(boundary, card, None, Some(target), None, None)
     }
     /// Open the Trumpf-range question instead of the default one of a
     /// defender's lead (#668).
@@ -1728,7 +1872,7 @@ impl Session {
         let card = first_legal(&view)
             .filter(|_| question_kind(&view, self.live_abstich.chosen) == LiveKind::TrumpfRange)
             .ok_or(crate::AppError::StaleLiveAbstich)?;
-        self.select_live(boundary, card, None, None, Some(range))
+        self.select_live(boundary, card, None, None, Some(range), None)
     }
     /// Open the trick-news question instead of the default one of a lead
     /// (#680). It names nothing, so entering it presents it.
@@ -1740,11 +1884,13 @@ impl Session {
         let view = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
         match (self.human_decision(), first_legal(&view)) {
             (Some(key), Some(card))
-                if self.live_abstich_eligible() && asks(&view, LiveKind::TrickNews) =>
+                if self.live_abstich_eligible(LiveKind::TrickNews)
+                    && asks(&view, LiveKind::TrickNews) =>
             {
                 self.select_live(
                     (key.lineage, key.number, key.actions),
                     card,
+                    None,
                     None,
                     None,
                     None,
@@ -1762,6 +1908,30 @@ impl Session {
         self.live_abstich.chosen = Some(LiveKind::TrumpfStanding);
         Ok(events)
     }
+    /// Open the Spitzen and game-value question at an own Reizen decision
+    /// (#676).
+    pub(crate) fn start_live_hand_value(
+        &mut self,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::HandValue);
+        Ok(events)
+    }
+    /// Name the Farbspiel or Grand of the opened Reizen question.
+    pub(crate) fn select_live_hand_value(
+        &mut self,
+        boundary: (u64, u32, usize),
+        game: GameType,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let view = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
+        let card = placeholder(&view, LiveKind::HandValue)
+            .filter(|_| {
+                question_kind(&view, self.live_abstich.chosen) == LiveKind::HandValue
+                    && game != GameType::Null
+            })
+            .ok_or(crate::AppError::StaleLiveAbstich)?;
+        self.select_live(boundary, card, None, None, None, Some(game))
+    }
     pub(crate) fn select_live_abstich(
         &mut self,
         boundary: (u64, u32, usize),
@@ -1774,7 +1944,7 @@ impl Session {
         if suit_question(kind) || !self.view_candidates(kind).contains(&card) {
             return Err(crate::AppError::StaleLiveAbstich);
         }
-        self.select_live(boundary, card, None, None, None)
+        self.select_live(boundary, card, None, None, None, None)
     }
     /// Open the observation of one validated selection at this decision.
     fn select_live(
@@ -1784,12 +1954,13 @@ impl Session {
         named: Option<Seat>,
         target: Option<LiveTarget>,
         range: Option<LiveRange>,
+        asked: Option<GameType>,
     ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
         let kind = question_kind(
             &self.game.view(crate::PlayerId::HUMAN.seat(self.dealer)),
             self.live_abstich.chosen,
         );
-        if !self.live_abstich.open || !self.live_abstich_eligible() {
+        if !self.live_abstich.open || !self.live_abstich_eligible(kind) {
             return Err(crate::AppError::StaleLiveAbstich);
         }
         let key = self
@@ -1800,13 +1971,13 @@ impl Session {
         }
         if let Some(i) = self.live_abstich.observations.iter().position(|o| {
             let id = o.id;
-            (id.card, id.kind, id.target, id.range) == (card, kind, target, range)
+            (id.card, id.kind, id.target, id.range, id.asked) == (card, kind, target, range, asked)
                 && named.is_none_or(|s| id.opponent == Some(s))
         }) {
             self.live_abstich.selected = Some(i);
         } else {
             let provenance = self.game.view(crate::PlayerId::HUMAN.seat(self.dealer));
-            let evidence = deduction(&provenance, card, kind, named, target, range);
+            let evidence = deduction(&provenance, card, kind, named, target, range, asked);
             let id = LiveAbstichId {
                 lineage: key.lineage,
                 game: key.number,
@@ -1821,6 +1992,7 @@ impl Session {
                 kind,
                 target,
                 range,
+                asked,
             };
             self.live_abstich.selected = Some(self.live_abstich.observations.len());
             self.live_abstich.observations.push(LiveAbstichObservation {
@@ -1869,7 +2041,7 @@ impl Session {
         {
             return Err(crate::AppError::StaleLiveAbstich);
         }
-        self.select_live(boundary, marker, Some(seat), None, None)
+        self.select_live(boundary, marker, Some(seat), None, None, None)
     }
     pub(crate) fn respond_live_abstich(
         &mut self,
@@ -2209,6 +2381,11 @@ impl LearningHistory {
     pub fn live_trumpf_standing_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::TrumpfStanding)
     }
+    /// The Reizen Spitzen and game-value observations with their own
+    /// denominators.
+    pub fn live_hand_value_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::HandValue)
+    }
     /// The next-lead observations with their own denominators.
     pub fn live_next_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NextLead)
@@ -2257,6 +2434,7 @@ mod practice_offer_tests {
                 kind,
                 target: None,
                 range: None,
+                asked: None,
             }),
             unsupported: false,
             evidence: None,
@@ -2276,6 +2454,7 @@ mod practice_offer_tests {
             trumpf_left: None,
             trumpf_standing: None,
             trick_news: None,
+            hand_value: None,
             response: Some(MechanismResponse::Skipped),
             observation: None,
             assisted: false,

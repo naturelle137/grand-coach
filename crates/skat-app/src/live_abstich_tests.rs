@@ -2666,7 +2666,8 @@ fn expected_occurred(s: &Session, v: &crate::LiveCompareView, index: usize) -> b
         | crate::LiveKind::AugenTarget
         | crate::LiveKind::TrumpfRange
         | crate::LiveKind::TrumpfLeft
-        | crate::LiveKind::TrumpfStanding => {
+        | crate::LiveKind::TrumpfStanding
+        | crate::LiveKind::HandValue => {
             unreachable!("a count or counting bound has no compare view")
         }
     }
@@ -5955,6 +5956,11 @@ fn pinned_live(kind: crate::LiveKind) -> (u32, Session) {
             (25, s)
         }
         K::TrumpfStanding => (26, opened(fixture(1, false), open_standing, "H9")),
+        K::HandValue => {
+            let mut s = gap();
+            open_hand_value(&mut s, GameType::Grand);
+            (29, s)
+        }
         K::PartnerLead => {
             let mut s = late_partner_lead();
             open_partner_lead(&mut s);
@@ -5990,6 +5996,7 @@ fn every_live_kind_is_accepted_exactly_from_its_first_format() {
         K::FollowSuit,
         K::TrumpfStanding,
         K::TrickNews,
+        K::HandValue,
     ] {
         let (first, s) = pinned_live(kind);
         assert_eq!(s.live_abstich().unwrap().kind, kind);
@@ -6345,5 +6352,318 @@ fn live_trick_news_persists_with_its_own_denominators_and_migrates() {
         assert_ne!(bad.pointer(pointer), Some(&bad_value), "{pointer}");
         *bad.pointer_mut(pointer).unwrap() = bad_value;
         assert!(load(&bad).is_err(), "{pointer}");
+    }
+}
+
+// --- At the own Reizen decision: Spitzen and game value (#676) --------------
+
+use crate::LiveHandValue;
+use crate::practice_catalogue::{HandFact, PracticeCase, PracticeFeedback, PracticePosition};
+use skat_core::Seat;
+
+const HAND_GAMES: [GameType; 5] = [
+    GameType::Farbe(Suit::Kreuz),
+    GameType::Farbe(Suit::Pik),
+    GameType::Farbe(Suit::Herz),
+    GameType::Farbe(Suit::Karo),
+    GameType::Grand,
+];
+
+/// The human asks first (Mittelhand) with `hand`; `rest` fills the others.
+fn reizen(hand: &str, vorhand: &str, hinterhand: &str, skat: &str) -> Session {
+    at_position_bids(
+        Seat::Mittelhand,
+        deal(vorhand, hand, hinterhand, skat),
+        vec![],
+        vec![],
+        vec![],
+    )
+}
+
+/// The hand and bidding of the catalogue case `hand-structure.boundary`:
+/// Hinterhand after Mittelhand passed, Pik, Herz and Karo Bube without the
+/// Kreuz Bube.
+fn gap() -> Session {
+    gap_deal(
+        "CJ CK CQ C9 C8 C7 SQ S9 S8 S7",
+        "ST HT HK HQ H9 H8 H7 DT DK DQ",
+        "D8 D7",
+    )
+}
+
+fn gap_deal(vorhand: &str, mittelhand: &str, skat: &str) -> Session {
+    at_position_bids(
+        Seat::Hinterhand,
+        deal(vorhand, mittelhand, "SJ HJ DJ CA CT SA SK HA DA D9", skat),
+        vec![Action::Pass],
+        vec![],
+        vec![],
+    )
+}
+
+fn open_hand_value(s: &mut Session, game: GameType) -> LiveAbstichId {
+    s.execute(Command::StartLiveHandValue).unwrap();
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveHandValue(boundary, game))
+        .unwrap();
+    s.live_abstich().unwrap().id.unwrap()
+}
+
+fn given(mit: bool, spitzen: u8, value: u16) -> A {
+    A::HandValue {
+        mit,
+        spitzen,
+        value,
+    }
+}
+
+#[test]
+fn live_hand_value_scores_fixed_hands_like_the_hand_structure_evaluator() {
+    // Hand-derived: (mit, Spitzen, value) per Kreuz, Pik, Herz, Karo, Grand.
+    let gap_expected = [
+        (false, 1, 24),
+        (false, 1, 22),
+        (false, 1, 20),
+        (false, 1, 18),
+        (false, 1, 48),
+    ];
+    // Kreuz and Pik Bube, no Herz Bube: the Karo Bube after the gap never
+    // counts. With every Bube the run goes on into the suit.
+    let run = || {
+        reizen(
+            "CJ SJ DJ CA SA HA DA D9 D8 D7",
+            "HJ CK CQ C9 C8 C7 SK SQ S9 S8",
+            "ST S7 HT HK HQ H9 H8 H7 DT DK",
+            "DQ CT",
+        )
+    };
+    let run_expected = [
+        (true, 2, 36),
+        (true, 2, 33),
+        (true, 2, 30),
+        (true, 2, 27),
+        (true, 2, 72),
+    ];
+    let all = || {
+        reizen(
+            "CJ SJ HJ DJ CA CT SA ST HA DA",
+            "CK CQ C9 C8 C7 SK SQ S9 S8 S7",
+            "HT HK HQ H9 H8 H7 DT DK DQ D9",
+            "D8 D7",
+        )
+    };
+    let all_expected = [
+        (true, 6, 84),
+        (true, 6, 77),
+        (true, 5, 60),
+        (true, 5, 54),
+        (true, 4, 120),
+    ];
+    for (build, expected) in [
+        (&gap as &dyn Fn() -> Session, gap_expected),
+        (&run, run_expected),
+        (&all, all_expected),
+    ] {
+        for (game, (mit, n, value)) in HAND_GAMES.into_iter().zip(expected) {
+            let mut s = build();
+            let before = s.view();
+            let view = s.game.view(s.game.current_seat().unwrap());
+            let id = open_hand_value(&mut s, game);
+            assert_eq!(
+                (id.kind, id.asked),
+                (crate::LiveKind::HandValue, Some(game))
+            );
+            let pending = s.live_abstich().unwrap();
+            assert!(pending.hand_value.is_none() && pending.response.is_none());
+            assert!(pending.candidates.is_empty() && !pending.unsupported);
+            assert_eq!(answer(&mut s, id, given(mit, n, value)), R::Correct);
+            let found = s.live_abstich().unwrap().hand_value.unwrap();
+            assert_eq!(
+                found,
+                LiveHandValue {
+                    game,
+                    mit,
+                    spitzen: n,
+                    value
+                }
+            );
+            // The same facts as the `hand-structure` catalogue evaluator.
+            let PracticeFeedback::Structure {
+                fact: HandFact::Spitzen,
+                structure: Some(catalogue),
+            } = PracticePosition::live_spitzen(view, game).feedback()
+            else {
+                panic!("a Reizen view has a hand structure")
+            };
+            assert_eq!((catalogue.spitzen.mit, catalogue.spitzen.count), (mit, n));
+            // Nothing was bid.
+            s.execute(Command::CloseLiveAbstich).unwrap();
+            assert_eq!(s.view(), before);
+        }
+    }
+    // The catalogue case itself: the same permitted view, the same evaluator
+    // result for the case's own question.
+    let case = PracticeCase::find("hand-structure.boundary", 1).unwrap();
+    let position = case.position().unwrap();
+    let mut s = gap();
+    assert_eq!(&s.game.view(Seat::Hinterhand), position.view());
+    let id = open_hand_value(&mut s, GameType::Grand);
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    let live = s.live_abstich().unwrap().hand_value.unwrap();
+    let PracticeFeedback::Structure {
+        structure: Some(catalogue),
+        ..
+    } = position.feedback()
+    else {
+        panic!("a hand-structure case")
+    };
+    assert_eq!(
+        (live.game, live.mit, live.spitzen),
+        (
+            catalogue.game,
+            catalogue.spitzen.mit,
+            catalogue.spitzen.count
+        )
+    );
+    assert_eq!((live.mit, live.spitzen, live.value), (false, 1, 48));
+}
+
+#[test]
+fn live_hand_value_wrong_help_skip_return_stale_and_privacy() {
+    let grand = GameType::Grand;
+    for wrong in [given(true, 1, 48), given(false, 3, 48), given(false, 1, 96)] {
+        let mut s = gap();
+        let id = open_hand_value(&mut s, grand);
+        assert_eq!(answer(&mut s, id, wrong), R::Incorrect);
+    }
+    let mut s = gap();
+    let legal = s.view().legal_actions;
+    let id = open_hand_value(&mut s, grand);
+    assert_eq!(
+        s.execute(Command::Act(legal[0])),
+        Err(crate::AppError::QuestionPending)
+    );
+    for bad in [
+        given(false, 0, 24),
+        given(false, 12, 24),
+        A::Count(1),
+        A::Possible,
+    ] {
+        assert!(s.execute(Command::LiveAbstich(id, L::Answer(bad))).is_err());
+    }
+    // Return keeps the unanswered presentation; help is sticky.
+    s.execute(Command::LiveAbstich(id, L::Close)).unwrap();
+    assert!(s.live_abstich().is_none());
+    assert_eq!(open_hand_value(&mut s, grand), id);
+    s.execute(Command::LiveAbstich(id, L::Help)).unwrap();
+    assert!(s.live_abstich().unwrap().hand_value.is_some());
+    assert_eq!(answer(&mut s, id, given(false, 1, 48)), R::Correct);
+    assert!(s.live_abstich().unwrap().assisted);
+    // Another game is its own opportunity; skip reveals nothing.
+    let boundary = s.live_abstich().unwrap().boundary;
+    s.execute(Command::SelectLiveHandValue(boundary, HAND_GAMES[0]))
+        .unwrap();
+    let other = s.live_abstich().unwrap().id.unwrap();
+    s.execute(Command::LiveAbstich(other, L::Skip)).unwrap();
+    let skipped = s.live_abstich().unwrap();
+    assert_eq!(skipped.response, Some(R::Skipped));
+    assert!(skipped.hand_value.is_none());
+    // Null has no Spitzen, a card names nothing, a wrong boundary is stale.
+    for command in [
+        Command::SelectLiveHandValue(boundary, GameType::Null),
+        Command::SelectLiveHandValue((boundary.0, boundary.1, boundary.2 + 1), grand),
+        Command::SelectLiveAbstich(boundary, c("SJ")),
+    ] {
+        assert_eq!(s.execute(command), Err(crate::AppError::StaleLiveAbstich));
+    }
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    s.execute(Command::Act(legal[0])).unwrap();
+    assert!(
+        s.execute(Command::LiveAbstich(id, L::Help)).is_err(),
+        "an advanced decision invalidates old commands"
+    );
+    // Other hands and the Skat never change the question or its answer.
+    let swapped = gap_deal(
+        "ST CK CQ C9 C8 C7 SQ S9 S8 D7",
+        "CJ HT HK HQ H9 H8 H7 DT DK S7",
+        "D8 DQ",
+    );
+    let observe = |mut s: Session| {
+        open_hand_value(&mut s, grand);
+        s.live_abstich_observations()[0].clone()
+    };
+    let (a, b) = (observe(gap()), observe(swapped));
+    assert_eq!(a.provenance, b.provenance);
+    assert_eq!(a.evidence, b.evidence);
+}
+
+#[test]
+fn live_hand_value_is_offered_only_at_an_own_reizen_decision() {
+    // The default question at Reizen stays unsupported.
+    let mut s = gap();
+    s.execute(Command::StartLiveAbstich).unwrap();
+    assert!(s.live_abstich().unwrap().unsupported);
+    s.execute(Command::CloseLiveAbstich).unwrap();
+    // In card play the Reizen entry opens the default question.
+    let mut play = fixture(1, false);
+    play.execute(Command::StartLiveHandValue).unwrap();
+    let v = play.live_abstich().unwrap();
+    assert_eq!(v.kind, crate::LiveKind::Abstich);
+    assert!(
+        play.execute(Command::SelectLiveHandValue(v.boundary, GameType::Grand))
+            .is_err()
+    );
+    // An open display scores nothing.
+    let mut open = gap();
+    open.config.display = crate::TableDisplay::Open;
+    open.execute(Command::StartLiveHandValue).unwrap();
+    let v = open.live_abstich().unwrap();
+    assert!(v.unsupported);
+    assert!(
+        open.execute(Command::SelectLiveHandValue(v.boundary, GameType::Grand))
+            .is_err()
+    );
+}
+
+#[test]
+fn live_hand_value_history_has_its_own_counts_and_migrates_losslessly() {
+    let mut h = LearningHistory::new();
+    let attempt = h.begin_attempt(AttemptKind::Series).unwrap();
+    let mut s = gap();
+    let id = open_hand_value(&mut s, GameType::Grand);
+    answer(&mut s, id, given(false, 1, 48));
+    persist(&mut h, attempt, &s);
+    let loaded = reload(&h);
+    assert_eq!(loaded, h);
+    assert_eq!(loaded.summary().live_hand_value[0].correct, 1);
+    assert_eq!(loaded.live_abstich_summary()[0].1.presented, 0);
+    let value = serde_json::to_value(&h).unwrap();
+    assert_eq!(value["format"], crate::LEARNING_FORMAT);
+    let load = |v: &serde_json::Value| {
+        LearningHistory::read_local(serde_json::to_vec(v).unwrap().as_slice())
+    };
+    // An older file cannot contain the kind; older files still load.
+    for older in [6, 27, 28] {
+        let mut old = value.clone();
+        old["format"] = serde_json::json!(older);
+        assert!(load(&old).is_err());
+    }
+    let mut earlier = LearningHistory::new();
+    let attempt = earlier.begin_attempt(AttemptKind::Series).unwrap();
+    let mut play = fixture(1, false);
+    select(&mut play, "CA");
+    persist(&mut earlier, attempt, &play);
+    let mut old = serde_json::to_value(&earlier).unwrap();
+    old["format"] = serde_json::json!(28);
+    assert_eq!(load(&old).unwrap(), earlier);
+    // Tampered identities are refused.
+    for (key, bad) in [
+        ("kind", serde_json::json!("Abstich")),
+        ("asked", serde_json::json!("Null")),
+        ("asked", serde_json::Value::Null),
+    ] {
+        let mut v = value.clone();
+        v["live_abstich"][0]["observation"]["id"][key] = bad;
+        assert!(load(&v).is_err(), "{key}");
     }
 }

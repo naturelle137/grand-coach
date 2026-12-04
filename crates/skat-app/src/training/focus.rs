@@ -64,6 +64,16 @@ pub enum FocusAnswer {
         /// Largest count that can occur.
         max: u8,
     },
+    /// Spitzen ("mit" or "ohne" `spitzen`) and the lowest game value of a
+    /// named game; only the live Reizen question asks for it.
+    HandValue {
+        /// Played "with" (the Kreuz Bube is held) or "without".
+        mit: bool,
+        /// Length of the unbroken run held or missing.
+        spitzen: u8,
+        /// Lowest game value without Hand, Schneider, Schwarz or Ouvert.
+        value: u16,
+    },
     /// At least one permitted hidden distribution, but not every one.
     Possible,
     /// Every permitted hidden distribution has this narrow mechanism.
@@ -529,6 +539,7 @@ fn answer_fits(question: &PracticeQuestion, given: FocusAnswer) -> bool {
                 | FocusAnswer::Value(_)
                 | FocusAnswer::NextLead(_)
                 | FocusAnswer::Bounds { .. }
+                | FocusAnswer::HandValue { .. }
         ),
     }
 }
