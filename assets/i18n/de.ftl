@@ -1527,6 +1527,12 @@ godot-live-standing-answer = Mindestens { $min }, höchstens { $max } höhere Tr
 godot-live-standing-correct = Beide Zahlen passen zur Analyse
 godot-live-standing-other = Die Zahlen weichen von der Analyse ab
 godot-learning-trumpf-standing = Live-Frage zu höheren Trümpfen vor dem Anspiel des Alleinspielers ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-partner-lead-start = Bedenken, ob mein Partner den Stich nehmen kann
+godot-partner-lead-title = Live-Frage: Kann mein Partner meinen Stich nehmen
+godot-live-response-partner-lead-other = Weicht von dem ab, was die Analyse für deinen Partner zeigt
+godot-learning-partner-lead = Live-Frage, ob der Partner das Anspiel nehmen kann ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+godot-compare-partner-lead-yes = Dein Partner hat den Stich genommen.
+godot-compare-partner-lead-no = Dein Partner hat den Stich nicht genommen.
 
 godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.

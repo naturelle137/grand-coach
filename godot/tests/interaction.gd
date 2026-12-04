@@ -37,6 +37,7 @@ func run() -> void:
 		await follow_suit_flow(lang)
 		await augen_flow(lang)
 		await trumpf_flow(lang)
+		await partner_lead_flow(lang)
 		await augen_target_flow(lang)
 		await trumpf_range_flow(lang)
 		await compare_flow(lang)
@@ -250,7 +251,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
-	assert(saved["fresh"].size() >= 3 and saved["format"] == 26)
+	assert(saved["fresh"].size() >= 3 and saved["format"] == 27)
 	for entry in saved["fresh"]:
 		assert(entry["entry"]["eligible"] == false and entry["source"]["revision"] == 1)
 
@@ -1861,6 +1862,74 @@ func _holds_trumpf(table: Node, view: Dictionary) -> bool:
 			if card % 8 == 4 or (game is Dictionary and card / 8 == ["Kreuz", "Pik", "Herz", "Karo"].find(game["Farbe"])):
 				return true
 	return false
+
+# A defender's lead in a Farbspiel or Grand (#657): the partner entry beside
+# Abstich, asked in both languages, answered, with the practice offer.
+func partner_lead_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-partner-lead.cfg"
+	table.learning_path = "user://interaction-partner-lead-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("Layout/DialogueEntry")
+	var dialogue = table.get_node("Layout/Dialogue")
+	table.series_games = 12
+	table._start_series()
+	var view: Variant = await next_card_choice(table, false, true)
+	while view != null:
+		if view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].is_empty() \
+				and view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"]:
+			break
+		view = await next_card_choice(table, true, true)
+	assert(view != null, "no defender lead decision")
+	table._show()
+	assert(entry.visible and entry.get_node("PartnerLead").visible)
+	assert(entry.get_node("Abstich").text == texts.tr_key("live-abstich-start"))
+	assert(entry.get_node("PartnerLead").text == texts.tr_key("godot-partner-lead-start"))
+	entry.get_node("PartnerLead").pressed.emit()
+	var abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich is Dictionary and abstich["kind"] == "PartnerLead" and dialogue.visible)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-partner-lead-title")))
+	for candidate in abstich["candidates"]:
+		press(table, table._card(int(candidate)))
+		abstich = JSON.parse_string(table.app.live_abstich())
+		if abstich["id"] != null and abstich["id"]["opponent"] != null:
+			break
+	assert(abstich["id"] != null and abstich["id"]["opponent"] != null, "no supported card")
+	assert(abstich["partner_lead"] == null and abstich["response"] == null)
+	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-partner-lead-prompt-note")))
+	press(table, texts.tr_key("godot-focus-partner-lead-possible"))
+	abstich = JSON.parse_string(table.app.live_abstich())
+	assert(abstich["observation"] == null and abstich["response"] != null and abstich["partner_lead"] != null)
+	var shown: String = dialogue.get_node("Text").text
+	assert(shown.contains(texts.tr_key("godot-focus-partner-lead-note")) and not shown.contains("%"))
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-partner-lead-title")))
+	for key in ["godot-partner-lead-start", "godot-live-response-partner-lead-other", "godot-learning-partner-lead", "godot-compare-partner-lead-yes", "godot-compare-partner-lead-no"]:
+		assert(texts.tr_key(key, {"kind": "x", "presented": 1, "answered": 1, "correct": 1, "other": 1, "skipped": 1}) != key, "missing text " + key + " in " + lang)
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		await show_dialogue(table)
+		var scroller: Node = dialogue
+		while scroller != null and not scroller is ScrollContainer:
+			scroller = scroller.get_parent()
+		for frame in range(3):
+			await process_frame
+		scroller.scroll_vertical = int(dialogue.global_position.y - scroller.global_position.y + scroller.scroll_vertical)
+		for frame in range(3):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-partner-lead-" + lang + ".png")
+	await check_live_practice(table, abstich, "PartnerLead", lang)
+	press(table, texts.tr_key("live-abstich-return"))
+	assert(not dialogue.visible and table.app.live_abstich() == "null")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-partner-lead.cfg", "user://interaction-partner-lead-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 # The Null defender decision before the declarer (#568): reached by passing
 # every bid until an opponent declares a non-Ouvert Null, then asked in both

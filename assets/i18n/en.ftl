@@ -1527,6 +1527,12 @@ godot-live-standing-answer = At least { $min }, at most { $max } higher Trumpf.
 godot-live-standing-correct = Both numbers match the analysis
 godot-live-standing-other = The numbers differ from the analysis
 godot-learning-trumpf-standing = Live question on higher Trumpf before the declarer’s lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
+godot-partner-lead-start = Consider whether my partner can take the trick
+godot-partner-lead-title = Live question: can my partner take my lead
+godot-live-response-partner-lead-other = Differs from what the analysis shows for your partner
+godot-learning-partner-lead = Live question whether the partner can take the lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
+godot-compare-partner-lead-yes = Your partner took the trick.
+godot-compare-partner-lead-no = Your partner did not take the trick.
 
 godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.

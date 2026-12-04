@@ -97,6 +97,7 @@ pub(crate) fn panel(
                     | skat_app::LiveKind::TrickSafety
                     | skat_app::LiveKind::PublicReading
                     | skat_app::LiveKind::TrumpfLeft
+                    | skat_app::LiveKind::PartnerLead
             )
     }) {
         for (key, answer) in [

@@ -8,6 +8,7 @@ use skat_analysis::mechanism::{
     Overtake, Overtaking, Staying, TrumpfLeft, absence, augen_balance, mechanisms, next_lead,
     null_overtake, null_stay_under, trumpf_left,
 };
+use skat_analysis::partner_takes::{PartnerTakes, partner_takes};
 use skat_analysis::trick_safety::{Safety, TrickSafety, trick_safety};
 
 use skat_analysis::augen_target::{Settled, THRESHOLDS, augen_target};
@@ -56,6 +57,9 @@ pub enum LiveKind {
     /// leading Null declarer holds (format 16). The identity card is the
     /// lowest own card of that suit.
     NullExposure,
+    /// Can the partner take the trick from a lead of this leading defender
+    /// (format 23).
+    PartnerLead,
     /// Is a named threshold of a named side reached, open or out of reach, for
     /// the seat that is to lead a non-Ouvert Farbspiel or Grand trick after at
     /// least one completed trick (format 21). The identity names side and
@@ -175,6 +179,9 @@ pub(crate) enum Proof {
     /// beating play and the first later defender (the full evidence is
     /// recomputed for display).
     Safety(Safety, Seat),
+    /// The partner's ability to take the defender's lead; the seat is the
+    /// partner.
+    PartnerLead(PartnerTakes, Seat),
     /// Whether a defender can undercut a low lead of the suit, and the
     /// declarer seat.
     NullExposure(Exposure, Seat),
@@ -243,6 +250,7 @@ impl Proof {
             Proof::Augen(_, _, declarer) => declarer,
             Proof::NullStay(_, declarer) => declarer,
             Proof::Safety(_, later) => later,
+            Proof::PartnerLead(_, partner) => partner,
             Proof::NullExposure(_, declarer) => declarer,
             Proof::AugenTarget(_, declarer) => declarer,
             Proof::PublicReading(e) => e.seat,
@@ -313,6 +321,9 @@ pub(crate) fn live_position(o: &LiveAbstichObservation) -> PracticePosition {
                 o.id.card,
                 crate::practice_catalogue::SafetyAspect::Any,
             );
+        }
+        LiveKind::PartnerLead => {
+            return PracticePosition::live_partner_lead(o.provenance.clone(), o.id.card);
         }
         LiveKind::NullExposure => {
             return PracticePosition::live_null_exposure(o.provenance.clone(), o.id.card.suit());
@@ -519,6 +530,10 @@ fn evidence_of(o: &LiveAbstichObservation, proof: Proof) -> LiveEvidence {
         },
         trick_safety: match proof {
             Proof::Safety(..) => trick_safety(&o.provenance, o.id.card),
+            _ => None,
+        },
+        partner_lead: match proof {
+            Proof::PartnerLead(t, _) => Some(t),
             _ => None,
         },
         null_exposure: match proof {
@@ -776,6 +791,7 @@ fn asks(v: &PlayerView, kind: LiveKind) -> bool {
         LiveKind::FollowSuit => follow_suit_lead(v),
         LiveKind::TrumpfRange => trumpf_range_lead(v),
         LiveKind::TrumpfStanding => trumpf_lead_seat(v),
+        LiveKind::PartnerLead => lead_seat(v),
         _ => question_kind(v, None) == kind,
     }
 }
@@ -847,6 +863,13 @@ fn safety_seat(v: &PlayerView) -> bool {
         && v.declarer == Some(v.seat)
         && v.current_trick.len() < 2
 }
+/// A defender leading a trick of a non-Ouvert Farbspiel or Grand (#657).
+fn lead_seat(v: &PlayerView) -> bool {
+    v.contract
+        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
+        && v.declarer.is_some_and(|d| d != v.seat)
+        && v.current_trick.is_empty()
+}
 /// A lead in a non-Ouvert Farbspiel or Grand after a completed trick (#669).
 /// The shared analysis refuses a card on the table.
 fn public_reading_seat(v: &PlayerView) -> bool {
@@ -897,9 +920,10 @@ fn null_stay_seat(v: &PlayerView) -> bool {
 }
 /// The question a new selection at this decision asks: the one the learner
 /// opened beside the default one where it applies (Augen at the last seat,
-/// Trumpf at a declarer lead, suit exposure at a Null declarer lead), else the partner-overtake question
-/// for a defender answering the declarer's lead, the next-lead question for a
-/// defender playing last, otherwise Abstich.
+/// Trumpf at a declarer lead, suit exposure at a Null declarer lead, partner
+/// lead at a defender lead), else the partner-overtake question for a defender
+/// answering the declarer's lead, the next-lead question for a defender playing
+/// last, otherwise Abstich.
 fn question_kind(v: &PlayerView, chosen: Option<LiveKind>) -> LiveKind {
     if let Some(kind) = chosen.filter(|&k| asks(v, k)) {
         return kind;
@@ -975,6 +999,12 @@ fn deduction(
         return null_overtake(v, card)
             .and_then(|n| Some(Proof::NullOvertake(n.outcome, *n.later.first()?)));
     }
+    if kind == LiveKind::PartnerLead {
+        let partner = Seat::ALL
+            .into_iter()
+            .find(|&s| s != v.seat && Some(s) != v.declarer)?;
+        return partner_takes(v, card).map(|t| Proof::PartnerLead(t, partner));
+    }
     if kind == LiveKind::NullStay {
         return null_stay_under(v, card)
             .zip(v.declarer)
@@ -1046,6 +1076,11 @@ fn expected(p: Proof) -> FocusAnswer {
             Staying::Possible => FocusAnswer::Possible,
             Staying::Certain => FocusAnswer::Certain,
         },
+        Proof::PartnerLead(t, _) => match t {
+            PartnerTakes::Absent => FocusAnswer::Absent,
+            PartnerTakes::Possible => FocusAnswer::Possible,
+            PartnerTakes::Certain => FocusAnswer::Certain,
+        },
         Proof::AugenTarget(s, _) => match s {
             Settled::Reached => FocusAnswer::Certain,
             Settled::Open => FocusAnswer::Possible,
@@ -1088,6 +1123,7 @@ impl LiveAbstichView {
             LiveKind::AugenBalance => PracticeFamily::AugenBalance,
             LiveKind::NullStay => PracticeFamily::NullDefender,
             LiveKind::TrickSafety => PracticeFamily::TrickSafety,
+            LiveKind::PartnerLead => PracticeFamily::PartnerLead,
             LiveKind::NullExposure => PracticeFamily::NullExposure,
             LiveKind::AugenTarget => PracticeFamily::AugenTarget,
             LiveKind::PublicReading => PracticeFamily::PublicReading,
@@ -1127,6 +1163,8 @@ pub struct LiveEvidence {
     pub null_stay: Option<NullStayUnder>,
     /// Declarer card against the later defenders.
     pub trick_safety: Option<TrickSafety>,
+    /// The partner's ability to take the defender's lead.
+    pub partner_lead: Option<PartnerTakes>,
     /// Null declarer suit against a low lead.
     pub null_exposure: Option<SuitExposure>,
     /// Counting bound for the asked side and threshold.
@@ -1204,6 +1242,8 @@ pub struct LiveAbstichView {
     pub null_stay: Option<NullStayUnder>,
     /// Declarer evidence about a later defender beating the card, revealed like `evidence`.
     pub trick_safety: Option<TrickSafety>,
+    /// The partner's ability to take the lead, revealed like `evidence`.
+    pub partner_lead: Option<PartnerTakes>,
     /// Exposure of the picked Null declarer suit, revealed like `evidence`.
     pub null_exposure: Option<SuitExposure>,
     /// Counting bound of the Augen-target question, revealed like `evidence`.
@@ -1233,7 +1273,8 @@ pub struct LiveAbstichView {
 pub(crate) struct LiveAbstichState {
     pub(crate) open: bool,
     selected: Option<usize>,
-    /// The question the learner opened beside the default one (#569, #577, #658).
+    /// The question the learner opened beside the default one (#569, #577, #657,
+    /// #658).
     chosen: Option<LiveKind>,
     pub(crate) observations: Vec<LiveAbstichObservation>,
 }
@@ -1326,6 +1367,12 @@ impl Session {
                 .filter(|o| o.assisted || o.given.is_some())
                 .filter(|o| matches!(o.evidence, Some(Proof::Safety(..))))
                 .and_then(|o| trick_safety(&o.provenance, o.id.card)),
+            partner_lead: o_shown
+                .filter(|o| o.assisted || o.given.is_some())
+                .and_then(|o| match o.evidence {
+                    Some(Proof::PartnerLead(t, _)) => Some(t),
+                    _ => None,
+                }),
             null_exposure: o_shown
                 .filter(|o| o.assisted || o.given.is_some())
                 .filter(|o| matches!(o.evidence, Some(Proof::NullExposure(..))))
@@ -1447,6 +1494,7 @@ impl Session {
             | Proof::TrumpfRange(..) => return None,
             Proof::NullStay(_, declarer) => t.winner != declarer,
             Proof::Safety(..) => t.winner != o.provenance.seat,
+            Proof::PartnerLead(_, partner) => t.winner == partner,
             Proof::NullExposure(_, declarer) => trick.iter().any(|&(seat, card)| {
                 seat != declarer
                     && card.suit() == o.id.card.suit()
@@ -1535,6 +1583,14 @@ impl Session {
     pub(crate) fn start_live_trumpf(&mut self) -> Result<Vec<crate::AppEvent>, crate::AppError> {
         let events = self.start_live_abstich()?;
         self.live_abstich.chosen = Some(LiveKind::TrumpfLeft);
+        Ok(events)
+    }
+    /// Open the partner-lead question instead of the default one of this decision.
+    pub(crate) fn start_live_partner_lead(
+        &mut self,
+    ) -> Result<Vec<crate::AppEvent>, crate::AppError> {
+        let events = self.start_live_abstich()?;
+        self.live_abstich.chosen = Some(LiveKind::PartnerLead);
         Ok(events)
     }
     /// Open the suit-exposure question instead of the default one of a Null
@@ -2023,6 +2079,10 @@ impl LearningHistory {
     pub fn live_null_overtake_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::NullOvertake)
     }
+    /// The partner-lead observations with their own denominators.
+    pub fn live_partner_lead_summary(&self) -> [(bool, MechanismCounts); 2] {
+        self.live_summary(LiveKind::PartnerLead)
+    }
     /// The Augen balance observations with their own denominators.
     pub fn live_augen_balance_summary(&self) -> [(bool, MechanismCounts); 2] {
         self.live_summary(LiveKind::AugenBalance)
@@ -2121,6 +2181,7 @@ mod practice_offer_tests {
             augen: None,
             null_stay: None,
             trick_safety: None,
+            partner_lead: None,
             null_exposure: None,
             augen_target: None,
             public_reading: None,

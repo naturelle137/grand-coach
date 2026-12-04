@@ -310,6 +310,8 @@ pub enum Command {
     /// Enter the higher-Trumpf question at a declarer lead instead of the
     /// default one.
     StartLiveTrumpfStanding,
+    /// Enter the partner-lead question at a defender's lead instead of the default one.
+    StartLivePartnerLead,
     /// Enter the suit-exposure question at a Null declarer lead instead of the
     /// default one.
     StartLiveNullExposure,
@@ -1054,6 +1056,7 @@ impl Session {
                 return self.select_live_follow_suit(boundary, suit, seat);
             }
             Command::StartLiveTrumpfStanding => return self.start_live_trumpf_standing(),
+            Command::StartLivePartnerLead => return self.start_live_partner_lead(),
             Command::StartLiveNullExposure => return self.start_live_null_exposure(),
             Command::StartLiveAugenTarget => return self.start_live_augen_target(),
             Command::SelectLiveAugenTarget(boundary, target) => {
@@ -1145,6 +1148,7 @@ impl Session {
             | Command::StartLiveFollowSuit
             | Command::SelectLiveFollowSuit(..)
             | Command::StartLiveTrumpfStanding
+            | Command::StartLivePartnerLead
             | Command::StartLiveNullExposure
             | Command::StartLiveAugenTarget
             | Command::SelectLiveAugenTarget(..)
