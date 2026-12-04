@@ -477,9 +477,20 @@ func _focus_cards(mask: int) -> String:
 			cards.append(_card(index))
 	return ", ".join(cards)
 
-func _observation_label(option: Variant) -> String:
+# The card indices of a focus position's own Skat mask.
+func _own_skat(mask: Variant) -> Array:
+	return [] if mask == null else _mask_indices(int(mask))
+
+# The own Skat of the table view.
+func _live_skat(view: Dictionary) -> Array:
+	return [] if view["own_skat"] == null else view["own_skat"]
+
+# `skat` lists the viewer's own known Skat: such a card is not on the table.
+func _observation_label(option: Variant, skat: Array = []) -> String:
 	if option is Dictionary:
-		return texts.tr_key("godot-focus-observe-card", {"card": _card(int(option["Card"]))})
+		var card := int(option["Card"])
+		var key := "godot-focus-observe-skat-card" if skat.any(func(c): return int(c) == card) else "godot-focus-observe-card"
+		return texts.tr_key(key, {"card": _card(card)})
 	return texts.tr_key({"OwnHand": "godot-focus-observe-hand", "TrumpfCount": "godot-focus-observe-trumpf", "SeatOrder": "godot-focus-observe-seats"}[option])
 
 func _focus_show() -> void:
@@ -508,10 +519,11 @@ func _focus_show() -> void:
 	for child in extra.get_children():
 		extra.remove_child(child)
 		child.queue_free()
+	var skat := _own_skat(pos["own_skat"])
 	if observing:
 		for option in step["options"]:
 			var button := Button.new()
-			button.text = _observation_label(option)
+			button.text = _observation_label(option, skat)
 			button.pressed.connect(_training_command.bind({"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}))
 			extra.add_child(button)
 	if not settled and not observing:
@@ -657,7 +669,7 @@ func _focus_show() -> void:
 		lines.append(texts.tr_key("godot-focus-observe-title"))
 		lines.append(texts.tr_key("godot-focus-observe-note"))
 	elif step != null and step["response"] is Dictionary:
-		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
+		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"], _own_skat(view["position"]["own_skat"]))}))
 		lines.append(texts.tr_key("godot-focus-observed-supported" if step["matching"] else "godot-focus-observed-other"))
 	elif step != null:
 		lines.append(texts.tr_key("godot-focus-observation-skipped"))
@@ -1131,7 +1143,7 @@ func _history() -> void:
 	var next_lead_steps: Dictionary = summary["next_lead_observation_responses"]
 	if next_lead_steps["responses"] > 0:
 		lines.append(texts.tr_key("godot-learning-next-lead-observations", {"responses": int(next_lead_steps["responses"]), "chosen": int(next_lead_steps["chosen"]), "matching": int(next_lead_steps["matching"]), "unaided": int(next_lead_steps["unaided_chosen"]), "unaided_matching": int(next_lead_steps["unaided_matching"]), "skipped": int(next_lead_steps["skipped"])}))
-	for key in [["trumpf_standing_observation_responses", "godot-learning-trumpf-standing-observations"], ["trumpf_left_observation_responses", "godot-learning-trumpf-observations"], ["trumpf_range_observation_responses", "godot-learning-trumpf-range-observations"]]:
+	for key in [["trumpf_standing_observation_responses", "godot-learning-trumpf-standing-observations"], ["trumpf_left_observation_responses", "godot-learning-trumpf-observations"], ["trumpf_range_observation_responses", "godot-learning-trumpf-range-observations"], ["augen_balance_observation_responses", "godot-learning-augen-balance-observations"], ["augen_target_observation_responses", "godot-learning-augen-target-observations"]]:
 		var trumpf_steps: Dictionary = summary[key[0]]
 		if trumpf_steps["responses"] > 0:
 			lines.append(texts.tr_key(key[1], {"responses": int(trumpf_steps["responses"]), "chosen": int(trumpf_steps["chosen"]), "matching": int(trumpf_steps["matching"]), "unaided": int(trumpf_steps["unaided_chosen"]), "unaided_matching": int(trumpf_steps["unaided_matching"]), "skipped": int(trumpf_steps["skipped"])}))
@@ -4163,7 +4175,7 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("godot-focus-observe-title"))
 		lines.append(texts.tr_key("godot-focus-observe-note"))
 	elif step != null and step["response"] is Dictionary:
-		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"])}))
+		lines.append(texts.tr_key("godot-focus-observed", {"choice": _observation_label(step["response"]["Chosen"], _live_skat(view))}))
 		lines.append(texts.tr_key("godot-focus-observed-supported" if step["matching"] else "godot-focus-observed-other"))
 	elif step != null:
 		lines.append(texts.tr_key("godot-focus-observation-skipped"))
@@ -4175,7 +4187,7 @@ func _show_abstich(abstich: Dictionary, view: Dictionary) -> void:
 		lines.append(texts.tr_key("live-abstich-assisted"))
 	if observing:
 		for option in step["options"]:
-			_dialogue_button(_observation_label(option), {"LiveAbstich": [identity, {"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}]})
+			_dialogue_button(_observation_label(option, _live_skat(view)), {"LiveAbstich": [identity, {"Observe": {"Card": int(option["Card"])} if option is Dictionary else option}]})
 	if identity != null and identity["opponent"] != null and response == null and not observing:
 		if asks_discard:
 			var augen := _count_box("DiscardAugen", "godot-live-discard-augen-amount")

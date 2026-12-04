@@ -788,7 +788,13 @@ impl TrainingSession {
         }
         let source =
             FocusSession::next_source(s.family, history).ok_or(LearningError::NoFreshPosition)?;
-        let focus = FocusSession::present_fresh(source, s.entry.assistance, history)?;
+        let mut focus = FocusSession::present_fresh(source, s.entry.assistance, history)?;
+        // Only the Augen families (#693) carry the step into fresh deals.
+        focus.observation = s.observation
+            && matches!(
+                s.family,
+                PracticeFamily::AugenBalance | PracticeFamily::AugenTarget
+            );
         Ok(Self {
             mode: TrainingMode::Catalogue(focus),
         })
@@ -947,7 +953,9 @@ impl TrainingSession {
                     } else {
                         source
                     };
+                    let observation = s.observation;
                     *s = FocusSession::present_fresh(source, s.entry.assistance, history)?;
+                    s.observation = observation;
                     return Ok(());
                 }
                 let index = if command == FocusCommand::Next {
@@ -1055,14 +1063,18 @@ impl FocusSession {
         };
         let matching = matches!(response, ObservationResponse::Chosen(o)
             if self.position.accepted_observations().contains(&o));
-        history.record_observation(&ObservationEntry {
-            attempt: self.entry.attempt,
-            task: self.entry.task.clone(),
-            response,
-            matching,
-            assistance: self.entry.assistance,
-            assisted: self.entry.assisted || self.observation_help,
-        })?;
+        // The history lists observations of catalogue answers only; a fresh
+        // position shows the response and stores nothing.
+        if self.fresh.is_none() {
+            history.record_observation(&ObservationEntry {
+                attempt: self.entry.attempt,
+                task: self.entry.task.clone(),
+                response,
+                matching,
+                assistance: self.entry.assistance,
+                assisted: self.entry.assisted || self.observation_help,
+            })?;
+        }
         self.observing = false;
         self.revealed = true;
         self.observed = Some((response, matching));

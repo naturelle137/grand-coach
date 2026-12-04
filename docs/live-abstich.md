@@ -172,9 +172,10 @@ question of #556 and Godot offers both entries; neither is shown automatically.
 At the declarer's last seat `StartLiveAbstich` keeps opening the Abstich
 question (which has no later target there). Selection, help, skip, return,
 stale-command refusal and privacy are those above; the count is revealed only
-after an answer or help. No catalogue observation names the count, so the
-observation step is omitted. Null, Ouvert, other seats and ineligible modes
-are unsupported. The practice offer after settlement is the `AugenBalance`
+after an answer or help. The
+[observation step](#observation-step-546) follows an unaided answer (#693),
+unless the own side has won nothing, loses this trick and no known Skat counts.
+Null, Ouvert, other seats and ineligible modes are unsupported. The practice offer after settlement is the `AugenBalance`
 family.
 
 History format 14 adds the `AugenBalance` kind with its own summary
@@ -279,8 +280,8 @@ side and threshold instead of a card; each pair is its own observation, whose
 identity stores them in `target`. The identity's `card` is the first legal card
 and means nothing; its `opponent` is the declarer. Help, skip, return,
 stale-command refusal and privacy are those above, as is the shared exclusion of
-a forced card. No catalogue observation names the bound, so the observation step
-is omitted, and since no card is asked about there is no look back at the played
+a forced card. The [observation step](#observation-step-546) follows an unaided
+answer (#693), and since no card is asked about there is no look back at the played
 trick. The first lead, within a trick, Null, Ouvert and every other mode have no
 such question. The practice offer after settlement is the `AugenTarget` family.
 
@@ -679,6 +680,23 @@ higher Trumpf [German](screenshots/pr-690/trumpf-standing-step-de.png),
 [English](screenshots/pr-690/trumpf-step-en.png); range
 [German](screenshots/pr-690/trumpf-range-step-de.png),
 [English](screenshots/pr-690/trumpf-range-step-en.png)).
+
+The two Augen questions (#693: Augen balance, Augen target) use their rows of
+the same table. While the step is open the count, the bound and the answer's
+category stay hidden; the options are cards and fixed kinds and carry no Augen
+total, so completed-trick Augen the table conceals stay concealed. Their
+responses are counted per kind
+(`LearningSummary::augen_balance_observation_responses`,
+`augen_target_observation_responses`) and listed in their own overview lines; no
+new history format. They are checked in `crates/gui-godot/tests/adapter.rs`
+(`assert_augen_observation_step`) and `godot/tests/interaction.gd` `augen_step`
+(German and English; screenshots: balance
+[German](screenshots/pr-693/augen-balance-step-de.png),
+[English](screenshots/pr-693/augen-balance-step-en.png); target
+[German](screenshots/pr-693/augen-target-step-de.png),
+[English](screenshots/pr-693/augen-target-step-en.png); own Skat options in a
+catalogue case [German](screenshots/pr-693/augen-balance-skat-step-de.png),
+[English](screenshots/pr-693/augen-balance-skat-step-en.png)).
 
 ## Practising from a settled question (#547)
 
