@@ -149,6 +149,9 @@ fn reset_missing_and_format4_migration_preserve_records_but_never_grant_novelty(
     assert!(!s.focus_view().unwrap().entry.eligible);
     submit(&mut s, &mut migrated, V::Answer(R::Count(2)), E::None, 101);
     assert!(!s.focus_view().unwrap().entry.unseen_correct());
+    // Reserved validation never offers a fresh position (#681).
+    assert!(!s.focus_view().unwrap().fresh_offer);
+    assert!(s.fresh_position(&mut migrated).is_err());
     assert!(
         TrainingSession::validation(
             ValidationEvidence::new(S::Initial, "build".into(), 100),

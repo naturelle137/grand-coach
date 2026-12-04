@@ -2,8 +2,9 @@
 
 //! Fresh positions of the Null declarer, partner overtaking, Augen balance,
 //! next lead and Drücken themes (#642) and of the Null defender, Null suit
-//! exposure, trick-news and follow-suit themes (#654) through the session of
-//! #587; the pinned first positions also cover the themes of #655.
+//! exposure, trick-news and follow-suit themes (#654) and of the remaining-Trumpf
+//! and proven-void themes (#681) through the session of #587; the pinned first
+//! positions also cover the themes of #655.
 use skat_app::practice_catalogue::{PracticeFamily as F, PracticeFeedback};
 use skat_app::{
     AssistanceLevel as A, FocusAction, FocusCommand as C, LearningError, LearningHistory,
@@ -20,6 +21,11 @@ const THEMES: [(F, &str); 9] = [
     (F::NullExposure, "fresh-null-exposure"),
     (F::TrickNews, "fresh-trick-news"),
     (F::FollowSuit, "fresh-follow-suit"),
+];
+
+const COUNTING: [(F, &str); 2] = [
+    (F::RemainingTrumpf, "fresh-remaining-trumpf"),
+    (F::ProvenVoid, "fresh-proven-void"),
 ];
 
 fn settled(family: F, h: &mut LearningHistory) -> TrainingSession {
@@ -122,6 +128,51 @@ fn each_theme_gives_exact_feedback_unaided_and_helped() {
 }
 
 #[test]
+fn counting_themes_give_exact_feedback_and_migrate() {
+    for (family, task) in COUNTING {
+        let mut h = LearningHistory::new();
+        let catalogue = settled(family, &mut h);
+        let focus = h.focus_entries().to_vec();
+        let mut s = catalogue.fresh_position(&mut h).unwrap();
+        let view = s.focus_view().unwrap();
+        let source = view.fresh.expect("fresh");
+        assert_eq!((view.family, source.family), (family, family));
+        assert_eq!(view.entry.task.id, task);
+        assert!(view.feedback.is_none() && !view.entry.eligible && !view.fresh_offer);
+        let reopened = source.reopen().expect("reopens");
+        assert_eq!(reopened.position().view(), &view.position);
+        let exact = reopened.position().feedback();
+        let expected = focus_expected(&exact).expect("supported question");
+        s.execute_focus(C::Answer(expected), &mut h, true).unwrap();
+        assert_eq!(feedback(&s), exact);
+        assert_eq!(s.focus_view().unwrap().entry.correct(), Some(true));
+        s.execute_focus(C::Retry, &mut h, true).unwrap();
+        s.execute_focus(C::Help, &mut h, true).unwrap();
+        assert_eq!(feedback(&s), exact);
+        s.execute_focus(C::Answer(expected), &mut h, true).unwrap();
+        assert!(s.focus_view().unwrap().entry.assisted);
+        s.execute_focus(C::Next, &mut h, true).unwrap();
+        let next = s.focus_view().unwrap().fresh.unwrap();
+        assert!(next.family == family && next.seed > source.seed);
+        assert_eq!(h.focus_entries(), focus, "no catalogue exposure");
+
+        let value = serde_json::to_value(&h).unwrap();
+        assert_eq!(load(&value).expect("loads"), h);
+        for format in [15, 29] {
+            let mut old = value.clone();
+            old["format"] = format.into();
+            assert!(load(&old).is_none(), "{family:?} in format {format}");
+        }
+        // The previous format without such entries migrates without loss.
+        let mut h = LearningHistory::new();
+        settled(family, &mut h);
+        let mut old = serde_json::to_value(&h).unwrap();
+        old["format"] = 29.into();
+        assert_eq!(load(&old).expect("migrates"), h);
+    }
+}
+
+#[test]
 fn older_side_ass_histories_migrate_without_loss() {
     let mut h = LearningHistory::new();
     let mut s = settled(F::SideCardVulnerability, &mut h)
@@ -147,6 +198,7 @@ fn first_position_of_each_theme_is_pinned() {
         .map(|(family, _)| family)
         .into_iter()
         .chain([F::PublicReading, F::TrickSafety, F::PartnerLead])
+        .chain(COUNTING.map(|(family, _)| family))
         .map(|family| {
             let mut h = LearningHistory::new();
             let s = settled(family, &mut h).fresh_position(&mut h).unwrap();
@@ -157,8 +209,14 @@ fn first_position_of_each_theme_is_pinned() {
         .collect();
     assert_eq!(&questions[..5], PINNED);
     assert_eq!(&questions[5..9], NEW_PINNED);
-    assert_eq!(&questions[9..], FORMAT_20_PINNED);
+    assert_eq!(&questions[9..12], FORMAT_20_PINNED);
+    assert_eq!(&questions[12..], COUNTING_PINNED);
 }
+
+const COUNTING_PINNED: [&str; 2] = [
+    r#"{"Count":"TrumpfOutside"}"#,
+    r#"{"Count":{"ProvenVoids":{"class":{"Farbe":"Herz"}}}}"#,
+];
 
 const NEW_PINNED: [&str; 4] = [
     r#"{"NullStay":{"action":{"Play":11}}}"#,
