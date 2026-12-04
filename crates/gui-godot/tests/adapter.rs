@@ -3177,6 +3177,88 @@ fn live_public_reading_question_travels_as_plain_data_and_hides_the_evidence_unt
 }
 
 #[test]
+fn live_follow_suit_question_travels_as_plain_data_and_hides_the_evidence_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind, Seat};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveFollowSuit).unwrap(),
+        "\"StartLiveFollowSuit\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // A lead of the human in a non-Ouvert Farbspiel or Grand.
+    let leads = |v: &skat_app::TableView| {
+        v.legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count()
+            >= 2
+            && v.current_trick.is_empty()
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (mut adapter, mut direct) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-follow-suit"));
+    let permitted = view(&adapter);
+    assert!(leads(&permitted));
+    // The same steps on the adapter and a direct session (each with its own
+    // session lineage) give the same plain data.
+    adapter
+        .execute_json(&command(Command::StartLiveFollowSuit))
+        .unwrap();
+    direct.execute(Command::StartLiveFollowSuit).unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::FollowSuit);
+    assert_eq!(q.candidates, direct.live_abstich().unwrap().candidates);
+    let suit = q.candidates[0].suit();
+    let own = permitted.players[0].seat;
+    let seat = Seat::from_index(own.index() + 1);
+    let third = Seat::from_index(own.index() + 2);
+    adapter
+        .execute_json(&command(Command::SelectLiveFollowSuit(
+            q.boundary, suit, seat,
+        )))
+        .unwrap();
+    let boundary = direct.live_abstich().unwrap().boundary;
+    direct
+        .execute(Command::SelectLiveFollowSuit(boundary, suit, seat))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    let direct_id = direct.live_abstich().unwrap().id.unwrap();
+    assert!(selected.follow_suit.is_none() && selected.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"unseen\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    for action in [
+        LiveAbstichAction::Help,
+        LiveAbstichAction::Answer(FocusAnswer::Possible),
+    ] {
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, action)))
+            .unwrap();
+        direct
+            .execute(Command::LiveAbstich(direct_id, action))
+            .unwrap();
+        let (a, d) = (open(&adapter).unwrap(), direct.live_abstich().unwrap());
+        assert!(a.follow_suit.is_some());
+        assert_eq!((a.follow_suit, a.response), (d.follow_suit, d.response));
+    }
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"FollowSuit\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale =
+        Command::SelectLiveFollowSuit((q.boundary.0, q.boundary.1, q.boundary.2 + 1), suit, third);
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_follow_suit"][1]["presented"], 1);
+}
+
+#[test]
 fn live_trick_safety_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
     use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
     assert_eq!(

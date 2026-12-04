@@ -808,12 +808,16 @@ fn public_reading_seat(v: &PlayerView) -> bool {
         && v.current_trick.is_empty()
         && !v.tricks.is_empty()
 }
-/// A lead of a non-Ouvert Farbspiel or Grand trick (#586). The shared
-/// analysis refuses a card on the table.
+/// A lead of a non-Ouvert Farbspiel or Grand trick with a side card among the
+/// legal leads (#586).
 fn follow_suit_lead(v: &PlayerView) -> bool {
-    v.contract
-        .is_some_and(|c| c.game != crate::GameType::Null && !c.ouvert)
-        && v.current_trick.is_empty()
+    v.contract.is_some_and(|c| {
+        c.game != crate::GameType::Null
+            && !c.ouvert
+            && v.legal_actions
+                .iter()
+                .any(|a| matches!(a, Action::Play(card) if !c.game.is_trump(*card)))
+    }) && v.current_trick.is_empty()
 }
 /// The shared follow-suit evidence, for a side suit among the own legal leads
 /// and a named other seat.
