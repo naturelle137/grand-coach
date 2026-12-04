@@ -857,6 +857,8 @@ offers it.
 | `PartnerLead` | `partner_lead_position` | `fresh-partner-lead` |
 | `HandStructure` | `hand_structure_position`: a bidding decision, own Trumpf or Spitzen of a Farbspiel or Grand | `fresh-hand-structure` |
 | `GameValue` | `game_value_position`: a Hand declarer's lowest value of a Farbspiel or Grand reaching the bid; only where Hand or, above Hand with Schwarz announced, Hand Ouvert is that value | `fresh-game-value` |
+| `RemainingTrumpf` | `remaining_trumpf_position` | `fresh-remaining-trumpf` |
+| `ProvenVoid` | `proven_void_position` | `fresh-proven-void` |
 
 The seed is 7000 for a family's first fresh position, then 64 above the
 largest seed that family has presented, so Next gives a disjoint deal window.
@@ -871,15 +873,17 @@ Ass; format 16 for the opposing-Trumpf, higher-Trumpf, Augen-target and
 Trumpf-range themes; format 17 for the Null overtaking, partner overtaking,
 Augen-balance, next-lead and Drücken themes; format 19 for the Null defender,
 Null exposure, trick-news and follow-suit themes; format 20 for public reading,
-trick safety and partner lead; format 30 for hand structure and game value;
-older files migrate unchanged, and format-15 entries without a family are side Ass). Each
+trick safety and partner lead; format 30 for remaining Trumpf and proven voids;
+format 31 for hand structure and game value; older files migrate unchanged, and
+format-15 entries without a family are side Ass). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
 `practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,
 action, assistance) with the family's task ID. An entry reopens by
 regenerating its position; loading refuses an unknown revision, a position
 that no longer gives the stored question, a changed answer or any eligibility
 flag. The revision covers all generators; a test pins the first positions of
-the format-17, format-19, format-20 and format-30 themes. Fresh entries never enter `focus`, so they are no
+the format-17, format-19, format-20, format-30 and format-31 themes. Fresh
+entries never enter `focus`, so they are no
 catalogue exposure, no unseen changed case and no catalogue denominator. If no
 position is found (`LearningError::NoFreshPosition`), the window says so and
 the session stays; closing it returns to the unchanged game. No efficacy or
@@ -1090,3 +1094,28 @@ compatible distributions (higher card or Stechen by later defenders; every
 legal pair of plays of the two later seats) and check that the answers, ways
 of beating, trick positions and seats vary. The catalogue is unchanged; the app offers
 both (see [fresh sessions](#fresh-practice-sessions-587-642-653-654-655)).
+
+## Seeded fresh remaining-Trumpf and proven-void positions (#681)
+
+`practice_deals_counting::{remaining_trumpf_position,
+proven_void_position}(seed)` give practice in a fresh deal for the two
+original counting families without a catalogue case. Each draws the deal of
+`seed` (then `seed + 1` and so on, at most 64 deals), plays it with the
+baseline opponent on every seat and takes the moments at which the seat to
+play, declarer or defender, has a completed trick behind it in a non-Ouvert
+Farbspiel or Grand. The seed picks one supported moment of the deal.
+
+- Remaining Trumpf: the catalogue's question for all Trumpf of the game minus
+  own Trumpf, played Trumpf and a known own Skat. Trumpf in an unknown Skat
+  count, and no holder is assigned. Zero outside occurs.
+- Proven voids: the catalogue's question for a named follow class; a seat
+  counts only if it failed to follow that class when it was led (a Bube
+  follows Trumpf, not its printed suit). The class has a proven void or, as
+  the boundary with answer zero, another seat played a card of it to a trick
+  led in another class, which proves nothing about it.
+
+Both answers are the shared `counting::derive`. The same seed always gives the
+same position; answer, seed and hidden cards are not stored. Tests compare the
+answers over fixed seeds with `skat_analysis` counting and with a plain-code
+count from the public tricks. The catalogue is unchanged; the app offers both
+(see [fresh sessions](#fresh-practice-sessions-587-642-653-654-655)).

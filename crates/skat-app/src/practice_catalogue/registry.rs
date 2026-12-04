@@ -59,26 +59,38 @@ use PracticeFamily as F;
 
 /// Entries in case order. Append new families at the end.
 pub(super) const ENTRIES: &[Entry] = &[
-    entry(
-        F::RemainingTrumpf,
-        "focus-trumpf",
-        &[
-            "remaining-trumpf.intro",
-            "remaining-trumpf.changed",
-            "remaining-trumpf.boundary",
-        ],
-        501,
-    ),
-    entry(
-        F::ProvenVoid,
-        "focus-void",
-        &[
-            "proven-void.intro",
-            "proven-void.changed",
-            "proven-void.boundary",
-        ],
-        504,
-    ),
+    Entry {
+        fresh: Some((
+            "fresh-remaining-trumpf",
+            crate::practice_deals_counting::remaining_trumpf_position,
+        )),
+        ..entry(
+            F::RemainingTrumpf,
+            "focus-trumpf",
+            &[
+                "remaining-trumpf.intro",
+                "remaining-trumpf.changed",
+                "remaining-trumpf.boundary",
+            ],
+            501,
+        )
+    },
+    Entry {
+        fresh: Some((
+            "fresh-proven-void",
+            crate::practice_deals_counting::proven_void_position,
+        )),
+        ..entry(
+            F::ProvenVoid,
+            "focus-void",
+            &[
+                "proven-void.intro",
+                "proven-void.changed",
+                "proven-void.boundary",
+            ],
+            504,
+        )
+    },
     entry(
         F::SideCardVulnerability,
         "focus-side",

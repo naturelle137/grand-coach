@@ -4048,6 +4048,8 @@ fn fresh_registered_families_open_and_reopen() {
         F::PublicReading,
         F::TrickSafety,
         F::PartnerLead,
+        F::RemainingTrumpf,
+        F::ProvenVoid,
     ] {
         let path = temp_file(&format!("fresh-{family:?}"));
         let mut adapter = Adapter::new(&json(&config(5))).unwrap();
