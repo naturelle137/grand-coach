@@ -157,6 +157,16 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Learning-history formats this build reads, oldest first; the last
+    /// one is the format it writes.
+    #[func]
+    fn learning_formats(&self) -> PackedInt64Array {
+        skat_app::LEARNING_FORMATS_READ
+            .iter()
+            .map(|&f| i64::from(f))
+            .collect()
+    }
+
     /// Number of recorded learning events of this history.
     #[func]
     fn learning_events(&self) -> i64 {

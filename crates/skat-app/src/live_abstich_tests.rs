@@ -5875,3 +5875,178 @@ fn live_partner_lead_compares_with_the_played_trick() {
         assert_eq!(v.occurred, Some(v.winner) == v.id.opponent);
     }
 }
+
+// --- History format gates per kind and fresh family (#675) -----------------
+
+/// Loads `history` stamped with every readable format: unchanged from `first`
+/// on, refused below it and, without `first`, in every format.
+fn pin_formats(history: &LearningHistory, first: Option<u32>, what: &str) {
+    let mut value = serde_json::to_value(history).unwrap();
+    for format in crate::LEARNING_FORMATS_READ {
+        value["format"] = format.into();
+        let loaded = LearningHistory::read_local(value.to_string().as_bytes());
+        if first.is_some_and(|first| format >= first) {
+            assert_eq!(loaded.as_ref(), Ok(history), "{what} in format {format}");
+        } else {
+            assert_eq!(
+                loaded,
+                Err(crate::LearningFileError::Invalid(
+                    crate::LearningError::InvalidProvenance
+                )),
+                "{what} in format {format}"
+            );
+        }
+    }
+}
+
+/// One presented question of `kind` and the first format that may hold it.
+/// Pinned independently of the production table.
+fn pinned_live(kind: crate::LiveKind) -> (u32, Session) {
+    use crate::LiveKind as K;
+    use crate::practice_catalogue::TargetSide::Declarer;
+    let opened = |mut s: Session, open: fn(&mut Session), card: &str| {
+        open(&mut s);
+        select_open(&mut s, card);
+        s
+    };
+    let selected = |mut s: Session, card: &str| {
+        select(&mut s, card);
+        s
+    };
+    match kind {
+        K::Abstich => (6, selected(fixture(1, false), "CA")),
+        K::Overtake => (9, selected(overtake_fixture(), "D7")),
+        K::NextLead => (11, selected(next_lead_fixture(), "ST")),
+        K::NullOvertake => (12, selected(null_first_seat(), "CK")),
+        K::NullStay => (13, selected(null_defender_lead(), "CQ")),
+        K::AugenBalance => (14, opened(augen_defender(), open_augen, "ST")),
+        K::NullExposure => {
+            let mut s = null_first_seat();
+            select_exposure(&mut s, c("H8"));
+            (16, s)
+        }
+        K::TrickSafety => (18, opened(fixture(0, false), open_safety, "SA")),
+        K::AugenTarget => {
+            let mut s = fixture(0, false);
+            open_target(&mut s);
+            select_target(&mut s, target(Declarer, 31));
+            (21, s)
+        }
+        K::PublicReading => {
+            let mut s = fixture(0, false);
+            open_reading(&mut s);
+            select_reading(&mut s, Suit::Pik, Seat::Mittelhand);
+            (22, s)
+        }
+        K::TrumpfRange => {
+            let mut s = leading_defender(false);
+            open_range(&mut s);
+            select_range(&mut s, range(RangeSeat::Declarer, RangeBound::Largest));
+            (23, s)
+        }
+        K::TrumpfLeft => (24, opened(trumpf_declarer(false), open_trumpf, "HA")),
+        K::FollowSuit => {
+            let mut s = fixture(0, false);
+            open_follow(&mut s);
+            let suit = s.live_abstich().unwrap().candidates[0].suit();
+            select_follow(&mut s, suit, Seat::Mittelhand);
+            (25, s)
+        }
+        K::TrumpfStanding => (26, opened(fixture(1, false), open_standing, "H9")),
+        K::PartnerLead => {
+            let mut s = late_partner_lead();
+            open_partner_lead(&mut s);
+            let card = lead_cards(&s)[0];
+            pick(&mut s, card);
+            (27, s)
+        }
+    }
+}
+
+#[test]
+fn every_live_kind_is_accepted_exactly_from_its_first_format() {
+    use crate::LiveKind as K;
+    for kind in [
+        K::Abstich,
+        K::Overtake,
+        K::NextLead,
+        K::NullOvertake,
+        K::AugenBalance,
+        K::NullStay,
+        K::TrickSafety,
+        K::NullExposure,
+        K::PartnerLead,
+        K::AugenTarget,
+        K::PublicReading,
+        K::TrumpfLeft,
+        K::TrumpfRange,
+        K::FollowSuit,
+        K::TrumpfStanding,
+    ] {
+        let (first, s) = pinned_live(kind);
+        assert_eq!(s.live_abstich().unwrap().kind, kind);
+        let mut h = LearningHistory::new();
+        let a = h.begin_attempt(AttemptKind::Series).unwrap();
+        persist(&mut h, a, &s);
+        assert_eq!(h.live_abstich_entries().len(), 1, "{kind:?}");
+        pin_formats(&h, Some(first), &format!("{kind:?}"));
+    }
+}
+
+#[test]
+fn every_fresh_family_is_accepted_exactly_from_its_first_format() {
+    use crate::practice_catalogue::PracticeFamily as F;
+    use crate::{FocusAction, FocusCommand, TrainingSession};
+    // Every family with its first fresh format; `None` offers no fresh positions.
+    let pinned = |family| match family {
+        F::SideCardVulnerability => Some(15),
+        F::OpposingTrumpf | F::TrumpfStanding | F::AugenTarget | F::TrumpfRange => Some(16),
+        F::NullOvertaking | F::PartnerOvertaking | F::AugenBalance | F::NextLead | F::Druecken => {
+            Some(17)
+        }
+        F::NullDefender | F::NullExposure | F::TrickNews | F::FollowSuit => Some(19),
+        F::PublicReading | F::TrickSafety | F::PartnerLead => Some(20),
+        F::RemainingTrumpf | F::ProvenVoid | F::HandStructure | F::GameValue => None,
+    };
+    for family in [
+        F::RemainingTrumpf,
+        F::ProvenVoid,
+        F::SideCardVulnerability,
+        F::PartnerOvertaking,
+        F::HandStructure,
+        F::GameValue,
+        F::NextLead,
+        F::NullOvertaking,
+        F::Druecken,
+        F::AugenBalance,
+        F::OpposingTrumpf,
+        F::NullDefender,
+        F::TrumpfStanding,
+        F::NullExposure,
+        F::PublicReading,
+        F::TrickNews,
+        F::FollowSuit,
+        F::PartnerLead,
+        F::TrumpfRange,
+        F::TrickSafety,
+        F::AugenTarget,
+    ] {
+        let mut h = LearningHistory::new();
+        let level = crate::AssistanceLevel::AnswerBeforeReveal;
+        let mut catalogue = TrainingSession::catalogue(family, level, &mut h, true).unwrap();
+        catalogue
+            .execute_focus(FocusCommand::Skip, &mut h, true)
+            .unwrap();
+        let fresh = catalogue.fresh_position(&mut h);
+        let first = pinned(family);
+        assert_eq!(fresh.is_ok(), first.is_some(), "{family:?}");
+        if first.is_some() {
+            assert!(
+                h.fresh_entries().iter().any(|e| e.source.family == family
+                    && matches!(e.entry.action, FocusAction::Presented)),
+                "{family:?}"
+            );
+            pin_formats(&h, first, &format!("{family:?}"));
+        }
+    }
+}
