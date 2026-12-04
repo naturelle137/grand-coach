@@ -59,7 +59,7 @@ pub enum LiveKind {
     /// lowest own card of that suit.
     NullExposure,
     /// Can the partner take the trick from a lead of this leading defender
-    /// (format 23).
+    /// (format 27).
     PartnerLead,
     /// Is a named threshold of a named side reached, open or out of reach, for
     /// the seat that is to lead a non-Ouvert Farbspiel or Grand trick after at
