@@ -50,7 +50,8 @@
 //! 29 adds the live Spitzen and game-value kind of the learner's Reizen decision;
 //! format 30 adds fresh positions of the remaining-Trumpf and proven-void
 //! themes; format 31 adds the live discard kind of the learner's Drücken
-//! decision (older files migrate unchanged); the next save writes version 31.
+//! decision and format 32 fresh positions of the hand-structure and game-value
+//! themes (older files migrate unchanged); the next save writes version 32.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -70,7 +71,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 31;
+pub const LEARNING_FORMAT: u32 = 32;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -120,14 +121,10 @@ const fn first_fresh_format(family: PracticeFamily) -> u32 {
         F::NullOvertaking | F::PartnerOvertaking | F::AugenBalance | F::NextLead | F::Druecken => {
             17
         }
-        F::NullDefender
-        | F::NullExposure
-        | F::TrickNews
-        | F::FollowSuit
-        | F::HandStructure
-        | F::GameValue => 19,
+        F::NullDefender | F::NullExposure | F::TrickNews | F::FollowSuit => 19,
         F::PublicReading | F::TrickSafety | F::PartnerLead => 20,
         F::RemainingTrumpf | F::ProvenVoid => 30,
+        F::HandStructure | F::GameValue => 32,
     }
 }
 

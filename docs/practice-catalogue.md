@@ -840,7 +840,7 @@ unchanged; the app offers the position as described in the next section.
 
 ## Fresh practice sessions (#587, #642, #653, #654, #655)
 
-After a settled answer or skip in a catalogue session of one of nineteen themes
+After a settled answer or skip in a catalogue session of one of twenty-one themes
 (`TrainingSession::fresh_position`, adapter `start_fresh_position`), Godot
 offers one fresh position of the same family. It is never forced: the
 catalogue session continues unchanged without it. Reserved validation never
@@ -865,6 +865,8 @@ offers it.
 | `PublicReading` | `public_following_position` (not `sharpened_position`) | `fresh-public-reading` |
 | `TrickSafety` | `trick_safety_position` | `fresh-trick-safety` |
 | `PartnerLead` | `partner_lead_position` | `fresh-partner-lead` |
+| `HandStructure` | `hand_structure_position`: a bidding decision, own Trumpf or Spitzen of a Farbspiel or Grand | `fresh-hand-structure` |
+| `GameValue` | `game_value_position`: a Hand declarer's lowest value of a Farbspiel or Grand reaching the bid; only where Hand or, above Hand with Schwarz announced, Hand Ouvert is that value | `fresh-game-value` |
 | `RemainingTrumpf` | `remaining_trumpf_position` | `fresh-remaining-trumpf` |
 | `ProvenVoid` | `proven_void_position` | `fresh-proven-void` |
 
@@ -882,15 +884,16 @@ Trumpf-range themes; format 17 for the Null overtaking, partner overtaking,
 Augen-balance, next-lead and Drücken themes; format 19 for the Null defender,
 Null exposure, trick-news and follow-suit themes; format 20 for public reading,
 trick safety and partner lead; format 30 for remaining Trumpf and proven voids;
-older files migrate
-unchanged, and format-15 entries without a family are side Ass). Each
+format 32 for hand structure and game value; older files migrate unchanged, and
+format-15 entries without a family are side Ass). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
 `practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,
 action, assistance) with the family's task ID. An entry reopens by
 regenerating its position; loading refuses an unknown revision, a position
 that no longer gives the stored question, a changed answer or any eligibility
 flag. The revision covers all generators; a test pins the first positions of
-the format-17, format-19, format-20 and format-30 themes. Fresh entries never enter `focus`, so they are no
+the format-17, format-19, format-20, format-30 and format-32 themes. Fresh
+entries never enter `focus`, so they are no
 catalogue exposure, no unseen changed case and no catalogue denominator. If no
 position is found (`LearningError::NoFreshPosition`), the window says so and
 the session stays; closing it returns to the unchanged game. No efficacy or
