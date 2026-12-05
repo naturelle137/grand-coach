@@ -26,6 +26,7 @@ func run() -> void:
 		await learning_flow(lang)
 		await validation_flow(lang)
 		await shared_data_flow(lang)
+		await locked_history_flow(lang)
 		await coach_flow(lang)
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
@@ -173,6 +174,41 @@ func bidding_reachable() -> void:
 				assert(table.app.view() != before)
 				table.queue_free()
 				await process_frame
+
+# A second instance on the same history (#708): the test holds the lock; the
+# window says so, saves nothing and stays silent once the holder is gone.
+func locked_history_flow(lang: String) -> void:
+	var history := "user://interaction-locked-" + lang + ".json"
+	var path := ProjectSettings.globalize_path(history)
+	DirAccess.remove_absolute(path)
+	var holder := SkatApp.new()
+	assert(holder.start(JSON.stringify({"seed": 1, "series": {"Fixed": 3}, "kontra_re": false, "display": "Closed", "opponents": {"Levels": ["Easy", "Easy"]}})) == "")
+	holder.use_learning_file(path)
+	assert(not holder.learning_locked())
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-locked-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var notice: Label = table.get_node("Layout/LockedNotice")
+	var expected: String = {"de": "Eine zweite Instanz von Grand-Coach läuft bereits. Dieses Fenster speichert keinen Lernverlauf.", "en": "Another instance of Grand-Coach is already running. This window does not save learning history."}[lang]
+	assert(table.app.learning_locked() and notice.visible and notice.text == expected)
+	table.get_node("Layout/LearningButtons/Training").pressed.emit()
+	await process_frame
+	table.get_node("TrainingWindow/Content/Families/SideCardVulnerability").pressed.emit()
+	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	assert(not FileAccess.file_exists(history), "a locked history is never saved")
+	if OS.has_environment("GODOT_LEARNING_SCREENSHOTS"):
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_LEARNING_SCREENSHOTS").path_join("locked-" + lang + ".png")) == OK)
+	holder.stop()
+	table._start_series()
+	assert(not table.app.learning_locked() and not notice.visible)
+	table.queue_free()
+	await process_frame
 
 func practice_history_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()

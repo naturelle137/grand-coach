@@ -907,6 +907,7 @@ learning-reset-confirm = Den gesamten Lernverlauf endgültig löschen? Spiele, A
 learning-reset-yes = Verlauf löschen
 learning-reset-no = Abbrechen
 learning-close = Schließen
+godot-learning-locked = Eine zweite Instanz von Grand-Coach läuft bereits. Dieses Fenster speichert keinen Lernverlauf.
 
 # Focused counting training (D-71)
 training-open = Zähltraining …

@@ -129,8 +129,13 @@ interactive desktop test.
    older history formats: these migrate in memory, and the next save writes
    that build's current format. Corrupt/unsupported files are preserved and
    require deliberate recovery. Do not promise backward compatibility after a
-   newer build has saved a new format. Two simultaneous instances have no
-   coordination (last save wins).
+   newer build has saved a new format. The first running instance holds an
+   exclusive advisory lock on `learning-history.json.lock` next to the
+   history. A second instance shows a notice, reads the history for display
+   and saves no learning history; it takes over only when it starts a new
+   series after the first has closed. The empty lock file stays behind and
+   blocks nothing by itself. Where the filesystem offers no file locking,
+   instances are not coordinated (last save wins).
 5. Uninstall by deleting the extracted installation and any manually created
    shortcut. This retains history and player-selected recordings. Delete those
    separately only when deliberately removing personal data.

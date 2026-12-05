@@ -148,6 +148,13 @@ impl SkatApp {
         }
     }
 
+    /// Whether another instance holds the learning history, so this one does
+    /// not save it.
+    #[func]
+    fn learning_locked(&self) -> bool {
+        self.adapter.as_ref().is_some_and(Adapter::learning_locked)
+    }
+
     /// The history file in the data directory shared with the egui frontend
     /// (`skat_app::data_dir`); empty if no directory can be determined.
     #[func]

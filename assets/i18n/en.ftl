@@ -907,6 +907,7 @@ learning-reset-confirm = Delete the whole learning history permanently? Games, r
 learning-reset-yes = Delete history
 learning-reset-no = Cancel
 learning-close = Close
+godot-learning-locked = Another instance of Grand-Coach is already running. This window does not save learning history.
 
 # Focused counting training (D-71)
 training-open = Counting training …
