@@ -19,7 +19,9 @@ class MeasurementTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("package_measure", Path(__file__).with_name("package-measure.py"))
         measure = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(measure)
+        # The driver reads /proc (Linux); this test also runs on Windows.
         with patch.object(measure.subprocess, "Popen") as popen, \
+                patch.object(measure, "loadavg", return_value="0"), \
                 patch.object(measure.time, "monotonic", side_effect=[0, 61]):
             process = popen.return_value
             process.poll.return_value = None
@@ -157,6 +159,17 @@ class PackageTests(unittest.TestCase):
             (export / "smoke.txt").write_text("SMOKE failed\n")
             with self.assertRaisesRegex(ValueError, "launch smoke"):
                 package.build_godot(export, export / "out", False, "rustc", "x86_64-unknown-linux-gnu")
+
+    def test_windows_export_runs_under_git_bash_not_the_wsl_stub(self):
+        self.assertEqual(package.bash_executable(False), "bash")
+        with tempfile.TemporaryDirectory() as directory:
+            git = Path(directory)
+            with patch.object(package, "run", return_value=str(git / "mingw64/libexec/git-core")):
+                with self.assertRaisesRegex(ValueError, "Git Bash not found"):
+                    package.bash_executable(True)
+                (git / "bin").mkdir()
+                (git / "bin/bash.exe").write_bytes(b"x")
+                self.assertEqual(package.bash_executable(True), str(git / "bin/bash.exe"))
 
     def test_godot_archive_marks_only_executables(self):
         files = {"grand-coach.x86_64": b"x", "LICENSE": b"y"}

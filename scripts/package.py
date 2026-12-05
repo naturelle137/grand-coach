@@ -244,6 +244,17 @@ def build_probe(out, windows):
                     "-o", str(out / ("persistence-probe.exe" if windows else "persistence-probe"))], check=True, cwd=ROOT)
 
 
+def bash_executable(windows):
+    """Windows searches System32 before PATH, so a bare "bash" is the WSL stub there; use Git's."""
+    if not windows:
+        return "bash"
+    # <Git>/mingw64/libexec/git-core -> <Git>/bin/bash.exe
+    bash = Path(run("git", "--exec-path")).parents[2] / "bin" / "bash.exe"
+    if not bash.is_file():
+        raise ValueError(f"Git Bash not found: {bash}")
+    return str(bash)
+
+
 def build(args):
     if run("git", "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("build requires a clean committed worktree")
@@ -261,7 +272,9 @@ def build(args):
                CARGO_INCREMENTAL="0", GRAND_COACH_BUILD_COMMIT=sha)
     with tempfile.TemporaryDirectory(prefix="grand-coach-export-") as directory:
         export = Path(directory) / "export"
-        subprocess.run(["bash", str(ROOT / "scripts/godot-export.sh"), str(export)], cwd=ROOT, env=env, check=True)
+        # Forward slashes: the script applies POSIX path tools to both arguments.
+        subprocess.run([bash_executable(windows), (ROOT / "scripts/godot-export.sh").as_posix(), export.as_posix()],
+                       cwd=ROOT, env=env, check=True)
         build_godot(export, args.out, windows, identity, target)
 
 
