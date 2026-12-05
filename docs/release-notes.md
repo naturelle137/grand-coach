@@ -94,11 +94,12 @@ Visual coverage of the [release test plan](release-test-plan.md) sizes:
 
 ## Known limitations
 
-- **Single-column table.** The side layout and trick triangle of
-  [D-72](decisions.md) are not met: the coach is below the table, current-trick
-  cards sit side by side, and at 1600 × 1000 and 1280 × 820 the own hand is not
-  in the first viewport ([parity checklist](godot-parity.md#checklist),
-  [release evidence](#release-evidence)).
+- **Single-column table (1.1.0 packages).** In 1.1.0 the coach is below the
+  table and at 1600 × 1000 and 1280 × 820 the own hand is not in the first
+  viewport ([release evidence](#release-evidence)). `main` has since delivered
+  the [D-72](decisions.md) region layout (#705,
+  [parity checklist](godot-parity.md#table-layout-d-72)); it is not yet released.
+  Current-trick cards still sit side by side, not in a trick triangle.
 - **Screen readers are unverified.** The accessibility tree of the Godot app
   (localised names, roles, concealed Augen and Skat) was not checked, and
   native screen-reader behaviour on Linux and Windows is unknown. This is an
@@ -140,10 +141,12 @@ Standard-Portable-Paket; egui wurde entfernt. Verlauf und Aufzeichnungen aus
 und Übungen in neuen Verteilungen. Geprüft werden Linux (Ubuntu 24.04 CI) und
 Windows (Server 2025 CI); echte Windows-11-Hardware gilt nicht als
 verifiziert. Installation, Datenort und Upgrade stehen in
-[packaging](packaging.md). Bekannte Grenzen: Das Tisch-Layout aus D-72 ist
-nicht erfüllt (eine Scroll-Spalte, Coach unter dem Tisch, kein Stich-Dreieck,
-eigene Hand bei 1600 × 1000 und 1280 × 820 erst nach Scrollen;
-[Paritätsliste](godot-parity.md#checklist)), Screenreader-Unterstützung ist
+[packaging](packaging.md). Bekannte Grenzen: In den 1.1.0-Paketen ist der Tisch
+eine Scroll-Spalte (Coach unter dem Tisch, eigene Hand bei 1600 × 1000 und
+1280 × 820 erst nach Scrollen). Die Bereichsaufteilung aus D-72 ist seitdem auf
+`main` umgesetzt, aber noch nicht veröffentlicht; das Stich-Dreieck fehlt
+weiterhin ([Paritätsliste](godot-parity.md#table-layout-d-72)).
+Screenreader-Unterstützung ist
 ungeprüft, kein Nachweis für Lernwirkung oder Transfer, ausgewählte
 Review-Momente ergeben keine Fehlerhäufigkeit, neuronale Gegner optional und
 experimentell mit Classic-Rückfall, keine Messung auf der Zielhardware, Pakete

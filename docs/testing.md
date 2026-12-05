@@ -360,7 +360,8 @@ was removed with egui (#524). Frontend changes are checked in Godot:
   fails the script.
 - With a display (or `xvfb-run -a` and lavapipe), the same flows write rendered
   captures: `GODOT_DIALOGUE_SCREENSHOTS=DIR` (dialogues),
-  `GODOT_LEARNING_SCREENSHOTS=DIR` (training, catalogue, history) run through
+  `GODOT_LEARNING_SCREENSHOTS=DIR` (training, catalogue, history),
+  `GODOT_LAYOUT_SCREENSHOTS=DIR` (table layout per size and phase) run through
   `godot --path godot --script res://tests/interaction.gd`. Agents inspect the
   captures; they support the independent review and do not replace looking at
   the change in a real window.
