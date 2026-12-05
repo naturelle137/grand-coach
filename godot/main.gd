@@ -2415,6 +2415,9 @@ func _show_cast() -> void:
 		picture.texture = _portrait(cast_keys[seat])
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.custom_minimum_size = Vector2(56, 56)
+		# Keep the figure square when the row beside it grows taller.
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		box.add_child(picture)
 		var name_label := Label.new()
 		name_label.text = _player(seat)
