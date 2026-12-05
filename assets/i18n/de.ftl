@@ -85,7 +85,13 @@ seat-vorhand = Vorhand
 seat-mittelhand = Mittelhand
 seat-hinterhand = Hinterhand
 label-declarer = Alleinspieler
-label-cards-tricks = { $cards } Karten, { $tricks } Stiche
+label-cards-tricks = { $cards ->
+        [1] 1 Karte
+       *[other] { $cards } Karten
+    }, { $tricks ->
+        [1] 1 Stich
+       *[other] { $tricks } Stiche
+    }
 label-open-cards = Offene Karten:
 label-skat = Skat
 label-own-skat = Gedrückt:

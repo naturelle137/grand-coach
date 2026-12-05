@@ -85,7 +85,13 @@ seat-vorhand = Forehand
 seat-mittelhand = Middlehand
 seat-hinterhand = Rearhand
 label-declarer = declarer
-label-cards-tricks = { $cards } cards, { $tricks } tricks
+label-cards-tricks = { $cards ->
+        [1] 1 card
+       *[other] { $cards } cards
+    }, { $tricks ->
+        [1] 1 trick
+       *[other] { $tricks } tricks
+    }
 label-open-cards = Open cards:
 label-skat = Skat
 label-own-skat = Discarded:

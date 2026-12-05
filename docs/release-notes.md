@@ -89,7 +89,8 @@ Visual coverage of the [release test plan](release-test-plan.md) sizes:
   for the captures.
 - Cosmetic, not release-blocking: the seat column wraps narrowly in the
   1152×648 bidding scene (strongest in English); at 960 × 640 with 150 % scale
-  the table needs horizontal scrolling; counts read "1 tricks" / "1 Stiche".
+  the table needs horizontal scrolling; counts read "1 tricks" / "1 Stiche"
+  (fixed after 1.1.0, [#710](https://github.com/naturelle137/grand-coach/issues/710)).
 
 ## Known limitations
 
