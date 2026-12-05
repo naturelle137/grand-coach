@@ -255,6 +255,16 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		assert(area.get_global_rect().position.y >= coach.end.y, context)
 	else:
 		assert(area.get_parent() == table.get_node("%Centre"), context)
+	if str(view["phase"]) == "Spiel":
+		var trick: Control = table.get_node("%Trick")
+		var shown := trick.get_global_rect()
+		var region: Rect2 = table.get_node("%Centre/CentreScroll").get_global_rect()
+		assert(trick.is_visible_in_tree(), context)
+		# At 150 % the centre is lower than its content and scrolls (clipped).
+		if entry[2] == 1.0:
+			assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
+			assert(not shown.intersects(area.get_global_rect()), context)
+		check_trick(table, trick, view["current_trick"], {})
 	var cards: Array = table.get_node("%Hand").get_children()
 	assert(cards.size() == view["hand"].size(), context)
 	var actions: Array = table.get_node("%Actions").get_children()
@@ -2837,6 +2847,7 @@ func play_series(lang: String) -> void:
 		assert(table.texts.tr_key("trick-current") in table.get_node("%Table").text)
 	var saw_augen := false
 	var saw_last_trick := false
+	var saw_seats := {}
 	var saw_bid := false
 	var saw_play := false
 	var saw_next := false
@@ -2904,9 +2915,9 @@ func play_series(lang: String) -> void:
 			captured = true
 		var hand_nodes = table.get_node("%Hand").get_children().filter(
 			func(node): return not node.is_queued_for_deletion())
-		var trick_nodes = table.get_node("%Trick").get_children().filter(
-			func(node): return not node.is_queued_for_deletion())
-		assert(hand_nodes.size() == view["hand"].size() and trick_nodes.size() == view["current_trick"].size())
+		var trick_nodes: Array = check_trick(table, table.get_node("%Trick"), view["current_trick"], saw_seats)
+		assert(table.get_node("%Trick").visible == (str(view["phase"]) == "Spiel"))
+		assert(hand_nodes.size() == view["hand"].size())
 		var last = view["last_trick"]["cards"].map(func(p): return p["card"]) if view["last_trick"] != null else []
 		check_faces(table, table.get_node("%HandArea/OwnSkat"), view["own_skat"] if view["own_skat"] is Array else [])
 		saw_last_trick = saw_last_trick or not last.is_empty()
@@ -2967,6 +2978,7 @@ func play_series(lang: String) -> void:
 			await check_recording(table, lang)
 			check_sheet(table, view)
 			assert(saw_deck_trick and saw_last_trick and saw_own_skat_faces)
+			assert(saw_seats.size() == 3, "trick seats seen: %s" % [saw_seats.keys()])
 			assert(saw_augen and saw_bid and saw_play and saw_next and saw_card_click and saw_discard and saw_announce and saw_skat and actions.is_empty())
 			if OS.has_environment("GODOT_SHEET_SCREENSHOTS"):
 				table.texts.load_language(lang)
@@ -2997,6 +3009,56 @@ func play_series(lang: String) -> void:
 		buttons[selected].pressed.emit()
 	push_error("Interaction did not reach bidding and card play")
 	quit(1)
+
+# The recording window draws the trick of the position, with the cards mapped
+# from the recorded leader to the players relative to the viewer.
+func check_replay_trick(table: Node, index: int, seen: Dictionary) -> void:
+	var view: Dictionary = JSON.parse_string(table.app.replay(index))["view"]
+	var box = table.get_node_or_null("Replay/Content/Trick")
+	assert((box != null) == (str(view["phase"]) == "Spiel"))
+	if box == null:
+		return
+	var seats := ["Vorhand", "Mittelhand", "Hinterhand"]
+	var current: Dictionary = view["current_trick"]
+	var played := []
+	for i in range(3):
+		if current["cards"][i] != null:
+			var player: int = posmod(seats.find(current["leader"]) + i - seats.find(view["seat"]), 3)
+			played.append({"player": player, "card": current["cards"][i]})
+	# Independent of the adapter's seat order: the viewer's cards are in no hand.
+	for entry in played:
+		if entry["player"] == 0:
+			assert(not JSON.parse_string(table.app.replay(index))["hand"].has(entry["card"]))
+	check_trick(table, box, played, seen)
+
+# The trick triangle: exactly one slot per physical player, played cards after
+# the empty slots in play order (so later cards lie on top), the left opponent
+# upper left, the right opponent upper right, the own seat below between them.
+func check_trick(table: Node, box: Control, played: Array, seen: Dictionary) -> Array:
+	var slots: Array = box.get_children().filter(func(n): return not n.is_queued_for_deletion())
+	assert(slots.size() == 3)
+	var by_player := {}
+	for node in slots:
+		by_player[int(node.get_meta("player"))] = node
+	assert(by_player.size() == 3)
+	var own: Control = by_player[0]
+	var left: Control = by_player[1]
+	var right: Control = by_player[2]
+	assert(left.position.x < own.position.x and own.position.x < right.position.x)
+	assert(left.position.y == right.position.y and own.position.y > left.position.y)
+	for node in slots:
+		assert(Rect2(Vector2.ZERO, box.custom_minimum_size).grow(0.5).encloses(Rect2(node.position, node.size)), str([node.position, node.size, box.custom_minimum_size]))
+	var cards: Array = slots.slice(3 - played.size())
+	for node in slots.slice(0, 3 - played.size()):
+		assert(node is Panel and node.name == "Empty%d" % int(node.get_meta("player")))
+	for i in range(played.size()):
+		var card := int(played[i]["card"])
+		assert(int(cards[i].get_meta("player")) == int(played[i]["player"]))
+		assert(cards[i].accessibility_name == "%s: %s" % [table._player(int(played[i]["player"])), table._card(card)])
+		var texture: Texture2D = cards[i].texture_normal if cards[i] is TextureButton else cards[i].texture
+		assert(texture != null and texture == table._face(card))
+		seen[int(played[i]["player"])] = true
+	return cards
 
 # Game status, coach basis, last trick and seats show exactly the permitted view.
 func check_table_info(table: Node, view: Dictionary) -> void:
@@ -3408,13 +3470,30 @@ func check_recording(table: Node, lang: String) -> void:
 		assert(table.get_node("Replay").get_texture().get_image().save_png(OS.get_environment("GODOT_REPLAY_SCREENSHOTS").path_join(lang + ".png")) == OK)
 		table.replay_index = 0
 		table._replay_show()
+	var recorded := {}
+	var snapshots := {}
 	for index in range(1, total + 1):
 		table.get_node("Replay/Content/Navigation/Next").pressed.emit()
 		assert(table.replay_index == index)
+		check_replay_trick(table, index, recorded)
 		var strip := table.get_node("Replay/Content/Faces")
 		assert(strip.get_child_count() > 0)
 		for face in strip.get_children():
 			assert(face.texture == table._face(int(face.name.trim_prefix("Face"))))
+	assert(recorded.size() == 3, "recorded trick seats seen: %s" % [recorded.keys()])
+	# Debriefing snapshot of every recorded decision.
+	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
+	for decision in range(coach["decisions"].size()):
+		table.app.replay_select(decision)
+		table._replay_coach_show()
+		var context: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]["context"]
+		var trick = table.get_node("Replay/Content/CoachScroll/Coach/Situation").find_child("SituationTrick", true, false)
+		assert((trick != null) == (str(context["phase"]) == "Spiel"))
+		if trick != null:
+			check_trick(table, trick, context["current_trick"], snapshots)
+	assert(snapshots.size() >= 2, "snapshot trick seats seen: %s" % [snapshots.keys()])
+	table.replay_index = total
+	table._replay_show()
 	for index in range(total - 1, -1, -1):
 		table.get_node("Replay/Content/Navigation/Previous").pressed.emit()
 		assert(table.replay_index == index)

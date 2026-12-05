@@ -76,6 +76,11 @@ const LEARNING_TOPICS := {"TrumpfOutside": "learning-topic-trumpf", "ProvenVoids
 const ENGINE_KEYS := ["engine-classic", "mode-neural", "mode-pre-play", "mode-hybrid"]
 const COMPACT_WIDTH := 1200
 const MIN_CARD := 44.0
+# Slot of each physical player (0 own seat below, 1 left, 2 right) in the trick
+# triangle, in card widths; the own card overlaps the lower inner corners.
+const TRICK_SLOTS := [Vector2(0.75, 1.05), Vector2(0, 0), Vector2(1.5, 0)]
+const TRICK_SIZE := Vector2(2.5, 2.55)
+const SEATS := ["Vorhand", "Mittelhand", "Hinterhand"]
 
 func _ready() -> void:
 	var language := "en" if OS.get_locale_language() == "en" else "de"
@@ -1342,6 +1347,7 @@ func _replay_show() -> void:
 	for trick in view["tricks"]:
 		tricks.append(_replay_cards(trick["cards"]))
 	_faces($Replay/Content/Scroll, "Faces", _replay_faces(replay, view))
+	_replay_trick_show(view)
 	$Replay.title = texts.tr_key("record-title")
 	$Replay/Content/Scroll/Position.text = "\n".join([texts.tr_key("record-boundary", {"count": replay_index}), texts.tr_key("phase-" + str(view["phase"]).to_lower()), ", ".join(cards), texts.tr_key("record-bidding") + ": " + ", ".join(bids), texts.tr_key("record-tricks") + ": " + "; ".join(tricks), texts.tr_key("record-current-trick") + ": " + _replay_cards(view["current_trick"]["cards"])])
 	if view["contract"] is Dictionary:
@@ -1526,17 +1532,13 @@ func _situation_card(box: Node, c: Dictionary) -> void:
 		var trick_label := Label.new()
 		trick_label.text = texts.tr_key("coach-context-trick" if not c["current_trick"].is_empty() else "coach-context-lead", {"trick": trick_number})
 		box.add_child(trick_label)
+		box.add_child(_trick_faces("SituationTrick", c["current_trick"]))
 		if not c["current_trick"].is_empty():
-			var trick := HBoxContainer.new()
-			trick.name = "SituationTrick"
-			for played in c["current_trick"]:
-				var column := VBoxContainer.new()
-				column.add_child(_situation_face(int(played["card"]), false))
-				var who := Label.new()
-				who.text = name_of.call(int(played["player"]))
-				column.add_child(who)
-				trick.add_child(column)
-			box.add_child(trick)
+			var who := Label.new()
+			who.name = "SituationTrickCards"
+			who.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			who.text = ", ".join(c["current_trick"].map(func(p): return "%s: %s" % [name_of.call(int(p["player"])), _card(int(p["card"]))]))
+			box.add_child(who)
 	var history: Array[String] = []
 	var calls: Array[String] = []
 	for entry in c["bidding"]:
@@ -1879,10 +1881,23 @@ func _replay_faces(replay: Dictionary, view: Dictionary) -> Array:
 	var cards: Array = replay["hand"].duplicate()
 	for trick in view["tricks"]:
 		cards.append_array(trick["cards"])
-	cards.append_array(view["current_trick"]["cards"])
 	if view["own_skat"] != null:
 		cards.append_array(_mask_indices(int(view["own_skat"])))
 	return cards
+
+# The current trick of the recorded position, below the card strip.
+func _replay_trick_show(view: Dictionary) -> void:
+	var content := $Replay/Content
+	var old := content.get_node_or_null("Trick")
+	if old != null:
+		content.remove_child(old)
+		old.queue_free()
+	if str(view["phase"]) != "Spiel":
+		return
+	var box := _trick_faces("Trick", _replay_trick(view))
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	content.add_child(box)
+	content.move_child(box, content.get_node("Faces").get_index() + 1)
 
 func _replay_cards(cards: Array) -> String:
 	var names: Array[String] = []
@@ -2630,15 +2645,15 @@ func _show() -> void:
 	%OpenCards.text = _open_cards(view["open_cards"])
 	%OpenCards.visible = view["open_cards"] != null
 	_clear(%Hand)
-	_clear(%Trick)
 	for card in view["hand"]:
 		var node := _card_node(int(card), _card(int(card)))
 		node.disabled = true
 		%Hand.add_child(node)
-	for played in view["current_trick"]:
-		var node := _card_node(int(played["card"]), "%s: %s" % [texts.tr_key(["player-human", "player-left", "player-right"][int(played["player"])]), _card(int(played["card"]))])
+	_fill_trick(%Trick, view["current_trick"], func(card: int, label: String) -> Control:
+		var node := _card_node(card, label)
 		node.disabled = true
-		%Trick.add_child(node)
+		return node)
+	%Trick.visible = str(view["phase"]) == "Spiel"
 	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array else [])
 	%Status.text = texts.tr_key("status-waiting", {"player": texts.tr_key(["player-human", "player-left", "player-right"][int(view["acting"])])}) if view["opponent_to_move"] and view["acting"] != null else ""
 	_clear(%Actions)
@@ -2711,7 +2726,7 @@ func _fit() -> void:
 	var count := maxi(cards.size(), 1)
 	var natural := 64.0 if compact else 80.0
 	_size_cards(cards, clampf(floorf((width - (count - 1) * 4) / count), MIN_CARD, natural))
-	_size_cards(%Trick.get_children(), 48.0 if compact else 72.0)
+	_place_trick(%Trick, 48.0 if compact else 72.0)
 	_size_cards(%LastTrick.get_children(), 48.0 if compact else 72.0)
 	var skat := %HandArea.get_node_or_null("OwnSkat")
 	if skat != null:
@@ -2739,6 +2754,69 @@ func _size_cards(cards: Array, width: float) -> void:
 			card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		card.custom_minimum_size = Vector2(width, width * 1.5)
+
+# Current trick as a triangle (D-72): each card towards the seat that played it,
+# empty slots for the others, later cards on top (child order = play order).
+# `played` is [{player, card}] in play order; `face` builds one card control.
+func _fill_trick(box: Control, played: Array, face: Callable) -> void:
+	_clear(box)
+	var empty := [0, 1, 2]
+	for entry in played:
+		empty.erase(int(entry["player"]))
+	for player in empty:
+		var slot := Panel.new()
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0, 0, 0, 0.12)
+		style.border_color = Color(0.5, 0.5, 0.5)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(4)
+		slot.add_theme_stylebox_override("panel", style)
+		slot.name = "Empty%d" % player
+		slot.tooltip_text = _player(player)
+		slot.set_meta("player", player)
+		box.add_child(slot)
+	for entry in played:
+		var player := int(entry["player"])
+		var node: Control = face.call(int(entry["card"]), "%s: %s" % [_player(player), _card(int(entry["card"]))])
+		node.set_meta("player", player)
+		box.add_child(node)
+
+func _place_trick(box: Control, width: float) -> void:
+	box.custom_minimum_size = TRICK_SIZE * width
+	var slots: Array = box.get_children().filter(func(n): return not n.is_queued_for_deletion())
+	_size_cards(slots.filter(func(n): return not n is Panel), width)
+	for node in slots:
+		node.position = TRICK_SLOTS[node.get_meta("player")] * width
+		node.size = Vector2(width, width * 1.5)
+
+# A trick triangle of plain faces for snapshots and the recording window.
+func _trick_faces(box_name: String, played: Array) -> Control:
+	var box := Control.new()
+	box.name = box_name
+	box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_fill_trick(box, played, func(card: int, label: String) -> Control:
+		var node := TextureRect.new()
+		node.name = "Card%d" % card
+		node.texture = _face(card)
+		node.tooltip_text = label
+		node.accessibility_name = label
+		node.mouse_filter = Control.MOUSE_FILTER_PASS
+		return node)
+	_place_trick(box, 48.0)
+	return box
+
+# The recorded trick as [{player, card}]: seats become players relative to the
+# viewer's own seat.
+func _replay_trick(view: Dictionary) -> Array:
+	var trick: Dictionary = view["current_trick"]
+	var played := []
+	if trick["leader"] == null:
+		return played
+	var first := SEATS.find(str(trick["leader"])) - SEATS.find(str(view["seat"]))
+	for i in range(3):
+		if trick["cards"][i] != null:
+			played.append({"player": posmod(first + i, 3), "card": int(trick["cards"][i])})
+	return played
 
 # Ansage: one picker over exactly the legal Announce actions of the view.
 func _show_announcements(announcements: Array, hand_game: Variant) -> void:
