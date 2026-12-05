@@ -302,9 +302,10 @@ unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 0
 
-[node name="Trick" type="HBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+[node name="Trick" type="Control" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 4
 
 [node name="Table" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 unique_name_in_owner = true
