@@ -510,16 +510,64 @@ fn quiz_events_reach_the_persistent_learning_history() {
         serde_json::from_str(&adapter.learning_summary_json()).unwrap();
     assert_eq!(summary, expected);
     assert_eq!(summary.totals.skips, 1);
+    drop(adapter);
     let mut reopened = Adapter::new(&json(&config(3))).unwrap();
     reopened.use_learning_file(path.clone());
-    assert_eq!(reopened.learning_events(), adapter.learning_events());
+    assert_eq!(reopened.learning_events(), asked + 1);
     // An answer is recorded too.
+    let mut adapter = reopened;
+    assist_on(&mut adapter);
     until_question(&mut adapter);
     let before = adapter.learning_events();
     adapter
         .execute_json(&command(Command::AnswerQuiz(1)))
         .unwrap();
     assert!(adapter.learning_events() > before, "answer is recorded");
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_second_instance_reads_but_never_saves_the_learning_history() {
+    let path = temp_file("locked");
+    let lock = path.with_file_name("learning-history.json.lock");
+    // A stale lock file without a holder does not block.
+    std::fs::write(&lock, "").unwrap();
+    let mut first = Adapter::new(&json(&config(3))).unwrap();
+    first.use_learning_file(path.clone());
+    assert!(!first.learning_locked());
+    assist_on(&mut first);
+    until_question(&mut first);
+    first.execute_json(&command(Command::SkipQuiz)).unwrap();
+    let saved = std::fs::read(&path).unwrap();
+
+    let mut second = Adapter::new(&json(&config(3))).unwrap();
+    second.use_learning_file(path.clone());
+    assert!(second.learning_locked());
+    assert_eq!(
+        second.learning_summary_json(),
+        first.learning_summary_json()
+    );
+    assist_on(&mut second);
+    until_question(&mut second);
+    let before = second.learning_events();
+    second.execute_json(&command(Command::SkipQuiz)).unwrap();
+    assert!(second.learning_events() > before, "kept in memory");
+    second.start_focus(r#""SideCardVulnerability""#).unwrap();
+    second.focus_command_json(r#""Skip""#).unwrap();
+    assert!(second.start_validation(r#""Initial""#).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), saved);
+
+    // A restart keeps the holder's lock and cannot steal it.
+    first.restart(&json(&config(4))).unwrap();
+    first.use_learning_file(path.clone());
+    second.use_learning_file(path.clone());
+    assert!(!first.learning_locked() && second.learning_locked());
+
+    drop(first);
+    second.use_learning_file(path.clone());
+    assert!(!second.learning_locked());
+    second.start_focus(r#""SideCardVulnerability""#).unwrap();
+    assert_ne!(std::fs::read(&path).unwrap(), saved);
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 

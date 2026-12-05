@@ -7,7 +7,8 @@
 //! worker thread; each result carries the generation of the session it was
 //! computed for, so a restarted or dropped session never receives it.
 
-use std::path::PathBuf;
+use std::fs::{File, OpenOptions, TryLockError};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Instant;
@@ -217,8 +218,8 @@ struct Practice {
 }
 
 /// The learning history (D-70) and the attempt of the running series. The
-/// history is saved only while its file was read cleanly: a damaged or
-/// unsupported file is kept unchanged.
+/// history is saved only while its file was read cleanly and no other
+/// instance holds it: a damaged or unsupported file is kept unchanged.
 #[derive(Default)]
 struct Learning {
     history: LearningHistory,
@@ -226,12 +227,49 @@ struct Learning {
     path: Option<PathBuf>,
     damaged: bool,
     save_failed: bool,
+    /// Exclusive lock on the history file, released on drop.
+    lock: Option<File>,
+    /// Another holder has the lock; nothing is saved.
+    locked: bool,
+}
+
+/// Tries to lock `<history>.lock` exclusively; returns the held lock and
+/// whether someone else has it. The lock file stays behind and only blocks
+/// while held. Any other failure does not count as a second instance: saving
+/// then reports its own error.
+fn lock_history(path: &Path) -> (Option<File>, bool) {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(name);
+    let Ok(file) = file else {
+        return (None, false);
+    };
+    match file.try_lock() {
+        Ok(()) => (Some(file), false),
+        Err(TryLockError::WouldBlock) => (None, true),
+        Err(TryLockError::Error(_)) => (None, false),
+    }
 }
 
 impl Learning {
+    /// The file to save to: none without a path, for a damaged file or while
+    /// another instance holds the lock.
+    fn target(&self) -> Option<&Path> {
+        self.path
+            .as_deref()
+            .filter(|_| !self.damaged && !self.locked)
+    }
+
     /// Whether results are being written to a file that was read cleanly.
     fn reliable(&self) -> bool {
-        self.path.is_some() && !self.damaged && !self.save_failed
+        self.target().is_some() && !self.save_failed
     }
 
     /// Stores the retrieval events among `events`, starting the series
@@ -268,8 +306,7 @@ impl Learning {
             },
         };
         if self.history.record(id, events).is_ok_and(|r| r.added > 0)
-            && !self.damaged
-            && let Some(path) = &self.path
+            && let Some(path) = self.target()
         {
             // A failed write keeps the in-memory history; the next event retries.
             let _ = self.history.save_local(path);
@@ -292,8 +329,7 @@ impl Learning {
             },
         };
         if self.history.record_live_abstich(id, observations) == Ok(true)
-            && !self.damaged
-            && let Some(path) = &self.path
+            && let Some(path) = self.target()
         {
             let _ = self.history.save_local(path);
         }
@@ -369,9 +405,18 @@ impl Adapter {
 
     /// Keeps the learning history in the file at `path`: a valid file is
     /// loaded, a missing one is created by the first event, a damaged one
-    /// stays unchanged and the history then lives in memory only.
+    /// stays unchanged and the history then lives in memory only. The adapter
+    /// locks the file for its lifetime; while another instance holds that
+    /// lock the history is read but never saved ([`Adapter::learning_locked`]).
     pub fn use_learning_file(&mut self, path: PathBuf) {
         let mut learning = Learning::default();
+        // A restart on the same file keeps the lock; lock before reading so a
+        // previous holder's last save is included.
+        let held = (self.learning.path.as_ref() == Some(&path))
+            .then(|| self.learning.lock.take())
+            .flatten();
+        (learning.lock, learning.locked) =
+            held.map_or_else(|| lock_history(&path), |lock| (Some(lock), false));
         match LearningHistory::open_local(&path) {
             Ok(history) => learning.history = history,
             Err(error) => {
@@ -381,6 +426,12 @@ impl Adapter {
         }
         learning.path = Some(path);
         self.learning = learning;
+    }
+
+    /// Whether another instance holds the learning history, so this one does
+    /// not save it.
+    pub fn learning_locked(&self) -> bool {
+        self.learning.locked
     }
 
     /// Selects the optional learned debriefing order (or Classic FIFO) and
@@ -483,8 +534,7 @@ impl Adapter {
     pub fn start_focus(&mut self, family_json: &str) -> Result<(), AdapterError> {
         let family: PracticeFamily =
             serde_json::from_str(family_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
-        let reliable =
-            self.learning.path.is_some() && !self.learning.damaged && !self.learning.save_failed;
+        let reliable = self.learning.reliable();
         let mut session = TrainingSession::catalogue(
             family,
             AssistanceLevel::AnswerBeforeReveal,
@@ -527,9 +577,7 @@ impl Adapter {
     }
 
     fn save_focus(&mut self) -> Result<(), AdapterError> {
-        if !self.learning.damaged
-            && let Some(path) = &self.learning.path
-        {
+        if let Some(path) = self.learning.target() {
             if let Err(error) = self.learning.history.save_local(path) {
                 self.learning.save_failed = true;
                 return Err(AdapterError::LearningFile(error));
@@ -951,8 +999,7 @@ impl Adapter {
             .and_then(|r| r.coach.take_review_record());
         if let Some(record) = record
             && self.learning.history.record_strategic(&record) == Ok(true)
-            && !self.learning.damaged
-            && let Some(path) = &self.learning.path
+            && let Some(path) = self.learning.target()
         {
             let _ = self.learning.history.save_local(path);
         }

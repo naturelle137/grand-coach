@@ -126,8 +126,11 @@ Visual coverage of the [release test plan](release-test-plan.md) sizes:
   a glibc 2.39 baseline ([packaging](packaging.md)).
 - **Unsigned packages.** Checksums identify bytes but do not authenticate
   a release ([packaging](packaging.md)).
-- **No coordination between instances.** Two simultaneous instances share
-  the history file and the last save wins ([packaging](packaging.md)).
+- **No coordination between instances.** Two simultaneous 1.1.0 instances
+  share the history file and the last save wins. Builds after 1.1.0 lock the
+  learning history: only the first instance saves it and a second one says so;
+  recordings and settings remain uncoordinated
+  ([packaging](packaging.md)).
 
 ## Zusammenfassung (DE)
 

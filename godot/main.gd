@@ -2497,6 +2497,17 @@ func _show_sheet(view: Dictionary) -> void:
 	%Series.text = _series_text(view)
 	%Series.visible = view["series_result"] != null
 
+# Another instance holds the learning history: this window never saves it.
+func _show_locked_notice() -> void:
+	var notice: Label = $Layout.get_node_or_null("LockedNotice")
+	if notice == null:
+		notice = Label.new()
+		notice.name = "LockedNotice"
+		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		$Layout/PracticeNotice.add_sibling(notice)
+	notice.visible = app.learning_locked()
+	notice.text = texts.tr_key("godot-learning-locked")
+
 func _show() -> void:
 	var view = JSON.parse_string(app.view())
 	if not view is Dictionary:
@@ -2516,6 +2527,7 @@ func _show() -> void:
 	%PracticeControls/Practice.tooltip_text = texts.tr_key("record-practice-help")
 	%PracticeNotice.visible = view["practice"]
 	%PracticeNotice.text = texts.tr_key("practice-isolation")
+	_show_locked_notice()
 	%PracticeControls/Return.visible = view["practice"]
 	%PracticeControls/Return.text = texts.tr_key("practice-return")
 	%PracticeControls/HistoryButton.text = texts.tr_key("learning-open")
