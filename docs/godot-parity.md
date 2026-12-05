@@ -39,6 +39,27 @@ egui widget tests covered is covered by `skat-app` route and fixture tests
   resources embedded in the extension. The GDScript wrapper passes typed
   arguments; multiline coach messages and selectors use Fluent itself.
 
+## Table layout (D-72)
+
+Coach column left; status, opponents, current trick, own hand, own Skat and
+actions in the centre; last trick, Augen (hold button) and score sheet right in
+collapsible scrolling sections. All settings are in a panel opened by
+"Settings", which replaces the table until closed (button or Escape). Below
+1200 logical pixels the hand area spans the window, cards, portraits and own
+Skat are compact, and hand cards shrink to one row before they wrap. The
+current trick is still a row, not a triangle.
+
+`godot/tests/interaction.gd` `layout_flow` asserts the region placement, the
+closed settings panel and the whole own hand and every action inside the window
+without scrolling at 1600 × 1000, 1280 × 820, 1152 × 648, 960 × 640 and
+1280 × 820 at 150 %, from bidding through card play, in German and English
+(Godot 4.5.1). Rendered captures (Xvfb, llvmpipe, checked by eye):
+1600 × 1000 [German](screenshots/issue-705/de-1600x1000.png),
+[English](screenshots/issue-705/en-1600x1000.png); 960 × 640
+[German](screenshots/issue-705/de-960x640.png),
+[English](screenshots/issue-705/en-960x640.png). 960 × 640 at 150 % is not
+covered.
+
 ## Checklist
 
 Status: `done` = implemented and verified, `limited` = implemented and
@@ -48,7 +69,7 @@ through the adapter contract only, `open` = not started.
 | Capability (egui) | Status | Godot verification |
 |-------------------|--------|--------------------|
 | Session start/restart/stop, seed, fixed or free series | done | `crates/gui-godot/tests/adapter.rs` (determinism, restart, rejected restart, free series and full-width seed over the wire) Series length (fixed 3–72 or free) and seed are settings that start a new series after confirmation (see Settings persistence; the seed is limited to 0 to 2^63−1 in Godot because GDScript integers are signed, the adapter itself carries the full u64). With "Show seed" the game status line shows the seed. Free play offers "End series" between games. `godot/tests/interaction.gd` `table_parity_flow` checks free play, the seed in the status and ending the series in German and English. |
-| Basic table: hand, phase, selectable legal actions | done | `godot/tests/interaction.gd` played a seeded series in German and English on Godot 4.4.1, checking bids, current-trick labels, SVG hand and trick faces and a legal card click Table presentation: game status line (game x of y or free, phase, dealer, turn), coach basis and open-display notice, the named seat-fixed opponent portraits, the last trick with winner and Augen, and per seat cards, tricks and last call, all from the permitted view; `check_table_info` runs on every step of the seeded series in both languages, with Augen of completed tricks still concealed unless held. Rendered DE/EN captures (checked by eye): [German](screenshots/pr-505/de.png), [English](screenshots/pr-505/en.png). The coach stays below the table in the single scrolling column; layout parity is functional, not pixel-exact (#134). |
+| Basic table: hand, phase, selectable legal actions | done | `godot/tests/interaction.gd` played a seeded series in German and English on Godot 4.4.1, checking bids, current-trick labels, SVG hand and trick faces and a legal card click Table presentation: game status line (game x of y or free, phase, dealer, turn), coach basis and open-display notice, the named seat-fixed opponent portraits, the last trick with winner and Augen, and per seat cards, tricks and last call, all from the permitted view; `check_table_info` runs on every step of the seeded series in both languages, with Augen of completed tricks still concealed unless held. Rendered DE/EN captures (checked by eye): [German](screenshots/pr-505/de.png), [English](screenshots/pr-505/en.png). Layout parity is functional, not pixel-exact (#134); the regions are described under [Table layout](#table-layout-d-72). |
 | Opponent moves off the UI thread, stale results | done | `restart_discards_a_running_computation`, `human_move_makes_pending_result_stale`, `dropping_a_busy_adapter_is_safe` |
 | Structured errors, unchanged session on error | done | `errors_are_structured_and_leave_the_session_unchanged` |
 | Permitted view only; open display; God Mode | done | `view_is_the_permitted_view_only` (closed/open); God Mode open God Mode is shown apart from the open display: `interaction.gd` `opponent_modes` checks, for all four modes in both languages, the status line, that `open_cards` and the coach basis `RealDeal` appear only in God Mode, plus the selector evidence above. |

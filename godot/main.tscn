@@ -3,7 +3,7 @@
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
 
-[node name="Main" type="ScrollContainer"]
+[node name="Main" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -23,352 +23,530 @@ size_flags_horizontal = 3
 autowrap_mode = 2
 
 [node name="Layout" type="VBoxContainer" parent="."]
-layout_mode = 2
-size_flags_horizontal = 3
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
 
-[node name="PracticeControls" type="HBoxContainer" parent="Layout"]
-layout_mode = 2
-
-[node name="Practice" type="Button" parent="Layout/PracticeControls"]
-layout_mode = 2
-
-[node name="Return" type="Button" parent="Layout/PracticeControls"]
-layout_mode = 2
-
-[node name="Compare" type="Button" parent="Layout/PracticeControls"]
+[node name="TopBar" type="HFlowContainer" parent="Layout"]
 layout_mode = 2
 
-[node name="HistoryButton" type="Button" parent="Layout/PracticeControls"]
+[node name="PracticeControls" type="HBoxContainer" parent="Layout/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Practice" type="Button" parent="Layout/TopBar/PracticeControls"]
+layout_mode = 2
+
+[node name="Return" type="Button" parent="Layout/TopBar/PracticeControls"]
+layout_mode = 2
+
+[node name="Compare" type="Button" parent="Layout/TopBar/PracticeControls"]
+layout_mode = 2
+
+[node name="HistoryButton" type="Button" parent="Layout/TopBar/PracticeControls"]
+layout_mode = 2
+
+[node name="LearningButtons" type="HBoxContainer" parent="Layout/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Training" type="Button" parent="Layout/TopBar/LearningButtons"]
+layout_mode = 2
+
+[node name="RecordingFiles" type="HBoxContainer" parent="Layout/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SaveRecording" type="Button" parent="Layout/TopBar/RecordingFiles"]
+layout_mode = 2
+
+[node name="OpenRecording" type="Button" parent="Layout/TopBar/RecordingFiles"]
+layout_mode = 2
+
+[node name="SettingsButton" type="Button" parent="Layout/TopBar"]
+unique_name_in_owner = true
 layout_mode = 2
 
 [node name="PracticeNotice" type="Label" parent="Layout"]
+unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Table" type="Label" parent="Layout"]
+[node name="Columns" type="HBoxContainer" parent="Layout"]
+unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 2
+size_flags_vertical = 3
 
-[node name="AugenReveal" type="Button" parent="Layout"]
-layout_mode = 2
-
-[node name="Augen" type="Label" parent="Layout"]
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="ScaleLabel" type="Label" parent="Layout"]
+[node name="CoachColumn" type="ScrollContainer" parent="Layout/Columns"]
+unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Scale" type="OptionButton" parent="Layout"]
+[node name="CoachItems" type="VBoxContainer" parent="Layout/Columns/CoachColumn"]
+unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
-[node name="Language" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="Deck" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="KontraRe" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="OpenDisplay" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="CountingAid" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="Quiz" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="CoachLevel" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="CoachWarnings" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="ShowFigures" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="CoachFocus" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="DebriefModel" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="Retrieval" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="RetrievalLevel" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="SeriesKind" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="SeriesGames" type="SpinBox" parent="Layout"]
-layout_mode = 2
-
-[node name="ShowSeed" type="CheckBox" parent="Layout"]
-layout_mode = 2
-
-[node name="Seed" type="LineEdit" parent="Layout"]
-layout_mode = 2
-
-[node name="Mode" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="ModeNote" type="Label" parent="Layout"]
-visible = false
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="Engine" type="OptionButton" parent="Layout"]
-layout_mode = 2
-
-[node name="Opponents" type="HBoxContainer" parent="Layout"]
-layout_mode = 2
-
-[node name="Left" type="OptionButton" parent="Layout/Opponents"]
-layout_mode = 2
-
-[node name="Right" type="OptionButton" parent="Layout/Opponents"]
-layout_mode = 2
-
-[node name="OpenCards" type="Label" parent="Layout"]
-visible = false
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="GameStatus" type="Label" parent="Layout"]
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="CoachBasis" type="Label" parent="Layout"]
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="TableArea" type="HFlowContainer" parent="Layout"]
-layout_mode = 2
-
-[node name="Cast" type="HBoxContainer" parent="Layout/TableArea"]
-layout_mode = 2
-
-[node name="Trick" type="HBoxContainer" parent="Layout/TableArea"]
-layout_mode = 2
-
-[node name="Side" type="VBoxContainer" parent="Layout/TableArea"]
-layout_mode = 2
-
-[node name="LastTrickTitle" type="Label" parent="Layout/TableArea/Side"]
-layout_mode = 2
-
-[node name="LastTrick" type="HBoxContainer" parent="Layout/TableArea/Side"]
-layout_mode = 2
-
-[node name="LastTrickWinner" type="Label" parent="Layout/TableArea/Side"]
-layout_mode = 2
-
-[node name="SeatInfo" type="Label" parent="Layout/TableArea/Side"]
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="EndSeries" type="Button" parent="Layout"]
-layout_mode = 2
-
-[node name="Hand" type="HBoxContainer" parent="Layout"]
-layout_mode = 2
-
-[node name="Status" type="Label" parent="Layout"]
-layout_mode = 2
-
-[node name="SeedStatus" type="Label" parent="Layout"]
+[node name="CoachBox" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="SheetTitle" type="Label" parent="Layout"]
-layout_mode = 2
-
-[node name="Sheet" type="GridContainer" parent="Layout"]
-layout_mode = 2
-theme_override_constants/h_separation = 16
-columns = 5
-
-[node name="Series" type="Label" parent="Layout"]
-visible = false
+[node name="Message" type="Label" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Aid" type="Label" parent="Layout"]
+[node name="Controls" type="HFlowContainer" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox"]
+layout_mode = 2
+
+[node name="Proceed" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox/Controls"]
+layout_mode = 2
+
+[node name="Reconsider" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox/Controls"]
+layout_mode = 2
+
+[node name="QuizBox" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
+layout_mode = 2
+
+[node name="Question" type="Label" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="QuizBox" type="VBoxContainer" parent="Layout"]
-visible = false
+[node name="Controls" type="HFlowContainer" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox"]
 layout_mode = 2
 
-[node name="Question" type="Label" parent="Layout/QuizBox"]
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="Controls" type="HBoxContainer" parent="Layout/QuizBox"]
-layout_mode = 2
-
-[node name="Value" type="SpinBox" parent="Layout/QuizBox/Controls"]
+[node name="Value" type="SpinBox" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 max_value = 255.0
 rounded = true
 
-[node name="Answer" type="Button" parent="Layout/QuizBox/Controls"]
+[node name="Answer" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="Skip" type="Button" parent="Layout/QuizBox/Controls"]
+[node name="Skip" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="ShowHelp" type="Button" parent="Layout/QuizBox/Controls"]
+[node name="ShowHelp" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="Off" type="Button" parent="Layout/QuizBox/Controls"]
+[node name="Off" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="CoachBox" type="VBoxContainer" parent="Layout"]
+[node name="Dialogue" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Message" type="Label" parent="Layout/CoachBox"]
+[node name="Text" type="Label" parent="Layout/Columns/CoachColumn/CoachItems/Dialogue"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Controls" type="HBoxContainer" parent="Layout/CoachBox"]
+[node name="Buttons" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/Dialogue"]
 layout_mode = 2
 
-[node name="Proceed" type="Button" parent="Layout/CoachBox/Controls"]
-layout_mode = 2
-
-[node name="Reconsider" type="Button" parent="Layout/CoachBox/Controls"]
-layout_mode = 2
-
-[node name="CoachHelp" type="HBoxContainer" parent="Layout"]
+[node name="CoachHelp" type="HFlowContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Ask" type="Button" parent="Layout/CoachHelp"]
+[node name="Ask" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
-[node name="Hide" type="Button" parent="Layout/CoachHelp"]
+[node name="Hide" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
-[node name="CoachAdvice" type="Label" parent="Layout"]
+[node name="CoachAdvice" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="CoachNote" type="Label" parent="Layout"]
+[node name="CoachNote" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="DebriefPractice" type="VBoxContainer" parent="Layout"]
+[node name="DebriefPractice" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="QuizFeedback" type="Label" parent="Layout"]
+[node name="QuizFeedback" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="DialogueEntry" type="HFlowContainer" parent="Layout"]
+[node name="Aid" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
 visible = false
-layout_mode = 2
-
-[node name="Guided" type="Button" parent="Layout/DialogueEntry"]
-layout_mode = 2
-
-[node name="Abstich" type="Button" parent="Layout/DialogueEntry"]
-layout_mode = 2
-
-[node name="HandValue" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="Discard" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="Augen" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="Safety" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="AugenTarget" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="TrumpfRange" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="Standing" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="PartnerLead" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="NullExposure" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="PublicReading" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="FollowSuit" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="TrickNews" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="Trumpf" type="Button" parent="Layout/DialogueEntry"]
-visible = false
-layout_mode = 2
-
-[node name="CompareEntry" type="Button" parent="Layout"]
-visible = false
-layout_mode = 2
-
-[node name="Dialogue" type="VBoxContainer" parent="Layout"]
-visible = false
-layout_mode = 2
-
-[node name="Text" type="Label" parent="Layout/Dialogue"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Buttons" type="VBoxContainer" parent="Layout/Dialogue"]
+[node name="DialogueEntry" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 
-[node name="Scroll" type="ScrollContainer" parent="Layout"]
-custom_minimum_size = Vector2(0, 100)
+[node name="Guided" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
 layout_mode = 2
-size_flags_vertical = 3
 
-[node name="Actions" type="VBoxContainer" parent="Layout/Scroll"]
+[node name="Abstich" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+layout_mode = 2
+
+[node name="HandValue" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Discard" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Augen" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Safety" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="AugenTarget" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="TrumpfRange" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Standing" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="PartnerLead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="NullExposure" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="PublicReading" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="FollowSuit" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="TrickNews" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Trumpf" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="CompareEntry" type="Button" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Centre" type="VBoxContainer" parent="Layout/Columns"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="RecordingFiles" type="HBoxContainer" parent="Layout"]
+[node name="CentreScroll" type="ScrollContainer" parent="Layout/Columns/Centre"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CentreItems" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="GameStatus" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="CoachBasis" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="ModeNote" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Seats" type="HFlowContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 layout_mode = 2
 
-[node name="SaveRecording" type="Button" parent="Layout/RecordingFiles"]
+[node name="Cast" type="HBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
+unique_name_in_owner = true
 layout_mode = 2
 
-[node name="OpenRecording" type="Button" parent="Layout/RecordingFiles"]
+[node name="SeatInfo" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 0
+
+[node name="Trick" type="HBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Table" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="OpenCards" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Series" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="HandArea" type="VBoxContainer" parent="Layout/Columns/Centre"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Hand" type="HFlowContainer" parent="Layout/Columns/Centre/HandArea"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+
+[node name="Status" type="Label" parent="Layout/Columns/Centre/HandArea"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Actions" type="HFlowContainer" parent="Layout/Columns/Centre/HandArea"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+
+[node name="EndSeries" type="Button" parent="Layout/Columns/Centre/HandArea"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="SideColumn" type="ScrollContainer" parent="Layout/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SideItems" type="VBoxContainer" parent="Layout/Columns/SideColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LastTrickSection" type="FoldableContainer" parent="Layout/Columns/SideColumn/SideItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Layout/Columns/SideColumn/SideItems/LastTrickSection"]
+layout_mode = 2
+
+[node name="LastTrick" type="HBoxContainer" parent="Layout/Columns/SideColumn/SideItems/LastTrickSection/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LastTrickWinner" type="Label" parent="Layout/Columns/SideColumn/SideItems/LastTrickSection/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="AugenSection" type="FoldableContainer" parent="Layout/Columns/SideColumn/SideItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Layout/Columns/SideColumn/SideItems/AugenSection"]
+layout_mode = 2
+
+[node name="AugenReveal" type="Button" parent="Layout/Columns/SideColumn/SideItems/AugenSection/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Augen" type="Label" parent="Layout/Columns/SideColumn/SideItems/AugenSection/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="SheetSection" type="FoldableContainer" parent="Layout/Columns/SideColumn/SideItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Layout/Columns/SideColumn/SideItems/SheetSection"]
+layout_mode = 2
+
+[node name="SheetScroll" type="ScrollContainer" parent="Layout/Columns/SideColumn/SideItems/SheetSection/Box"]
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="Sheet" type="GridContainer" parent="Layout/Columns/SideColumn/SideItems/SheetSection/Box/SheetScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 10
+columns = 5
+
+[node name="SeedStatus" type="Label" parent="Layout/Columns/SideColumn/SideItems/SheetSection/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Settings" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Margin" type="MarginContainer" parent="Settings"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Box" type="VBoxContainer" parent="Settings/Margin"]
+layout_mode = 2
+
+[node name="SettingsTitle" type="Label" parent="Settings/Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SettingsScroll" type="ScrollContainer" parent="Settings/Margin/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SettingsItems" type="VBoxContainer" parent="Settings/Margin/Box/SettingsScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ScaleLabel" type="Label" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Scale" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Language" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Deck" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="KontraRe" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="OpenDisplay" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CountingAid" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Quiz" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CoachLevel" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CoachWarnings" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ShowFigures" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CoachFocus" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DebriefModel" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Retrieval" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RetrievalLevel" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SeriesKind" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SeriesGames" type="SpinBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ShowSeed" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Seed" type="LineEdit" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SeedError" type="Label" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Mode" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Engine" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Opponents" type="HBoxContainer" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Left" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems/Opponents"]
+layout_mode = 2
+
+[node name="Right" type="OptionButton" parent="Settings/Margin/Box/SettingsScroll/SettingsItems/Opponents"]
+layout_mode = 2
+
+[node name="SettingsClose" type="Button" parent="Settings/Margin/Box"]
+unique_name_in_owner = true
 layout_mode = 2
 
 [node name="RecordingFile" type="FileDialog" parent="."]
@@ -504,12 +682,6 @@ anchor_top = 1.0
 anchor_bottom = 1.0
 offset_top = -48.0
 offset_right = 160.0
-
-[node name="LearningButtons" type="HBoxContainer" parent="Layout"]
-layout_mode = 2
-
-[node name="Training" type="Button" parent="Layout/LearningButtons"]
-layout_mode = 2
 
 [node name="TrainingWindow" type="Window" parent="."]
 exclusive = true
