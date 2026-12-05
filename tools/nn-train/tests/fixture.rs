@@ -10,7 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nn_train::selfplay::{RECORD_FORMAT, RunSeed, Split, Table, TeacherProfile, play_deal};
-use nn_train::shards::{DATASET_FORMAT, read_manifest, read_shard, verify};
+use nn_train::shards::{
+    DATASET_FORMAT, LabelReport, read_manifest, read_shard, validate_labels, verify,
+};
 use skat_ai::Profile;
 
 /// The fixture's teacher: Strong as it was then, with analysed Kontra.
@@ -67,4 +69,24 @@ fn fixture_regenerates_identically() {
         let records = play_deal(RunSeed(0), FIXTURE_TEACHER, Table::Teacher, deal);
         assert_eq!(records, expected, "deal {deal}");
     }
+}
+
+/// A time-capped run leaves incomplete shards; label validation counts the
+/// complete ones instead of failing (#422).
+#[test]
+fn label_validation_leaves_out_incomplete_shards() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("nn-train-labels-incomplete");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    for entry in fs::read_dir(fixture()).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+    }
+    let all = validate_labels(&dir).unwrap();
+    fs::remove_file(dir.join("shard-00001.done")).unwrap();
+    let part = validate_labels(&dir).unwrap();
+    assert_eq!((all.incomplete_shards, part.incomplete_shards), (0, 1));
+    let labels = |r: &LabelReport| r.kinds.values().map(|k| k.0).sum::<u64>();
+    assert!(labels(&part) > 0 && labels(&part) < labels(&all));
+    fs::remove_dir_all(dir).unwrap();
 }

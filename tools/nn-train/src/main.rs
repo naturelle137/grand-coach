@@ -1309,6 +1309,7 @@ fn main() {
             let dir = args.get(1).expect("validate-labels DIR");
             match nn_train::shards::validate_labels(std::path::Path::new(dir)) {
                 Ok(r) => {
+                    println!("incomplete shards left out: {}", r.incomplete_shards);
                     for (kind, (n, same, differ)) in &r.kinds {
                         println!("{kind:?}: {n} labels, {same} equal to the rule, {differ} differ");
                     }
