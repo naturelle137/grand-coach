@@ -254,7 +254,8 @@ all matches of a deal share random numbers and differences are paired.
 Results are one tab-separated row per game, appended; a restart skips the
 games already written. A player spec ending in `+ak` lets the analysis or
 the model decide Kontra (`Profile::search_kontra`) instead of the rules of
-thumb.
+thumb. `kontra:<model>[@<level>]` lets the model decide only Kontra and Re
+([#422](#learned-kontrare-round-422)).
 
 ### Experimental versus Strong
 
@@ -736,6 +737,74 @@ integration and no full-game strength is claimed. Classic fallback and the
 outcome-label postponement remain. Job 3931 retains the data and model in its
 scratch directory.
 
+### Learned Kontra/Re round (#422)
+
+Measured 2026-12-05 on this PC (CPU only, 8 threads, nice 19; one bounded
+round authorised for #422). Generation, training and arena took 5.5 hours
+wall time. **Result: no-go. No model is integrated, Classic Kontra/Re stays
+in every engine.** Raw data: `grand-coach-data/training-data/T-9-14k/` and
+`grand-coach-data/studies/2026-12-05-kontra-422/` (predeclared protocol,
+logs, model).
+
+**Teacher and labels.** `nn-train generate DIR --teacher-kontra --seed 4220`
+(profile `strong-ak`: Strong with `search_kontra` on, source `8a9a67a5`,
+270-minute cap): 14,368 deals, 607,080 records, 96 incomplete analyses over
+all phases. `validate-labels`: no view leaks or illegal pairs, all pre-play
+labels equal the Classic rules, and complete analysed non-fallback labels
+have both classes in every deal split:
+
+| Split | Kontra yes / no | Re yes / no |
+|---|---:|---:|
+| train | 7,767 / 61 | 2,912 / 4,862 |
+| validation | 996 / 7 | 385 / 614 |
+| test | 1,004 / 5 | 362 / 643 |
+
+**Teacher assessment (D-40 still holds).** The teacher says Kontra on 9,780
+of 9,853 offers (99.3 %); the Classic rule on 951, all inside the teacher's.
+It predicts a 92.9 % defender win chance for its calls, but the defenders won
+31.4 % (binomial standard error 0.5, offers not fully independent). ISkO
+scores a lost game twice, so doubling needs about one lost game in three even
+before Re. Rescoring each of the 9,780 teacher-Kontra games at factor 1 (same
+cards played), doubling gave the declarer +31.4 game points per game on
+average: -16.5 without Re (6,121 games), +111.4 with Re (3,659 games; the
+declarer won 96.2 % of those). Games are teacher self-play, so this does not
+measure other opponents. Class coverage is therefore met, label quality is not.
+
+**Model.** `train --all-phases --hidden 384 --layers 4 --epochs 6 --patience 1
+--lr-decays 1 --seed 0` on this set alone, no class weights: 483,103 train
+rows, 888 s, best epoch 6, SHA-256
+`21e4955ee2419445c464c3c958a2ec2dbc8859d61dad8d85e7d1672af990a486`, local and
+unshipped. On the test split it says Kontra on 1,009 of 1,010 offers (agreement
+99.6 %, teacher 1,005) and Re on 343 of 1,005 (agreement 90.8 %, teacher 362).
+
+**Complete games.** One predeclared round, `calibrate validation
+kontra:MODEL@L L`: A lets the model decide only Kontra and Re
+(`LearnedKontra`: legal-masked policy, call above one half), Classic L decides
+everything else, B is Classic L. An unusable or missing model leaves the whole
+decision to Classic L. Six seat allocations per deal, Kontra/Re on.
+
+| Classic L | Deals (first index) | A − B per seat-game | 95 % interval | Kontra said per defender seat-game A / B | Re per Kontra faced A / B | A declarer points | B declarer points |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Strong (primary) | 600 (12000000) | -3.49 | [-5.42, -1.56] | 45.8 % (1,641/3,582) / 4.1 % (148/3,582) | 32.3 % (229/708) / 35.3 % (382/1,081) | 43.6 | 54.0 |
+| Easy (secondary) | 2000 (12100000) | +1.22 | [+0.89, +1.55] | 43.7 % (5,204/11,898) / 4.2 % (495/11,898) | 31.9 % (720/2,258) / 5.6 % (191/3,441) | 14.5 | 10.8 |
+
+Both sides bid, declared and won defender games alike (declarer win rate
+74.1 % / 74.7 % with Strong, 64.3 % each with Easy); the difference is in the
+doubled game points. Declarer points are per declarer game of 1,791 (Strong)
+and 5,949 (Easy). The Kontra rates count all defender seat-games, so declined
+and unoffered chances are not separated. Classic Easy also decides Re by a
+rule, Classic Strong by analysis, so the Easy gain mixes both calls and does
+not show which one helps.
+
+Suitability was predeclared as: label gate passed and the lower 95 % bound of
+A − B above -1.0 point per seat-game in both comparisons. The primary comparison fails, so the
+model is unsuitable although it gains against Easy: it would make Strong
+tables clearly weaker.
+The result concerns this teacher, recipe and rules; it does not show that no
+learned Kontra/Re can work. A further attempt would need a teacher whose
+Kontra values are not double-dummy estimates (for example outcome labels) and
+a new authorisation.
+
 ### Opt-in learned pre-play engine (#74)
 
 `OpponentEngine::PrePlay` ("Learned pre-play (experimental)" in the new-series
@@ -751,15 +820,14 @@ phase the file does not cover, a missing or corrupt file, or an unusable output
 falls back to the selected Classic level with a reported reason; without the
 file the table plays Classic.
 
-**Learned Kontra/Re is postponed; Kontra/Re stay with the Classic rule of thumb.** The retained teacher labels
+**Learned Kontra/Re is a no-go; Kontra/Re stay with the Classic rule of thumb**
+([the bounded round](#learned-kontrare-round-422)). Earlier evidence: the retained teacher labels
 are 99.46 % Kontra (6,854 of 6,891 offers), and this model chose Kontra in all
 1,987 test offers. A different W = 4, R = 2 candidate scored -22.09 versus
 -16.99 points per seat-game with learned versus rule-based Kontra/Re. The
 extreme labels are consistent with the double-dummy bias concern (D-40); the
 current-teacher pilot also lacks representative split coverage and its model is
-unsuitable. Neither candidate establishes a suitable learned Kontra/Re decision.
-Representative teacher assessment, suitable labels and complete-game evaluation
-remain necessary under the existing training and arena holds.
+unsuitable. Neither candidate established a suitable learned Kontra/Re decision.
 
 Behaviour is as measured in the sections above: -17.02 [-21.50, -12.54] points
 per seat-game against Strong, declarer win rate 68.7 % versus 86.7 %, no Hand

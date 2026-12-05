@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use burn::tensor::Device;
 use skat_ai::arena::{compare_with, play_with};
-use skat_ai::{BaselineOpponent, Level, NeuralOpponent, Opponent, Player, Profile};
+use skat_ai::{BaselineOpponent, LearnedKontra, Level, NeuralOpponent, Opponent, Player, Profile};
 use skat_core::{Action, Game, Phase, PlayerView, RuleConfig, Seat};
 use skat_nn::{
     ENCODER_VERSION, FIXTURE_HIDDEN, Fallback, ModelError, ModelHeader, NetShape, NeuralModel,
@@ -376,4 +376,59 @@ fn learned_kontra_and_re_mask_actions_and_fall_back_deterministically() {
         }
     }
     assert_eq!(seen, [true, true], "both decision types must be exercised");
+}
+
+/// #422: learned Kontra/Re changes nothing but the calls, stays legal and
+/// deterministic, and every unusable model leaves the Classic decision.
+#[test]
+fn learned_kontra_only_decides_calls_and_falls_back_to_classic() {
+    let classic = Opponent::new(Level::Easy, 5);
+    let bytes = fixture_model(11, Phases::ALL);
+    let healthy = LearnedKontra::new(model(&bytes), classic);
+    let uncovered = fixture_model(11, Phases::from_bits(1).unwrap());
+    let broken = [
+        (
+            LearnedKontra::new(Err(ModelError::Missing), classic),
+            Fallback::Model(ModelError::Missing),
+        ),
+        (
+            LearnedKontra::new(model(&uncovered), classic),
+            Fallback::UnsupportedPhase(Phase::Spiel),
+        ),
+    ];
+    let (mut calls, mut others) = (0, 0);
+    for seed in 0..60 {
+        let mut game = Game::new(seed, RULES);
+        while let Some(seat) = game.current_seat() {
+            let view = game.view(seat);
+            let offers = view
+                .legal_actions
+                .iter()
+                .any(|a| matches!(a, Action::Kontra | Action::Re));
+            let own = classic.decide(&view, None).unwrap();
+            let d = healthy.decide_explained(&view, None).unwrap();
+            assert!(view.legal_actions.contains(&d.decision.action));
+            assert_eq!(d, healthy.decide_explained(&view, None).unwrap());
+            assert_eq!(d.fallback, None);
+            assert_eq!(d.value.is_some(), offers);
+            if !offers {
+                assert_eq!(d.decision, own);
+                others += 1;
+            }
+            for (opponent, reason) in &broken {
+                let f = opponent.decide_explained(&view, None).unwrap();
+                assert_eq!(f.decision, own);
+                assert_eq!(f.fallback, offers.then(|| reason.clone()));
+            }
+            // Say every offered Kontra so that Re is reached too.
+            let action = if view.legal_actions.contains(&Action::Kontra) {
+                calls += 1;
+                Action::Kontra
+            } else {
+                BaselineOpponent.decide(&view).unwrap()
+            };
+            game.apply(action).unwrap();
+        }
+    }
+    assert!(calls > 0 && others > 0);
 }

@@ -11,10 +11,10 @@
 use std::sync::Arc;
 
 use skat_analysis::Cancel;
-use skat_core::PlayerView;
+use skat_core::{Action, PlayerView};
 use skat_nn::{Choice, Fallback, ModelError, NeuralModel, Phases};
 
-use crate::opponent::{KontraRule, kontra_rule};
+use crate::opponent::{KontraRule, is_kontra_choice, kontra_rule};
 use crate::{Decision, Opponent};
 
 /// Anything that decides for one seat from that seat's view. The arena
@@ -155,6 +155,97 @@ impl NeuralOpponent {
 }
 
 impl Player for NeuralOpponent {
+    fn decide(&self, view: &PlayerView, cancel: Option<&Cancel>) -> Option<Decision> {
+        self.decide_explained(view, cancel).map(|d| d.decision)
+    }
+}
+
+/// Learned Kontra and Re only (#422), for evaluation in complete games: the
+/// model decides whether to say Kontra or Re, `classic` decides everything
+/// else, including the card of a defender who does not say Kontra. The model
+/// says it if its legal-masked policy gives the call more than half of the
+/// probability. Without a usable model output the whole decision is
+/// `classic`'s, with the reason reported. No shipped engine uses this.
+#[derive(Clone, Debug)]
+pub struct LearnedKontra {
+    model: Result<Arc<NeuralModel>, ModelError>,
+    /// Decides everything but a learned call, and every fallback.
+    pub classic: Opponent,
+}
+
+impl LearnedKontra {
+    /// An opponent using `model` for Kontra and Re beside `classic`.
+    pub fn new(model: Result<Arc<NeuralModel>, ModelError>, classic: Opponent) -> LearnedKontra {
+        LearnedKontra { model, classic }
+    }
+
+    /// Decides for `view` and says whether the model or Classic chose;
+    /// `None` if it is not this seat's turn. `value` is set only when the
+    /// model decided a Kontra or Re choice.
+    pub fn decide_explained(
+        &self,
+        view: &PlayerView,
+        cancel: Option<&Cancel>,
+    ) -> Option<NeuralDecision> {
+        let legal = &view.legal_actions;
+        let call = [Action::Kontra, Action::Re]
+            .into_iter()
+            .find(|a| legal.contains(a));
+        let classic = |fallback| {
+            Some(NeuralDecision {
+                decision: self.classic.decide(view, cancel)?,
+                value: None,
+                fallback,
+            })
+        };
+        let Some(call) = call else {
+            return classic(None);
+        };
+        let evaluation = match &self.model {
+            Ok(model) => model.evaluate(view),
+            Err(e) => Err(Fallback::Model(e.clone())),
+        };
+        let e = match evaluation {
+            Ok(e) => e,
+            Err(reason) => return classic(Some(reason)),
+        };
+        let says = e.policy.iter().any(|&(a, p)| a == call && p > 0.5);
+        let decline = [Action::KeinKontra, Action::KeinRe]
+            .into_iter()
+            .find(|a| legal.contains(a));
+        let decision = match (says, decline) {
+            (true, _) => plain(call),
+            (false, Some(decline)) => plain(decline),
+            // Declining Kontra means playing a card.
+            (false, None) => {
+                let own = self.classic.decide(view, cancel)?;
+                if is_kontra_choice(own.action) {
+                    let mut cards = view.clone();
+                    cards.legal_actions.retain(|&a| !is_kontra_choice(a));
+                    self.classic.decide(&cards, cancel)?
+                } else {
+                    own
+                }
+            }
+        };
+        Some(NeuralDecision {
+            decision,
+            value: Some(e.value),
+            fallback: None,
+        })
+    }
+}
+
+/// A decision without an analysis.
+fn plain(action: Action) -> Decision {
+    Decision {
+        action,
+        status: None,
+        fallback: false,
+    }
+}
+
+impl Player for LearnedKontra {
     fn decide(&self, view: &PlayerView, cancel: Option<&Cancel>) -> Option<Decision> {
         self.decide_explained(view, cancel).map(|d| d.decision)
     }

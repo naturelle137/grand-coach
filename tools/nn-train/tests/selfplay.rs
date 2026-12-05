@@ -113,6 +113,30 @@ fn high_budget_teacher_uses_only_permitted_information() {
     assert_hidden_cards_do_not_change(high.profile, 1, 15);
 }
 
+/// The Kontra teacher (#422) is Strong plus analysed Kontra: every Kontra
+/// offer carries an analysis, from permitted information only.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn kontra_teacher_analyses_kontra_from_permitted_information() {
+    let teacher = TeacherProfile::STRONG_KONTRA;
+    assert_eq!(teacher.name, "strong-ak");
+    assert_eq!(
+        teacher.profile,
+        Profile {
+            search_kontra: true,
+            ..Level::Strong.profile()
+        }
+    );
+    assert!(!Level::Strong.profile().search_kontra);
+    let offers: Vec<_> = (0..4)
+        .flat_map(|d| play_deal(SEED, teacher.profile, Table::Teacher, d))
+        .filter(|r| r.view.legal_actions.contains(&Action::Kontra))
+        .collect();
+    assert!(!offers.is_empty());
+    assert!(offers.iter().all(|r| r.teacher.status.is_some()));
+    assert_hidden_cards_do_not_change(teacher.profile, 1, 15);
+}
+
 fn assert_hidden_cards_do_not_change(profile: Profile, deals: u64, min_checked: usize) {
     let mut checked = 0;
     for deal in 0..deals {
