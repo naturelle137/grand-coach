@@ -44,6 +44,43 @@ History (`learning-history.json`) lives outside the installation, in
 Back up before upgrading. Uninstalling keeps history and recordings; delete
 them separately to remove personal data.
 
+## Release evidence
+
+Published from commit `85d2be5cd27e0c80f19dd9a95b3c51c5e1858c81`:
+[RC packages 47529825535](https://github.com/naturelle137/grand-coach/actions/runs/47529825535) built and smoked both archives;
+[complete CI 47529823325](https://github.com/naturelle137/grand-coach/actions/runs/47529823325) passed `complete` on Ubuntu and
+Windows, `native`, both screenshot jobs and `ci-ok`.
+
+| Archive suffix | SHA-256 | Package smoke |
+|----------------|---------|---------------|
+| `x86_64-unknown-linux-gnu.tar.gz` | `65ec4a6f75d5c5693da0acfe35d245be8c6c6913779ec074ba3eaa5abb94cee4` | passed, also in the network-less container |
+| `x86_64-pc-windows-msvc.zip` | `9d017ac9c79dec4cef162a2d9aeeb7e74c0752be8b8e7ed7195d5e184f872e2f` | passed with the program-scoped firewall block |
+
+Visual coverage of the [release test plan](release-test-plan.md) sizes:
+
+- CI renders only the 1152×648 launch scene
+  ([Linux](screenshots/release-1.1.0/ci-linux-1152x648.png),
+  [Windows](screenshots/release-1.1.0/ci-windows-1152x648.png)), none of the
+  plan sizes.
+- Local Linux captures of the same commit (pinned Godot 4.5.1 with the project
+  sources and a debug extension, not the packaged binary; Xvfb, llvmpipe)
+  covered 1600 × 1000, 1280 × 820 and 960 × 640 in German and English, 125 % and
+  150 % scale at 960 × 640, the three card faces, held Augen, training and
+  history. Inspected samples:
+  [1600 × 1000](screenshots/release-1.1.0/de-1600x1000-top.png),
+  [1280 × 820](screenshots/release-1.1.0/en-1280x820-top.png),
+  [960 × 640](screenshots/release-1.1.0/de-960x640-hand.png),
+  [150 %](screenshots/release-1.1.0/en-960x640-scale150.png),
+  [held Augen](screenshots/release-1.1.0/en-augen-held.png),
+  [French, four colours](screenshots/release-1.1.0/de-deck-french4.png),
+  [French, two colours](screenshots/release-1.1.0/de-deck-french2.png),
+  [training](screenshots/release-1.1.0/en-training.png).
+- Windows was not rendered at the plan sizes, and no long-name case was set up
+  for the captures.
+- Cosmetic, not release-blocking: the seat column wraps narrowly in the
+  1152×648 bidding scene (strongest in English); at 960 × 640 with 150 % scale
+  the table needs horizontal scrolling; counts read "1 tricks" / "1 Stiche".
+
 ## Known limitations
 
 - **Screen readers are unverified.** The accessibility tree of the Godot app
