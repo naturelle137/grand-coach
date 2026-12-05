@@ -2975,6 +2975,7 @@ func check_sheet(table: Node, view: Dictionary) -> void:
 			assert(shown[2 * seat + 1].text == table.texts.tr_key("figure-" + key))
 			assert(table._player(1 + seat) == shown[2 * seat + 1].text)
 			assert(shown[2 * seat].texture != null)
+			assert(shown[2 * seat].stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
 
 # Drücken: two marked cards confirm exactly one legal Discard action, in both languages.
 func discard(table: Node, view: Dictionary, discards: Array) -> void:
