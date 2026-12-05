@@ -58,12 +58,10 @@ not independent reproduction of each choice or proof of its strategic quality.
 The extreme Kontra rate agrees with the known D-40 concern and does not justify
 shipping a model trained on these labels without separate assessment.
 
-Learned Kontra/Re is postponed: the retained labels are degenerate, the
-shipped candidate selects Kontra on every test offer, and the current-teacher
-pilot lacks representative split coverage and produced an unsuitable candidate.
-Representative teacher assessment, suitable labels and complete-game evaluation
-remain necessary under the existing training and arena holds. The experimental
-engine therefore does not yet provide a fully learned opponent.
+Learned Kontra/Re is a no-go ([#422 round](#analysed-kontra-teacher-round-422)):
+the shipped candidate selects Kontra on every test offer, and the bounded round
+with a representative analysed-Kontra teacher produced no suitable model. The
+experimental engine therefore does not provide a fully learned opponent.
 
 `validate-labels` reports Kontra and Re positive and negative labels, incomplete
 analyses, fallbacks and missing option lists separately for each deal split.
@@ -84,6 +82,19 @@ unsupported and non-finite models. These checks do not assess playing strength.
 These diagnostics expose coverage and teacher failures; they do not establish
 strategic quality or make the retained labels suitable for training. A representative
 independent assessment, including Re, remains necessary.
+
+## Analysed-Kontra teacher round (#422)
+
+2026-12-05, 14,368 deals of the `strong-ak` teacher (Strong with analysed
+Kontra): both Kontra and Re classes are present in every split (Kontra
+negatives 61 / 7 / 5), but the teacher says Kontra on 99.3 % of offers while
+the defenders win only 31.4 % of those games (D-40). The all-phase 4×384 model
+trained on them (SHA-256 `21e4955e…0a486`, local, unshipped) says Kontra on
+1,009 of 1,010 test offers. As the only Kontra/Re decision in
+complete games it scored -3.49 [-5.42, -1.56] points per seat-game against
+Classic Strong (600 deals) and +1.22 [+0.89, +1.55] against Classic Easy
+(2,000 deals). **No-go; not integrated.** Details and
+denominators: [ai.md](ai.md#learned-kontrare-round-422).
 
 ## First training run
 
@@ -109,8 +120,8 @@ against Strong's 86.6 %.
 
 ## Open before a production claim
 
-Rare classes (Hand, announcements), declarer strength, repeat seeds, validated
-Kontra/Re integration (#108), and weights licence and provenance in
+Rare classes (Hand, announcements), declarer strength, repeat seeds, a suitable
+learned Kontra/Re decision (#108, #422 no-go), and weights licence and provenance in
 [third-party](third-party.md) remain open. The Drücken outcome-label pilot and
 its limitations are recorded in [ai.md](ai.md#rare-pre-play-classes-and-the-learned-kontrare-head-74);
 no model has been trained on those labels.
