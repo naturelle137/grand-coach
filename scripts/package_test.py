@@ -19,7 +19,9 @@ class MeasurementTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("package_measure", Path(__file__).with_name("package-measure.py"))
         measure = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(measure)
+        # The driver reads /proc (Linux); this test also runs on Windows.
         with patch.object(measure.subprocess, "Popen") as popen, \
+                patch.object(measure, "loadavg", return_value="0"), \
                 patch.object(measure.time, "monotonic", side_effect=[0, 61]):
             process = popen.return_value
             process.poll.return_value = None
