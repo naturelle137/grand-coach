@@ -73,7 +73,7 @@ func _process(delta: float) -> void:
 		return
 	frames.append(delta * 1000.0)
 	if table.failed:
-		return _fail(table.get_node("Layout/Status").text)
+		return _fail(table.get_node("%Status").text)
 	if Time.get_ticks_msec() - started_msec > DEADLINE_MSEC:
 		return _fail("no game result within %d ms" % DEADLINE_MSEC)
 	var view: Dictionary = JSON.parse_string(table.app.view())
