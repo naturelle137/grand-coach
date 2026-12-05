@@ -26,7 +26,7 @@ mod rookie;
 pub use baseline::BaselineOpponent;
 pub use hybrid::{HybridDecision, HybridOpponent};
 pub use mephisto::Mephisto;
-pub use neural::{NeuralDecision, NeuralOpponent, Player};
+pub use neural::{LearnedKontra, NeuralDecision, NeuralOpponent, Player};
 pub use opponent::{
     Decision, ExperimentalOpponent, KontraRule, Level, Opponent, Profile, kontra_by_rules,
     kontra_rule,

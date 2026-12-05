@@ -378,6 +378,8 @@ pub type DoublingCounts = (u64, u64, u64, u64, u64);
 /// thumb ([`validate_labels`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LabelReport {
+    /// Missing or incomplete shards, left out of every count.
+    pub incomplete_shards: u64,
     /// Per pre-play kind: (labelled decisions, equal to the rule recomputed
     /// from the stored permitted view, differing).
     pub kinds: BTreeMap<DecisionKind, (u64, u64, u64)>,
@@ -400,7 +402,8 @@ pub struct LabelReport {
     pub categories_by_split: [[(u64, u64); 6]; 3],
 }
 
-/// Independent pre-play label validation (#74): every complete shard passes
+/// Independent pre-play label validation (#74): every complete shard (a
+/// time-capped run has incomplete ones) passes
 /// [`verify`]'s replay, then each Reizen, pickup, Drücken and Ansage label
 /// is compared with the decision the shared Classic rule of `skat-analysis`
 /// recomputes from the stored permitted view alone. Differing labels are
@@ -409,11 +412,17 @@ pub struct LabelReport {
 /// are counted separately against the Classic rule. Kontra/Re coverage and
 /// analysis diagnostics are reported by split; none establish strategic quality.
 pub fn validate_labels(dir: &Path) -> Result<LabelReport, ShardError> {
-    verify(dir)?;
+    let mut out = LabelReport {
+        incomplete_shards: verify(dir)?.incomplete,
+        ..LabelReport::default()
+    };
     let manifest = read_manifest(dir)?;
-    let mut out = LabelReport::default();
     for index in 0..manifest.shards() {
-        check_labels(&read_shard(dir, index)?, &mut out);
+        match read_shard(dir, index) {
+            Ok(records) => check_labels(&records, &mut out),
+            Err(ShardError::Incomplete) => {}
+            Err(e) => return Err(e),
+        }
     }
     Ok(out)
 }

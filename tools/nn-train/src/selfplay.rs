@@ -446,6 +446,18 @@ impl TeacherProfile {
         profile: Level::Strong.profile(),
     };
 
+    /// Strong whose analysis also decides Kontra
+    /// ([`Profile::search_kontra`], #422): the teacher of learned Kontra/Re
+    /// labels. Training-only; the public Strong level keeps the D-40 rules.
+    /// The double-dummy Kontra bias of D-40 applies to these labels.
+    pub const STRONG_KONTRA: TeacherProfile = TeacherProfile {
+        name: "strong-ak",
+        profile: Profile {
+            search_kontra: true,
+            ..Level::Strong.profile()
+        },
+    };
+
     /// Strong with `samples` hypothetical deals per analysis instead of
     /// Strong's 24 (#71). Training-only: the same permitted information and
     /// node limit, only less sampling noise. `None` for a count other than

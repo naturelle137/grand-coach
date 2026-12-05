@@ -12,7 +12,7 @@
 //! cargo run --locked --release -p nn-train -- generate OUT_DIR [--deals N]
 //!     [--shard-deals N] [--seed N] [--minutes N] [--max-mb N] [--cpus N]
 //!     [--workers N] [--search-backend cpu|profile|cpu-endgame|vulkan] [--rest-tricks 2|3|4]
-//!     [--teacher-samples 96|384]
+//!     [--teacher-samples 96|384] [--teacher-kontra]
 //!     [--table teacher|easy-mix|rookie-mix|medium-mix|level-mix]
 //! cargo run --locked --release -p nn-train -- outcome-druecken OUT.jsonl
 //!     [--deals N] [--first-deal N] [--samples N] [--seed N] [--model FILE]
@@ -380,6 +380,15 @@ fn generate(args: &[String]) {
             );
             TeacherProfile::high_budget(n).expect("--teacher-samples needs 96 or 384")
         }
+    };
+    let teacher = if args.iter().any(|a| a == "--teacher-kontra") {
+        assert!(
+            teacher.name == "strong",
+            "--teacher-kontra needs the default teacher and the cpu backend"
+        );
+        TeacherProfile::STRONG_KONTRA
+    } else {
+        teacher
     };
     let table_name = text_flag(args, "--table", "teacher");
     let table = Table::parse(table_name).unwrap_or_else(|| {
@@ -1300,6 +1309,7 @@ fn main() {
             let dir = args.get(1).expect("validate-labels DIR");
             match nn_train::shards::validate_labels(std::path::Path::new(dir)) {
                 Ok(r) => {
+                    println!("incomplete shards left out: {}", r.incomplete_shards);
                     for (kind, (n, same, differ)) in &r.kinds {
                         println!("{kind:?}: {n} labels, {same} equal to the rule, {differ} differ");
                     }
@@ -1418,7 +1428,7 @@ fn main() {
             eprintln!("       nn-train fixture SEED OUT_FILE");
             eprintln!(
                 "       nn-train generate OUT_DIR [--deals N] [--shard-deals N] [--seed N] \
-                 [--minutes N] [--max-mb N] [--cpus N] [--workers N] [--search-backend cpu|profile|cpu-endgame|vulkan] [--rest-tricks 2|3|4] [--teacher-samples 96|384] \
+                 [--minutes N] [--max-mb N] [--cpus N] [--workers N] [--search-backend cpu|profile|cpu-endgame|vulkan] [--rest-tricks 2|3|4] [--teacher-samples 96|384] [--teacher-kontra] \
                  [--table teacher|easy-mix|rookie-mix|medium-mix|level-mix]"
             );
             eprintln!(

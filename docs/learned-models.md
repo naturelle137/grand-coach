@@ -22,7 +22,7 @@ or unusable output triggers the configured Classic fallback.
 
 | Aspect | Supported in the package | Not supported |
 |--------|--------------------------|---------------|
-| Phases | Neural and Hybrid: card play; experimental PrePlay: Reizen, Hand/pickup, Drücken, Ansage and card play | PrePlay Kontra/Re use Classic rules; learned Kontra/Re remains open in [#422](https://github.com/naturelle137/grand-coach/issues/422) |
+| Phases | Neural and Hybrid: card play; experimental PrePlay: Reizen, Hand/pickup, Drücken, Ansage and card play | PrePlay Kontra/Re use Classic rules; learned Kontra/Re ended as a [no-go](ai.md#learned-kontrare-round-422) (#422) |
 | Engines | Neural, Hybrid and PrePlay (Easy, Medium, Strong), chosen per table | Rookie is Classic-only; Classic stays the default |
 | Runtime | Offline CPU inference from the acting seat's `PlayerView` | GPU, network, first-run download, model server |
 | Failure | Missing, corrupt, format/encoder-incompatible or disabled model: translated notice, Classic level of the seat plays on, user data unchanged | No partial or silent use of a rejected model |
@@ -55,7 +55,8 @@ No candidate passed the historical shipping acceptance; 4×896 is additionally e
 under D-63's per-file size limit. The current runtime selects one filename;
 additional weights need an explicit packaging and selection decision.
 
-No further training or arenas are authorised by this outcome. Original data,
+No further training or arenas are authorised by this outcome. The separately
+authorised [Kontra/Re round](#learned-kontrare) is spent. Original data,
 run logs and checkpoints remain outside git. Unresolved history, option-quality
 and learning-efficacy evidence remains open in #75/#93 and the neural epic.
 
@@ -141,6 +142,25 @@ using the [throughput procedure](ai.md#experimental-teacher-throughput).
 cargo run --locked --release -p nn-train -- generate DATA --deals 100 --table level-mix
 cargo run --locked --release -p nn-train -- verify DATA
 ```
+
+`--teacher-kontra` labels with `strong-ak`, Strong whose analysis also decides
+Kontra (training only; the public level keeps the D-40 rules). `verify` and
+`validate-labels` report and leave out the incomplete shards of a run stopped
+by a cap.
+
+## Learned Kontra/Re
+
+The bounded #422 round ended as a **no-go**: the analysed teacher says Kontra
+almost always and the model learns exactly that. Commands, in order:
+
+```sh
+cargo run --locked --release -p nn-train -- generate DATA --teacher-kontra --deals 100000 --minutes 270 --cpus 8 --workers 8
+cargo run --locked --release -p nn-train -- validate-labels DATA
+cargo run --locked --release -p nn-train -- train OUT DATA --all-phases --hidden 384 --layers 4 --epochs 6 --patience 1 --lr-decays 1
+cargo run --locked --release -p skat-ai --example calibrate -- validation kontra:OUT/model.gcnn@strong strong 600 8 12000000
+```
+
+Results and limits: [ai.md](ai.md#learned-kontrare-round-422).
 
 ## Higher-budget teacher (#71)
 
