@@ -160,6 +160,17 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "launch smoke"):
                 package.build_godot(export, export / "out", False, "rustc", "x86_64-unknown-linux-gnu")
 
+    def test_windows_export_runs_under_git_bash_not_the_wsl_stub(self):
+        self.assertEqual(package.bash_executable(False), "bash")
+        with tempfile.TemporaryDirectory() as directory:
+            git = Path(directory)
+            with patch.object(package, "run", return_value=str(git / "mingw64/libexec/git-core")):
+                with self.assertRaisesRegex(ValueError, "Git Bash not found"):
+                    package.bash_executable(True)
+                (git / "bin").mkdir()
+                (git / "bin/bash.exe").write_bytes(b"x")
+                self.assertEqual(package.bash_executable(True), str(git / "bin/bash.exe"))
+
     def test_godot_archive_marks_only_executables(self):
         files = {"grand-coach.x86_64": b"x", "LICENSE": b"y"}
         with tempfile.TemporaryDirectory() as directory:

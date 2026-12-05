@@ -57,9 +57,11 @@ mod tests {
             resolve(env(&[("HOME", "/h")]), false),
             p("/h/.local/share/grand-coach")
         );
+        // "/d" lacks a drive, so Windows does not consider it absolute.
+        let absolute = if cfg!(windows) { "C:/d" } else { "/d" };
         assert_eq!(
-            resolve(env(&[("XDG_DATA_HOME", "/d"), ("HOME", "/h")]), false),
-            p("/d/grand-coach")
+            resolve(env(&[("XDG_DATA_HOME", absolute), ("HOME", "/h")]), false),
+            p(&format!("{absolute}/grand-coach"))
         );
         assert_eq!(
             resolve(env(&[("XDG_DATA_HOME", "rel"), ("HOME", "/h")]), false),
