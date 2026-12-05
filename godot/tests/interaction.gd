@@ -587,6 +587,10 @@ func localization() -> void:
 		var one: String = texts.tr_key("coach-lesson-remaining-trumpf-own", {"count": 1, "cards": "Kreuz-Bube"})
 		assert(zero != one and "Kreuz-Bube" in one and not "->" in one)
 		assert(not "Kreuz-Bube" in zero)
+		var counts: Array = ["0 Karten, 0 Stiche", "1 Karte, 1 Stich", "2 Karten, 2 Stiche"] if lang == "de" \
+			else ["0 cards, 0 tricks", "1 card, 1 trick", "2 cards, 2 tricks"]
+		for n in range(3):
+			assert(texts.tr_key("label-cards-tricks", {"cards": n, "tricks": n}) == counts[n])
 	assert(not texts.load_language("fr"))
 	assert(texts.language == "en")
 
