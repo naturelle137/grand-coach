@@ -1088,7 +1088,7 @@ dependencies = [
 
 [[package]]
 name = "cardgen"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "cc"
@@ -3129,7 +3129,7 @@ dependencies = [
 
 [[package]]
 name = "gui-godot"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fluent-bundle",
  "godot",
@@ -4167,7 +4167,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nn-train"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "burn",
  "bytemuck",
@@ -4218,7 +4218,7 @@ checksum = "0676bb32a98c1a483ce53e500a81ad9c3d5b3f7c920c28c24e9cb0980d0b5bc8"
 
 [[package]]
 name = "notices"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde_json",
 ]
@@ -4739,7 +4739,7 @@ dependencies = [
 
 [[package]]
 name = "portraitgen"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "potential_utf"
@@ -5620,7 +5620,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skat-ai"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "burn",
  "rand_chacha 0.10.0",
@@ -5632,7 +5632,7 @@ dependencies = [
 
 [[package]]
 name = "skat-analysis"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "rand_chacha 0.10.0",
  "serde",
@@ -5643,7 +5643,7 @@ dependencies = [
 
 [[package]]
 name = "skat-app"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "rand_chacha 0.10.0",
  "serde",
@@ -5657,7 +5657,7 @@ dependencies = [
 
 [[package]]
 name = "skat-coach"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "skat-analysis",
@@ -5666,7 +5666,7 @@ dependencies = [
 
 [[package]]
 name = "skat-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "rand_chacha 0.10.0",
  "serde",
@@ -5675,7 +5675,7 @@ dependencies = [
 
 [[package]]
 name = "skat-nn"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "burn",
  "rand_chacha 0.10.0",
