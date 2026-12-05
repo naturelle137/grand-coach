@@ -397,7 +397,7 @@ inspect actual results, including any model-assisted screenshot findings.
 Platform smoke checks exercise launch, a series through to the score sheet,
 languages and card faces.
 
-## Release 1.0 validation
+## Release validation
 
 Once release features and packages are ready, agents execute the required
 functional, package and visual checks in the [release test plan](release-test-plan.md),

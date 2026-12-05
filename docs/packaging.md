@@ -1,6 +1,6 @@
 # Portable packages
 
-The workspace version is 1.0.0. Archive names include the source commit and
+The workspace version is 1.1.0. Archive names include the source commit and
 native target. Building a package does not create a release, tag, installer,
 updater or network service and requires no administrator access. Published
 packages must pass the release checks on their exact source commit.

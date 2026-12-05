@@ -42,7 +42,10 @@ Zielsystem, mit Build und Headless-Tests in CI. Der interaktive Test auf Windows
 
 ### Installation
 
-*Noch offen. Es gibt noch keine Releases.* Stand und bekannte Grenzen des 1.0-Kandidaten: [Release Notes](docs/release-notes.md).
+Unsignierte portable Archive für Linux und Windows stehen unter
+[Releases](https://github.com/naturelle137/grand-coach/releases); Installation:
+[docs/packaging.md](docs/packaging.md#install-launch-upgrade-and-remove).
+Stand und bekannte Grenzen: [Release Notes](docs/release-notes.md).
 
 ### Aus dem Quellcode bauen
 
@@ -123,12 +126,15 @@ replays and training mode are planned. [Project status](docs/roadmap.md) ·
 
 ### Requirements
 
-Linux (Wayland or X11) with OpenGL or EGL; Windows 11 is the second target
-platform. CI covers Windows builds and headless tests. Interactive Windows 11 testing is pending.
+Linux (Wayland or X11) with Vulkan or OpenGL (Godot 4.5); Windows 11 is the
+second target platform. CI covers Windows builds and headless tests. Interactive Windows 11 testing is pending.
 
 ### Installation
 
-*To be defined. No releases yet.* Status and known limitations of the 1.0 candidate: [release notes](docs/release-notes.md).
+Unsigned portable archives for Linux and Windows are on the
+[releases page](https://github.com/naturelle137/grand-coach/releases); see
+[installation](docs/packaging.md#install-launch-upgrade-and-remove). Status and
+known limitations: [release notes](docs/release-notes.md).
 
 ### Building from source
 
