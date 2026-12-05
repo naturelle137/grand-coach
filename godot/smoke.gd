@@ -52,6 +52,9 @@ func _capture(path: String) -> void:
 	set_process(false)
 	if DisplayServer.get_name() == "headless":
 		return _fail("capture needs a rendering display server")
+	# Render the capture contract even when Windows clamps the physical window.
+	get_window().content_scale_size = Vector2i(1152, 648)
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	for _frame in range(30):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw

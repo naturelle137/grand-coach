@@ -369,7 +369,9 @@ was removed with egui (#524). Frontend changes are checked in Godot:
   `scripts/godot-capture.sh`: the exported app starts non-headless in software
   rendering (compatibility OpenGL on Xvfb and Mesa llvmpipe on Linux; the pinned Mesa llvmpipe of
   `package-rc.yml`, then Direct3D 12 WARP if OpenGL fails, kept out of the export, on Windows), draws the launch
-  scene and saves `$NATIVE_RENDER_DIR/launch.png`. `scripts/png-check.py` fails
+  scene into a fixed 1152×648 viewport, even if Windows limits the physical
+  window to its runner display, and saves `$NATIVE_RENDER_DIR/launch.png`.
+  `scripts/png-check.py` fails
   a missing, wrong-sized (1152x648) or blank image; `scripts/ci/test_route.py`
   tests these failures.
 - `implement-issue.yml` still embeds screenshots an agent wrote to its
