@@ -276,7 +276,7 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="DialogueEntry" type="HBoxContainer" parent="Layout"]
+[node name="DialogueEntry" type="HFlowContainer" parent="Layout"]
 visible = false
 layout_mode = 2
 
@@ -284,6 +284,62 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="Abstich" type="Button" parent="Layout/DialogueEntry"]
+layout_mode = 2
+
+[node name="HandValue" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Discard" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Augen" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Safety" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="AugenTarget" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="TrumpfRange" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Standing" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="PartnerLead" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="NullExposure" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="PublicReading" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="FollowSuit" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="TrickNews" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="Trumpf" type="Button" parent="Layout/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="CompareEntry" type="Button" parent="Layout"]
+visible = false
 layout_mode = 2
 
 [node name="Dialogue" type="VBoxContainer" parent="Layout"]
@@ -402,6 +458,9 @@ autowrap_mode = 2
 [node name="Situation" type="VBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 
+[node name="Question" type="VBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
+
 [node name="ReviewTitle" type="Label" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 
@@ -455,7 +514,7 @@ layout_mode = 2
 [node name="TrainingWindow" type="Window" parent="."]
 exclusive = true
 title = "Counting training"
-size = Vector2i(760, 560)
+size = Vector2i(880, 560)
 visible = false
 
 [node name="Content" type="VBoxContainer" parent="TrainingWindow"]

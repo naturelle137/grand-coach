@@ -26,8 +26,32 @@
 //! and conservative persisted exposure. Format 5 adds reserved validation
 //! metadata and explicit unclear/stop outcomes. Format 6 adds separate explicit
 //! live Abstich observations; format 7 adds the classified moments of
-//! reviewed recordings ([`crate::StrategicReview`]); the next save writes
-//! version 7.
+//! reviewed recordings ([`crate::StrategicReview`]); format 8 adds the
+//! observation responses of catalogue sessions ([`crate::ObservationEntry`]),
+//! stored apart from the answers; format 9 adds the partner-overtake kind of live
+//! observations; format 10 adds the observation responses of live questions
+//! ([`crate::LiveObservationEntry`]); format 11 adds the next-lead kind of live
+//! questions; format 12 adds the Null overtaking kind; format 13 adds the Null
+//! defender stay-under kind; format 14 adds the Augen balance kind; format 15 adds
+//! the fresh-position answers ([`crate::FreshEntry`]), kept apart from the
+//! catalogue entries; format 16 adds the Null suit-exposure kind of live
+//! questions (fresh positions of the opposing-Trumpf, higher-Trumpf,
+//! Augen-target and Trumpf-range themes appear from this version on, each
+//! naming its family); format 17 adds fresh positions of the Null overtaking,
+//! partner overtaking, Augen balance, next lead and Drücken themes; format 18
+//! adds the declarer trick-safety kind; format 19 adds fresh positions of the
+//! Null defender, Null suit-exposure, trick-news and follow-suit themes; format
+//! 20 adds fresh positions of the public-reading, trick-safety and partner-lead
+//! themes; format 21 adds the live Augen-target kind; format 22 adds the
+//! public-reading kind of live questions; format 23 adds the live Trumpf-range
+//! kind; format 24 adds the declarer's Trumpf-lead kind; format 25 adds the live
+//! follow-suit kind; format 26 adds the declarer's higher-Trumpf kind; format 27
+//! adds the partner-lead kind; format 28 adds the live trick-news kind; format
+//! 29 adds the live Spitzen and game-value kind of the learner's Reizen decision;
+//! format 30 adds fresh positions of the remaining-Trumpf and proven-void
+//! themes; format 31 adds the live discard kind of the learner's Drücken
+//! decision and format 32 fresh positions of the hand-structure and game-value
+//! themes (older files migrate unchanged); the next save writes version 32.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -40,15 +64,69 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use skat_analysis::counting::QuestionKind;
 
+use crate::LiveKind;
+use crate::practice_catalogue::PracticeFamily;
 use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent};
 
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 7;
+pub const LEARNING_FORMAT: u32 = 32;
 
-/// Format versions this build reads: 1 through 6 (migrated), and 7.
-pub const LEARNING_FORMATS_READ: [u32; 7] = [1, 2, 3, 4, 5, 6, LEARNING_FORMAT];
+/// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
+/// older ones migrated.
+pub const LEARNING_FORMATS_READ: [u32; LEARNING_FORMAT as usize] = {
+    let mut formats = [0; LEARNING_FORMAT as usize];
+    let mut i = 0;
+    while i < formats.len() {
+        formats[i] = i as u32 + 1;
+        i += 1;
+    }
+    formats
+};
+
+/// First format that may hold a live question of `kind`. A new kind adds its
+/// row here and raises [`LEARNING_FORMAT`].
+const fn first_live_format(kind: LiveKind) -> u32 {
+    use LiveKind as K;
+    match kind {
+        K::Abstich => 6,
+        K::Overtake => 9,
+        K::NextLead => 11,
+        K::NullOvertake => 12,
+        K::NullStay => 13,
+        K::AugenBalance => 14,
+        K::NullExposure => 16,
+        K::TrickSafety => 18,
+        K::AugenTarget => 21,
+        K::PublicReading => 22,
+        K::TrumpfRange => 23,
+        K::TrumpfLeft => 24,
+        K::FollowSuit => 25,
+        K::TrumpfStanding => 26,
+        K::PartnerLead => 27,
+        K::TrickNews => 28,
+        K::HandValue => 29,
+        K::Discard => 31,
+    }
+}
+
+/// First format that may hold a fresh position of `family`. Families without
+/// fresh positions are refused by the entry check in every format.
+const fn first_fresh_format(family: PracticeFamily) -> u32 {
+    use PracticeFamily as F;
+    match family {
+        F::SideCardVulnerability => 15,
+        F::OpposingTrumpf | F::TrumpfStanding | F::AugenTarget | F::TrumpfRange => 16,
+        F::NullOvertaking | F::PartnerOvertaking | F::AugenBalance | F::NextLead | F::Druecken => {
+            17
+        }
+        F::NullDefender | F::NullExposure | F::TrickNews | F::FollowSuit => 19,
+        F::PublicReading | F::TrickSafety | F::PartnerLead => 20,
+        F::RemainingTrumpf | F::ProvenVoid => 30,
+        F::HandStructure | F::GameValue => 32,
+    }
+}
 
 /// Most events one history holds. Further events are refused, never
 /// replacing older ones; [`LearningSummary::full`] reports it.
@@ -154,6 +232,8 @@ pub enum LearningError {
     InvalidProvenance,
     /// The history is full; nothing was recorded.
     Full,
+    /// No fresh position was found; nothing was recorded.
+    NoFreshPosition,
 }
 
 /// The store. Plain data; file access is in [`LearningHistory::open_local`]
@@ -165,10 +245,16 @@ pub struct LearningHistory {
     pub(crate) live_abstich: Vec<crate::LiveAbstichEntry>,
     #[serde(default)]
     pub(crate) strategic: Vec<crate::StrategicReview>,
+    #[serde(default)]
+    pub(crate) observations: Vec<crate::training::ObservationEntry>,
+    #[serde(default)]
+    pub(crate) live_observations: Vec<crate::LiveObservationEntry>,
     #[serde(skip)]
     pub(crate) live_keys: HashMap<(AttemptId, crate::LiveAbstichId), usize>,
     #[serde(default)]
     pub(crate) focus: Vec<crate::training::FocusEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) fresh: Vec<crate::training::FreshEntry>,
     #[serde(default)]
     pub(crate) exposure_complete: bool,
     /// Next attempt ID; survives [`LearningHistory::reset`].
@@ -276,8 +362,11 @@ impl LearningHistory {
             format: LEARNING_FORMAT,
             live_abstich: Vec::new(),
             strategic: Vec::new(),
+            observations: Vec::new(),
+            live_observations: Vec::new(),
             live_keys: HashMap::new(),
             focus: Vec::new(),
+            fresh: Vec::new(),
             exposure_complete: true,
             next_attempt: 1,
             attempts: Vec::new(),
@@ -354,15 +443,24 @@ impl LearningHistory {
 
     /// Events, focus, live and strategic entries together (the shared cap).
     pub(crate) fn total_stored(&self) -> usize {
-        self.events.len() + self.focus.len() + self.live_abstich.len() + self.strategic.len()
+        self.events.len()
+            + self.focus.len()
+            + self.fresh.len()
+            + self.live_abstich.len()
+            + self.strategic.len()
+            + self.observations.len()
+            + self.live_observations.len()
     }
 
     /// Deliberately forgets every attempt and event. The attempt counter is
     /// kept, so no identity issued before is ever issued again.
     pub fn reset(&mut self) {
         self.focus.clear();
+        self.fresh.clear();
         self.live_abstich.clear();
         self.strategic.clear();
+        self.observations.clear();
+        self.live_observations.clear();
         self.live_keys.clear();
         self.exposure_complete = false;
         self.attempts.clear();
@@ -394,10 +492,24 @@ impl LearningHistory {
     /// [`LearningError::InvalidProvenance`]. Format 1 knows no training:
     /// training content in it is [`LearningError::InvalidContext`].
     pub(crate) fn validate(&mut self) -> Result<(), LearningError> {
-        if self.format < 7 && !self.strategic.is_empty() {
+        if self.format < 10 && !self.live_observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
-        if self.format < 6 && !self.live_abstich.is_empty() {
+        if self
+            .live_abstich
+            .iter()
+            .any(|e| self.format < first_live_format(e.observation.id.kind))
+            || self
+                .fresh
+                .iter()
+                .any(|e| self.format < first_fresh_format(e.source.family))
+        {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 8 && !self.observations.is_empty() {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 7 && !self.strategic.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 4 && (!self.focus.is_empty() || self.exposure_complete) {
@@ -438,7 +550,7 @@ impl LearningHistory {
                 self.exposure_complete = false;
                 self.format = LEARNING_FORMAT;
             }
-            5 | 6 => {
+            5..LEARNING_FORMAT => {
                 self.format = LEARNING_FORMAT;
             }
             LEARNING_FORMAT => {}
@@ -471,8 +583,11 @@ impl LearningHistory {
             }
         }
         self.validate_focus()?;
+        self.validate_fresh()?;
         self.validate_live_abstich()?;
         self.validate_strategic()?;
+        self.validate_observations()?;
+        self.validate_live_observations()?;
         self.keys = keys;
         self.lessons = lessons;
         self.refused = false;
@@ -574,12 +689,60 @@ impl LearningHistory {
             });
         }
         used.extend(self.focus.iter().map(|e| e.attempt));
+        used.extend(self.fresh.iter().map(|e| e.entry.attempt));
         let observations = match totals.opportunities {
             0 => Observations::None,
             n if n < LIMITED_OBSERVATIONS => Observations::Limited,
             _ => Observations::Several,
         };
         LearningSummary {
+            observation_responses: self.observation_counts(),
+            live_observation_responses: self.live_observation_counts(crate::LiveKind::Abstich),
+            overtake_observation_responses: self.live_observation_counts(crate::LiveKind::Overtake),
+            next_lead_observation_responses: self
+                .live_observation_counts(crate::LiveKind::NextLead),
+            live_next_lead: self.live_next_lead_summary().map(|r| r.1),
+            null_overtake_observation_responses: self
+                .live_observation_counts(crate::LiveKind::NullOvertake),
+            live_null_overtake: self.live_null_overtake_summary().map(|r| r.1),
+            live_augen_balance: self.live_augen_balance_summary().map(|r| r.1),
+            live_trumpf_left: self.live_trumpf_left_summary().map(|r| r.1),
+            live_partner_lead: self.live_partner_lead_summary().map(|r| r.1),
+            null_stay_observation_responses: self
+                .live_observation_counts(crate::LiveKind::NullStay),
+            live_null_stay: self.live_null_stay_summary().map(|r| r.1),
+            trick_safety_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrickSafety),
+            live_trick_safety: self.live_trick_safety_summary().map(|r| r.1),
+            partner_lead_observation_responses: self
+                .live_observation_counts(crate::LiveKind::PartnerLead),
+            null_exposure_observation_responses: self
+                .live_observation_counts(crate::LiveKind::NullExposure),
+            trumpf_standing_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrumpfStanding),
+            trumpf_left_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrumpfLeft),
+            trumpf_range_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrumpfRange),
+            public_reading_observation_responses: self
+                .live_observation_counts(crate::LiveKind::PublicReading),
+            follow_suit_observation_responses: self
+                .live_observation_counts(crate::LiveKind::FollowSuit),
+            trick_news_observation_responses: self
+                .live_observation_counts(crate::LiveKind::TrickNews),
+            augen_balance_observation_responses: self
+                .live_observation_counts(crate::LiveKind::AugenBalance),
+            augen_target_observation_responses: self
+                .live_observation_counts(crate::LiveKind::AugenTarget),
+            live_null_exposure: self.live_null_exposure_summary().map(|r| r.1),
+            live_augen_target: self.live_augen_target_summary().map(|r| r.1),
+            live_public_reading: self.live_public_reading_summary().map(|r| r.1),
+            live_trumpf_standing: self.live_trumpf_standing_summary().map(|r| r.1),
+            live_hand_value: self.live_hand_value_summary().map(|r| r.1),
+            live_discard: self.live_discard_summary().map(|r| r.1),
+            live_trumpf_range: self.live_trumpf_range_summary().map(|r| r.1),
+            live_follow_suit: self.live_follow_suit_summary().map(|r| r.1),
+            live_trick_news: self.live_trick_news_summary().map(|r| r.1),
             rows,
             totals,
             responses,
@@ -850,6 +1013,121 @@ pub enum Observations {
 /// The overview of a history. Descriptive only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LearningSummary {
+    /// Observation responses of catalogue sessions (own row; counts only).
+    #[serde(default)]
+    pub observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Abstich questions (own counts, #546).
+    #[serde(default)]
+    pub live_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live partner-overtaking questions (#546).
+    #[serde(default)]
+    pub overtake_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live next-lead questions (#556).
+    #[serde(default)]
+    pub next_lead_observation_responses: crate::training::ObservationCounts,
+    /// Live next-lead answers: unaided, then assisted; own denominators,
+    /// counts only (#556).
+    #[serde(default)]
+    pub live_next_lead: [crate::MechanismCounts; 2],
+    /// Observation responses of live Null overtaking questions (#557).
+    #[serde(default)]
+    pub null_overtake_observation_responses: crate::training::ObservationCounts,
+    /// Live Null overtaking answers: unaided, then assisted; own
+    /// denominators, counts only (#557).
+    #[serde(default)]
+    pub live_null_overtake: [crate::MechanismCounts; 2],
+    /// Live Augen balance answers: unaided, then assisted; own denominators,
+    /// counts only (#569).
+    #[serde(default)]
+    pub live_augen_balance: [crate::MechanismCounts; 2],
+    /// Live Trumpf-lead answers: unaided, then assisted; own denominators,
+    /// counts only (#577).
+    #[serde(default)]
+    pub live_trumpf_left: [crate::MechanismCounts; 2],
+    /// Live partner-lead answers: unaided, then assisted; own denominators,
+    /// counts only (#657).
+    #[serde(default)]
+    pub live_partner_lead: [crate::MechanismCounts; 2],
+    /// Observation responses of live Null defender stay-under questions (#568).
+    #[serde(default)]
+    pub null_stay_observation_responses: crate::training::ObservationCounts,
+    /// Live Null defender stay-under answers: unaided, then assisted; own
+    /// denominators, counts only (#568).
+    #[serde(default)]
+    pub live_null_stay: [crate::MechanismCounts; 2],
+    /// Observation responses of live declarer trick-safety questions (#656).
+    #[serde(default)]
+    pub trick_safety_observation_responses: crate::training::ObservationCounts,
+    /// Live declarer trick-safety answers: unaided, then assisted; own
+    /// denominators, counts only (#656).
+    #[serde(default)]
+    pub live_trick_safety: [crate::MechanismCounts; 2],
+    /// Observation responses of live partner-lead questions (#692).
+    #[serde(default)]
+    pub partner_lead_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Null suit-exposure questions (#692).
+    #[serde(default)]
+    pub null_exposure_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live declarer higher-Trumpf questions (#690).
+    #[serde(default)]
+    pub trumpf_standing_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live declarer Trumpf-lead questions (#690).
+    #[serde(default)]
+    pub trumpf_left_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live defender Trumpf-range questions (#690).
+    #[serde(default)]
+    pub trumpf_range_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live public-reading questions (#691).
+    #[serde(default)]
+    pub public_reading_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live follow-suit questions (#691).
+    #[serde(default)]
+    pub follow_suit_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live trick-news questions (#691).
+    #[serde(default)]
+    pub trick_news_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Augen balance questions (#693).
+    #[serde(default)]
+    pub augen_balance_observation_responses: crate::training::ObservationCounts,
+    /// Observation responses of live Augen target questions (#693).
+    #[serde(default)]
+    pub augen_target_observation_responses: crate::training::ObservationCounts,
+    /// Live public-reading answers: unaided, then assisted; own denominators,
+    /// counts only (#669).
+    #[serde(default)]
+    pub live_public_reading: [crate::MechanismCounts; 2],
+    /// Live declarer higher-Trumpf answers: unaided, then assisted; own
+    /// denominators, counts only (#666).
+    #[serde(default)]
+    pub live_trumpf_standing: [crate::MechanismCounts; 2],
+    /// Live Spitzen and game-value answers at Reizen: unaided, then assisted;
+    /// own denominators, counts only (#676).
+    #[serde(default)]
+    pub live_hand_value: [crate::MechanismCounts; 2],
+    /// Live discard answers at Drücken: unaided, then assisted; own
+    /// denominators, counts only (#677).
+    #[serde(default)]
+    pub live_discard: [crate::MechanismCounts; 2],
+    /// Live Null suit-exposure answers: unaided, then assisted; own
+    /// denominators, counts only (#658).
+    #[serde(default)]
+    pub live_null_exposure: [crate::MechanismCounts; 2],
+    /// Live Augen-target answers: unaided, then assisted; own denominators,
+    /// counts only (#667).
+    #[serde(default)]
+    pub live_augen_target: [crate::MechanismCounts; 2],
+    /// Live Trumpf-range answers: unaided, then assisted; own denominators,
+    /// counts only (#668).
+    #[serde(default)]
+    pub live_trumpf_range: [crate::MechanismCounts; 2],
+    /// Live follow-suit answers: unaided, then assisted; own denominators,
+    /// counts only (#586).
+    #[serde(default)]
+    pub live_follow_suit: [crate::MechanismCounts; 2],
+    /// Live trick-news answers: unaided, then assisted; own denominators,
+    /// counts only (#680).
+    #[serde(default)]
+    pub live_trick_news: [crate::MechanismCounts; 2],
     /// Rows with observations, ordered by topic, then context.
     pub rows: Vec<LearningRow>,
     /// All rows together.

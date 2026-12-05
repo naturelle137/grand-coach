@@ -243,6 +243,8 @@ fn side_ace_pair_follows_original_cases_and_requires_response() {
     for (id, answer) in [
         ("side-card.trumpf-risk", R::Possible),
         ("side-card.trumpf-accounted", R::Absent),
+        ("side-card.transfer-risk", R::Possible),
+        ("side-card.transfer-accounted", R::Absent),
     ] {
         let view = s.focus_view().unwrap();
         assert_eq!(view.entry.task.id, id);

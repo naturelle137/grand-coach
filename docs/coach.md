@@ -21,6 +21,11 @@ tests all relevant hidden-card constraints jointly. A mechanism can be
 possible or certain. The legal opportunity alone does not establish the
 player's intention or the cause of a score difference.
 
+The shared analysis also holds an exact Null question, not yet a coach
+concept: whether a later defender can take the declarer's winning card
+(`null_overtake`; every, some or no hidden distribution). It states the
+defenders' ability to win with a legal play, not their choice.
+
 ## Pre-play lessons (D-57)
 
 `hand-structure` describes own Trumpf, Buben and Spitzen at the first

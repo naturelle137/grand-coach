@@ -10,6 +10,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,7 +69,7 @@ class Routing(unittest.TestCase):
 
     def test_representative_changes(self):
         for path in (
-            "crates/skat-core/src/lib.rs", "crates/gui-egui/src/lib.rs",
+            "crates/skat-core/src/lib.rs", "godot/main.gd", "crates/gui-godot/src/lib.rs", "crates/skat-app/src/lib.rs",
             "Cargo.toml", "Cargo.lock", "crates/skat-core/build.rs",
             ".cargo/config.toml", "rust-toolchain.toml", "assets/model.bin",
             "scripts/helper.py", ".githooks/pre-push", ".github/workflows/other.yml",
@@ -80,7 +81,7 @@ class Routing(unittest.TestCase):
                 self.git("commit", "-qm", path)
                 route = self.route()
                 self.assertEqual(route["code"], "true")
-                if path.startswith(("crates/gui-egui/", "assets/")):
+                if path.startswith(("godot/", "crates/gui-godot/", "crates/skat-app/", "assets/")):
                     self.assertEqual(route["gui"], "true")
                 self.base = self.git("rev-parse", "HEAD").strip()
 
@@ -215,6 +216,43 @@ class LaunchCapture(unittest.TestCase):
             env={**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "IMAGE": str(self.dir / "image.png")},
         )
         return result, out
+
+    @unittest.skipUnless(os.uname().sysname == "Linux", "mock Windows tools on Linux")
+    def test_windows_fallback_requires_a_valid_capture(self):
+        # Exercise Windows orchestration without downloading Mesa or running Windows.
+        for name, body in {
+            "uname": "echo MINGW64_NT",
+            "cygpath": 'echo "$2"',
+            "curl": "exit 0",
+            "sha256sum": "cat >/dev/null",
+            "7z": ('for a; do case $a in -o*) dest="${a#-o}";; esac; done\n'
+                   'mkdir -p "$dest/x64"; touch "$dest/x64/opengl32.dll" "$dest/x64/libgallium_wgl.dll"'),
+        }.items():
+            tool = self.dir / "bin" / name
+            tool.write_text("#!/bin/sh\n" + body + "\n")
+            tool.chmod(0o755)
+        good = png(*self.GOOD)
+        for first in ("exit 1", "echo 'CAPTURE ok 1152x648'", "cp \"$BAD_IMAGE\" \"$out\"; echo 'CAPTURE ok 1152x648'"):
+            with self.subTest(first=first):
+                exe = self.dir / "export/grand-coach.console.exe"
+                exe.write_text(
+                    '#!/bin/sh\nfor a; do case $a in --capture=*) out="${a#--capture=}";; esac; done\n'
+                    'echo "$*" >> "$CALLS"\n'
+                    'test -f ./extension.dll || exit 9\n'
+                    'case "$*" in *opengl3*) ' + first + '; exit 0;; esac\n'
+                    'cp "$IMAGE" "$out"; echo "CAPTURE ok 1152x648"\n')
+                exe.chmod(0o755)
+                (self.dir / "export/extension.dll").touch()
+                calls = self.dir / "calls"
+                calls.unlink(missing_ok=True)
+                bad = self.dir / "bad.png"
+                bad.write_bytes(png(640, 480, self.GOOD[2]))
+                with unittest.mock.patch.dict(os.environ, {"CALLS": str(calls), "BAD_IMAGE": str(bad)}):
+                    result, _ = self.capture("", good)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(len(calls.read_text().splitlines()), 2)
+                self.assertIn("--rendering-driver d3d12", calls.read_text())
+                self.assertFalse((self.dir / "export/opengl32.dll").exists())
 
     @unittest.skipUnless(os.uname().sysname == "Linux", "Linux branch of the script")
     def test_real_image_passes(self):

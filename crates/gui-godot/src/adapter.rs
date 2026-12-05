@@ -21,7 +21,7 @@ use skat_app::{
     RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult,
     RetrievalEvent, Session, SessionConfig, TrainingCommand, TrainingFixture, TrainingSession,
     TrainingTopic, ValidationEvidence, ValidationResponse,
-    practice_catalogue::{PracticeFamily, ValidationSet},
+    practice_catalogue::{Observation, PracticeFamily, ValidationSet},
 };
 
 /// Structured failure at the boundary, serialised as `{"error": ...}`.
@@ -161,6 +161,7 @@ struct Training {
 #[derive(Deserialize)]
 enum FocusWireCommand {
     Answer(FocusAnswer),
+    Observe(Observation),
     Help,
     Assistance(AssistanceLevel),
     Skip,
@@ -276,6 +277,29 @@ impl Learning {
     }
 }
 
+impl Learning {
+    /// Stores the live questions (and their observation responses) of the
+    /// running series, starting its attempt when there is none.
+    fn record_live(&mut self, observations: &[skat_app::LiveAbstichObservation]) {
+        if observations.is_empty() {
+            return;
+        }
+        let id = match self.attempt {
+            Some(id) => id,
+            None => match self.history.begin_attempt(AttemptKind::Series) {
+                Ok(id) => *self.attempt.insert(id),
+                Err(_) => return,
+            },
+        };
+        if self.history.record_live_abstich(id, observations) == Ok(true)
+            && !self.damaged
+            && let Some(path) = &self.path
+        {
+            let _ = self.history.save_local(path);
+        }
+    }
+}
+
 impl Drop for Adapter {
     fn drop(&mut self) {
         self.cancel.cancel();
@@ -286,7 +310,9 @@ impl Drop for Adapter {
 fn parse_config(json: &str) -> Result<Session, AdapterError> {
     let config: SessionConfig =
         serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
-    Session::try_new(config).map_err(|_| AdapterError::Config)
+    let mut session = Session::try_new(config).map_err(|_| AdapterError::Config)?;
+    session.offer_live_observation_step();
+    Ok(session)
 }
 
 impl Adapter {
@@ -419,10 +445,36 @@ impl Adapter {
             .map(|f| serde_json::to_string(&f).expect("family serialises")))
     }
 
+    /// The practice families in their fixed menu order as JSON
+    /// `[{"family": <PracticeFamily>, "text": <Fluent key>}, ...]`.
+    pub fn focus_families_json() -> String {
+        let list: Vec<_> = skat_app::practice_catalogue::families()
+            .into_iter()
+            .map(|(family, text)| serde_json::json!({"family": family, "text": text}))
+            .collect();
+        serde_json::to_string(&list).expect("families serialise")
+    }
+
     /// Enters the catalogue session of a moment's family exactly as the
     /// menu does; a concept without a family is refused and changes nothing.
     pub fn start_focus_from_moment(&mut self, concept_json: &str) -> Result<(), AdapterError> {
         let family = Self::moment_family_json(concept_json)?
+            .ok_or_else(|| AdapterError::Invalid("no practice family".into()))?;
+        self.start_focus(&family)
+    }
+
+    /// The `PracticeFamily` JSON offered after a settled live question, if any.
+    pub fn live_practice_family_json(&self) -> Option<String> {
+        let family = self.session.live_abstich()?.practice_family()?;
+        Some(serde_json::to_string(&family).expect("family serialises"))
+    }
+
+    /// Enters the catalogue session offered by the settled live question
+    /// exactly as the menu does; nothing of the live position is passed. A
+    /// question that is not settled or supported is refused, changing nothing.
+    pub fn start_focus_from_live(&mut self) -> Result<(), AdapterError> {
+        let family = self
+            .live_practice_family_json()
             .ok_or_else(|| AdapterError::Invalid("no practice family".into()))?;
         self.start_focus(&family)
     }
@@ -439,7 +491,8 @@ impl Adapter {
             &mut self.learning.history,
             reliable,
         )
-        .map_err(AdapterError::Learning)?;
+        .map_err(AdapterError::Learning)?
+        .with_observation_step();
         if let Err(error) = self.save_focus() {
             session.withhold_focus_credit(&mut self.learning.history);
             return Err(error);
@@ -449,6 +502,27 @@ impl Adapter {
             attempt: None,
             presented: None,
         });
+        Ok(())
+    }
+
+    /// Starts the fresh position offered after a settled catalogue session of
+    /// a theme with a generator. Refused without changing anything otherwise,
+    /// and when no position is found (`Learning(NoFreshPosition)`); the
+    /// catalogue session then stays.
+    pub fn start_fresh_position(&mut self) -> Result<(), AdapterError> {
+        let training = self.training.as_ref().ok_or(AdapterError::NoTraining)?;
+        let fresh = training
+            .session
+            .fresh_position(&mut self.learning.history)
+            .map_err(AdapterError::Learning)?;
+        let previous = std::mem::replace(
+            &mut self.training.as_mut().expect("training exists").session,
+            fresh,
+        );
+        if let Err(error) = self.save_focus() {
+            self.training.as_mut().expect("training exists").session = previous;
+            return Err(error);
+        }
         Ok(())
     }
 
@@ -502,6 +576,7 @@ impl Adapter {
             serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
         let command = match wire {
             FocusWireCommand::Answer(a) => FocusCommand::Answer(a),
+            FocusWireCommand::Observe(o) => FocusCommand::Observe(o),
             FocusWireCommand::Help => FocusCommand::Help,
             FocusWireCommand::Assistance(a) => FocusCommand::Assistance(a),
             FocusWireCommand::Skip => FocusCommand::Skip,
@@ -563,13 +638,19 @@ impl Adapter {
     /// Permitted position and feedback only after explicit reveal.
     pub fn focus_view_json(&self) -> Option<String> {
         let view = self.training.as_ref()?.session.focus_view()?;
-        Some(
-            serde_json::json!({"entry": view.entry, "position": view.position,
+        let mut json = serde_json::json!({"entry": view.entry, "position": view.position,
             "family": view.family, "number": view.number, "count": view.count,
             "expected": view.feedback.as_ref().and_then(skat_app::focus_expected),
-            "feedback": view.feedback, "settled": view.settled})
-            .to_string(),
-        )
+            "feedback": view.feedback, "settled": view.settled,
+            "observation": view.observation});
+        // Offer and source appear only when they apply; other views stay as before.
+        if view.fresh_offer {
+            json["fresh_offer"] = true.into();
+        }
+        if let Some(source) = view.fresh {
+            json["fresh"] = serde_json::json!(source);
+        }
+        Some(json.to_string())
     }
 
     /// Leaves the training; the history keeps its events.
@@ -680,6 +761,10 @@ impl Adapter {
                 attempt: p.attempt,
             });
         self.learning.record(events, kind);
+        if events.contains(&AppEvent::LiveAbstich) && self.practice.is_none() {
+            self.learning
+                .record_live(self.session.live_abstich_observations());
+        }
     }
 
     /// Generation of the current session; changes on every restart.
@@ -702,6 +787,12 @@ impl Adapter {
     /// as JSON; `null` when none is open.
     pub fn live_abstich_json(&self) -> String {
         serde_json::to_string(&self.session.live_abstich()).expect("plain data serialises")
+    }
+
+    /// The optional look back at a played, settled live question
+    /// (`Option<LiveCompareView>`) as JSON; `null` when none is offered.
+    pub fn live_compare_json(&self) -> String {
+        serde_json::to_string(&self.session.live_compare()).expect("plain data serialises")
     }
 
     /// Resource keys of the figure catalogue, indexed by `FigureId`, so a
@@ -808,6 +899,21 @@ impl Adapter {
         r.stop_comment();
         r.start_comment();
         Ok(r.coach.computing())
+    }
+
+    /// Opens the question the selected decision supports (#576). `false` if
+    /// it supports none. Nothing is stored; no answer is shown yet.
+    pub fn replay_question_open(&mut self) -> Result<bool, AdapterError> {
+        Ok(self.replaying()?.coach.open_question())
+    }
+
+    /// Answers, helps, skips or closes the open replayed question; `action`
+    /// is a JSON `LiveAbstichAction`. The answer is neither stored in the
+    /// learning history nor counted. `false` if it does not apply.
+    pub fn replay_question_respond(&mut self, action: &str) -> Result<bool, AdapterError> {
+        let action =
+            serde_json::from_str(action).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        Ok(self.replaying()?.coach.respond_question(action))
     }
 
     /// Cancels the running comment.

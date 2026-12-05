@@ -58,3 +58,12 @@ if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR' "$work/replay.log" ||
     echo "Godot replay evidence test failed (exit $status)" >&2
     exit 1
 fi
+
+status=0
+timeout 120 "$godot" --headless --path godot --script res://tests/replay_question.gd >"$work/question.log" 2>&1 || status=$?
+cat "$work/question.log"
+if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR' "$work/question.log" ||
+    ! grep -q '^Replay question passed in German and English' "$work/question.log"; then
+    echo "Godot replay question test failed (exit $status)" >&2
+    exit 1
+fi

@@ -20,7 +20,8 @@ use skat_analysis::lesson::{
     TRUMPF_VULNERABILITY, Unmet, catalogue, compare, gather,
 };
 use skat_analysis::mechanism::{
-    Abstich, Certainty, Mechanism, MechanismKind, Overtake, mechanisms,
+    Abstich, Certainty, Mechanism, MechanismKind, Overtake, Overtaking, Staying, declarer_trumpf,
+    mechanisms, null_overtake, null_stay_under, trumpf_left,
 };
 use skat_analysis::sampling::HiddenCards;
 use skat_analysis::{Budget, analyze};
@@ -1007,4 +1008,957 @@ fn mechanisms_match_an_exhaustive_reference_on_many_positions() {
     // something: possible and certain for both mechanisms.
     assert!(compared > 1000, "{compared}");
     assert!(found.iter().all(|&n| n > 0), "{found:?}");
+}
+
+// --- Null: can a later defender take the declarer's winning card? --------
+
+/// A seeded Null Hand game played to `cards` random cards, MH declarer.
+fn null_position(seed: u64, cards: usize, ouvert: bool) -> Option<Game> {
+    let mut g = Game::new(seed, RuleConfig::default());
+    let mut played = 0;
+    let mut step = seed;
+    while played < cards {
+        decline_kontra(&mut g);
+        let action = match g.phase() {
+            Phase::Reizen if g.bid() == 0 && g.legal_actions().contains(&Action::Bid(23)) => {
+                Action::Bid(23)
+            }
+            Phase::Reizen => Action::Pass,
+            Phase::SkatAufnahme => Action::Hand,
+            Phase::Ansage if ouvert => Action::Announce(Announcement {
+                ouvert: true,
+                ..Announcement::plain(GameType::Null)
+            }),
+            Phase::Ansage => announce(GameType::Null),
+            Phase::Spiel => {
+                let legal = g.legal_actions();
+                step = step.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                played += 1;
+                legal[(step >> 33) as usize % legal.len()]
+            }
+            _ => return None,
+        };
+        g.apply(action)
+            .unwrap_or_else(|e| panic!("{action:?}: {e:?}"));
+    }
+    decline_kontra(&mut g);
+    (g.phase() == Phase::Spiel).then_some(g)
+}
+
+/// The specification in plain code: a later defender can take the trick if
+/// some legal card of its hand beats the declarer's card.
+fn null_reference(
+    view: &PlayerView,
+    card: Card,
+    worlds: &[skat_analysis::sampling::World],
+) -> Option<Overtaking> {
+    let game = GameType::Null;
+    let before: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+    let led = before.first().copied().unwrap_or(card);
+    let mut best = led;
+    for &b in &before {
+        if game.beats(b, best, led) {
+            best = b;
+        }
+    }
+    let leader = view.current_trick.leader.unwrap_or(view.seat);
+    let later: Vec<Seat> = (before.len() + 1..3)
+        .map(|i| Seat::from_index(leader.index() + i))
+        .collect();
+    if later.is_empty() || (!before.is_empty() && !game.beats(card, best, led)) {
+        return None;
+    }
+    let takes = |w: &skat_analysis::sampling::World| {
+        later.iter().any(|s| {
+            legal_cards(game, w.hands[s.index()], Some(led))
+                .iter()
+                .any(|c| game.beats(c, card, led))
+        })
+    };
+    let n = worlds.iter().filter(|w| takes(w)).count();
+    Some(match n {
+        0 => Overtaking::Never,
+        n if n == worlds.len() => Overtaking::Certain,
+        _ => Overtaking::Possible,
+    })
+}
+
+fn compare_null(seeds: std::ops::Range<u64>, ouvert: bool) -> [usize; 3] {
+    let mut found = [0usize; 3];
+    for seed in seeds {
+        for cards in [18, 19, 20, 21, 22, 23, 24, 25, 26, 27] {
+            let Some(g) = null_position(seed, cards, ouvert) else {
+                continue;
+            };
+            let view = to_move(&g);
+            let Ok(hidden) = HiddenCards::from_view(&view) else {
+                panic!("seed {seed}: inconsistent view");
+            };
+            let Some(worlds) = hidden.enumerate(20_000) else {
+                continue;
+            };
+            for &action in &view.legal_actions {
+                let Action::Play(card) = action else { continue };
+                let got = null_overtake(&view, card);
+                let expected = if view.declarer == Some(view.seat) {
+                    null_reference(&view, card, &worlds)
+                } else {
+                    None
+                };
+                assert_eq!(
+                    got.as_ref().map(|n| n.outcome),
+                    expected,
+                    "seed {seed}, {cards} cards, {card:?}"
+                );
+                if let Some(n) = got {
+                    found[n.outcome as usize] += 1;
+                    // The card sets agree with the enumeration too.
+                    let may: CardSet = n
+                        .higher_unseen
+                        .iter()
+                        .filter(|&h| {
+                            worlds
+                                .iter()
+                                .any(|w| n.later.iter().any(|s| w.hands[s.index()].contains(h)))
+                        })
+                        .collect();
+                    assert_eq!(n.higher_possible, may, "seed {seed}, {card:?}");
+                }
+                // Mechanisms stay empty in Null.
+                assert!(mechanisms(&view, action).is_empty());
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn null_overtake_matches_an_exhaustive_reference() {
+    let found = compare_null(0..400, false);
+    assert!(found.iter().all(|&n| n > 0), "{found:?}");
+}
+
+#[test]
+fn null_overtake_in_an_ouvert_game_matches_the_reference() {
+    let found = compare_null(0..100, true);
+    assert!(found.iter().sum::<usize>() > 0, "{found:?}");
+}
+
+#[test]
+fn null_overtake_is_refused_outside_its_position() {
+    // Defender views and non-Null games are refused.
+    let g = play(herz_deal(), &[Action::Hand, announce(HERZ)], &["SA"]);
+    let view = to_move(&g);
+    for &a in &view.legal_actions {
+        let Action::Play(card) = a else { continue };
+        assert_eq!(null_overtake(&view, card), None);
+    }
+    let g = null_position(3, 14, false).expect("position");
+    let view = to_move(&g);
+    if view.declarer != Some(view.seat) {
+        for &a in &view.legal_actions {
+            let Action::Play(card) = a else { continue };
+            assert_eq!(null_overtake(&view, card), None);
+        }
+    }
+    // A card that is not held.
+    let foreign = Card::new(Suit::Kreuz, Rank::Sieben);
+    if !view.hand.contains(foreign) {
+        assert_eq!(null_overtake(&view, foreign), None);
+    }
+}
+
+#[test]
+fn augen_balance_matches_completed_tricks_in_seeded_games() {
+    use skat_analysis::mechanism::augen_balance;
+    let mut compared = 0;
+    for seed in 0..60 {
+        for played in (2..30).step_by(3) {
+            let Some(game) = random_position(seed, played) else {
+                continue;
+            };
+            let view = to_move(&game);
+            for &action in &view.legal_actions {
+                let Action::Play(card) = action else { continue };
+                let balance = augen_balance(&view, card).unwrap();
+                let mut after = game.clone();
+                after.apply(action).unwrap();
+                let completed = &after.view(view.seat).tricks;
+                let last = completed.last().unwrap();
+                let declarer = view.declarer.unwrap();
+                let declarer_points: u8 = completed
+                    .iter()
+                    .filter(|t| t.winner == declarer)
+                    .map(|t| t.augen())
+                    .sum();
+                let defender_points: u8 = completed
+                    .iter()
+                    .filter(|t| t.winner != declarer)
+                    .map(|t| t.augen())
+                    .sum();
+                assert_eq!(balance.trick_augen, last.augen());
+                assert_eq!(balance.declarer_wins, last.winner == declarer);
+                assert_eq!(balance.declarer_augen, declarer_points);
+                assert!(balance.declarer_lower_bound);
+                assert_eq!(balance.defenders_augen, defender_points);
+                assert_eq!(balance.declarer_to_61, 61u8.saturating_sub(declarer_points));
+                assert_eq!(
+                    balance.defenders_to_60,
+                    60u8.saturating_sub(defender_points)
+                );
+                assert_eq!(
+                    balance.defenders_to_31,
+                    31u8.saturating_sub(defender_points)
+                );
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > 1000, "{compared}");
+}
+
+#[test]
+fn augen_balance_known_skat_boundaries_and_refusals() {
+    use skat_analysis::mechanism::augen_balance;
+    let setup = [
+        Action::TakeSkat,
+        Action::Discard(cards("DA DT")),
+        announce(GameType::Grand),
+    ];
+    // MH wins with SA and leads HA, followed by HH; VH plays last.
+    let game = play(grand_deal(), &setup, &["S7", "SA", "S8", "HA", "H7"]);
+    let view = to_move(&game);
+    assert_eq!(view.seat, Seat::Vorhand);
+    let Action::Play(card) = view.legal_actions[0] else {
+        panic!()
+    };
+    let balance = augen_balance(&view, card).unwrap();
+    assert!(!balance.declarer_lower_bound);
+    let mut unknown = view.clone();
+    unknown.own_skat = None;
+    let lower = augen_balance(&unknown, card).unwrap();
+    assert!(lower.declarer_lower_bound);
+    assert_eq!(balance.declarer_augen, lower.declarer_augen + 21);
+    // Exercise threshold arithmetic against controlled, hand-written totals.
+    let mut v = view.clone();
+    v.tricks.clear();
+    let base = augen_balance(&v, card).unwrap();
+    for (target, declarer) in [
+        (60, true),
+        (61, true),
+        (30, false),
+        (31, false),
+        (60, false),
+    ] {
+        let mut v = v.clone();
+        let current = if declarer {
+            base.declarer_augen
+        } else {
+            base.defenders_augen
+        };
+        let winner = if declarer {
+            view.declarer.unwrap()
+        } else {
+            Seat::Mittelhand
+        };
+        let mut remaining = target - current;
+        while remaining > 0 {
+            let points = if remaining % 2 == 1 { 3 } else { 2 };
+            v.tricks.push(skat_core::CompletedTrick {
+                leader: winner,
+                winner,
+                cards: [
+                    if points == 3 { c("CQ") } else { c("CJ") },
+                    c("C7"),
+                    c("C8"),
+                ],
+            });
+            remaining -= points;
+        }
+        let got = augen_balance(&v, card).unwrap();
+        if declarer {
+            assert_eq!(got.declarer_to_61, 61 - target);
+        } else {
+            assert_eq!(got.defenders_to_31, 31u8.saturating_sub(target));
+            assert_eq!(got.defenders_to_60, 60u8.saturating_sub(target));
+        }
+    }
+    let defender = to_move(&play(
+        herz_deal(),
+        &[Action::Hand, announce(HERZ)],
+        &["SA", "SK"],
+    ));
+    let Action::Play(dc) = defender.legal_actions[0] else {
+        panic!()
+    };
+    assert!(augen_balance(&defender, dc).unwrap().declarer_lower_bound);
+    let hand_declarer = to_move(&play(
+        grand_deal(),
+        &[Action::Hand, announce(GameType::Grand)],
+        &["S7", "SA", "S8", "HA", "H7"],
+    ));
+    let Action::Play(hc) = hand_declarer.legal_actions[0] else {
+        panic!()
+    };
+    assert!(
+        augen_balance(&hand_declarer, hc)
+            .unwrap()
+            .declarer_lower_bound
+    );
+    let other = to_move(&play(herz_deal(), &[Action::Hand, announce(HERZ)], &["SA"]));
+    let Action::Play(oc) = other.legal_actions[0] else {
+        panic!()
+    };
+    assert_eq!(augen_balance(&other, oc), None);
+    let mut refused = view.clone();
+    refused.contract.as_mut().unwrap().ouvert = true;
+    assert_eq!(augen_balance(&refused, card), None);
+    refused.contract.as_mut().unwrap().ouvert = false;
+    refused.contract.as_mut().unwrap().game = GameType::Null;
+    assert_eq!(augen_balance(&refused, card), None);
+    refused.phase = Phase::Reizen;
+    assert_eq!(augen_balance(&refused, card), None);
+    assert_eq!(augen_balance(&view, c("DA")), None);
+}
+
+#[test]
+fn augen_balance_does_not_depend_on_hidden_deal() {
+    use skat_analysis::mechanism::augen_balance;
+    let setup = [Action::Hand, announce(KREUZ)];
+    let a = to_move(&play(kreuz_low(), &setup, &KREUZ_PLAY[..5]));
+    let b = to_move(&play(kreuz_low_swapped(), &setup, &KREUZ_PLAY[..5]));
+    assert_eq!(a, b);
+    for action in &a.legal_actions {
+        if let Action::Play(card) = *action {
+            assert!(augen_balance(&a, card).is_some());
+            assert_eq!(augen_balance(&a, card), augen_balance(&b, card));
+        }
+    }
+}
+
+// --- Opposing Trumpf left after a Trumpf lead ------------------------------
+
+#[test]
+fn declarer_trumpf_grand_defender_leads() {
+    // VH leads S7, MH wins with SA, HH follows SK. MH holds no Buben;
+    // all four unseen Buben can be in VH's hand, or elsewhere (including
+    // the two-card Skat). The partner's Buben do not count for VH.
+    let view = to_move(&play(
+        grand_deal(),
+        &[Action::Hand, announce(GameType::Grand)],
+        &["S7", "SA", "SK"],
+    ));
+    let range = declarer_trumpf(&view).unwrap();
+    assert_eq!((range.min, range.max), (0, 4));
+    let mut refused = view.clone();
+    refused.contract.as_mut().unwrap().game = GameType::Null;
+    assert_eq!(declarer_trumpf(&refused), None);
+    refused.contract.as_mut().unwrap().game = GameType::Grand;
+    refused.contract.as_mut().unwrap().ouvert = true;
+    assert_eq!(declarer_trumpf(&refused), None);
+}
+
+#[test]
+fn declarer_trumpf_proven_void() {
+    // MH wins with CJ and leads SJ. VH cannot follow Trumpf; MH leads again.
+    let deal = deal(
+        "SA ST HA HT CA CT CK S7 DA DT",
+        "CJ SJ HJ DJ HK D7 D8 C7 C8 C9",
+        "SK SQ S9 S8 HQ H9 H8 H7 DK DQ",
+        "CQ D9",
+    );
+    let view = to_move(&play(
+        deal,
+        &[Action::Hand, announce(GameType::Grand)],
+        &["S7", "CJ", "SK", "SJ", "SQ", "SA"],
+    ));
+    let range = declarer_trumpf(&view).unwrap();
+    assert_eq!((range.min, range.max), (0, 0));
+}
+
+#[test]
+fn declarer_trumpf_partner_void_and_unknown_skat() {
+    // MH wins with CJ and leads SJ. HH cannot follow, VH plays HJ.
+    // DJ is the only unseen Bube and must be with VH or in the Skat.
+    let first = deal(
+        "HJ DJ SA ST HA HT CA CT CK S7",
+        "CJ SJ HK D7 D8 C7 C8 C9 DA DT",
+        "SK SQ S9 S8 HQ H9 H8 H7 DK DQ",
+        "CQ D9",
+    );
+    let second = deal(
+        "HJ CQ SA ST HA HT CA CT CK S7",
+        "CJ SJ HK D7 D8 C7 C8 C9 DA DT",
+        "SK SQ S9 S8 HQ H9 H8 H7 DK DQ",
+        "DJ D9",
+    );
+    let setup = [Action::Hand, announce(GameType::Grand)];
+    let plays = ["S7", "CJ", "SK", "SJ", "SQ", "HJ"];
+    let a = to_move(&play(first, &setup, &plays));
+    let b = to_move(&play(second, &setup, &plays));
+    assert_eq!(a, b);
+    let range = declarer_trumpf(&a).unwrap();
+    assert_eq!((range.min, range.max), (0, 1));
+    assert_eq!(declarer_trumpf(&a), declarer_trumpf(&b));
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn declarer_trumpf_matches_every_compatible_distribution() {
+    let mut checked = 0;
+    for seed in 0..400 {
+        for cards in [3, 6, 9, 12, 15, 18, 21, 24] {
+            let Some(g) = random_position(seed, cards) else {
+                continue;
+            };
+            let view = to_move(&g);
+            let got = declarer_trumpf(&view);
+            if view.declarer == Some(view.seat) {
+                assert_eq!(got, None);
+                continue;
+            }
+            let hidden = HiddenCards::from_view(&view).unwrap();
+            let Some(worlds) = hidden.enumerate(20_000) else {
+                continue;
+            };
+            let declarer = view.declarer.unwrap();
+            let trumps = view.contract.unwrap().game.trumps();
+            let counts = worlds
+                .iter()
+                .map(|w| (w.hands[declarer.index()] & trumps).len() as u8);
+            let min = counts.clone().min().unwrap();
+            let max = counts.max().unwrap();
+            let result = got.unwrap();
+            assert_eq!(
+                (result.min, result.max),
+                (min, max),
+                "seed {seed}, cards {cards}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 50, "only {checked} positions checked");
+}
+
+#[test]
+fn declarer_trumpf_refuses_other_positions() {
+    let g = play(kreuz_low(), &hand_kreuz(), &[]);
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+    let g = play(kreuz_low(), &hand_kreuz(), &["CJ"]);
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+    let g = play(
+        grand_ouvert(),
+        &[
+            Action::Hand,
+            Action::Announce(Announcement {
+                ouvert: true,
+                schneider: true,
+                schwarz: true,
+                ..Announcement::plain(GameType::Grand)
+            }),
+        ],
+        &["S7"],
+    );
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+    let g = play(
+        kreuz_low(),
+        &[Action::Hand, announce(GameType::Null)],
+        &["SA"],
+    );
+    assert_eq!(declarer_trumpf(&to_move(&g)), None);
+}
+
+fn left(view: &PlayerView, card: &str) -> Option<(u8, u8, bool)> {
+    trumpf_left(view, c(card)).map(|t| (t.min, t.max, t.none_left))
+}
+
+fn hand_kreuz() -> [Action; 2] {
+    [Action::Hand, announce(KREUZ)]
+}
+
+/// VH holds eight Trumpf; C9 C8 C7 are out. A follower holding Trumpf plays
+/// one, so the most left is 3 - 1 = 2 (one defender holds all three), the
+/// fewest 0 (a defender holds each of two, or the Skat holds two).
+#[test]
+fn trumpf_left_with_unknown_skat_and_nothing_proven() {
+    let view = to_move(&play(kreuz_low(), &hand_kreuz(), &[]));
+    assert_eq!(left(&view, "CJ"), Some((0, 2, false)));
+    assert_eq!(left(&view, "CA"), Some((0, 2, false)));
+}
+
+/// VH holds ten Trumpf, only C7 is out: whoever holds it must play it.
+#[test]
+fn trumpf_left_one_trumpf_out_is_none() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK CQ C9 C8",
+        "C7 HA HT HK HQ H9 SA SK ST SQ",
+        "S9 S8 S7 H8 H7 DA DT DK DQ D9",
+        "D8 D7",
+    );
+    let view = to_move(&play(deal, &hand_kreuz(), &[]));
+    assert_eq!(left(&view, "CJ"), Some((0, 0, true)));
+}
+
+/// After CJ, D7, D8 both defenders are void: C8 C7 lie in the Skat.
+#[test]
+fn trumpf_left_both_defenders_void() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK CQ C9 SA",
+        "HA HT HK HQ H9 DA DK DQ D7 D9",
+        "ST SQ S9 S8 S7 H8 H7 DT D8 SK",
+        "C8 C7",
+    );
+    let view = to_move(&play(deal, &hand_kreuz(), &["CJ", "D7", "D8"]));
+    assert_eq!(left(&view, "CQ"), Some((0, 0, true)));
+}
+
+/// After CJ, D7, C9 only MH is proven void. C8 C7 are out: HH holds both
+/// (one is left after its reply) or the Skat holds at least one (none left).
+/// The Skat alone decides between one and none.
+#[test]
+fn trumpf_left_one_proven_void_and_the_skat_decides() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK CQ SA SK",
+        "HA HT HK HQ H9 DA DK DQ D7 D9",
+        "C9 ST SQ S9 S8 S7 H8 H7 DT D8",
+        "C8 C7",
+    );
+    let view = to_move(&play(deal, &hand_kreuz(), &["CJ", "D7", "C9"]));
+    assert_eq!(left(&view, "CA"), Some((0, 1, false)));
+}
+
+/// With a known discard the Skat is no hidden place: MH is void, so HH holds
+/// the three Trumpf CQ C8 C7 still out; it plays one to the next lead, two
+/// remain.
+#[test]
+fn trumpf_left_exact_with_a_known_skat() {
+    let deal = deal(
+        "CJ SJ HJ DJ CA CT CK SA SK ST",
+        "HA HT HK HQ H9 DA DK DQ D7 D9",
+        "C9 CQ C8 C7 S9 S8 S7 H8 H7 DT",
+        "SQ D8",
+    );
+    // VH takes the Skat (SQ D8) and puts it back.
+    let setup = [
+        Action::TakeSkat,
+        Action::Discard(cards("SQ D8")),
+        announce(KREUZ),
+    ];
+    let view = to_move(&play(deal, &setup, &["CJ", "D7", "C9"]));
+    assert_eq!(left(&view, "CA"), Some((2, 2, false)));
+}
+
+#[test]
+fn trumpf_left_is_refused_outside_its_position() {
+    let g = play(kreuz_low(), &hand_kreuz(), &[]);
+    let view = to_move(&g);
+    assert_eq!(left(&view, "SA"), None); // not a Trumpf
+    assert_eq!(left(&view, "HA"), None); // not in hand
+    assert_eq!(left(&view, "C9"), None); // not in hand
+    // Defender views and a follower's turn.
+    let g = play(kreuz_low(), &hand_kreuz(), &["CJ"]);
+    let view = to_move(&g);
+    for card in Rank::ALL.map(|r| Card::new(Suit::Kreuz, r)) {
+        assert_eq!(trumpf_left(&view, card), None);
+    }
+    // Before card play.
+    let mut early = Game::from_deal(kreuz_low(), RuleConfig::default());
+    for a in VH_AT_18 {
+        early.apply(a).unwrap();
+    }
+    let view = to_move(&early);
+    assert_eq!(left(&view, "CJ"), None);
+}
+
+#[test]
+fn trumpf_left_does_not_depend_on_hidden_deal() {
+    let a = to_move(&play(kreuz_low(), &hand_kreuz(), &[]));
+    let b = to_move(&play(kreuz_low_swapped(), &hand_kreuz(), &[]));
+    assert_eq!(a, b);
+    assert_eq!(left(&a, "CJ"), left(&b, "CJ"));
+}
+
+/// The specification in plain code: over every compatible distribution and
+/// every legal reply of both followers, the Trumpf left in the defenders'
+/// hands.
+fn trumpf_reference(
+    view: &PlayerView,
+    card: Card,
+    worlds: &[skat_analysis::sampling::World],
+) -> (u8, u8) {
+    let game = view.contract.unwrap().game;
+    let mut min = u8::MAX;
+    let mut max = 0;
+    for w in worlds {
+        let f1 = Seat::from_index(view.seat.index() + 1);
+        let f2 = Seat::from_index(view.seat.index() + 2);
+        let (h1, h2) = (w.hands[f1.index()], w.hands[f2.index()]);
+        for r1 in legal_cards(game, h1, Some(card)).iter() {
+            for r2 in legal_cards(game, h2, Some(card)).iter() {
+                let rest = ((h1 | h2) - CardSet::single(r1)) - CardSet::single(r2);
+                let n = (rest & game.trumps()).len() as u8;
+                min = min.min(n);
+                max = max.max(n);
+            }
+        }
+    }
+    (min, max)
+}
+
+#[test]
+fn trumpf_left_matches_an_exhaustive_reference() {
+    let mut checked = 0;
+    for seed in 0..400 {
+        for cards in [0, 3, 6, 9, 12, 15, 18, 21, 24] {
+            let Some(g) = random_position(seed, cards) else {
+                continue;
+            };
+            let view = to_move(&g);
+            let Ok(hidden) = HiddenCards::from_view(&view) else {
+                panic!("seed {seed}: inconsistent view");
+            };
+            let Some(worlds) = hidden.enumerate(20_000) else {
+                continue;
+            };
+            for &action in &view.legal_actions {
+                let Action::Play(card) = action else { continue };
+                let got = trumpf_left(&view, card);
+                let lead = view.declarer == Some(view.seat) && view.current_trick.is_empty();
+                let trump = view
+                    .contract
+                    .is_some_and(|k| k.game.trumps().contains(card));
+                if !(lead && trump) {
+                    assert_eq!(got, None, "seed {seed}, {cards} cards, {card:?}");
+                    continue;
+                }
+                let (min, max) = trumpf_reference(&view, card, &worlds);
+                let got = got.unwrap_or_else(|| panic!("seed {seed}, {cards} cards: refused"));
+                assert_eq!((got.min, got.max, got.none_left), (min, max, max == 0));
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 50, "only {checked} positions checked");
+}
+
+// --- Null: can the declarer, still to play, stay under? -------------------
+
+/// MH bids 23, the others pass, MH plays Null Hand (Ouvert if asked); then
+/// `cards` are played. VH leads the first trick.
+fn null_hand(deal: Deal, ouvert: bool, cards: &[&str]) -> Game {
+    let mut g = Game::from_deal(deal, RuleConfig::default());
+    let announcement = Announcement {
+        ouvert,
+        ..Announcement::plain(GameType::Null)
+    };
+    let setup = [
+        Action::Bid(23),
+        Action::Pass,
+        Action::Pass,
+        Action::Hand,
+        Action::Announce(announcement),
+    ];
+    for a in setup
+        .into_iter()
+        .chain(cards.iter().map(|s| Action::Play(c(s))))
+    {
+        decline_kontra(&mut g);
+        g.apply(a).unwrap_or_else(|e| panic!("{a:?}: {e:?}"));
+    }
+    decline_kontra(&mut g);
+    g
+}
+
+fn stay(view: &PlayerView, card: &str) -> Option<(Staying, Staying)> {
+    null_stay_under(view, c(card)).map(|r| (r.outcome, r.outcome_some_reply))
+}
+
+/// MH declarer without Kreuz. Trick 1: VH leads C7, MH discards D8 (void in
+/// Kreuz), HH wins with C8 and leads trick 2: HH, then VH, then MH.
+fn declarer_void_deal() -> Deal {
+    deal(
+        "C7 C9 CK S7 SQ H7 H9 HQ HK HA",
+        "S8 ST SJ HT HJ D7 D8 D9 DT DJ",
+        "C8 CT CJ CQ CA S9 SK SA H8 DQ",
+        "DK DA",
+    )
+}
+
+const VOID_TRICK: [&str; 3] = ["C7", "D8", "C8"];
+
+#[test]
+fn a_declarer_proven_void_always_stays_under() {
+    // HH leads CT in trick 2; VH, the partner, plays between. MH played D8
+    // on C7, so it has no Kreuz and any card it plays is a discard.
+    let g = null_hand(declarer_void_deal(), false, &VOID_TRICK);
+    let view = to_move(&g);
+    assert_eq!(view.seat, Seat::from_index(2));
+    for card in ["CT", "CJ", "CQ", "CA"] {
+        let r = null_stay_under(&view, c(card)).expect(card);
+        assert!(r.partner_between);
+        assert_eq!(r.declarer, Seat::from_index(1));
+        assert_eq!(
+            (r.outcome, r.outcome_some_reply),
+            (Staying::Certain, Staying::Certain)
+        );
+    }
+}
+
+#[test]
+fn an_undercut_is_possible_when_the_declarer_holds_a_lower_card() {
+    // Ouvert: MH shows S8 ST SJ. HH leads S9 (S8 undercuts), SK or SA (all
+    // three undercut), whatever VH (S7 SQ) plays between.
+    let g = null_hand(declarer_void_deal(), true, &VOID_TRICK);
+    let view = to_move(&g);
+    for card in ["S9", "SK", "SA"] {
+        assert_eq!(
+            stay(&view, card),
+            Some((Staying::Certain, Staying::Certain)),
+            "{card}"
+        );
+    }
+    // Without the reveal MH's Spades are unknown: it may hold none, a lower
+    // card or only higher ones.
+    let g = null_hand(declarer_void_deal(), false, &VOID_TRICK);
+    assert_eq!(
+        stay(&to_move(&g), "S9"),
+        Some((Staying::Possible, Staying::Possible))
+    );
+}
+
+#[test]
+fn the_partners_reply_decides_when_it_plays_between() {
+    // Ouvert: MH holds HT HJ. HH leads H8, its only Herz. The five unseen
+    // Herz H7 H9 HQ HK HA lie with VH or in the two-card Skat, so VH holds at
+    // least three. After H7 or H9 every Herz of MH beats the table: a forced
+    // take; after HQ, HK or HA, HT and HJ stay under. Some reply always works
+    // (VH holds one of HQ HK HA), but not every reply unless VH holds exactly
+    // those three.
+    let g = null_hand(declarer_void_deal(), true, &VOID_TRICK);
+    let view = to_move(&g);
+    assert_eq!(
+        stay(&view, "H8"),
+        Some((Staying::Possible, Staying::Certain))
+    );
+}
+
+/// Kreuz: trick 1 VH leads CT, MH plays C8, HH has none and discards DQ; VH
+/// wins and leads C7 or another Kreuz in trick 2, MH playing second.
+fn partner_void_deal(skat_decides: bool) -> Deal {
+    if skat_decides {
+        // VH keeps CQ: unseen Kreuz are C9 CJ only.
+        deal(
+            "CT C7 CK CA CQ S8 SK H7 HK D7",
+            "C8 C9 CJ S9 ST H8 H9 D8 D9 DT",
+            "S7 SJ SQ SA HT HJ HQ HA DJ DQ",
+            "DK DA",
+        )
+    } else {
+        // MH holds CQ: unseen Kreuz are C9 CJ CQ.
+        deal(
+            "CT C7 CK CA S7 S8 SK H7 HK D7",
+            "C8 C9 CJ CQ ST H8 H9 D8 D9 DT",
+            "S9 SJ SQ SA HT HJ HQ HA DJ DQ",
+            "DK DA",
+        )
+    }
+}
+
+const PARTNER_VOID_TRICK: [&str; 3] = ["CT", "C8", "DQ"];
+
+#[test]
+fn a_forced_take_is_proven_when_three_unseen_cards_cannot_hide_in_the_skat() {
+    // HH is void in Kreuz. The three unseen Kreuz C9 CJ CQ lie in MH or the
+    // two-card Skat, so MH holds at least one, and every one beats C7.
+    let g = null_hand(partner_void_deal(false), false, &PARTNER_VOID_TRICK);
+    let view = to_move(&g);
+    assert_eq!(view.seat, Seat::from_index(0));
+    let r = null_stay_under(&view, c("C7")).expect("position");
+    assert!(!r.partner_between);
+    assert_eq!(
+        (r.outcome, r.outcome_some_reply),
+        (Staying::Never, Staying::Never)
+    );
+}
+
+#[test]
+fn the_skat_alone_can_decide_whether_the_declarer_stays_under() {
+    // Unseen Kreuz C9 CJ with HH void: MH stays under C7 exactly if both
+    // lie in the Skat (it is then void); otherwise it must take.
+    let g = null_hand(partner_void_deal(true), false, &PARTNER_VOID_TRICK);
+    let view = to_move(&g);
+    assert_eq!(
+        stay(&view, "C7"),
+        Some((Staying::Possible, Staying::Possible))
+    );
+    // CK and CA are above both unseen cards: they always undercut or discard.
+    for card in ["CQ", "CK", "CA"] {
+        assert_eq!(
+            stay(&view, card),
+            Some((Staying::Certain, Staying::Certain)),
+            "{card}"
+        );
+    }
+}
+
+#[test]
+fn the_hidden_deal_does_not_change_the_answer() {
+    // MH swaps its hidden H8 and DT with the Skat's and HH's HT: VH's view
+    // of trick 2 is the same.
+    let a = partner_void_deal(true);
+    let b = deal(
+        "CT C7 CK CA CQ S8 SK H7 HK D7",
+        "C8 C9 CJ S9 ST HT H9 D8 D9 DK",
+        "S7 SJ SQ SA H8 HJ HQ HA DJ DQ",
+        "DT DA",
+    );
+    let (va, vb) = (
+        to_move(&null_hand(a, false, &PARTNER_VOID_TRICK)),
+        to_move(&null_hand(b, false, &PARTNER_VOID_TRICK)),
+    );
+    assert_eq!(va.hand, vb.hand);
+    for &action in &va.legal_actions {
+        let Action::Play(card) = action else { continue };
+        assert_eq!(
+            null_stay_under(&va, card),
+            null_stay_under(&vb, card),
+            "{card:?}"
+        );
+    }
+}
+
+#[test]
+fn null_stay_under_is_refused_outside_its_position() {
+    // The declarer's own view, and a defender after the declarer played.
+    let g = null_hand(declarer_void_deal(), false, &[]);
+    let vh = to_move(&g);
+    assert!(stay(&vh, "C7").is_some());
+    let g = null_hand(declarer_void_deal(), false, &["C7"]);
+    let mh = to_move(&g);
+    for &a in &mh.legal_actions {
+        let Action::Play(card) = a else { continue };
+        assert_eq!(null_stay_under(&mh, card), None, "declarer view");
+    }
+    let g = null_hand(declarer_void_deal(), false, &["C7", "D8"]);
+    let hh = to_move(&g);
+    for &a in &hh.legal_actions {
+        let Action::Play(card) = a else { continue };
+        assert_eq!(null_stay_under(&hh, card), None, "declarer already played");
+    }
+    // Not held, or not a legal play (HH must follow Kreuz).
+    assert_eq!(null_stay_under(&hh, c("S9")), None);
+    assert_eq!(null_stay_under(&hh, c("D7")), None);
+    // Another game.
+    let g = play(herz_deal(), &[Action::Hand, announce(HERZ)], &["SA"]);
+    let view = to_move(&g);
+    for &a in &view.legal_actions {
+        let Action::Play(card) = a else { continue };
+        assert_eq!(null_stay_under(&view, card), None);
+    }
+    // An inconsistent view: a defender's hand is smaller than it should be.
+    let mut bad = vh.clone();
+    let extra = bad.hand.iter().find(|&h| h != c("C7")).unwrap();
+    bad.hand.remove(extra);
+    assert_eq!(null_stay_under(&bad, c("C7")), None);
+}
+
+/// The specification in plain code: in every world, the declarer's legal
+/// cards against the cards on the table at its turn.
+fn stay_reference(
+    view: &PlayerView,
+    card: Card,
+    worlds: &[skat_analysis::sampling::World],
+) -> Option<(Staying, Staying)> {
+    let game = GameType::Null;
+    let declarer = view.declarer?;
+    let before: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+    let leader = view.current_trick.leader.unwrap_or(view.seat);
+    let pos = (declarer.index() + 3 - leader.index()) % 3;
+    if declarer == view.seat || pos <= before.len() {
+        return None;
+    }
+    let led = before.first().copied().unwrap_or(card);
+    let partner = (0..3)
+        .map(Seat::from_index)
+        .find(|&s| s != view.seat && s != declarer)?;
+    let ok = |w: &skat_analysis::sampling::World, table: &[Card]| {
+        let mut best = led;
+        for &t in table {
+            if game.beats(t, best, led) {
+                best = t;
+            }
+        }
+        legal_cards(game, w.hands[declarer.index()], Some(led))
+            .iter()
+            .any(|d| !game.beats(d, best, led))
+    };
+    let mut table: Vec<Card> = before.clone();
+    table.push(card);
+    let (mut every, mut some) = (0, 0);
+    for w in worlds {
+        let (e, s) = if pos == 2 && before.is_empty() {
+            let replies = legal_cards(game, w.hands[partner.index()], Some(led));
+            let r: Vec<bool> = replies
+                .iter()
+                .map(|r| {
+                    let mut t = table.clone();
+                    t.push(r);
+                    ok(w, &t)
+                })
+                .collect();
+            (r.iter().all(|&b| b), r.iter().any(|&b| b))
+        } else {
+            let v = ok(w, &table);
+            (v, v)
+        };
+        every += usize::from(e);
+        some += usize::from(s);
+    }
+    let level = |n: usize| match n {
+        0 => Staying::Never,
+        n if n == worlds.len() => Staying::Certain,
+        _ => Staying::Possible,
+    };
+    Some((level(every), level(some)))
+}
+
+fn compare_stay(seeds: std::ops::Range<u64>, ouvert: bool) -> [usize; 3] {
+    let mut found = [0usize; 3];
+    for seed in seeds {
+        for cards in [0, 1, 3, 4, 6, 7, 9, 10, 12, 15, 18, 21, 24] {
+            let Some(g) = null_position(seed, cards, ouvert) else {
+                continue;
+            };
+            let view = to_move(&g);
+            let Ok(hidden) = HiddenCards::from_view(&view) else {
+                panic!("seed {seed}: inconsistent view");
+            };
+            let Some(worlds) = hidden.enumerate(20_000) else {
+                continue;
+            };
+            for &action in &view.legal_actions {
+                let Action::Play(card) = action else { continue };
+                let got = null_stay_under(&view, card).map(|r| (r.outcome, r.outcome_some_reply));
+                let expected = stay_reference(&view, card, &worlds);
+                assert_eq!(got, expected, "seed {seed}, {cards} cards, {card:?}");
+                if let Some((e, some)) = got {
+                    found[e as usize] += 1;
+                    assert!(some as u8 >= e as u8, "{card:?}");
+                }
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn null_stay_under_matches_an_exhaustive_reference() {
+    let found = compare_stay(0..300, false);
+    assert!(found.iter().all(|&n| n > 0), "{found:?}");
+}
+
+#[test]
+fn null_stay_under_in_an_ouvert_game_matches_the_reference() {
+    let found = compare_stay(0..100, true);
+    assert!(found.iter().sum::<usize>() > 0, "{found:?}");
 }

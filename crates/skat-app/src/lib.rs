@@ -42,6 +42,8 @@ mod learning_io;
 mod live_abstich;
 pub use live_abstich::{
     LiveAbstichAction, LiveAbstichEntry, LiveAbstichId, LiveAbstichObservation, LiveAbstichView,
+    LiveAugen, LiveAugenTarget, LiveCompareView, LiveEvidence, LiveHandValue, LiveKind,
+    LiveObservationEntry, LiveRange, LiveTarget, ReplayQuestionView,
 };
 mod mechanism_responses;
 mod neural;
@@ -62,6 +64,28 @@ mod training;
 
 /// Legal versioned permitted-view cases for future focused practice.
 pub mod practice_catalogue;
+/// Seeded fresh positions for the side-Ass theme.
+pub mod practice_deals;
+/// Seeded fresh positions for the remaining-Trumpf and proven-void families.
+pub mod practice_deals_counting;
+/// Seeded fresh positions for the Augen balance, next-lead and Drücken families.
+pub mod practice_deals_more;
+/// Seeded fresh positions for the Null declarer's overtake question.
+pub mod practice_deals_null;
+/// Seeded fresh positions for the Null stay-under and suit-exposure questions.
+pub mod practice_deals_null_more;
+/// Seeded fresh positions for partner overtaking.
+pub mod practice_deals_partner;
+/// Seeded fresh positions for what the public cards prove about following.
+pub mod practice_deals_public;
+/// Seeded fresh positions for the reachable-Augen and defender Trumpf-range families.
+pub mod practice_deals_ranges;
+/// Seeded fresh positions for the trick-news and follow-suit questions.
+pub mod practice_deals_reading;
+/// Seeded fresh positions for trick safety and leading to the partner.
+pub mod practice_deals_safety;
+/// Seeded fresh positions for the opposing-Trumpf and higher-Trumpf families.
+pub mod practice_deals_trumpf;
 mod view;
 
 pub use coach::{
@@ -145,6 +169,8 @@ pub use guided::{
 };
 
 pub use training::{
-    FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, PriorExposure,
-    ValidationCounts, ValidationEvidence, ValidationResponse, ValidationSummary, focus_expected,
+    FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, FreshEntry,
+    FreshSource, ObservationCounts, ObservationEntry, ObservationResponse, ObservationView,
+    PriorExposure, ValidationCounts, ValidationEvidence, ValidationResponse, ValidationSummary,
+    focus_expected,
 };

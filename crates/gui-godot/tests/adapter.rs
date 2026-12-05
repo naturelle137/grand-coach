@@ -1168,8 +1168,12 @@ fn guided_dialogue_runs_to_observation_with_the_permitted_view_only() {
 
 #[test]
 fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_answered() {
+    use skat_app::practice_catalogue::PracticeFamily;
+    let path = temp_file("live-observation");
     let mut adapter = Adapter::new(&json(&config(21))).unwrap();
+    adapter.use_learning_file(path.clone());
     let mut session = Session::new(config(21));
+    session.offer_live_observation_step();
     to_card_choice(&mut adapter, &mut session);
     let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
         serde_json::from_str(&adapter.live_abstich_json()).unwrap()
@@ -1180,7 +1184,11 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
     let first = open(&adapter).unwrap();
     assert!(first.evidence.is_none() && first.response.is_none());
     assert!(first.candidates.iter().all(|c| permitted.hand.contains(c)));
+    // Nothing is selected: no practice is offered and entry is refused.
+    assert!(adapter.live_practice_family_json().is_none());
+    assert!(adapter.start_focus_from_live().is_err() && adapter.focus_view_json().is_none());
     let mut answered = false;
+    let mut stepped = false;
     for &card in &first.candidates {
         let wire = Command::SelectLiveAbstich(first.boundary, card);
         let direct = Command::SelectLiveAbstich(session.live_abstich().unwrap().boundary, card);
@@ -1199,13 +1207,115 @@ fn live_abstich_question_matches_the_direct_session_and_hides_evidence_until_ans
                 Command::LiveAbstich(direct_id, answer),
             )
             .unwrap();
+            // The unaided answer is stored; its feedback waits for the observation step.
+            let waiting = open(&adapter).unwrap();
+            // Where the evidence names no observation the step is omitted.
+            let Some(step) = waiting.observation.clone() else {
+                assert!(waiting.response.is_some());
+                answered = true;
+                continue;
+            };
+            assert!(step.pending && waiting.response.is_none() && waiting.evidence.is_none());
+            // Not settled: withheld, and entry changes nothing.
+            let (live, table) = (adapter.live_abstich_json(), adapter.view_json());
+            assert!(adapter.live_practice_family_json().is_none());
+            assert!(
+                adapter.start_focus_from_live().is_err() && adapter.focus_view_json().is_none()
+            );
+            assert_eq!(
+                (adapter.live_abstich_json(), adapter.view_json()),
+                (live, table)
+            );
+            assert!(waiting.absence.is_none() && waiting.overtake.is_none());
+            let stored = skat_app::LearningHistory::open_local(&path).unwrap();
+            assert!(!stored.live_abstich_entries().is_empty());
+            assert!(stored.live_observation_entries().is_empty());
+            let choose = skat_app::LiveAbstichAction::Observe(step.options[0]);
+            both(
+                &mut adapter,
+                &mut session,
+                Command::LiveAbstich(id, choose),
+                Command::LiveAbstich(direct_id, choose),
+            )
+            .unwrap();
+            let stored = skat_app::LearningHistory::open_local(&path).unwrap();
+            assert_eq!(stored.live_observation_entries().len(), 1);
+            assert_eq!(
+                stored.live_observation_entries()[0].response,
+                skat_app::ObservationResponse::Chosen(step.options[0])
+            );
+            let summary: serde_json::Value =
+                serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+            let counts = [
+                &summary["live_observation_responses"],
+                &summary["overtake_observation_responses"],
+            ];
+            assert_eq!(
+                counts[0]["responses"].as_u64().unwrap() + counts[1]["responses"].as_u64().unwrap(),
+                1
+            );
             let settled = open(&adapter).unwrap();
-            assert!(settled.response.is_some() && settled.evidence.is_some());
-            answered = true;
+            assert!(!settled.observation.as_ref().unwrap().pending);
+            assert!(
+                settled.response.is_some()
+                    && (settled.evidence.is_some()
+                        || settled.absence.is_some()
+                        || settled.overtake.is_some())
+            );
+            // Settled: the matching family is offered; entry equals the
+            // menu's, passes nothing of the live position and leaves the live
+            // question, table and recording untouched.
+            let family = match settled.kind {
+                skat_app::LiveKind::Abstich => PracticeFamily::SideCardVulnerability,
+                skat_app::LiveKind::Overtake => PracticeFamily::PartnerOvertaking,
+                skat_app::LiveKind::NextLead => PracticeFamily::NextLead,
+                skat_app::LiveKind::NullOvertake => PracticeFamily::NullOvertaking,
+                skat_app::LiveKind::AugenBalance => PracticeFamily::AugenBalance,
+                skat_app::LiveKind::TrumpfLeft => PracticeFamily::OpposingTrumpf,
+                skat_app::LiveKind::NullStay => PracticeFamily::NullDefender,
+                skat_app::LiveKind::TrickSafety => PracticeFamily::TrickSafety,
+                skat_app::LiveKind::PartnerLead => PracticeFamily::PartnerLead,
+                skat_app::LiveKind::NullExposure => PracticeFamily::NullExposure,
+                skat_app::LiveKind::AugenTarget => PracticeFamily::AugenTarget,
+                skat_app::LiveKind::PublicReading => PracticeFamily::PublicReading,
+                skat_app::LiveKind::TrumpfRange => PracticeFamily::TrumpfRange,
+                skat_app::LiveKind::FollowSuit => PracticeFamily::FollowSuit,
+                skat_app::LiveKind::TrickNews => PracticeFamily::TrickNews,
+                skat_app::LiveKind::TrumpfStanding => PracticeFamily::TrumpfStanding,
+                skat_app::LiveKind::HandValue => PracticeFamily::HandStructure,
+                skat_app::LiveKind::Discard => PracticeFamily::Druecken,
+            };
+            let wire = serde_json::to_string(&family).unwrap();
+            assert_eq!(adapter.live_practice_family_json(), Some(wire.clone()));
+            let (live, table) = (adapter.live_abstich_json(), adapter.view_json());
+            let mut menu = Adapter::new(&json(&config(22))).unwrap();
+            menu.use_learning_file(temp_file("live-menu"));
+            menu.start_focus(&wire).unwrap();
+            adapter.start_focus_from_live().unwrap();
+            // Same entry; only the store-assigned attempt number differs
+            // (the live answers already used earlier ones).
+            let focus = |a: &Adapter| {
+                let mut v: serde_json::Value =
+                    serde_json::from_str(&a.focus_view_json().unwrap()).unwrap();
+                v["entry"]["attempt"] = serde_json::Value::Null;
+                v
+            };
+            assert_eq!(focus(&adapter), focus(&menu));
+            assert_eq!(
+                (adapter.live_abstich_json(), adapter.view_json()),
+                (live.clone(), table.clone())
+            );
+            adapter.stop_training();
+            assert_eq!(
+                (adapter.live_abstich_json(), adapter.view_json()),
+                (live, table)
+            );
+            stepped = true;
             break;
         }
     }
-    assert!(answered, "a supported candidate was answered");
+    assert!(answered || stepped, "a supported candidate was answered");
+    assert!(stepped, "a candidate offered the observation step");
     same(&mut adapter, &mut session, Command::CloseLiveAbstich).unwrap();
     assert!(open(&adapter).is_none());
     assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
@@ -2039,9 +2149,10 @@ fn replay_coach_needs_an_opened_recording() {
 
 #[test]
 fn catalogue_focus_matches_direct_session_and_persists_exposure() {
+    use skat_app::Seat;
     use skat_app::{
         AssistanceLevel, FocusAnswer, FocusCommand, LearningHistory, TrainingSession,
-        practice_catalogue::PracticeFamily,
+        practice_catalogue::{NextLead, PracticeFamily},
     };
     let path = temp_file("catalogue");
     let mut adapter = Adapter::new(&json(&config(3))).unwrap();
@@ -2054,6 +2165,23 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
         PracticeFamily::ProvenVoid,
         PracticeFamily::SideCardVulnerability,
         PracticeFamily::PartnerOvertaking,
+        PracticeFamily::HandStructure,
+        PracticeFamily::GameValue,
+        PracticeFamily::NextLead,
+        PracticeFamily::NullOvertaking,
+        PracticeFamily::Druecken,
+        PracticeFamily::AugenBalance,
+        PracticeFamily::PartnerLead,
+        PracticeFamily::TrumpfStanding,
+        PracticeFamily::TrickSafety,
+        PracticeFamily::OpposingTrumpf,
+        PracticeFamily::NullExposure,
+        PracticeFamily::NullDefender,
+        PracticeFamily::PublicReading,
+        PracticeFamily::TrickNews,
+        PracticeFamily::FollowSuit,
+        PracticeFamily::TrumpfRange,
+        PracticeFamily::AugenTarget,
     ] {
         adapter
             .start_focus(&serde_json::to_string(&family).unwrap())
@@ -2064,14 +2192,36 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
             &mut history,
             true,
         )
-        .unwrap();
+        .unwrap()
+        .with_observation_step();
         for (wire, command) in [
             (r#""Help""#, FocusCommand::Help),
             (r#""Skip""#, FocusCommand::Skip),
             (r#""Next""#, FocusCommand::Next),
-            if matches!(
+            if family == PracticeFamily::GameValue {
+                (
+                    r#"{"Answer":{"Value":72}}"#,
+                    FocusCommand::Answer(FocusAnswer::Value(72)),
+                )
+            } else if family == PracticeFamily::NextLead {
+                (
+                    r#"{"Answer":{"NextLead":{"leader":"Mittelhand","declarer_position":3}}}"#,
+                    FocusCommand::Answer(FocusAnswer::NextLead(NextLead {
+                        leader: Seat::Mittelhand,
+                        declarer_position: 3,
+                    })),
+                )
+            } else if matches!(
                 family,
-                PracticeFamily::RemainingTrumpf | PracticeFamily::ProvenVoid
+                PracticeFamily::RemainingTrumpf
+                    | PracticeFamily::ProvenVoid
+                    | PracticeFamily::HandStructure
+                    | PracticeFamily::Druecken
+                    | PracticeFamily::AugenBalance
+                    | PracticeFamily::TrumpfStanding
+                    | PracticeFamily::OpposingTrumpf
+                    | PracticeFamily::TrickNews
+                    | PracticeFamily::TrumpfRange
             ) {
                 (
                     r#"{"Answer":{"Count":0}}"#,
@@ -2087,16 +2237,60 @@ fn catalogue_focus_matches_direct_session_and_persists_exposure() {
             let view = direct.focus_view().unwrap();
             let actual: serde_json::Value =
                 serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
-            assert_eq!(
-                actual,
-                serde_json::json!({"entry":view.entry,"position":view.position,"family":view.family,"number":view.number,"count":view.count,"expected":view.feedback.as_ref().and_then(skat_app::focus_expected),"feedback":view.feedback,"settled":view.settled})
-            );
+            let mut wire_view = serde_json::json!({"entry":view.entry,"position":view.position,"family":view.family,"number":view.number,"count":view.count,"expected":view.feedback.as_ref().and_then(skat_app::focus_expected),"feedback":view.feedback,"settled":view.settled,"observation":view.observation});
+            if view.fresh_offer {
+                wire_view["fresh_offer"] = true.into();
+            }
+            assert_eq!(actual, wire_view);
             adapter.focus_command_json(wire).unwrap();
             direct.execute_focus(command, &mut history, true).unwrap();
         }
     }
     assert_eq!(adapter.view_json(), before);
     assert_eq!(LearningHistory::open_local(&path).unwrap(), history);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn observation_step_hides_the_answer_and_persists_separately() {
+    let path = temp_file("observation");
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    adapter.start_focus(r#""SideCardVulnerability""#).unwrap();
+    adapter.focus_command_json(r#""Skip""#).unwrap();
+    adapter.focus_command_json(r#""Next""#).unwrap();
+    adapter
+        .focus_command_json(r#"{"Answer":"Possible"}"#)
+        .unwrap();
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_eq!(view["settled"], false);
+    assert_eq!(view["feedback"], serde_json::Value::Null);
+    assert_eq!(view["expected"], serde_json::Value::Null);
+    assert_eq!(view["entry"]["action"], "Presented");
+    assert_eq!(view["observation"]["pending"], true);
+    let options = view["observation"]["options"].as_array().unwrap().clone();
+    assert!(options.contains(&serde_json::json!("OwnHand")));
+    // No hidden card: only table cards, never an answer-derived option.
+    assert!(adapter.focus_command_json(r#"{"Next":null}"#).is_err());
+    assert!(adapter.focus_command_json(r#""Next""#).is_err());
+    assert!(
+        adapter
+            .focus_command_json(r#"{"Observe":{"Card":31}}"#)
+            .is_err()
+    );
+    let choice = serde_json::json!({ "Observe": options[0] });
+    adapter.focus_command_json(&choice.to_string()).unwrap();
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_eq!(view["settled"], true);
+    assert!(view["feedback"].is_object());
+    assert!(view["observation"]["response"].is_object());
+    let saved = skat_app::LearningHistory::open_local(&path).unwrap();
+    assert_eq!(saved.observation_entries().len(), 1);
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["observation_responses"]["responses"], 1);
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
@@ -2244,8 +2438,8 @@ fn learning_history_is_shared_in_both_directions_without_conversion() {
 fn moment_entry_equals_the_catalogue_session_and_leaks_nothing() {
     use skat_app::practice_catalogue::PracticeFamily;
     let cases = [
-        ("HandStructure", None),
-        ("GameValue", None),
+        ("HandStructure", Some(PracticeFamily::HandStructure)),
+        ("GameValue", Some(PracticeFamily::GameValue)),
         ("ProvenVoid", Some(PracticeFamily::ProvenVoid)),
         ("RemainingTrumpf", Some(PracticeFamily::RemainingTrumpf)),
         (
@@ -2306,4 +2500,2327 @@ fn free_series_and_full_width_seed_travel_over_the_wire() {
     assert!(!v.can_end_series);
     let direct = Session::new(v.config);
     assert_eq!(direct.view().hand, v.hand);
+}
+
+#[test]
+fn live_next_lead_question_travels_as_plain_data_and_hides_the_seats_until_answered() {
+    let answer = skat_app::FocusAnswer::NextLead(skat_app::practice_catalogue::NextLead {
+        leader: skat_app::Seat::Vorhand,
+        declarer_position: 1,
+    });
+    // The wire shape the Godot frontend sends.
+    assert_eq!(
+        serde_json::to_value(answer).unwrap(),
+        serde_json::json!({"NextLead": {"leader": "Vorhand", "declarer_position": 1}})
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 21..60 {
+        let long = SessionConfig {
+            series: SeriesLength::Fixed(12),
+            ..config(seed)
+        };
+        let mut adapter = Adapter::new(&json(&long)).unwrap();
+        adapter.use_learning_file(temp_file("live-next-lead"));
+        for _ in 0..40 {
+            // Defend: pass the Reizen, play first legal cards, up to a decision.
+            for _ in 0..2000 {
+                let v = view(&adapter);
+                if v.opponent_to_move {
+                    assert!(adapter.start_opponent());
+                    finish_opponent(&mut adapter).expect("move applied");
+                    continue;
+                }
+                let plays = v
+                    .legal_actions
+                    .iter()
+                    .filter(|a| matches!(a, skat_app::Action::Play(_)))
+                    .count();
+                if plays >= 2 {
+                    break;
+                }
+                let next = if v.legal_actions.contains(&skat_app::Action::Pass) {
+                    Command::Act(skat_app::Action::Pass)
+                } else {
+                    match v.legal_actions.first() {
+                        Some(&a) => Command::Act(a),
+                        None => Command::NextGame,
+                    }
+                };
+                if adapter.execute_json(&command(next)).is_err() {
+                    break 'seeds;
+                }
+            }
+            adapter
+                .execute_json(&command(Command::StartLiveAbstich))
+                .unwrap();
+            let v = open(&adapter).unwrap();
+            if v.kind == skat_app::LiveKind::NextLead && !v.unsupported {
+                let permitted = view(&adapter);
+                let card = v.candidates[0];
+                adapter
+                    .execute_json(&command(Command::SelectLiveAbstich(v.boundary, card)))
+                    .unwrap();
+                let id = open(&adapter).unwrap().id.unwrap();
+                // The target is the declarer; selecting plays nothing and
+                // reveals nothing.
+                assert_eq!(
+                    Some(skat_app::PlayerId::on_seat(
+                        id.opponent.unwrap(),
+                        permitted.dealer
+                    )),
+                    permitted.declarer
+                );
+                let selected = open(&adapter).unwrap();
+                assert!(selected.next_lead.is_none() && selected.response.is_none());
+                assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+                assert!(!adapter.live_abstich_json().contains("\"leader\""));
+                adapter
+                    .execute_json(&command(Command::LiveAbstich(
+                        id,
+                        skat_app::LiveAbstichAction::Answer(answer),
+                    )))
+                    .unwrap();
+                // The answer is stored; the seats wait for the observation step.
+                let waiting = open(&adapter).unwrap();
+                let step = waiting
+                    .observation
+                    .clone()
+                    .expect("next-lead names observations");
+                assert!(step.pending && waiting.response.is_none() && waiting.next_lead.is_none());
+                assert!(!adapter.live_abstich_json().contains("\"leader\""));
+                adapter
+                    .execute_json(&command(Command::LiveAbstich(
+                        id,
+                        skat_app::LiveAbstichAction::Observe(step.options[0]),
+                    )))
+                    .unwrap();
+                let settled = open(&adapter).unwrap();
+                assert!(settled.response.is_some() && settled.next_lead.is_some());
+                let summary: serde_json::Value =
+                    serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+                assert_eq!(summary["live_next_lead"][0]["presented"], 1);
+                assert_eq!(
+                    adapter.live_practice_family_json(),
+                    Some("\"NextLead\"".to_string())
+                );
+                asked = true;
+                break 'seeds;
+            }
+            adapter
+                .execute_json(&command(Command::CloseLiveAbstich))
+                .unwrap();
+            let v = view(&adapter);
+            let Some(&play) = v
+                .legal_actions
+                .iter()
+                .find(|a| matches!(a, skat_app::Action::Play(_)))
+            else {
+                break;
+            };
+            adapter.execute_json(&command(Command::Act(play))).unwrap();
+        }
+    }
+    assert!(asked, "no next-lead decision reached");
+}
+
+#[test]
+fn live_null_exposure_question_travels_as_plain_data_and_hides_the_finding_until_answered() {
+    use skat_app::{Action, Announcement, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveNullExposure).unwrap(),
+        "\"StartLiveNullExposure\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 1..400 {
+        let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+        adapter.use_learning_file(temp_file("live-null-exposure"));
+        // Declare Null Hand with the first bid on offer, up to the own lead.
+        for _ in 0..200 {
+            let v = view(&adapter);
+            if v.opponent_to_move {
+                assert!(adapter.start_opponent());
+                finish_opponent(&mut adapter).expect("move applied");
+                continue;
+            }
+            if v.declarer == Some(skat_app::PlayerId::HUMAN)
+                && v.legal_actions.iter().any(|a| matches!(a, Action::Play(_)))
+            {
+                break;
+            }
+            let null = Action::Announce(Announcement::plain(GameType::Null));
+            let next = [
+                Action::Bid(23),
+                Action::Hand,
+                null,
+                Action::Hold,
+                Action::Pass,
+            ]
+            .into_iter()
+            .find(|a| v.legal_actions.contains(a));
+            match next {
+                Some(a) => {
+                    if adapter.execute_json(&command(Command::Act(a))).is_err() {
+                        continue 'seeds;
+                    }
+                }
+                None => continue 'seeds,
+            }
+        }
+        let permitted = view(&adapter);
+        if permitted.declarer != Some(skat_app::PlayerId::HUMAN)
+            || !permitted.current_trick.is_empty()
+            || !permitted
+                .contract
+                .is_some_and(|c| c.game == GameType::Null && !c.ouvert)
+            || !permitted
+                .legal_actions
+                .iter()
+                .any(|a| matches!(a, Action::Play(_)))
+        {
+            continue;
+        }
+        adapter
+            .execute_json(&command(Command::StartLiveNullExposure))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::NullExposure);
+        assert!((2..=4).contains(&q.candidates.len()));
+        adapter
+            .execute_json(&command(Command::SelectLiveAbstich(
+                q.boundary,
+                q.candidates[0],
+            )))
+            .unwrap();
+        let selected = open(&adapter).unwrap();
+        let id = selected.id.unwrap();
+        assert!(selected.null_exposure.is_none() && selected.response.is_none());
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        assert!(!adapter.live_abstich_json().contains("\"lower\""));
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+            .unwrap();
+        let helped = open(&adapter).unwrap();
+        let shown = helped.null_exposure.expect("help reveals the evidence");
+        assert_eq!(shown.lowest, id.card);
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                id,
+                LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
+            )))
+            .unwrap();
+        assert!(open(&adapter).unwrap().response.is_some());
+        assert_eq!(
+            adapter.live_practice_family_json(),
+            Some("\"NullExposure\"".to_string())
+        );
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_null_exposure"][1]["presented"], 1);
+        assert_eq!(summary["live_null_overtake"][1]["presented"], 0);
+        // Another suit, unaided: the observation step follows (#692).
+        adapter
+            .execute_json(&command(Command::StartLiveNullExposure))
+            .unwrap();
+        adapter
+            .execute_json(&command(Command::SelectLiveAbstich(
+                q.boundary,
+                q.candidates[1],
+            )))
+            .unwrap();
+        let id = open(&adapter).unwrap().id.unwrap();
+        let settled = assert_live_observation_step(
+            &mut adapter,
+            id,
+            skat_app::FocusAnswer::Possible,
+            skat_app::practice_catalogue::Observation::OwnHand,
+            "null_exposure_observation_responses",
+        );
+        assert!(settled.response.is_some() && settled.null_exposure.is_some());
+        asked = true;
+        break;
+    }
+    assert!(asked, "no Null declarer lead reached");
+}
+
+#[test]
+fn live_null_overtake_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
+    use skat_app::{Action, Announcement, GameType, LiveAbstichAction, LiveKind};
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 1..400 {
+        let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+        adapter.use_learning_file(temp_file("live-null-overtake"));
+        // Declare Null Hand with the first bid on offer, then play on.
+        for _ in 0..200 {
+            let v = view(&adapter);
+            if v.opponent_to_move {
+                assert!(adapter.start_opponent());
+                finish_opponent(&mut adapter).expect("move applied");
+                continue;
+            }
+            let plays = v
+                .legal_actions
+                .iter()
+                .filter(|a| matches!(a, Action::Play(_)))
+                .count();
+            if v.declarer == Some(skat_app::PlayerId::HUMAN)
+                && plays >= 2
+                && v.current_trick.len() < 2
+                && v.contract.is_some_and(|c| c.game == GameType::Null)
+            {
+                break;
+            }
+            let null = Action::Announce(Announcement::plain(GameType::Null));
+            let next = [
+                Action::Bid(23),
+                Action::Hand,
+                null,
+                Action::Hold,
+                Action::Pass,
+            ]
+            .into_iter()
+            .find(|a| v.legal_actions.contains(a));
+            match next {
+                Some(a) => {
+                    if adapter.execute_json(&command(Command::Act(a))).is_err() {
+                        continue 'seeds;
+                    }
+                }
+                None => continue 'seeds,
+            }
+        }
+        let v = view(&adapter);
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        if v.declarer != Some(skat_app::PlayerId::HUMAN)
+            || plays < 2
+            || v.current_trick.len() >= 2
+            || !v.contract.is_some_and(|c| c.game == GameType::Null)
+        {
+            continue;
+        }
+        adapter
+            .execute_json(&command(Command::StartLiveAbstich))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::NullOvertake);
+        let permitted = view(&adapter);
+        // Pick a card that wins the trick so far: supported questions only.
+        let mut found = None;
+        for &card in &q.candidates {
+            adapter
+                .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+                .unwrap();
+            let selected = open(&adapter).unwrap();
+            if !selected.unsupported {
+                found = Some(selected);
+                break;
+            }
+        }
+        let Some(selected) = found else {
+            adapter
+                .execute_json(&command(Command::CloseLiveAbstich))
+                .unwrap();
+            continue;
+        };
+        let id = selected.id.unwrap();
+        assert!(selected.null_overtake.is_none() && selected.response.is_none());
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        assert!(!adapter.live_abstich_json().contains("\"outcome\""));
+        // The wire shape of the three answers the Godot frontend sends.
+        for answer in [
+            skat_app::FocusAnswer::Possible,
+            skat_app::FocusAnswer::Certain,
+            skat_app::FocusAnswer::Absent,
+        ] {
+            let wire = serde_json::to_value(answer).unwrap();
+            assert!(wire.is_string());
+        }
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+            .unwrap();
+        let helped = open(&adapter).unwrap();
+        let shown = helped.null_overtake.expect("help reveals the evidence");
+        assert_eq!(shown.card, id.card);
+        assert!(!shown.later.is_empty());
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                id,
+                LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
+            )))
+            .unwrap();
+        assert!(open(&adapter).unwrap().response.is_some());
+        assert_eq!(
+            adapter.live_practice_family_json(),
+            Some("\"NullOvertaking\"".to_string())
+        );
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_null_overtake"][1]["presented"], 1);
+        asked = true;
+        break;
+    }
+    assert!(asked, "no Null declarer decision reached");
+}
+
+#[test]
+fn live_augen_question_travels_as_plain_data_and_hides_the_count_until_answered() {
+    // The wire shape of the numeric answer the Godot frontend sends.
+    assert_eq!(
+        serde_json::to_value(skat_app::FocusAnswer::Count(46)).unwrap(),
+        serde_json::json!({"Count": 46})
+    );
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveAugen).unwrap(),
+        "\"StartLiveAugen\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 21..60 {
+        let long = SessionConfig {
+            series: SeriesLength::Fixed(12),
+            ..config(seed)
+        };
+        let mut adapter = Adapter::new(&json(&long)).unwrap();
+        adapter.use_learning_file(temp_file("live-augen"));
+        for _ in 0..40 {
+            for _ in 0..2000 {
+                let v = view(&adapter);
+                if v.opponent_to_move {
+                    assert!(adapter.start_opponent());
+                    finish_opponent(&mut adapter).expect("move applied");
+                    continue;
+                }
+                let plays = v
+                    .legal_actions
+                    .iter()
+                    .filter(|a| matches!(a, skat_app::Action::Play(_)))
+                    .count();
+                // After a trick the defenders took, so their count rests on it.
+                if plays >= 2
+                    && v.last_trick
+                        .as_ref()
+                        .is_some_and(|t| Some(t.winner) != v.declarer)
+                {
+                    break;
+                }
+                let next = if v.legal_actions.contains(&skat_app::Action::Pass) {
+                    Command::Act(skat_app::Action::Pass)
+                } else {
+                    match v.legal_actions.first() {
+                        Some(&a) => Command::Act(a),
+                        None => Command::NextGame,
+                    }
+                };
+                if adapter.execute_json(&command(next)).is_err() {
+                    break 'seeds;
+                }
+            }
+            // The choice at a defender's last seat: the plain entry asks
+            // who leads next, the Augen entry the count.
+            adapter
+                .execute_json(&command(Command::StartLiveAbstich))
+                .unwrap();
+            let v = open(&adapter).unwrap();
+            if v.kind == skat_app::LiveKind::NextLead && !v.unsupported {
+                adapter
+                    .execute_json(&command(Command::CloseLiveAbstich))
+                    .unwrap();
+                adapter
+                    .execute_json(&command(Command::StartLiveAugen))
+                    .unwrap();
+                let q = open(&adapter).unwrap();
+                assert_eq!(q.kind, skat_app::LiveKind::AugenBalance);
+                let permitted = view(&adapter);
+                adapter
+                    .execute_json(&command(Command::SelectLiveAbstich(
+                        q.boundary,
+                        q.candidates[0],
+                    )))
+                    .unwrap();
+                let selected = open(&adapter).unwrap();
+                let id = selected.id.unwrap();
+                assert!(selected.augen.is_none() && selected.response.is_none());
+                assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+                assert!(!adapter.live_abstich_json().contains("\"lacking\""));
+                adapter
+                    .execute_json(&command(Command::LiveAbstich(
+                        id,
+                        skat_app::LiveAbstichAction::Answer(skat_app::FocusAnswer::Count(0)),
+                    )))
+                    .unwrap();
+                // The cards of the trick the defenders took are among the evidence.
+                let won = v_won(&permitted);
+                let settled = assert_augen_observation_step(
+                    &mut adapter,
+                    id,
+                    won,
+                    "augen_balance_observation_responses",
+                );
+                assert!(settled.observation.unwrap().matching);
+                assert!(settled.response.is_some());
+                assert!(settled.augen.is_some_and(|a| !a.declarer));
+                let summary: serde_json::Value =
+                    serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+                assert_eq!(summary["live_augen_balance"][0]["presented"], 1);
+                assert_eq!(summary["live_next_lead"][0]["presented"], 0);
+                assert_eq!(
+                    adapter.live_practice_family_json(),
+                    Some("\"AugenBalance\"".to_string())
+                );
+                asked = true;
+                break 'seeds;
+            }
+            adapter
+                .execute_json(&command(Command::CloseLiveAbstich))
+                .unwrap();
+            let v = view(&adapter);
+            let Some(&play) = v
+                .legal_actions
+                .iter()
+                .find(|a| matches!(a, skat_app::Action::Play(_)))
+            else {
+                break;
+            };
+            adapter.execute_json(&command(Command::Act(play))).unwrap();
+        }
+    }
+    assert!(asked, "no defender last-seat decision reached");
+}
+
+/// A card of the last completed trick, as an observation.
+fn v_won(v: &skat_app::TableView) -> skat_app::practice_catalogue::Observation {
+    let trick = v.last_trick.as_ref().expect("a completed trick");
+    skat_app::practice_catalogue::Observation::Card(trick.cards[0].card)
+}
+
+/// The observation step of an unaided Augen answer (#693), right after the
+/// answer: count and bound stay hidden until it is settled, `Observe` is
+/// accepted only while it is open and only for an offered option. Returns the
+/// question settled with `choice`.
+fn assert_augen_observation_step(
+    adapter: &mut Adapter,
+    id: skat_app::LiveAbstichId,
+    choice: skat_app::practice_catalogue::Observation,
+    counts: &str,
+) -> skat_app::LiveAbstichView {
+    use skat_app::{LiveAbstichAction, practice_catalogue::Observation};
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    let send = |adapter: &mut Adapter, action| {
+        adapter.execute_json(&command(Command::LiveAbstich(id, action)))
+    };
+    let recorded = |adapter: &Adapter| -> serde_json::Value {
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        summary[counts].clone()
+    };
+    let waiting = open(adapter);
+    let step = waiting.observation.clone().expect("step offered");
+    assert!(step.pending && step.response.is_none() && waiting.response.is_none());
+    assert!(waiting.augen.is_none() && waiting.augen_target.is_none());
+    let json = adapter.live_abstich_json();
+    assert!(!json.contains("\"lacking\"") && !json.contains("\"proven\""));
+    assert!(step.options.contains(&choice));
+    assert_eq!(recorded(adapter)["responses"], 0);
+    // A card that is not on the table is no option.
+    let hidden = skat_app::CardSet::ALL
+        .iter()
+        .find(|&c| !step.options.contains(&Observation::Card(c)))
+        .unwrap();
+    assert!(
+        send(
+            adapter,
+            LiveAbstichAction::Observe(Observation::Card(hidden))
+        )
+        .is_err()
+    );
+    send(adapter, LiveAbstichAction::Observe(choice)).unwrap();
+    let settled = open(adapter);
+    assert!(!settled.observation.as_ref().unwrap().pending);
+    assert!(
+        send(adapter, LiveAbstichAction::Observe(choice)).is_err(),
+        "the step is closed"
+    );
+    let row = recorded(adapter);
+    assert_eq!(
+        (&row["responses"], &row["unaided_chosen"]),
+        (&1.into(), &1.into())
+    );
+    settled
+}
+
+/// The observation step of an unaided live answer (#690, #691, #692): the answer
+/// and its finding stay hidden until the step is settled, and `Observe` of the
+/// accepted `choice` is accepted only while it is open. Returns the settled
+/// question.
+fn assert_live_observation_step(
+    adapter: &mut Adapter,
+    id: skat_app::LiveAbstichId,
+    answer: skat_app::FocusAnswer,
+    choice: skat_app::practice_catalogue::Observation,
+    counts: &str,
+) -> skat_app::LiveAbstichView {
+    use skat_app::{LiveAbstichAction, practice_catalogue::Observation};
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    let send = |adapter: &mut Adapter, action| {
+        adapter.execute_json(&command(Command::LiveAbstich(id, action)))
+    };
+    let recorded = |adapter: &Adapter| -> serde_json::Value {
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        summary[counts].clone()
+    };
+    let observe = LiveAbstichAction::Observe(choice);
+    assert!(send(adapter, observe).is_err(), "no step before the answer");
+    send(adapter, LiveAbstichAction::Answer(answer)).unwrap();
+    let waiting = open(adapter);
+    let step = waiting.observation.clone().expect("step offered");
+    assert!(step.pending && step.response.is_none() && waiting.response.is_none());
+    assert!(
+        waiting.trumpf_left.is_none()
+            && waiting.trumpf_range.is_none()
+            && waiting.trumpf_standing.is_none()
+            && waiting.public_reading.is_none()
+            && waiting.follow_suit.is_none()
+            && waiting.trick_news.is_none()
+            && waiting.trick_safety.is_none()
+            && waiting.partner_lead.is_none()
+            && waiting.null_exposure.is_none()
+    );
+    assert!(step.options.contains(&choice));
+    assert_eq!(recorded(adapter)["responses"], 0);
+    // A card that is not on the table is no option.
+    let hidden = skat_app::CardSet::ALL
+        .iter()
+        .find(|&c| !step.options.contains(&Observation::Card(c)))
+        .unwrap();
+    assert!(
+        send(
+            adapter,
+            LiveAbstichAction::Observe(Observation::Card(hidden))
+        )
+        .is_err()
+    );
+    send(adapter, observe).unwrap();
+    let settled = open(adapter);
+    let step = settled.observation.clone().unwrap();
+    assert!(!step.pending && step.matching);
+    assert!(send(adapter, observe).is_err(), "the step is closed");
+    let row = recorded(adapter);
+    assert_eq!(
+        (&row["responses"], &row["matching"], &row["unaided_chosen"]),
+        (&1.into(), &1.into(), &1.into())
+    );
+    settled
+}
+
+#[test]
+fn live_trumpf_question_travels_as_plain_data_and_hides_the_bounds_until_answered() {
+    use skat_app::{Action, Announcement, FocusAnswer, GameType, LiveKind};
+    // The wire shape of the two-number answer the Godot frontend sends.
+    assert_eq!(
+        serde_json::to_value(FocusAnswer::Bounds { min: 1, max: 3 }).unwrap(),
+        serde_json::json!({"Bounds": {"min": 1, "max": 3}})
+    );
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrumpf).unwrap(),
+        "\"StartLiveTrumpf\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 1..400 {
+        let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+        adapter.use_learning_file(temp_file("live-trumpf"));
+        // Declare a Grand Hand with the first bid on offer, then play on.
+        for _ in 0..200 {
+            let v = view(&adapter);
+            if v.opponent_to_move {
+                assert!(adapter.start_opponent());
+                finish_opponent(&mut adapter).expect("move applied");
+                continue;
+            }
+            let plays = v
+                .legal_actions
+                .iter()
+                .filter(|a| matches!(a, Action::Play(_)))
+                .count();
+            if v.declarer == Some(skat_app::PlayerId::HUMAN) && plays >= 2 {
+                break;
+            }
+            let grand = Action::Announce(Announcement::plain(GameType::Grand));
+            let next = [
+                Action::Bid(18),
+                Action::Hand,
+                grand,
+                Action::Hold,
+                Action::Pass,
+            ]
+            .into_iter()
+            .find(|a| v.legal_actions.contains(a));
+            match next {
+                Some(a) => {
+                    if adapter.execute_json(&command(Command::Act(a))).is_err() {
+                        continue 'seeds;
+                    }
+                }
+                None => continue 'seeds,
+            }
+        }
+        let v = view(&adapter);
+        if v.declarer != Some(skat_app::PlayerId::HUMAN)
+            || !v.current_trick.is_empty()
+            || !v
+                .contract
+                .is_some_and(|c| c.game == GameType::Grand && !c.ouvert)
+        {
+            continue;
+        }
+        // The plain entry asks Abstich; the Trumpf entry the two bounds.
+        adapter
+            .execute_json(&command(Command::StartLiveAbstich))
+            .unwrap();
+        assert_eq!(open(&adapter).unwrap().kind, LiveKind::Abstich);
+        adapter
+            .execute_json(&command(Command::CloseLiveAbstich))
+            .unwrap();
+        adapter
+            .execute_json(&command(Command::StartLiveTrumpf))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::TrumpfLeft);
+        let permitted = view(&adapter);
+        for card in q.candidates.iter().copied() {
+            adapter
+                .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+                .unwrap();
+            let selected = open(&adapter).unwrap();
+            if selected.unsupported {
+                continue;
+            }
+            let id = selected.id.unwrap();
+            assert!(selected.trumpf_left.is_none() && selected.response.is_none());
+            assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+            assert!(!adapter.live_abstich_json().contains("\"none_left\":true"));
+            let settled = assert_live_observation_step(
+                &mut adapter,
+                id,
+                FocusAnswer::Bounds { min: 0, max: 0 },
+                skat_app::practice_catalogue::Observation::TrumpfCount,
+                "trumpf_left_observation_responses",
+            );
+            assert!(settled.response.is_some() && settled.trumpf_left.is_some());
+            let summary: serde_json::Value =
+                serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+            assert!(summary["live_trumpf_left"][0]["presented"].as_u64() >= Some(1));
+            assert_eq!(summary["live_trumpf_left"][0]["answered"], 1);
+            assert_eq!(summary["live_augen_balance"][0]["presented"], 0);
+            assert_eq!(
+                adapter.live_practice_family_json(),
+                Some("\"OpposingTrumpf\"".to_string())
+            );
+            asked = true;
+            break 'seeds;
+        }
+    }
+    assert!(asked, "no declarer Trumpf-lead decision reached");
+}
+
+#[test]
+fn live_null_stay_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
+    use skat_app::{Action, GameType, LiveAbstichAction, LiveKind};
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // An opponent's non-Ouvert Null, defended by the human before the declarer.
+    let before_declarer = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        v.declarer.is_some_and(|d| d != skat_app::PlayerId::HUMAN)
+            && plays >= 2
+            && v.contract
+                .is_some_and(|c| c.game == GameType::Null && !c.ouvert)
+            && !v.current_trick.iter().any(|t| Some(t.player) == v.declarer)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| before_declarer(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-null-stay"));
+    {
+        let permitted = view(&adapter);
+        assert!(before_declarer(&permitted));
+        adapter
+            .execute_json(&command(Command::StartLiveAbstich))
+            .unwrap();
+        let q = open(&adapter).unwrap();
+        assert_eq!(q.kind, LiveKind::NullStay);
+        let mut found = None;
+        for &card in &q.candidates {
+            adapter
+                .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+                .unwrap();
+            let selected = open(&adapter).unwrap();
+            if !selected.unsupported {
+                found = Some(selected);
+                break;
+            }
+        }
+        let selected = found.expect("every legal card of this decision is supported");
+        let id = selected.id.unwrap();
+        assert_eq!(
+            id.opponent,
+            permitted.declarer.map(|_| id.opponent.unwrap())
+        );
+        assert!(selected.null_stay.is_none() && selected.response.is_none());
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        assert!(!adapter.live_abstich_json().contains("\"outcome\""));
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+            .unwrap();
+        let shown = open(&adapter)
+            .unwrap()
+            .null_stay
+            .expect("help reveals the evidence");
+        assert_eq!(shown.card, id.card);
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                id,
+                LiveAbstichAction::Answer(skat_app::FocusAnswer::Possible),
+            )))
+            .unwrap();
+        assert!(open(&adapter).unwrap().response.is_some());
+        assert_eq!(
+            adapter.live_practice_family_json(),
+            Some("\"NullDefender\"".to_string())
+        );
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_null_stay"][1]["presented"], 1);
+    }
+}
+
+/// The first card of the last completed trick that follows a side suit.
+fn side_card_on_table(v: &skat_app::TableView) -> Option<skat_app::Card> {
+    let game = v.contract?.game;
+    v.last_trick
+        .as_ref()?
+        .cards
+        .iter()
+        .map(|p| p.card)
+        .find(|&c| matches!(game.follow(c), skat_app::Follow::Farbe(_)))
+}
+
+#[test]
+fn live_public_reading_question_travels_as_plain_data_and_hides_the_evidence_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind, Seat};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLivePublicReading).unwrap(),
+        "\"StartLivePublicReading\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // A lead of the human after a completed trick, non-Ouvert Farbspiel or Grand.
+    let leads_later = |v: &skat_app::TableView| {
+        v.legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count()
+            >= 2
+            && v.current_trick.is_empty()
+            && v.tricks_played >= 1
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        leads_later(&s.view()) && side_card_on_table(&s.view()).is_some()
+    });
+    let (mut adapter, mut direct) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-public-reading"));
+    let permitted = view(&adapter);
+    assert!(leads_later(&permitted));
+    // The same steps on the adapter and a direct session (each with its own
+    // session lineage) give the same plain data.
+    adapter
+        .execute_json(&command(Command::StartLivePublicReading))
+        .unwrap();
+    direct.execute(Command::StartLivePublicReading).unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::PublicReading);
+    assert_eq!(q.candidates, direct.live_abstich().unwrap().candidates);
+    let shown = side_card_on_table(&permitted).unwrap();
+    let suit = shown.suit();
+    adapter
+        .execute_json(&command(Command::SelectLivePublicReading(
+            q.boundary,
+            suit,
+            Seat::Hinterhand,
+        )))
+        .unwrap();
+    let boundary = direct.live_abstich().unwrap().boundary;
+    direct
+        .execute(Command::SelectLivePublicReading(
+            boundary,
+            suit,
+            Seat::Hinterhand,
+        ))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    let direct_id = direct.live_abstich().unwrap().id.unwrap();
+    assert!(selected.public_reading.is_none() && selected.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"sharpened\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    for action in [
+        LiveAbstichAction::Help,
+        LiveAbstichAction::Answer(FocusAnswer::Possible),
+    ] {
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, action)))
+            .unwrap();
+        direct
+            .execute(Command::LiveAbstich(direct_id, action))
+            .unwrap();
+        let (a, d) = (open(&adapter).unwrap(), direct.live_abstich().unwrap());
+        assert!(a.public_reading.is_some());
+        assert_eq!(
+            (a.public_reading, a.response),
+            (d.public_reading, d.response)
+        );
+    }
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"PublicReading\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale = Command::SelectLivePublicReading(
+        (q.boundary.0, q.boundary.1, q.boundary.2 + 1),
+        suit,
+        Seat::Vorhand,
+    );
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_public_reading"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-public-reading-step"));
+    adapter
+        .execute_json(&command(Command::StartLivePublicReading))
+        .unwrap();
+    let boundary = open(&adapter).unwrap().boundary;
+    adapter
+        .execute_json(&command(Command::SelectLivePublicReading(
+            boundary,
+            suit,
+            Seat::Hinterhand,
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Possible,
+        skat_app::practice_catalogue::Observation::Card(shown),
+        "public_reading_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.public_reading.is_some());
+}
+
+#[test]
+fn live_follow_suit_question_travels_as_plain_data_and_hides_the_evidence_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind, Seat};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveFollowSuit).unwrap(),
+        "\"StartLiveFollowSuit\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // A lead of the human in a non-Ouvert Farbspiel or Grand.
+    let leads = |v: &skat_app::TableView| {
+        v.legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count()
+            >= 2
+            && v.current_trick.is_empty()
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        leads(&s.view()) && side_card_on_table(&s.view()).is_some()
+    });
+    let (mut adapter, mut direct) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-follow-suit"));
+    let permitted = view(&adapter);
+    assert!(leads(&permitted));
+    // The same steps on the adapter and a direct session (each with its own
+    // session lineage) give the same plain data.
+    adapter
+        .execute_json(&command(Command::StartLiveFollowSuit))
+        .unwrap();
+    direct.execute(Command::StartLiveFollowSuit).unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::FollowSuit);
+    assert_eq!(q.candidates, direct.live_abstich().unwrap().candidates);
+    let shown = side_card_on_table(&permitted).unwrap();
+    let suit = shown.suit();
+    let own = permitted.players[0].seat;
+    let seat = Seat::from_index(own.index() + 1);
+    let third = Seat::from_index(own.index() + 2);
+    adapter
+        .execute_json(&command(Command::SelectLiveFollowSuit(
+            q.boundary, suit, seat,
+        )))
+        .unwrap();
+    let boundary = direct.live_abstich().unwrap().boundary;
+    direct
+        .execute(Command::SelectLiveFollowSuit(boundary, suit, seat))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    let direct_id = direct.live_abstich().unwrap().id.unwrap();
+    assert!(selected.follow_suit.is_none() && selected.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"unseen\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    for action in [
+        LiveAbstichAction::Help,
+        LiveAbstichAction::Answer(FocusAnswer::Possible),
+    ] {
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, action)))
+            .unwrap();
+        direct
+            .execute(Command::LiveAbstich(direct_id, action))
+            .unwrap();
+        let (a, d) = (open(&adapter).unwrap(), direct.live_abstich().unwrap());
+        assert!(a.follow_suit.is_some());
+        assert_eq!((a.follow_suit, a.response), (d.follow_suit, d.response));
+    }
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"FollowSuit\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale =
+        Command::SelectLiveFollowSuit((q.boundary.0, q.boundary.1, q.boundary.2 + 1), suit, third);
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_follow_suit"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-follow-suit-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveFollowSuit))
+        .unwrap();
+    let boundary = open(&adapter).unwrap().boundary;
+    adapter
+        .execute_json(&command(Command::SelectLiveFollowSuit(
+            boundary, suit, seat,
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Possible,
+        skat_app::practice_catalogue::Observation::Card(shown),
+        "follow_suit_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.follow_suit.is_some());
+}
+
+#[test]
+fn live_trick_news_question_travels_as_plain_data_and_hides_the_evidence_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrickNews).unwrap(),
+        "\"StartLiveTrickNews\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // A later lead of the human in a non-Ouvert Farbspiel or Grand.
+    let leads = |v: &skat_app::TableView| {
+        v.legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count()
+            >= 2
+            && v.current_trick.is_empty()
+            && v.tricks_played > 0
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    // The first trick, in which another player failed to follow: some news.
+    let proved_void = |v: &skat_app::TableView| {
+        let (Some(c), Some(t)) = (v.contract, &v.last_trick) else {
+            return false;
+        };
+        let led = c.game.follow(t.cards[0].card);
+        v.tricks_played == 1
+            && t.cards[1..]
+                .iter()
+                .any(|p| p.player != skat_app::PlayerId::HUMAN && c.game.follow(p.card) != led)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        leads(&s.view()) && proved_void(&s.view())
+    });
+    let (mut adapter, mut direct) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-news"));
+    let permitted = view(&adapter);
+    let shown = permitted.last_trick.as_ref().unwrap().cards[0].card;
+    assert!(leads(&permitted));
+    adapter
+        .execute_json(&command(Command::StartLiveTrickNews))
+        .unwrap();
+    direct.execute(Command::StartLiveTrickNews).unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrickNews);
+    assert!(q.candidates.is_empty() && q.trick_news.is_none() && q.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"new_voids\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    let id = q.id.unwrap();
+    let direct_id = direct.live_abstich().unwrap().id.unwrap();
+    for action in [
+        LiveAbstichAction::Help,
+        LiveAbstichAction::Answer(FocusAnswer::Count(0)),
+    ] {
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, action)))
+            .unwrap();
+        direct
+            .execute(Command::LiveAbstich(direct_id, action))
+            .unwrap();
+        let (a, d) = (open(&adapter).unwrap(), direct.live_abstich().unwrap());
+        assert!(a.trick_news.is_some());
+        assert_eq!((a.trick_news, a.response), (d.trick_news, d.response));
+    }
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrickNews\"".to_string())
+    );
+    // A stale identity is refused.
+    let mut stale = id;
+    stale.actions += 1;
+    assert!(
+        adapter
+            .execute_json(&command(Command::LiveAbstich(
+                stale,
+                LiveAbstichAction::Help
+            )))
+            .is_err()
+    );
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trick_news"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-news-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrickNews))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Count(1),
+        skat_app::practice_catalogue::Observation::Card(shown),
+        "trick_news_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trick_news.is_some());
+}
+
+#[test]
+fn live_trick_safety_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrickSafety).unwrap(),
+        "\"StartLiveTrickSafety\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // The human declares a non-Ouvert Farbspiel or Grand and plays first or second.
+    let declarer_early = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        v.declarer == Some(skat_app::PlayerId::HUMAN)
+            && plays >= 2
+            && v.current_trick.len() < 2
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| declarer_early(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-safety"));
+    let permitted = view(&adapter);
+    assert!(declarer_early(&permitted));
+    // The default question stays Abstich; the learner chooses the other one.
+    adapter
+        .execute_json(&command(Command::StartLiveAbstich))
+        .unwrap();
+    assert_eq!(open(&adapter).unwrap().kind, LiveKind::Abstich);
+    adapter
+        .execute_json(&command(Command::CloseLiveAbstich))
+        .unwrap();
+    adapter
+        .execute_json(&command(Command::StartLiveTrickSafety))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrickSafety);
+    let mut found = None;
+    for &card in &q.candidates {
+        adapter
+            .execute_json(&command(Command::SelectLiveAbstich(q.boundary, card)))
+            .unwrap();
+        let selected = open(&adapter).unwrap();
+        if !selected.unsupported {
+            found = Some(selected);
+            break;
+        }
+    }
+    let id = found.expect("a supported candidate").id.unwrap();
+    let selected = open(&adapter).unwrap();
+    assert!(selected.trick_safety.is_none() && selected.response.is_none());
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    assert!(!adapter.live_abstich_json().contains("\"higher\""));
+    adapter
+        .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+        .unwrap();
+    assert!(open(&adapter).unwrap().trick_safety.is_some());
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Possible),
+        )))
+        .unwrap();
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrickSafety\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale = Command::SelectLiveAbstich(
+        (q.boundary.0, q.boundary.1, q.boundary.2 + 1),
+        q.candidates[0],
+    );
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trick_safety"][1]["presented"], 1);
+    // Unaided, the observation step follows (#692).
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trick-safety-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrickSafety))
+        .unwrap();
+    adapter
+        .execute_json(&command(Command::SelectLiveAbstich(
+            open(&adapter).unwrap().boundary,
+            id.card,
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Possible,
+        skat_app::practice_catalogue::Observation::SeatOrder,
+        "trick_safety_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trick_safety.is_some());
+}
+
+#[test]
+fn live_trumpf_range_question_travels_as_plain_data_and_hides_the_range_until_answered() {
+    use skat_app::practice_catalogue::{RangeBound, RangeSeat};
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind, LiveRange};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrumpfRange).unwrap(),
+        "\"StartLiveTrumpfRange\""
+    );
+    let range = LiveRange {
+        whose: RangeSeat::Partner,
+        bound: RangeBound::Largest,
+    };
+    assert_eq!(
+        serde_json::to_string(&Command::SelectLiveTrumpfRange((1, 2, 3), range)).unwrap(),
+        "{\"SelectLiveTrumpfRange\":[[1,2,3],{\"whose\":\"Partner\",\"bound\":\"Largest\"}]}"
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // The human defends and leads a non-Ouvert Farbspiel or Grand trick.
+    let leads = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        plays >= 2
+            && v.current_trick.is_empty()
+            && v.declarer.is_some_and(|d| !d.is_human())
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (mut adapter, mut session) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-range"));
+    let permitted = view(&adapter);
+    assert!(leads(&permitted));
+    // The default question stays Abstich; the learner chooses the other one.
+    same(&mut adapter, &mut session, Command::StartLiveAbstich).unwrap();
+    assert_eq!(open(&adapter).unwrap().kind, LiveKind::Abstich);
+    same(&mut adapter, &mut session, Command::CloseLiveAbstich).unwrap();
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfRange))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrumpfRange);
+    assert!(!q.unsupported && q.candidates.is_empty());
+    adapter
+        .execute_json(&command(Command::SelectLiveTrumpfRange(q.boundary, range)))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    assert_eq!(id.range, Some(range));
+    assert!(selected.trumpf_range.is_none() && selected.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"unseen\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    adapter
+        .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+        .unwrap();
+    let shown = open(&adapter).unwrap().trumpf_range.unwrap();
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Count(shown.max)),
+        )))
+        .unwrap();
+    assert_eq!(
+        open(&adapter).unwrap().response,
+        Some(skat_app::MechanismResponse::Correct)
+    );
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrumpfRange\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale =
+        Command::SelectLiveTrumpfRange((q.boundary.0, q.boundary.1, q.boundary.2 + 1), range);
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    adapter.start_focus_from_live().unwrap();
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trumpf_range"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-range-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfRange))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    adapter
+        .execute_json(&command(Command::SelectLiveTrumpfRange(q.boundary, range)))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Count(0),
+        skat_app::practice_catalogue::Observation::TrumpfCount,
+        "trumpf_range_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trumpf_range.is_some());
+}
+
+#[test]
+fn live_augen_target_question_travels_as_plain_data_and_hides_the_bound_until_answered() {
+    use skat_app::practice_catalogue::TargetSide;
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind, LiveTarget};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveAugenTarget).unwrap(),
+        "\"StartLiveAugenTarget\""
+    );
+    let target = LiveTarget {
+        side: TargetSide::Defenders,
+        threshold: 31,
+    };
+    assert_eq!(
+        serde_json::to_string(&Command::SelectLiveAugenTarget((1, 2, 3), target)).unwrap(),
+        "{\"SelectLiveAugenTarget\":[[1,2,3],{\"side\":\"Defenders\",\"threshold\":31}]}"
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // The human leads a later trick of a non-Ouvert Farbspiel or Grand.
+    let leads = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        plays >= 2
+            && v.current_trick.is_empty()
+            && v.tricks_played > 0
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (mut adapter, mut session) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-augen-target"));
+    let permitted = view(&adapter);
+    assert!(leads(&permitted));
+    // The default question stays Abstich; the learner chooses the other one.
+    same(&mut adapter, &mut session, Command::StartLiveAbstich).unwrap();
+    assert_eq!(open(&adapter).unwrap().kind, LiveKind::Abstich);
+    same(&mut adapter, &mut session, Command::CloseLiveAbstich).unwrap();
+    adapter
+        .execute_json(&command(Command::StartLiveAugenTarget))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::AugenTarget);
+    assert!(!q.unsupported && q.candidates.is_empty());
+    adapter
+        .execute_json(&command(Command::SelectLiveAugenTarget(q.boundary, target)))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    assert_eq!(id.target, Some(target));
+    assert!(selected.augen_target.is_none() && selected.response.is_none());
+    assert!(!adapter.live_abstich_json().contains("\"proven\""));
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    adapter
+        .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+        .unwrap();
+    assert!(open(&adapter).unwrap().augen_target.is_some());
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Possible),
+        )))
+        .unwrap();
+    assert!(open(&adapter).unwrap().response.is_some());
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"AugenTarget\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale =
+        Command::SelectLiveAugenTarget((q.boundary.0, q.boundary.1, q.boundary.2 + 1), target);
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    adapter.start_focus_from_live().unwrap();
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_augen_target"][1]["presented"], 1);
+}
+
+#[test]
+fn live_augen_target_observation_step_hides_the_bound_until_settled() {
+    use skat_app::practice_catalogue::{Observation, TargetSide};
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveTarget};
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let leads = |v: &skat_app::TableView| {
+        let plays = v
+            .legal_actions
+            .iter()
+            .filter(|a| matches!(a, Action::Play(_)))
+            .count();
+        plays >= 2
+            && v.current_trick.is_empty()
+            && v.tricks_played > 0
+            && v.contract
+                .is_some_and(|c| c.game != GameType::Null && !c.ouvert)
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| leads(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-augen-target-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveAugenTarget))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    let target = LiveTarget {
+        side: TargetSide::Defenders,
+        threshold: 90,
+    };
+    adapter
+        .execute_json(&command(Command::SelectLiveAugenTarget(q.boundary, target)))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let early = LiveAbstichAction::Observe(Observation::OwnHand);
+    assert!(
+        adapter
+            .execute_json(&command(Command::LiveAbstich(id, early)))
+            .is_err(),
+        "no step before the answer"
+    );
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Possible),
+        )))
+        .unwrap();
+    let settled = assert_augen_observation_step(
+        &mut adapter,
+        id,
+        Observation::OwnHand,
+        "augen_target_observation_responses",
+    );
+    // The own hand bounds the unplayed Augen unless the proven ones suffice.
+    let bound = serde_json::to_value(settled.augen_target.unwrap()).unwrap();
+    let reached = bound["status"] == "Reached";
+    assert_eq!(settled.observation.unwrap().matching, !reached);
+}
+
+#[test]
+fn live_trumpf_standing_question_travels_as_plain_data_and_hides_the_counts_until_answered() {
+    use skat_app::{Action, FocusAnswer, GameType, LiveAbstichAction, LiveKind};
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveTrumpfStanding).unwrap(),
+        "\"StartLiveTrumpfStanding\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    // The human declares a non-Ouvert Farbspiel or Grand, leads and holds a Trumpf.
+    let declarer_lead = |v: &skat_app::TableView| {
+        v.declarer == Some(skat_app::PlayerId::HUMAN)
+            && v.current_trick.is_empty()
+            && v.legal_actions
+                .iter()
+                .filter(|a| matches!(a, Action::Play(_)))
+                .count()
+                >= 2
+            && v.contract.is_some_and(|c| {
+                c.game != GameType::Null
+                    && !c.ouvert
+                    && v.legal_actions
+                        .iter()
+                        .any(|a| matches!(a, Action::Play(card) if c.game.is_trump(*card)))
+            })
+    };
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| declarer_lead(&s.view()));
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-standing"));
+    let permitted = view(&adapter);
+    assert!(declarer_lead(&permitted));
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfStanding))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    assert_eq!(q.kind, LiveKind::TrumpfStanding);
+    adapter
+        .execute_json(&command(Command::SelectLiveAbstich(
+            q.boundary,
+            q.candidates[0],
+        )))
+        .unwrap();
+    let selected = open(&adapter).unwrap();
+    let id = selected.id.unwrap();
+    assert!(!selected.unsupported);
+    assert!(selected.trumpf_standing.is_none() && selected.response.is_none());
+    assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+    assert!(!adapter.live_abstich_json().contains("\"none_above\""));
+    adapter
+        .execute_json(&command(Command::LiveAbstich(id, LiveAbstichAction::Help)))
+        .unwrap();
+    let shown = open(&adapter).unwrap().trumpf_standing.unwrap();
+    adapter
+        .execute_json(&command(Command::LiveAbstich(
+            id,
+            LiveAbstichAction::Answer(FocusAnswer::Bounds {
+                min: shown.min,
+                max: shown.max,
+            }),
+        )))
+        .unwrap();
+    assert_eq!(
+        open(&adapter).unwrap().response,
+        Some(skat_app::MechanismResponse::Correct)
+    );
+    assert_eq!(
+        adapter.live_practice_family_json(),
+        Some("\"TrumpfStanding\"".to_string())
+    );
+    // A stale boundary is refused.
+    let stale = Command::SelectLiveAbstich(
+        (q.boundary.0, q.boundary.1, q.boundary.2 + 1),
+        q.candidates[0],
+    );
+    assert!(adapter.execute_json(&command(stale)).is_err());
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_trumpf_standing"][1]["presented"], 1);
+    // A fresh session answering unaided is asked for the observation.
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-trumpf-standing-step"));
+    adapter
+        .execute_json(&command(Command::StartLiveTrumpfStanding))
+        .unwrap();
+    let q = open(&adapter).unwrap();
+    adapter
+        .execute_json(&command(Command::SelectLiveAbstich(
+            q.boundary,
+            q.candidates[0],
+        )))
+        .unwrap();
+    let id = open(&adapter).unwrap().id.unwrap();
+    let settled = assert_live_observation_step(
+        &mut adapter,
+        id,
+        FocusAnswer::Bounds { min: 0, max: 0 },
+        skat_app::practice_catalogue::Observation::TrumpfCount,
+        "trumpf_standing_observation_responses",
+    );
+    assert!(settled.response.is_some() && settled.trumpf_standing.is_some());
+}
+
+#[test]
+fn live_compare_is_the_session_view_offered_once_the_played_trick_is_complete() {
+    use skat_app::{FocusAnswer, LiveAbstichAction, LiveKind};
+    let mut found = false;
+    for seed in 21..120 {
+        let mut adapter = Adapter::new(&json(&config(seed))).unwrap();
+        let mut session = Session::new(config(seed));
+        session.offer_live_observation_step();
+        to_card_choice(&mut adapter, &mut session);
+        assert_eq!(adapter.live_compare_json(), "null");
+        same(&mut adapter, &mut session, Command::StartLiveAbstich).unwrap();
+        let open: skat_app::LiveAbstichView =
+            serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+                .unwrap()
+                .unwrap();
+        let mut played = None;
+        for &card in &open.candidates {
+            let wire = Command::SelectLiveAbstich(open.boundary, card);
+            let direct = Command::SelectLiveAbstich(session.live_abstich().unwrap().boundary, card);
+            both(&mut adapter, &mut session, wire, direct).unwrap();
+            let selected: skat_app::LiveAbstichView =
+                serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+                    .unwrap()
+                    .unwrap();
+            let Some(id) = selected.id.filter(|id| id.opponent.is_some()) else {
+                continue;
+            };
+            let direct_id = session.live_abstich().unwrap().id.unwrap();
+            if id.kind == LiveKind::NextLead {
+                continue;
+            }
+            let answer = LiveAbstichAction::Answer(FocusAnswer::Possible);
+            let direct = Command::LiveAbstich(direct_id, answer);
+            both(
+                &mut adapter,
+                &mut session,
+                Command::LiveAbstich(id, answer),
+                direct,
+            )
+            .unwrap();
+            if session
+                .live_abstich()
+                .unwrap()
+                .observation
+                .is_some_and(|o| o.pending)
+            {
+                let skip = LiveAbstichAction::Skip;
+                let direct = Command::LiveAbstich(direct_id, skip);
+                both(
+                    &mut adapter,
+                    &mut session,
+                    Command::LiveAbstich(id, skip),
+                    direct,
+                )
+                .unwrap();
+            }
+            played = Some(card);
+            break;
+        }
+        let Some(card) = played else { continue };
+        same(&mut adapter, &mut session, Command::CloseLiveAbstich).unwrap();
+        assert_eq!(adapter.live_compare_json(), "null");
+        same(
+            &mut adapter,
+            &mut session,
+            Command::Act(skat_app::Action::Play(card)),
+        )
+        .unwrap();
+        settle(&mut adapter, &mut session);
+        let wire: skat_app::LiveCompareView =
+            serde_json::from_str::<Option<_>>(&adapter.live_compare_json())
+                .unwrap()
+                .expect("comparison offered");
+        assert_eq!(
+            plain(&adapter.live_compare_json()),
+            plain(&serde_json::to_string(&session.live_compare()).unwrap())
+        );
+        assert_eq!((wire.id.card, wire.trick.len()), (card, 3));
+        assert!(wire.trick.iter().any(|&(_, c)| c == card));
+        // Reading it changes nothing.
+        let table = adapter.view_json();
+        assert_eq!(adapter.live_compare_json(), adapter.live_compare_json());
+        assert_eq!(adapter.view_json(), table);
+        found = true;
+        break;
+    }
+    assert!(found, "no supported live question in 99 seeds");
+}
+
+/// #576: a recorded decision opens its supported question through the
+/// adapter; the wire equals the direct `ReplayCoach` and nothing is stored.
+#[test]
+fn replayed_question_equals_the_direct_result_and_stores_nothing() {
+    let mut recording: skat_app::GameRecording = serde_json::from_str(include_str!(
+        "../../skat-app/tests/fixtures/recordings/herz.json"
+    ))
+    .unwrap();
+    recording.context.number = 2;
+    recording.context.dealer = skat_app::PlayerId(0);
+    let dir = temp_file("replay-question").with_file_name("question.json");
+    std::fs::write(&dir, serde_json::to_vec(&recording).unwrap()).unwrap();
+    let history_path = temp_file("replay-question-history");
+    let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+    adapter.use_learning_file(history_path.clone());
+    adapter.open_recording(&dir).unwrap();
+    let mut direct =
+        skat_app::ReplayCoach::open(&recording, skat_app::Budget::INTERACTIVE).unwrap();
+    let summary = adapter.learning_summary_json();
+    let live = view(&adapter);
+    let mut settled = 0;
+    for i in 0..direct.decisions().len() {
+        adapter.replay_select(Some(i)).unwrap();
+        direct.select(Some(i));
+        let wire = coach_json(&adapter);
+        assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+        if wire["coach"]["question_offer"].is_null() {
+            assert!(!adapter.replay_question_open().unwrap());
+            continue;
+        }
+        assert!(
+            wire["coach"]["question"].is_null(),
+            "closed until requested"
+        );
+        assert!(adapter.replay_question_open().unwrap());
+        assert!(direct.open_question());
+        let answer = if wire["coach"]["question_offer"] == "NextLead" {
+            r#"{"Answer":{"NextLead":{"leader":"Vorhand","declarer_position":1}}}"#
+        } else {
+            r#"{"Answer":"Possible"}"#
+        };
+        assert!(
+            !adapter
+                .replay_question_respond("\"Observe\"")
+                .is_ok_and(|b| b)
+        );
+        assert!(adapter.replay_question_respond(answer).unwrap());
+        assert!(direct.respond_question(serde_json::from_str(answer).unwrap()));
+        let wire = coach_json(&adapter);
+        assert_eq!(wire["coach"], serde_json::to_value(direct.view()).unwrap());
+        assert!(!wire["coach"]["question"]["response"].is_null());
+        assert!(adapter.replay_question_respond("\"Close\"").unwrap());
+        assert!(coach_json(&adapter)["coach"]["question"].is_null());
+        settled += 1;
+    }
+    assert!(settled >= 2, "next lead and Abstich are offered");
+    assert_eq!(adapter.learning_summary_json(), summary);
+    assert_eq!(view(&adapter), live);
+    assert!(
+        !history_path.exists()
+            || skat_app::LearningHistory::open_local(&history_path)
+                .unwrap()
+                .live_abstich_entries()
+                .is_empty()
+    );
+}
+
+#[test]
+fn live_partner_lead_question_travels_as_plain_data_and_hides_the_class_until_answered() {
+    assert_eq!(
+        serde_json::to_string(&Command::StartLivePartnerLead).unwrap(),
+        "\"StartLivePartnerLead\""
+    );
+    let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {
+        serde_json::from_str(&adapter.live_abstich_json()).unwrap()
+    };
+    let mut asked = false;
+    'seeds: for seed in 21..80 {
+        let long = SessionConfig {
+            series: SeriesLength::Fixed(12),
+            ..config(seed)
+        };
+        let mut adapter = Adapter::new(&json(&long)).unwrap();
+        adapter.use_learning_file(temp_file("live-partner-lead"));
+        for _ in 0..40 {
+            for _ in 0..2000 {
+                let v = view(&adapter);
+                if v.opponent_to_move {
+                    assert!(adapter.start_opponent());
+                    finish_opponent(&mut adapter).expect("move applied");
+                    continue;
+                }
+                let plays = v
+                    .legal_actions
+                    .iter()
+                    .filter(|a| matches!(a, skat_app::Action::Play(_)))
+                    .count();
+                if plays >= 2 {
+                    break;
+                }
+                let next = if v.legal_actions.contains(&skat_app::Action::Pass) {
+                    Command::Act(skat_app::Action::Pass)
+                } else {
+                    match v.legal_actions.first() {
+                        Some(&a) => Command::Act(a),
+                        None => Command::NextGame,
+                    }
+                };
+                if adapter.execute_json(&command(next)).is_err() {
+                    break 'seeds;
+                }
+            }
+            let table = view(&adapter);
+            let leads = table.current_trick.is_empty()
+                && table
+                    .declarer
+                    .is_some_and(|d| d != skat_app::PlayerId::HUMAN)
+                && table
+                    .contract
+                    .is_some_and(|c| !c.ouvert && c.game != skat_app::GameType::Null);
+            if leads {
+                // The plain entry keeps asking Abstich; the partner entry the lead.
+                adapter
+                    .execute_json(&command(Command::StartLiveAbstich))
+                    .unwrap();
+                assert_eq!(open(&adapter).unwrap().kind, skat_app::LiveKind::Abstich);
+                adapter
+                    .execute_json(&command(Command::CloseLiveAbstich))
+                    .unwrap();
+                adapter
+                    .execute_json(&command(Command::StartLivePartnerLead))
+                    .unwrap();
+                let q = open(&adapter).unwrap();
+                assert_eq!(q.kind, skat_app::LiveKind::PartnerLead);
+                adapter
+                    .execute_json(&command(Command::SelectLiveAbstich(
+                        q.boundary,
+                        q.candidates[0],
+                    )))
+                    .unwrap();
+                let selected = open(&adapter).unwrap();
+                let id = selected.id.unwrap();
+                assert!(selected.partner_lead.is_none() && selected.response.is_none());
+                assert_eq!(view(&adapter).legal_actions, table.legal_actions);
+                assert!(!adapter.live_abstich_json().contains("\"partner_lead\":\""));
+                let settled = assert_live_observation_step(
+                    &mut adapter,
+                    id,
+                    skat_app::FocusAnswer::Possible,
+                    skat_app::practice_catalogue::Observation::SeatOrder,
+                    "partner_lead_observation_responses",
+                );
+                assert!(settled.response.is_some());
+                assert!(settled.partner_lead.is_some());
+                let summary: serde_json::Value =
+                    serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+                assert_eq!(summary["live_partner_lead"][0]["presented"], 1);
+                assert_eq!(summary["live_next_lead"][0]["presented"], 0);
+                assert_eq!(
+                    adapter.live_practice_family_json(),
+                    Some("\"PartnerLead\"".to_string())
+                );
+                asked = true;
+                break 'seeds;
+            }
+            let v = view(&adapter);
+            let Some(&play) = v
+                .legal_actions
+                .iter()
+                .find(|a| matches!(a, skat_app::Action::Play(_)))
+            else {
+                break;
+            };
+            adapter.execute_json(&command(Command::Act(play))).unwrap();
+        }
+    }
+    assert!(asked, "no defender lead decision reached");
+}
+
+/// Fresh side-Ass position (#587): offered only after a settled side-Ass
+/// catalogue session, answered through the same commands, stored apart from
+/// the catalogue and reopened from the saved file.
+#[test]
+fn fresh_side_ass_position_is_offered_after_the_catalogue_session() {
+    let path = temp_file("fresh-side-ass");
+    let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+    adapter.use_learning_file(path.clone());
+    let wire =
+        serde_json::to_string(&skat_app::practice_catalogue::PracticeFamily::SideCardVulnerability)
+            .unwrap();
+    assert!(matches!(
+        adapter.start_fresh_position(),
+        Err(AdapterError::NoTraining)
+    ));
+    adapter.start_focus(&wire).unwrap();
+    let catalogue = adapter.focus_view_json().unwrap();
+    // Unsettled: refused, the catalogue position stays.
+    assert!(adapter.start_fresh_position().is_err());
+    assert_eq!(adapter.focus_view_json().unwrap(), catalogue);
+    adapter.focus_command_json(r#""Skip""#).unwrap();
+    adapter.start_fresh_position().unwrap();
+    let view: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert!(view["fresh"]["seed"].is_u64() && view["feedback"].is_null());
+    assert_eq!(view["family"], "SideCardVulnerability");
+    adapter.focus_command_json(r#""Help""#).unwrap();
+    adapter.focus_command_json(r#""Skip""#).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["fresh"].as_array().unwrap().len(), 3);
+    assert_eq!(saved["fresh"][0]["source"], view["fresh"]);
+    // A fresh session offers no further fresh session; Next moves on.
+    assert!(adapter.start_fresh_position().is_err());
+    adapter.focus_command_json(r#""Next""#).unwrap();
+    let next: serde_json::Value =
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+    assert_ne!(next["fresh"], view["fresh"]);
+    // The saved entries load and reopen.
+    let history = skat_app::LearningHistory::open_local(&path).unwrap();
+    assert!(
+        history
+            .fresh_entries()
+            .iter()
+            .all(|e| e.source.reopen().is_some())
+    );
+}
+
+/// Fresh positions of the Null declarer, partner overtaking, Augen balance,
+/// next lead and Drücken themes (#642): offered after a settled catalogue
+/// session, own history entries naming the family, reopened from the file.
+#[test]
+fn fresh_positions_of_further_themes_are_offered() {
+    use skat_app::practice_catalogue::PracticeFamily as F;
+    let path = temp_file("fresh-themes");
+    let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+    adapter.use_learning_file(path.clone());
+    let game = adapter.view_json();
+    let parse = |adapter: &Adapter| -> serde_json::Value {
+        serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap()
+    };
+    let families = [
+        F::NullOvertaking,
+        F::PartnerOvertaking,
+        F::AugenBalance,
+        F::NextLead,
+        F::Druecken,
+        F::NullDefender,
+        F::NullExposure,
+        F::TrickNews,
+        F::FollowSuit,
+    ];
+    for family in families {
+        adapter
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        let catalogue = parse(&adapter);
+        assert!(catalogue.get("fresh_offer").is_none());
+        assert!(adapter.start_fresh_position().is_err());
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        assert_eq!(parse(&adapter)["fresh_offer"], true);
+        adapter.start_fresh_position().unwrap();
+        let view = parse(&adapter);
+        assert_eq!(view["family"], serde_json::json!(family));
+        assert_eq!(view["fresh"]["family"], view["family"]);
+        assert!(view["feedback"].is_null() && view.get("fresh_offer").is_none());
+        adapter.focus_command_json(r#""Help""#).unwrap();
+        let helped = parse(&adapter)["feedback"].clone();
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        assert_eq!(parse(&adapter)["feedback"], helped);
+        adapter.stop_training();
+        assert_eq!(adapter.view_json(), game, "unchanged game");
+    }
+    let history = skat_app::LearningHistory::open_local(&path).unwrap();
+    for family in families {
+        let own: Vec<_> = history
+            .fresh_entries()
+            .iter()
+            .filter(|e| e.source.family == family)
+            .collect();
+        assert_eq!(own.len(), 3, "{family:?}");
+        assert!(own.iter().all(|e| e.source.reopen().is_some()));
+    }
+}
+
+#[test]
+fn fresh_registered_families_open_and_reopen() {
+    use skat_app::practice_catalogue::PracticeFamily as F;
+    for family in [
+        F::OpposingTrumpf,
+        F::TrumpfStanding,
+        F::AugenTarget,
+        F::TrumpfRange,
+        F::PublicReading,
+        F::TrickSafety,
+        F::PartnerLead,
+        F::RemainingTrumpf,
+        F::ProvenVoid,
+    ] {
+        let path = temp_file(&format!("fresh-{family:?}"));
+        let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+        adapter.use_learning_file(path.clone());
+        let game = adapter.view_json();
+        adapter
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        assert!(adapter.start_fresh_position().is_err());
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        adapter.start_fresh_position().unwrap();
+        let view: serde_json::Value =
+            serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap();
+        assert_eq!(view["family"], serde_json::to_value(family).unwrap());
+        assert!(view["feedback"].is_null());
+        adapter.focus_command_json(r#""Help""#).unwrap();
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        adapter.stop_training();
+        assert_eq!(adapter.view_json(), game);
+        let history = skat_app::LearningHistory::open_local(&path).unwrap();
+        assert_eq!(history.fresh_entries().len(), 3);
+        assert!(
+            history
+                .fresh_entries()
+                .iter()
+                .all(|e| e.source.reopen().is_some())
+        );
+    }
+}
+
+/// Fresh pre-play positions (#679): offered after a settled catalogue
+/// session, the exact answer is scored over the wire, Retry shows the same
+/// position, Next another one of the family; entries reopen from the file.
+#[test]
+fn fresh_pre_play_positions_are_offered_scored_and_reopened() {
+    use skat_app::practice_catalogue::PracticeFamily as F;
+    for (family, task) in [
+        (F::HandStructure, "fresh-hand-structure"),
+        (F::GameValue, "fresh-game-value"),
+    ] {
+        let path = temp_file(task);
+        let mut adapter = Adapter::new(&json(&config(5))).unwrap();
+        adapter.use_learning_file(path.clone());
+        let game = adapter.view_json();
+        let parse = |adapter: &Adapter| -> serde_json::Value {
+            serde_json::from_str(&adapter.focus_view_json().unwrap()).unwrap()
+        };
+        adapter
+            .start_focus(&serde_json::to_string(&family).unwrap())
+            .unwrap();
+        assert!(adapter.start_fresh_position().is_err());
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        assert_eq!(parse(&adapter)["fresh_offer"], true);
+        adapter.start_fresh_position().unwrap();
+        let first = parse(&adapter);
+        assert_eq!(first["family"], serde_json::json!(family));
+        assert_eq!(first["entry"]["task"]["id"], task);
+        assert!(first["feedback"].is_null());
+        let source: skat_app::FreshSource = serde_json::from_value(first["fresh"].clone()).unwrap();
+        let exact = source.reopen().unwrap().position().feedback();
+        let answer = serde_json::json!({"Answer": skat_app::focus_expected(&exact).unwrap()});
+        adapter.focus_command_json(&answer.to_string()).unwrap();
+        let settled = parse(&adapter);
+        assert_eq!(
+            settled["entry"]["action"]["Answer"]["given"],
+            settled["entry"]["action"]["Answer"]["expected"]
+        );
+        adapter.focus_command_json(r#""Retry""#).unwrap();
+        assert_eq!(parse(&adapter)["fresh"], first["fresh"]);
+        adapter.focus_command_json(r#""Help""#).unwrap();
+        adapter.focus_command_json(r#""Skip""#).unwrap();
+        adapter.focus_command_json(r#""Next""#).unwrap();
+        let next = parse(&adapter);
+        assert_eq!(next["fresh"]["family"], first["fresh"]["family"]);
+        assert_ne!(next["fresh"]["seed"], first["fresh"]["seed"]);
+        adapter.stop_training();
+        assert_eq!(adapter.view_json(), game, "unchanged game");
+        let history = skat_app::LearningHistory::open_local(&path).unwrap();
+        assert_eq!(history.fresh_entries().len(), 6);
+        assert!(
+            history
+                .fresh_entries()
+                .iter()
+                .all(|e| e.entry.task.id == task)
+        );
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn live_hand_value_feedback_follows_the_spitzen_rule_for_every_suit_and_grand() {
+    use skat_app::{
+        FocusAnswer, GameType, LiveAbstichAction, LiveKind, MechanismResponse, Phase, Suit,
+    };
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveHandValue).unwrap(),
+        "\"StartLiveHandValue\""
+    );
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    // Base values of ISkO 5.1.
+    let games = [
+        (GameType::Farbe(Suit::Kreuz), 12),
+        (GameType::Farbe(Suit::Pik), 11),
+        (GameType::Farbe(Suit::Herz), 10),
+        (GameType::Farbe(Suit::Karo), 9),
+        (GameType::Grand, 24),
+    ];
+    // Fixed series seeds; the second condition is the boundary case: no Kreuz
+    // Bube but a later one, which must never count after the gap.
+    let bidding = |v: &TableView| v.phase == Phase::Reizen && !v.legal_actions.is_empty();
+    let jack = |v: &TableView, suit| {
+        v.hand
+            .contains(&skat_app::Card::new(suit, skat_app::Rank::Bube))
+    };
+    let gap = |v: &TableView| bidding(v) && !jack(v, Suit::Kreuz) && jack(v, Suit::Pik);
+    for (name, wanted) in [
+        ("any", &bidding as &dyn Fn(&TableView) -> bool),
+        ("gap", &gap),
+    ] {
+        let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| wanted(&s.view()));
+        let (mut adapter, _) = replay(&cfg, &path);
+        adapter.use_learning_file(temp_file(&format!("live-hand-value-{name}")));
+        let permitted = view(&adapter);
+        assert!(wanted(&permitted));
+        adapter
+            .execute_json(&command(Command::StartLiveHandValue))
+            .unwrap();
+        let q = open(&adapter);
+        assert_eq!(q.kind, LiveKind::HandValue);
+        for (game, base) in games {
+            adapter
+                .execute_json(&command(Command::SelectLiveHandValue(q.boundary, game)))
+                .unwrap();
+            let selected = open(&adapter);
+            assert!(selected.hand_value.is_none() && selected.response.is_none());
+            let mut order: Vec<_> = [Suit::Kreuz, Suit::Pik, Suit::Herz, Suit::Karo]
+                .map(|s| skat_app::Card::new(s, skat_app::Rank::Bube))
+                .to_vec();
+            if let GameType::Farbe(suit) = game {
+                use skat_app::Rank::*;
+                order.extend(
+                    [Ass, Zehn, Koenig, Dame, Neun, Acht, Sieben]
+                        .map(|r| skat_app::Card::new(suit, r)),
+                );
+            }
+            let mit = permitted.hand.contains(&order[0]);
+            let spitzen = order
+                .iter()
+                .take_while(|c| permitted.hand.contains(c) == mit)
+                .count() as u8;
+            if name == "gap" {
+                assert_eq!((mit, spitzen), (false, 1));
+            }
+            let value = base * (u16::from(spitzen) + 1);
+            let given = FocusAnswer::HandValue {
+                mit,
+                spitzen,
+                value,
+            };
+            adapter
+                .execute_json(&command(Command::LiveAbstich(
+                    selected.id.unwrap(),
+                    LiveAbstichAction::Answer(given),
+                )))
+                .unwrap();
+            let settled = open(&adapter);
+            assert_eq!(
+                settled.response,
+                Some(MechanismResponse::Correct),
+                "{game:?}"
+            );
+            let found = settled.hand_value.unwrap();
+            assert_eq!(
+                (found.mit, found.spitzen, found.value),
+                (mit, spitzen, value)
+            );
+            assert_eq!(
+                adapter.live_practice_family_json(),
+                Some("\"HandStructure\"".to_string())
+            );
+        }
+        assert_eq!(view(&adapter).legal_actions, permitted.legal_actions);
+        let summary: serde_json::Value =
+            serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+        assert_eq!(summary["live_hand_value"][0]["correct"], 5);
+    }
+}
+
+/// The declarer's Drücken view with exactly `twelve` own cards; the rest of
+/// the deal is arbitrary and never part of the view's discard facts.
+fn druecken_view(twelve: skat_app::CardSet) -> skat_app::PlayerView {
+    use skat_app::{Action, CardSet, Deal, RuleConfig, Seat};
+    let first = |set: CardSet, n: usize| -> CardSet { set.iter().take(n).collect() };
+    let own = first(twelve, 10);
+    let rest = CardSet::ALL - twelve;
+    let middle = first(rest, 10);
+    let deal = Deal::new([own, middle, rest - middle], twelve - own).unwrap();
+    let mut game = skat_core::Game::from_deal(deal, RuleConfig { kontra_re: false });
+    for action in [
+        Action::Bid(18),
+        Action::Hold,
+        Action::Pass,
+        Action::Pass,
+        Action::TakeSkat,
+    ] {
+        game.apply(action).unwrap();
+    }
+    let view = game.view(Seat::Vorhand);
+    assert_eq!(view.hand, twelve);
+    view
+}
+
+#[test]
+fn live_discard_feedback_equals_discard_effect_for_every_game_type() {
+    use skat_analysis::preplay::discard_effect;
+    use skat_app::{
+        Card, CardSet, FocusAnswer, GameType, LiveAbstichAction, LiveKind, MechanismResponse,
+        Phase, Rank, Suit,
+    };
+    assert_eq!(
+        serde_json::to_string(&Command::StartLiveDiscard).unwrap(),
+        "\"StartLiveDiscard\""
+    );
+    let open = |adapter: &Adapter| -> skat_app::LiveAbstichView {
+        serde_json::from_str::<Option<_>>(&adapter.live_abstich_json())
+            .unwrap()
+            .unwrap()
+    };
+    let games = [
+        GameType::Farbe(Suit::Kreuz),
+        GameType::Farbe(Suit::Pik),
+        GameType::Farbe(Suit::Herz),
+        GameType::Farbe(Suit::Karo),
+        GameType::Grand,
+    ];
+    let buben = |v: &TableView| -> Vec<Card> {
+        v.hand
+            .iter()
+            .copied()
+            .filter(|c| c.rank() == Rank::Bube)
+            .collect()
+    };
+    // A fixed series seed whose declarer holds two Buben to discard.
+    let (cfg, path) = find_decision(SeriesLength::Fixed(12), |s| {
+        let v = s.view();
+        v.phase == Phase::Druecken && buben(&v).len() >= 2
+    });
+    let (mut adapter, _) = replay(&cfg, &path);
+    adapter.use_learning_file(temp_file("live-discard"));
+    let permitted = view(&adapter);
+    assert_eq!(
+        (permitted.phase, permitted.hand.len()),
+        (Phase::Druecken, 12)
+    );
+    let twelve: CardSet = permitted.hand.iter().copied().collect();
+    let reference = druecken_view(twelve);
+    let jacks = buben(&permitted);
+    let mut sorted = permitted.hand.clone();
+    sorted.sort_by_key(|c| (c.augen(), c.index()));
+    // Only Buben, the two lowest and the two highest cards by Augen.
+    let discards = [
+        [jacks[0], jacks[1]],
+        [sorted[0], sorted[1]],
+        [sorted[10], sorted[11]],
+    ];
+    adapter
+        .execute_json(&command(Command::StartLiveDiscard))
+        .unwrap();
+    let q = open(&adapter);
+    assert!(q.kind == LiveKind::Discard && !q.unsupported && q.id.is_none());
+    for (i, two) in discards.into_iter().enumerate() {
+        let two: CardSet = two.into_iter().collect();
+        for game in games {
+            adapter
+                .execute_json(&command(Command::SelectLiveDiscard(q.boundary, game, two)))
+                .unwrap();
+            let selected = open(&adapter);
+            assert!(selected.discard.is_none() && selected.response.is_none());
+            let effect = discard_effect(&reference, game, two).unwrap();
+            if i == 0 {
+                // Buben are Trumpf: discarding them fills or opens no side
+                // suit, so the open ones are those the hand lacks anyway.
+                let lacking = Suit::ALL
+                    .into_iter()
+                    .filter(|&s| game != GameType::Farbe(s))
+                    .filter(|&s| {
+                        !permitted
+                            .hand
+                            .iter()
+                            .any(|c| c.suit() == s && c.rank() != Rank::Bube)
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!((effect.augen, &effect.open_suits), (4, &lacking));
+            }
+            let given = FocusAnswer::Discard {
+                augen: effect.augen,
+                open_suits: effect.open_suits.len() as u8,
+            };
+            adapter
+                .execute_json(&command(Command::LiveAbstich(
+                    selected.id.unwrap(),
+                    LiveAbstichAction::Answer(given),
+                )))
+                .unwrap();
+            let settled = open(&adapter);
+            assert_eq!(
+                settled.response,
+                Some(MechanismResponse::Correct),
+                "{game:?}"
+            );
+            assert_eq!(settled.discard, Some(effect));
+            assert_eq!(
+                adapter.live_practice_family_json(),
+                Some("\"Druecken\"".to_string())
+            );
+        }
+    }
+    let after = view(&adapter);
+    assert_eq!(after.legal_actions, permitted.legal_actions);
+    assert_eq!(after.hand, permitted.hand);
+    let summary: serde_json::Value =
+        serde_json::from_str(&adapter.learning_summary_json()).unwrap();
+    assert_eq!(summary["live_discard"][0]["correct"], 15);
 }

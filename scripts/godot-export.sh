@@ -142,5 +142,5 @@ cat "$out/smoke.txt"
 
 # Real launch image (non-headless, software rendering); only when requested.
 if [ -n "${NATIVE_RENDER_DIR:-}" ]; then
-    "$root/scripts/godot-capture.sh" "$out" "$root/$NATIVE_RENDER_DIR/launch.png"
+    "$root/scripts/godot-capture.sh" "$out" "$NATIVE_RENDER_DIR/launch.png"
 fi

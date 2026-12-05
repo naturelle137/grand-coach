@@ -23,20 +23,31 @@
 //! Semantics, budgets and measured latency: `docs/analysis.md`.
 
 mod analysis;
+pub mod augen_target;
 pub mod baseline;
 mod budget;
 pub mod counting;
 pub mod double_dummy;
 pub mod evidence;
+pub mod following;
 pub mod hand;
 pub mod hybrid;
 mod knowledge;
 pub mod lesson;
 pub mod mechanism;
+pub mod null_exposure;
+pub mod partner_takes;
+pub mod partner_trumpf;
 pub mod policy;
 pub mod preplay;
+pub mod public_reading;
 pub mod sampling;
+pub mod standing;
 mod trick;
+pub mod trick_augen;
+pub mod trick_news;
+pub mod trick_safety;
+pub mod trump_standing;
 pub mod two_stage;
 
 pub use analysis::{

@@ -105,9 +105,9 @@ Hooks use the same classifier; on classification errors they compile/test.
 `changes` emits exactly five boolean strings. `ci-ok` rejects missing/invalid
 or inconsistent routing, classification failure, and any mandatory failure,
 cancellation or unexpected skip. Only documented inactive jobs may skip.
-The `gui` selection is unchanged (`crates/gui-egui/` or `assets/`); only the
-CEO may change it. The `screenshots` job still runs the removed
-`gui-egui` example and fails until a workflow follow-up replaces it (#524).
+The `gui` selection covers `godot/`, `crates/gui-godot/`, `crates/skat-app/`
+and `assets/`. The `screenshots` job renders the exported Godot launch scene
+through `scripts/godot-capture.sh` on both platforms (CEO E31 A).
 Protection and the required name `ci-ok` are unchanged.
 
 Nightly schedules and every manual dispatch ignore diffs and run complete
@@ -368,14 +368,16 @@ was removed with egui (#524). Frontend changes are checked in Godot:
 - `scripts/godot-export.sh` with `NATIVE_RENDER_DIR` set (the `native` job) runs
   `scripts/godot-capture.sh`: the exported app starts non-headless in software
   rendering (compatibility OpenGL on Xvfb and Mesa llvmpipe on Linux; the pinned Mesa llvmpipe of
-  `package-rc.yml`, kept out of the export, on Windows), draws the launch
+  `package-rc.yml`, then Direct3D 12 WARP if OpenGL fails, kept out of the export, on Windows), draws the launch
   scene and saves `$NATIVE_RENDER_DIR/launch.png`. `scripts/png-check.py` fails
   a missing, wrong-sized (1152x648) or blank image; `scripts/ci/test_route.py`
   tests these failures.
 - `implement-issue.yml` still embeds screenshots an agent wrote to its
   screenshot directory in the PR body (orphan branch `screenshots`,
-  `issue-<n>/`); its fallback that rendered the egui scenarios no longer
-  produces any (workflow follow-up needed).
+  `issue-<n>/`); its fallback exports Godot and captures the real launch scene when
+  Godot, adapter, app or asset changes have no agent-provided PNG. The
+  `screenshots` CI job uses this same path on Linux and Windows and retains
+  `SHA256SUMS` plus artifact upload.
 
 The old scenario names mentioned in the dialogue sections below
 (`guided-*`, `table-*`, `recording*`, `replay-*`, `review-*`, `open-display-*`)
@@ -410,7 +412,7 @@ block progress or release. Publication authorisation is separate.
 ### Catalogue focus sessions (D-73)
 
 `skat-app/tests/focus.rs` exercises independently specified count/judgement
-responses across all four families, answer-before-feedback, the possible/certain
+responses across all twenty-one families (including the pre-play hand-structure and game-value families, the next-lead family, the Null overtaking family, the Drücken family, the Augen balance family the higher-Trumpf family, the opposing-Trumpf family and the Null defender family the public-reading family the Null suit-exposure family the trick-news family the follow-suit family the partner-lead family the Trumpf-range family the declarer trick-safety family and the Augen-target family, with wrong-answer and wrong-shape cases), answer-before-feedback, the possible/certain
 counterexample, boundaries, unsupported counts, unknown IDs/revisions, durable
 unanswered exposure, retries, sticky assistance, deduplication, reset and lossless
 formats 1/2/3 migration. The original catalogue oracle and hidden-substitution

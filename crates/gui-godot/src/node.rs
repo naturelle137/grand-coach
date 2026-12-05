@@ -103,6 +103,15 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The offered comparison with the played trick (`LiveCompareView` or `null`).
+    #[func]
+    fn live_compare(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .map(|a| GString::from(a.live_compare_json().as_str()))
+            .unwrap_or_default()
+    }
+
     /// Figure catalogue keys as a JSON array, indexed by the view's `FigureId`.
     #[func]
     fn figure_keys(&self) -> GString {
@@ -146,6 +155,16 @@ impl SkatApp {
         skat_app::data_dir()
             .map(|d| GString::from(d.join(skat_app::HISTORY_FILE).to_string_lossy().as_ref()))
             .unwrap_or_default()
+    }
+
+    /// Learning-history formats this build reads, oldest first; the last
+    /// one is the format it writes.
+    #[func]
+    fn learning_formats(&self) -> PackedInt64Array {
+        skat_app::LEARNING_FORMATS_READ
+            .iter()
+            .map(|&f| i64::from(f))
+            .collect()
     }
 
     /// Number of recorded learning events of this history.
@@ -229,6 +248,13 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The practice families in menu order, with their Fluent text keys, as
+    /// JSON `[{"family": ..., "text": ...}]`.
+    #[func]
+    fn focus_families(&self) -> GString {
+        GString::from(Adapter::focus_families_json().as_str())
+    }
+
     /// Starts a catalogue family.
     #[func]
     fn start_focus(&mut self, family: GString) -> GString {
@@ -262,6 +288,19 @@ impl SkatApp {
         GString::from(Adapter::build_commit())
     }
 
+    /// Starts the fresh position offered after a settled catalogue session.
+    #[func]
+    fn start_fresh_position(&mut self) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_fresh_position()
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
     /// The `PracticeFamily` JSON a moment's concept (`Concept` JSON) can
     /// practise; `""` when none, so no practice is offered.
     #[func]
@@ -270,6 +309,30 @@ impl SkatApp {
             .ok()
             .flatten()
             .map(|f| GString::from(f.as_str()))
+            .unwrap_or_default()
+    }
+
+    /// The `PracticeFamily` JSON offered after a settled live question; `""`
+    /// when none.
+    #[func]
+    fn live_practice_family(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .and_then(Adapter::live_practice_family_json)
+            .map(|f| GString::from(f.as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Starts the catalogue family offered by the settled live question.
+    #[func]
+    fn start_focus_from_live(&mut self) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_focus_from_live()
+            .err()
+            .map(|e| error_text(&e))
             .unwrap_or_default()
     }
 
@@ -420,6 +483,23 @@ impl SkatApp {
         self.adapter
             .as_mut()
             .is_some_and(|a| a.replay_request().unwrap_or(false))
+    }
+
+    /// Opens the question the selected decision supports (#576).
+    #[func]
+    fn replay_question_open(&mut self) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(|a| a.replay_question_open().unwrap_or(false))
+    }
+
+    /// Answers, helps, skips or closes it (JSON `LiveAbstichAction`).
+    #[func]
+    fn replay_question(&mut self, action: GString) -> bool {
+        self.adapter.as_mut().is_some_and(|a| {
+            a.replay_question_respond(&action.to_string())
+                .unwrap_or(false)
+        })
     }
 
     /// Cancels the running comment.

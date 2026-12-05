@@ -291,6 +291,54 @@ impl SessionConfig {
 pub enum Command {
     /// Enter the optional hypothetical live Abstich question.
     StartLiveAbstich,
+    /// Enter the Augen question at the last seat instead of the default one.
+    StartLiveAugen,
+    /// Enter the trick-safety question at the declarer's first or second seat
+    /// instead of the default one.
+    StartLiveTrickSafety,
+    /// Enter the public-reading question before a lead instead of the default
+    /// one.
+    StartLivePublicReading,
+    /// Name the side suit and seat of the public-reading question; echoes the
+    /// decision boundary.
+    SelectLivePublicReading((u64, u32, usize), skat_core::Suit, skat_core::Seat),
+    /// Enter the follow-suit question before a lead instead of the default one.
+    StartLiveFollowSuit,
+    /// Name the side suit and other seat of the follow-suit question; echoes
+    /// the decision boundary.
+    SelectLiveFollowSuit((u64, u32, usize), skat_core::Suit, skat_core::Seat),
+    /// Enter and present the trick-news question before a lead instead of the
+    /// default one.
+    StartLiveTrickNews,
+    /// Enter the higher-Trumpf question at a declarer lead instead of the
+    /// default one.
+    StartLiveTrumpfStanding,
+    /// Enter the partner-lead question at a defender's lead instead of the default one.
+    StartLivePartnerLead,
+    /// Enter the suit-exposure question at a Null declarer lead instead of the
+    /// default one.
+    StartLiveNullExposure,
+    /// Enter the Augen-target question before a lead instead of the default one.
+    StartLiveAugenTarget,
+    /// Name the side and threshold of the Augen-target question.
+    SelectLiveAugenTarget((u64, u32, usize), crate::LiveTarget),
+    /// Enter the Trumpf-range question at a defender's lead instead of the
+    /// default one.
+    StartLiveTrumpfRange,
+    /// Name the seat role and bound of the Trumpf-range question.
+    SelectLiveTrumpfRange((u64, u32, usize), crate::LiveRange),
+    /// Enter the Trumpf question at a declarer lead instead of the default one.
+    StartLiveTrumpf,
+    /// Enter the Spitzen and game-value question at an own Reizen decision.
+    StartLiveHandValue,
+    /// Name the Farbspiel or Grand of the Reizen question; echoes the
+    /// decision boundary.
+    SelectLiveHandValue((u64, u32, usize), skat_core::GameType),
+    /// Enter the discard question at the own Drücken decision.
+    StartLiveDiscard,
+    /// Name the Farbspiel or Grand and two own cards of the Drücken question;
+    /// echoes the decision boundary. Nothing is discarded.
+    SelectLiveDiscard((u64, u32, usize), skat_core::GameType, skat_core::CardSet),
     /// Select this legal candidate without playing it.
     SelectLiveAbstich((u64, u32, usize), skat_core::Card),
     /// Respond to the exact selected opportunity.
@@ -562,6 +610,10 @@ pub struct Session {
     pub(crate) quiz: QuizState,
     pub(crate) guided: Option<crate::guided::GuidedState>,
     pub(crate) live_abstich: crate::live_abstich::LiveAbstichState,
+    /// A settled live question whose card was played (#558); in memory only.
+    pub(crate) live_compare: Option<crate::live_abstich::LiveCompare>,
+    /// The frontend offers the live observation step (#546); off by default.
+    pub(crate) live_observation_step: bool,
 }
 
 impl Session {
@@ -627,6 +679,8 @@ impl Session {
             quiz: QuizState::new(quiz_rng.next_u64()),
             guided: None,
             live_abstich: Default::default(),
+            live_compare: None,
+            live_observation_step: false,
         })
     }
 
@@ -1004,6 +1058,37 @@ impl Session {
     pub fn execute(&mut self, command: Command) -> Result<Vec<AppEvent>, AppError> {
         match command {
             Command::StartLiveAbstich => return self.start_live_abstich(),
+            Command::StartLiveAugen => return self.start_live_augen(),
+            Command::StartLiveTrickSafety => return self.start_live_trick_safety(),
+            Command::StartLivePublicReading => return self.start_live_public_reading(),
+            Command::SelectLivePublicReading(boundary, suit, seat) => {
+                return self.select_live_public_reading(boundary, suit, seat);
+            }
+            Command::StartLiveFollowSuit => return self.start_live_follow_suit(),
+            Command::SelectLiveFollowSuit(boundary, suit, seat) => {
+                return self.select_live_follow_suit(boundary, suit, seat);
+            }
+            Command::StartLiveTrickNews => return self.start_live_trick_news(),
+            Command::StartLiveTrumpfStanding => return self.start_live_trumpf_standing(),
+            Command::StartLivePartnerLead => return self.start_live_partner_lead(),
+            Command::StartLiveNullExposure => return self.start_live_null_exposure(),
+            Command::StartLiveAugenTarget => return self.start_live_augen_target(),
+            Command::SelectLiveAugenTarget(boundary, target) => {
+                return self.select_live_augen_target(boundary, target);
+            }
+            Command::StartLiveTrumpfRange => return self.start_live_trumpf_range(),
+            Command::SelectLiveTrumpfRange(boundary, range) => {
+                return self.select_live_trumpf_range(boundary, range);
+            }
+            Command::StartLiveTrumpf => return self.start_live_trumpf(),
+            Command::StartLiveHandValue => return self.start_live_hand_value(),
+            Command::SelectLiveHandValue(boundary, game) => {
+                return self.select_live_hand_value(boundary, game);
+            }
+            Command::StartLiveDiscard => return self.start_live_discard(),
+            Command::SelectLiveDiscard(boundary, game, cards) => {
+                return self.select_live_discard(boundary, game, cards);
+            }
             Command::SelectLiveAbstich(boundary, card) => {
                 return self.select_live_abstich(boundary, card);
             }
@@ -1078,6 +1163,25 @@ impl Session {
         }
         match command {
             Command::StartLiveAbstich
+            | Command::StartLiveAugen
+            | Command::StartLiveTrickSafety
+            | Command::StartLivePublicReading
+            | Command::SelectLivePublicReading(..)
+            | Command::StartLiveFollowSuit
+            | Command::SelectLiveFollowSuit(..)
+            | Command::StartLiveTrickNews
+            | Command::StartLiveTrumpfStanding
+            | Command::StartLivePartnerLead
+            | Command::StartLiveNullExposure
+            | Command::StartLiveAugenTarget
+            | Command::SelectLiveAugenTarget(..)
+            | Command::StartLiveTrumpfRange
+            | Command::SelectLiveTrumpfRange(..)
+            | Command::StartLiveTrumpf
+            | Command::StartLiveHandValue
+            | Command::SelectLiveHandValue(..)
+            | Command::StartLiveDiscard
+            | Command::SelectLiveDiscard(..)
             | Command::SelectLiveAbstich(..)
             | Command::LiveAbstich(..)
             | Command::CloseLiveAbstich => unreachable!("handled above"),
@@ -1233,6 +1337,7 @@ impl Session {
         self.recording.actions.push(action);
         self.recording.end = RecordingEnd::of(&self.game);
         self.actions += 1;
+        self.note_live_compare(before, action);
         self.live_abstich = Default::default();
         self.coach.decision_changed();
         self.quiz.decision_changed();
@@ -1298,6 +1403,7 @@ impl Session {
         self.coach.game_changed();
         self.quiz.game_changed();
         self.live_abstich = Default::default();
+        self.live_compare = None;
         self.guided = None;
         self.game = Game::new(self.game_seed, rule_config(self.config));
         self.recording = GameRecording::start(
@@ -1398,6 +1504,8 @@ impl Session {
             quiz,
             guided: None,
             live_abstich: Default::default(),
+            live_compare: None,
+            live_observation_step: false,
         };
         practice.refresh_quiz();
         practice.quiz.take_events();

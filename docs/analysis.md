@@ -117,6 +117,56 @@ It reuses one `Analysis`; it runs no search of its own.
   for every set of places, the cards allowed only there fit (Hall's
   condition). Conditions are checked jointly; a Trumpf count or a void
   alone proves nothing for a seat.
+- `mechanism::null_overtake(view, card)` answers, for the Null declarer's
+  view only, whether a defender playing later can take the trick from the
+  declarer's currently winning card: in every (`Certain`), some
+  (`Possible`) or no (`Never`) consistent hidden distribution. By Null
+  order and forced following it holds if and only if a later defender
+  holds a card of the led suit above the card (Buben in their suit, Zehn
+  low); with none of the suit it must discard. It is the defenders'
+  ability, not their choice. Same exact Hall check over both later hands
+  and an unknown Skat, no sampling or evaluator. Refused (`None`): other
+  games or seats, no later defender (declarer last), a card that does not
+  win the trick so far, an inconsistent view. Ouvert is handled, as the
+  declarer's view hides the defenders' hands. `mechanisms` and `absence`
+  stay unchanged and empty in Null.
+- `mechanism::null_stay_under(view, card)` answers, for a Null defender's
+  view playing before the declarer, whether the declarer can legally play
+  a card that does not win the trick against the cards on the table at its
+  turn: in every (`Certain`), some (`Possible`) or no (`Never`) consistent
+  hidden distribution. In Null only a card of the led suit wins and following
+  is forced, so it holds if and only if the declarer has no card of the led
+  suit or one below the best led-suit card on the table. Exact: the unseen
+  led-suit cards are assigned to the hidden places in every allowed way and
+  Hall's condition decides the rest; proven voids, the unknown Skat and, in
+  Null Ouvert, the visible declarer hand are respected. If the partner plays
+  between (the viewer leads, the declarer is third) its legal replies are
+  enumerated per distribution: `outcome` needs the declarer to stay under
+  after every reply, `outcome_some_reply` after at least one; without a
+  partner between both are equal. Refused (`None`): other games, the
+  declarer's own view, a declarer who has already played, cards that are not
+  legal plays, inconsistent views. Ability only, not choice; later tricks
+  are not covered.
+- `following::can_follow(view, suit)` answers, before the viewing seat leads,
+  whether each other seat can still follow a named side suit: `Certain`,
+  `Possible` or `Absent`, separately per seat, over the hidden distributions
+  consistent with the view. Own hand, played cards, proven voids, hand
+  sizes and the unknown Skat decide; a Bube follows its game class (Trumpf in
+  Farbspiel and Grand, a card of its suit in Null). Exact by the Hall check
+  shared with `mechanism`, without enumeration. It also returns the class
+  and the unseen cards of the suit. Refused (`None`): the seat is not to
+  lead, Ouvert, the Trumpf suit of a Farbspiel, inconsistent views. It claims
+  no best lead and says nothing about what a seat will play.
+- `public_reading::public_following(view, suit)` answers, before any seat
+  leads in a non-Ouvert Farbspiel or Grand, what the public cards alone settle
+  about each of the three seats holding the suit: `Certain`, `Possible` or
+  `Absent`. Only played cards, seat order, proven voids, hand sizes and the
+  public contract are used; no hand and no discard, so the Skat is unknown for
+  every seat and the answer is identical from all three seats' views.
+  `sharpened_by_own_cards` adds the viewing seat's own answers and which seats
+  they differ for. Exact by the Hall check, tested against full enumeration.
+  Refused (`None`): a card on the table, Null, Ouvert, the Trumpf suit,
+  inconsistent positions. No best lead, nothing about what a seat will play.
 - `preplay` (D-57) gives the bidder or declarer before card play exact
   observations, from the view and the rules only: per Farbspiel and
   Grand the own Buben, Trumpf and Spitzen (`Structure`), per game type
@@ -596,3 +646,60 @@ A table master excludes higher cards outside own/played sets in its follow
 class only. It predicts neither the remaining declarer's reply nor the winner.
 The original #163 core witness covers every represented reply; the coach/app
 check complete permitted-view equality and actual observations separately.
+
+`mechanism::augen_balance(view, card)` counts the completed trick and each
+side's proven Augen for a legal last-seat card in non-Ouvert Farbspiel or
+Grand. The declarer's own known discard is included; an unknown Skat is
+excluded and the declarer total is marked as a lower bound. The result also
+reports the remaining Augen to 61 for the declarer and 60 and 31 for the
+defenders, without recommending a move. With an unknown Skat the declarer
+remainder is an upper bound, since the Skat could reduce it.
+
+`trick_augen::trick_augen(view, card)` gives the second seat, for a legal
+hypothetical card in non-Ouvert Farbspiel or Grand, the smallest and largest
+Augen of the completed trick and, separately, for each side that can win it
+(absent when it cannot). The last seat's legal replies (following is forced)
+are enumerated from the permitted view: own cards, played cards, proven voids,
+hand sizes, the own known discard and the unknown Skat decide, by the Hall
+check shared with `mechanism`. It recommends no card and predicts no reply.
+Refused (`None`): other seats, Null, Ouvert, illegal cards, inconsistent
+views. Checked against enumeration of every compatible distribution.
+
+`mechanism::declarer_trumpf(view)` gives a leading defender the exact minimum
+and maximum Trumpf currently held by the declarer in non-Ouvert Farbspiel or
+Grand. It respects proven voids, hand sizes and the unknown Skat, and keeps
+the partner's cards separate. It refuses other positions and makes no claim
+about the best lead.
+
+`mechanism::trumpf_left(view, card)` gives, for the declarer's legal Trumpf
+lead in non-Ouvert Farbspiel or Grand, the fewest and most opposing Trumpf
+that can remain in the defenders' hands after both followers have answered,
+and whether every compatible distribution leaves none. A follower holding
+Trumpf must play exactly one, one without plays none, so the bounds do not
+depend on the cards the followers choose. Hand sizes, proven voids and the
+own known discard are respected; an unknown Skat is a hidden place whose
+Trumpf stay out of the defenders' hands. It is exact (checked against
+enumeration of every distribution and reply), claims no best move and
+returns `None` for other seats, phases, Null, Ouvert, non-Trumpf or illegal
+cards and inconsistent views.
+
+### Outstanding higher side cards
+
+`standing::outstanding_higher` reports unseen higher cards of an own side
+card in Farbspiel or Grand and exact minimum and maximum counts in the other
+hands. It accounts for hand sizes, proven voids and the known or unknown Skat;
+`none_above` means the maximum is zero. It uses only the permitted view and
+makes no play recommendation. Null, Ouvert, Trumpf and cards outside the own
+hand are refused.
+
+### Outstanding higher Trumpf above an own Trumpf
+
+`trump_standing::outstanding_higher_trump` is the Trumpf counterpart of
+`outstanding_higher`: before the viewing seat leads in Farbspiel or Grand, it
+reports the unseen Trumpf above an own legal Trumpf in the Bube and suit order
+and their exact minimum and maximum number in the other hands, reusing the
+`Standing` result. Hand sizes, proven voids, the own discard and the known or
+unknown Skat decide; a single higher Trumpf that may lie in the unknown Skat
+gives `0..=1`. It uses only the permitted view and makes no play
+recommendation. Null, Ouvert, non-lead positions, side cards and cards
+outside the own legal plays return `None`.

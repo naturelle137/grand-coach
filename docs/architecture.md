@@ -437,22 +437,28 @@ of this run stay in memory until the learner chooses **Rename damaged file
 and start a new history**, which renames it to the first free
 `learning-history.damaged-<n>.json` and saves.
 
-Migration: this build reads formats 1 through 7 (`LEARNING_FORMATS_READ`)
-and writes 7. Formats 1 to 6 hold no review moments; such a file with
-`strategic` entries is invalid. Format 1 (PR #133) is decoded unchanged: the untagged
-`OpportunityId::Game` serialises exactly like the former `QuestionId`.
-Formats 1 and 2 (PR #137) are migrated in memory, keeping counter,
-attempts, events and their order, so counts and deduplication are
-identical; their events stay unversioned (`lesson: None`) and their answers
-have no `expected`: no current lesson revision or count is assigned
-retrospectively. Both fields are omitted when absent, so legacy events are
-written back unchanged in shape. Reading never rewrites the file, and the
-next save (after a new event or a reset) writes format 7. A format 1 file
-containing training attempts or tasks, and a format 1 or 2 file containing
-provenance fields, is invalid. Any other version (for example 8 from a
-newer build) is reported as unsupported. Older builds report a format 7
-file as unsupported and keep it, so they never drop its provenance. Two app instances writing the same file are not coordinated; the
-last save wins.
+Format gates: each live-question kind and fresh-position family names in one
+exhaustive table in `skat-app` the first format that may contain it, load
+validation refuses it in older files (`LearningError::InvalidProvenance`),
+and a new kind adds only its table row and the `LEARNING_FORMAT` bump.
+
+Migration: this build reads every format up to `LEARNING_FORMAT`
+(`LEARNING_FORMATS_READ`) and writes that one. Formats 1 to 6 hold no
+review moments; such a file with `strategic` entries is invalid. Format 1
+(PR #133) is decoded unchanged: the untagged `OpportunityId::Game`
+serialises exactly like the former `QuestionId`. Formats 1 and 2 (PR #137)
+are migrated in memory, keeping counter, attempts, events and their order,
+so counts and deduplication are identical; their events stay unversioned
+(`lesson: None`) and their answers have no `expected`: no current lesson
+revision or count is assigned retrospectively. Both fields are omitted
+when absent, so legacy events are written back unchanged in shape. Reading
+never rewrites the file, and the next save (after a new event or a reset)
+writes the current format. A format 1 file containing training attempts or
+tasks, and a format 1 or 2 file containing provenance fields, is invalid.
+Any other version (from a newer build) is reported as unsupported. Older
+builds report a newer file as unsupported and keep it, so they never drop
+its provenance. Two app instances writing the same file are not
+coordinated; the last save wins.
 
 ## Focused counting training (D-71)
 
