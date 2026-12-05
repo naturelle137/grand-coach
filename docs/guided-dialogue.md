@@ -2,7 +2,7 @@
 
 This first slice implements deliberate entry, orientation, checking the next
 seat, a candidate attempt, the actual Easy rule answer, real observation and
-return to free play. It does not complete #131's later phases, other contracts,
+return to free play. #131 is closed. This slice claims no other contracts,
 training, persistent history or release. Learner UAT and independent transfer
 remain unmeasured.
 
@@ -328,9 +328,8 @@ action and observation renders also cover narrow action/observation at
 960x640. No injected view/session/recording supplies this route. Defender roles,
 changed conditions and the side-master explanation are fixture-only evidence.
 These technical checks establish no human learning, transfer, UAT, persistence,
-interactive Windows 11, packaged lifecycle or release acceptance. #131's
-later-phase criterion remains open; terminal acceptance owns actual-main and
-both-OS archive checks.
+interactive Windows 11, packaged lifecycle or release acceptance. #131 is
+closed; terminal acceptance owns actual-main and both-OS archive checks.
 
 ## Reizen threshold decision (#148)
 
@@ -417,7 +416,7 @@ actions with Hinterhand declarer; values are worked out by hand:
 | CJ HA HT HK HQ H9 H8 H7 CA SA, Hand | 18 | Herz: Hand mit 1 = 30 fits |
 | same | 33 | Herz 30 short; Kreuz 36 and Pik 33 tie at strength 61, Grand 54: Pik |
 | same | 36 | Kreuz 61 over Grand 54 |
-| same | 77 | no known-card plain value fits: Grand; overbid stays open |
+| same | 77 | no known-card plain value fits: Grand; overbid undecided |
 | HJ for CJ (changed hand), Hand | 33 | Herz ohne 2 Hand = 40 fits |
 | CJ SJ HJ DJ HA HT HK HQ H9 CA, pickup S7 D7, both put away | 18 | Grand mit 4 = 120, known Skat counted |
 | C7 C8 C9 S7 S8 S9 H7 H8 H9 D7, Hand | 18 | Null Hand 35, no unsafe suit: Null ouvert |
@@ -636,9 +635,9 @@ The screenshot generator includes `guided-grand-feed-{orient,candidate,rule,
 observed,return}-{de,en}` and each `-narrow` variant, ordinary app at
 1440×1000 and 960×640. Both OS CI screenshot jobs run all scenarios and hash
 archives. Local PNG inspection and CI rendering are technical evidence only;
-merged-main verification and protected integration remain terminal-owner work.
-No learner UAT, transfer, training/persistence, interactive Windows 11,
-packaged lifecycle, release or completion of #131 is claimed.
+merged-main verification and protected integration remain terminal-owner work. #131
+is closed. No learner UAT, transfer, training/persistence, interactive Windows
+11, packaged lifecycle or release is claimed.
 
 ## Null declarer last to the current trick (#165)
 
@@ -722,9 +721,9 @@ that exact app test. The handwritten oracle remains the domain reference.
 Both OS CI screenshot jobs include these scenarios. Terminal #1477 owns the
 one fresh review, at most one fix round, required CI, protected integration,
 actual merged-main non-GPU regression including ignored tests and complete
-both-OS archive/hash/visual acceptance. Local technical checks establish no
-learner UAT, transfer, persistence, training, interactive Windows 11,
-packaged lifecycle, release or completion of later #131 phases.
+both-OS archive/hash/visual acceptance. #131 is closed. Local technical checks
+establish no learner UAT, transfer, persistence, training, interactive
+Windows 11, packaged lifecycle or release.
 
 ## Null declarer last with no losing card (#131)
 
@@ -870,9 +869,9 @@ screenshot inventories remain intact.
 
 One independent PR review, final required CI, protected integration and
 actual-main/both-OS complete archives, hashes and personal view inspection
-remain terminal1642's delivery work. No learner/UAT, transfer, persistence,
-training, interactive Windows 11, packaging, release or later #131 completion
-is established by these technical checks.
+remain terminal1642's delivery work. #131 is closed. No learner/UAT, transfer,
+persistence, training, interactive Windows 11, packaging or release is
+established by these technical checks.
 
 ## Null opening lead (#176)
 
@@ -940,9 +939,10 @@ The screenshot source emits `null-lead-inventory.json` with exact names,
 stages, provenance, language and dimensions (de/en, 1440×1000 and 960×640),
 and the existing Linux/Windows all-scenario pipeline includes this family.
 Both entire OS archives, every hash, actual-main acceptance and personal
-inspection on each OS remain terminal delivery checks. #131 later phases
-remain OPEN; #175 is delivered in its own [section](#grand-declarer-drawtrumpf-lead-175). No learner/UAT/transfer, training,
-persistence, interactive Windows 11, packaging or release evidence is claimed.
+inspection on each OS remain terminal delivery checks. #131 is closed; #175 is
+delivered in its own [section](#grand-declarer-drawtrumpf-lead-175). No
+learner/UAT/transfer, training, persistence, interactive Windows 11, packaging
+or release evidence is claimed.
 
 ## Farbspiel WinEarly (#178)
 
@@ -992,7 +992,7 @@ Historical fixture tables and accepted images remain unchanged.
 
 This is author technical evidence only. Independent review, final CI,
 protected integration and merged-main/both-OS acceptance belong to the terminal
-owner. Later #131 phases remain open; #175 is delivered separately. No learner
+owner. #131 is closed; #175 is delivered separately. No learner
 UAT, transfer, training, persistence, interactive Windows 11, packaging or
 release acceptance follows.
 
@@ -1060,8 +1060,8 @@ includes this inventory and PNG family on both operating systems.
 
 This is author technical evidence. Terminal HQ1829 owns the one fresh new-PR
 review, at most one findings fix, final CI, protected integration and actual
-new-main/both-OS archive and personal visual acceptance. #131 later phases
-remain open; #182 remains finally deferred (#175 is delivered separately). No learner/UAT, transfer,
+new-main/both-OS archive and personal visual acceptance. #131 is closed; #182
+and #175 are delivered separately. No learner/UAT, transfer,
 training, persistence, interactive Windows 11, packaging or release claim.
 
 ## Grand second-seat FeedPartner (#131)
@@ -1071,8 +1071,8 @@ acting defender CURRENT SECOND, partner leading, at least two pure Play actions
 in exact core order, consistent Hand/pickup information and the actual shared
 `FeedPartner` branch with `table_master=true`. Other new roles/contracts,
 Ouvert, restricted/mixed/reordered actions, off-turn and single choices are
-excluded; older families retain their admission. #182 remains finally
-deferred, with no retry or implementation (#175 is delivered separately).
+excluded; older families retain their admission. #175 and #182 are delivered
+separately.
 
 `Knowledge::is_master` excludes own and publicly played higher cards when
 checking the follow class; it does not locate unknown cards or exclude trumping.
@@ -1112,8 +1112,8 @@ separate requested figures and free return retain the shared controls. The
 bilingual `early_feed` widget test exercises both Easy and free Pik8 at
 1440×1000 and 960×640. Sixteen `guided-grand-early-feed-*` ordinary screenshots
 show orientation, rule, observation question and feedback in both languages
-and sizes. These are technical checks, not learner or transfer observations;
-the wider #131 later-phase criterion remains open.
+and sizes. These are technical checks, not learner or transfer observations. #131
+is closed.
 
 ## Farbspiel lead with a follow-class master (#182)
 
@@ -1216,7 +1216,7 @@ The earlier independent-gate attempt (HQ1689/1691) stays recorded as failed and
 partially frozen; this delivery supersedes it by the bounded CTO decision on the
 issue and does not claim an independent pre-source domain gate. It claims no
 learner, UAT, transfer, training, persistence, interactive Windows 11,
-packaging or release evidence. #131 later phases remain open.
+packaging or release evidence. #131 is closed.
 
 ## Null defender following the declarer (#131)
 
@@ -1320,9 +1320,7 @@ answers and retries, deliberate reveal, memory, stale ids and return. The
 `suit_early_feed` widget test exercises both cards in both languages at
 1440×1000 and 960×640, and sixteen `guided-suit-early-feed-*` screenshots show
 orientation, rule, observation question and feedback. These are technical
-checks, not learner or transfer observations; the wider #131 later-phase
-criterion remains open (Grand/Null remaining branches, Ouvert and
-other unsupported decisions).
+checks, not learner or transfer observations. #131 is closed.
 
 ## Ouvert Farbspiel declarer lead (#273)
 
@@ -1470,8 +1468,8 @@ that overtakes the partner; observation reports the actual completed winner.
 The core-replayed `A-ouvert` fixture has VH declarer, MH partner ahead, and HH
 acting last: Kreuz 8, 9 and Ass are legal, Easy selects Ass, and the actual
 winners are MH, MH and HH respectively. Invalid reveal, turn, contract and
-restricted action views are excluded. Technical tests do not establish learner
-efficacy or complete #131.
+restricted action views are excluded. #131 is closed. Technical tests do not
+establish learner efficacy.
 
 ## Ouvert Farbspiel declarer acting second (#317)
 
@@ -1748,6 +1746,5 @@ every reached Reizen decision has a `bid_lesson` and every Skataufnahme, Drücke
 and Ansage decision a `pre_lesson`, and the sampled announcements include
 Farbspiel, Grand, Null and Null Ouvert (Hand and pickup). Kontra/Re decisions are
 sampled by the card-play test above. As there, this is a sample, not a proof.
-Single-card turns stay outside the dialogue. Whether this closes the open
-"Later phase support" checkbox is the maintainer's call. No learning, transfer
-or UAT claim follows.
+Single-card turns stay outside the dialogue. #131 is closed. No learning,
+transfer or UAT claim follows.
