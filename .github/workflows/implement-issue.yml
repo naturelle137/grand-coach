@@ -91,9 +91,9 @@ jobs:
         if: ${{ hashFiles('Cargo.lock') != '' }}
         uses: Swatinem/rust-cache@v2
 
-      # Software Vulkan (lavapipe) for headless frontend screenshots (D-45).
-      - name: Install lavapipe
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      # Software OpenGL for rendered Godot screenshots (D-45).
+      - name: Install software rendering
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb libgl1-mesa-dri
 
       - name: Create branch
         run: |
@@ -232,14 +232,14 @@ jobs:
               "$ISSUE" > "$BODY_FILE"
           fi
           # Screenshots (D-45): the agent's, or for a frontend change without
-          # any, the example's built-in scenarios. Uploaded to the orphan
+          # any, the exported Godot launch scene. Uploaded to the orphan
           # branch `screenshots` and embedded via their raw URLs.
           SHOTS="$RUNNER_TEMP/screenshots"
           SHOT_NOTE=""
-          if ! git diff --quiet "$BASE_SHA" HEAD -- crates/gui-egui assets &&
+          if ! git diff --quiet "$BASE_SHA" HEAD -- godot/ crates/gui-godot crates/skat-app assets &&
               ! compgen -G "$SHOTS/*.png" > /dev/null; then
-            if cargo run --locked -p gui-egui --example screenshots -- "$SHOTS"; then
-              SHOT_NOTE="The agent provided no screenshots; these show the built-in scenarios of \`crates/gui-egui/examples/screenshots.rs\`."
+            if NATIVE_RENDER_DIR="$SHOTS" scripts/godot-export.sh; then
+              SHOT_NOTE="The agent provided no screenshots; this shows the exported Godot launch scene captured by \`scripts/godot-capture.sh\`."
             else
               echo "::warning::Rendering the screenshot scenarios failed."
             fi

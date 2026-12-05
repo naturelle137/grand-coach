@@ -9,7 +9,7 @@ fn ordinary() -> Session {
         ..SessionConfig::default()
     });
     let route: Vec<Command> = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-early-feed-route.json"
+        "../tests/fixtures/guided/suit-early-feed-route.json"
     ))
     .unwrap();
     for cmd in route {
@@ -131,7 +131,7 @@ fn suit_ouvert_early_feed_observes_actual_reply() {
         snapshot["id"]["lineage"] = 0.into();
         snapshot["id"]["generation"] = 0.into();
         let expected: serde_json::Value = serde_json::from_str(include_str!(
-            "../../gui-egui/tests/fixtures/suit-ouvert-early-feed.json"
+            "../tests/fixtures/guided/suit-ouvert-early-feed.json"
         ))
         .unwrap();
         assert_eq!(

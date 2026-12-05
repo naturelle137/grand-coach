@@ -557,6 +557,52 @@ layout_mode = 2
 [node name="FocusControls" type="HFlowContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 
+[node name="ValidationEntry" type="Button" parent="TrainingWindow/Content"]
+layout_mode = 2
+
+[node name="ValidationChooser" type="HFlowContainer" parent="TrainingWindow/Content"]
+visible = false
+layout_mode = 2
+
+[node name="Initial" type="Button" parent="TrainingWindow/Content/ValidationChooser"]
+layout_mode = 2
+
+[node name="Delayed" type="Button" parent="TrainingWindow/Content/ValidationChooser"]
+layout_mode = 2
+
+[node name="ValidationForm" type="VBoxContainer" parent="TrainingWindow/Content"]
+visible = false
+layout_mode = 2
+
+[node name="UnexpectedAid" type="Button" parent="TrainingWindow/Content/ValidationForm"]
+layout_mode = 2
+
+[node name="PriorLabel" type="Label" parent="TrainingWindow/Content/ValidationForm"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Prior" type="OptionButton" parent="TrainingWindow/Content/ValidationForm"]
+layout_mode = 2
+
+[node name="OwnWordsLabel" type="Label" parent="TrainingWindow/Content/ValidationForm"]
+layout_mode = 2
+
+[node name="OwnWords" type="TextEdit" parent="TrainingWindow/Content/ValidationForm"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+wrap_mode = 1
+
+[node name="ClarityLabel" type="Label" parent="TrainingWindow/Content/ValidationForm"]
+layout_mode = 2
+
+[node name="Clarity" type="TextEdit" parent="TrainingWindow/Content/ValidationForm"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+wrap_mode = 1
+
+[node name="Unclear" type="Button" parent="TrainingWindow/Content/ValidationForm"]
+layout_mode = 2
+
 [node name="Controls" type="HBoxContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 

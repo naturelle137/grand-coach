@@ -239,7 +239,7 @@ fn ordinary() -> Session {
         ..SessionConfig::default()
     });
     let cmds: Vec<Command> = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-win-early-route.json"
+        "../tests/fixtures/guided/suit-win-early-route.json"
     ))
     .unwrap();
     for cmd in cmds {
@@ -449,7 +449,7 @@ fn suit_win_early_fixture_widget_models_match_checked_sessions() {
     } else {
         assert_eq!(
             value,
-            include_str!("../../gui-egui/tests/fixtures/suit-win-early.json")
+            include_str!("../tests/fixtures/guided/suit-win-early.json")
         );
     }
 }

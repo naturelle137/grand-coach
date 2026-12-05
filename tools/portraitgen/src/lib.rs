@@ -6,7 +6,7 @@
 //! Every figure is a fixed set of [`Traits`], so each name keeps exactly
 //! one portrait. Deterministic: no randomness, no network.
 //!
-//! The keys match `skat_app::FIGURES`; a test of `gui-egui` checks that
+//! The keys match `skat_app::FIGURES`; a test of `gui-godot` checks that
 //! every figure has its portrait.
 
 use std::fmt::Write;

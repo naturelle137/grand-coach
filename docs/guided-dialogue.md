@@ -6,6 +6,11 @@ return to free play. It does not complete #131's later phases, other contracts,
 training, persistent history or release. Learner UAT and independent transfer
 remain unmeasured.
 
+The egui widget helpers, tests and screenshot commands named below were removed
+with #524. Their historical routes remain evidence descriptions; current checks
+use `skat-app` route/fixture tests, `gui-godot` adapter tests and
+`godot/tests/interaction.gd` ([frontend coverage](godot-parity.md)).
+
 ## Rule and evidence definition
 
 The card-play scope includes `UnderPartner`, `WinLast`, Grand `WinEarly` (including the revealed Ouvert declarer) and
@@ -1092,7 +1097,7 @@ original permitted-view estimates, are checked in coach/app tests.
 
 Start ordinary `SessionConfig` seed **22**, fixed three games, Easy opponents,
 Kontra/Re off and closed display. The complete human commands live in
-`crates/gui-egui/tests/fixtures/early-feed-route.json` and are replayed through
+`crates/skat-app/tests/fixtures/guided/early-feed-route.json` and are replayed through
 real widgets, without an injected session. In game3/trick1 the human is physical
 Mittelhand; partner Vorhand leads Pik-Ass15. Legal cards are Pik8/9/Dame
 (indices9/10/13). Easy chooses Dame13. Any of these choices is followed by the
@@ -1301,7 +1306,7 @@ family. Learner, UAT and transfer evidence are not claimed.
 
 Start ordinary `SessionConfig` seed **4**, fixed three games, Easy opponents.
 The complete human commands live in
-`crates/gui-egui/tests/fixtures/suit-early-feed-route.json` (Pass, Play index 0)
+`crates/skat-app/tests/fixtures/guided/suit-early-feed-route.json` (Pass, Play index 0)
 and are replayed through real widgets without an injected session. In
 game1/trick2 Michael declares Pik; the human is physical Vorhand, partner
 Hinterhand leads Karo-Ass and the declarer in Mittelhand plays last. Legal cards
@@ -1682,11 +1687,9 @@ card list. `hand_declarer_last_keeps_a_loser_when_nothing_beats_the_trick`
 checks both games, a hidden-card substitution and restricted views. This is
 Easy's ordering, not a guarantee of strategic quality.
 
-The ordinary egui walkthrough uses seed 0, Easy opponents and Hand in game 2;
-the human declares either Grand or Herz and plays last under Karo-Ass. Run
-`cargo run --locked -p gui-egui --example screenshots -- OUT_DIR NAME` with
-`NAME` built as `guided-declarer-decline-{grand|herz}-{orient|narrow|rule|observed}-{de|en}`
-and optionally `-narrow`. The real widgets answer the seat and remaining-player questions, select Easy's
+The former ordinary egui walkthrough (removed in #524; its route is replayed by
+the `skat-app` tests) used seed 0, Easy opponents and Hand in game 2;
+the human declares either Grand or Herz and plays last under Karo-Ass. The real widgets answer the seat and remaining-player questions, select Easy's
 Karo-Neun, play it,
 and show the actual winner. The screenshots are 1440 × 1000 or 960 × 640.
 

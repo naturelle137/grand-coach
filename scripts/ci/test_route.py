@@ -6,9 +6,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -67,7 +69,7 @@ class Routing(unittest.TestCase):
 
     def test_representative_changes(self):
         for path in (
-            "crates/skat-core/src/lib.rs", "crates/gui-egui/src/lib.rs",
+            "crates/skat-core/src/lib.rs", "godot/main.gd", "crates/gui-godot/src/lib.rs", "crates/skat-app/src/lib.rs",
             "Cargo.toml", "Cargo.lock", "crates/skat-core/build.rs",
             ".cargo/config.toml", "rust-toolchain.toml", "assets/model.bin",
             "scripts/helper.py", ".githooks/pre-push", ".github/workflows/other.yml",
@@ -79,7 +81,7 @@ class Routing(unittest.TestCase):
                 self.git("commit", "-qm", path)
                 route = self.route()
                 self.assertEqual(route["code"], "true")
-                if path.startswith(("crates/gui-egui/", "assets/")):
+                if path.startswith(("godot/", "crates/gui-godot/", "crates/skat-app/", "assets/")):
                     self.assertEqual(route["gui"], "true")
                 self.base = self.git("rev-parse", "HEAD").strip()
 
@@ -118,7 +120,7 @@ class Routing(unittest.TestCase):
         self.write("crates/skat-core/src/lib.rs")
         self.assertEqual(self.route(event="push")["regression"], "true")
 
-    def test_deep_entrypoint_and_native_render_failure(self):
+    def test_deep_entrypoint_and_cargo_failures(self):
         self.write("fake-bin/cargo", '#!/bin/sh\nprintf "%s|%s|%s\\n" "$SKAT_RANDOM_GAMES" "$SKAT_MEPHISTO_GAMES" "$*" >> "$CI_CALLS"\n')
         (self.repo / "fake-bin/cargo").chmod(0o755)
         calls = self.repo / "calls"
@@ -128,8 +130,6 @@ class Routing(unittest.TestCase):
         commands = calls.read_text().splitlines()
         self.assertEqual(len(commands), 2)
         self.assertTrue(all(c.startswith("1000000|100|") and "--release" in c for c in commands))
-        # A cargo process that returns success without rendering must not pass native.
-        self.check("native", env=env, ok=False)
         self.write("fake-bin/cargo", "#!/bin/sh\nexit 42\n")
         self.check("pr", env=env, ok=False)
         self.check("complete", env=env, ok=False)
@@ -172,6 +172,111 @@ class Routing(unittest.TestCase):
                 self.check("ci-ok", env={"CI_NEEDS": json.dumps(bad)}, ok=False)
                 self.base = self.git("rev-parse", "HEAD").strip()
                 # Start next route without previous code modifications.
+
+
+def png(width, height, pixel):
+    """A valid RGB PNG whose pixel (x, y) is pixel(x, y)."""
+    import zlib
+    rows = b"".join(b"\0" + b"".join(bytes(pixel(x, y)) for x in range(width)) for y in range(height))
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+class LaunchCapture(unittest.TestCase):
+    """scripts/godot-capture.sh: a launch run that succeeds without a real image must not pass."""
+
+    GOOD = (1152, 648, lambda x, y: (x % 251, y % 241, (x + y) % 256))
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        (self.dir / "export").mkdir()
+        (self.dir / "bin").mkdir()
+        # No display server in the test: the fake xvfb-run drops its options and runs the command.
+        fake = self.dir / "bin/xvfb-run"
+        fake.write_text('#!/bin/sh\nwhile [ "$1" != ./grand-coach.x86_64 ]; do shift; done\nexec "$@"\n')
+        fake.chmod(0o755)
+
+    def capture(self, body, image=None):
+        """Run the script against a fake executable; image is written to the requested path."""
+        exe = self.dir / "export/grand-coach.x86_64"
+        write = ""
+        if image is not None:
+            (self.dir / "image.png").write_bytes(image)
+            write = 'for a; do case $a in --capture=*) cp "$IMAGE" "${a#--capture=}";; esac; done\n'
+        exe.write_text("#!/bin/sh\n" + write + body)
+        exe.chmod(0o755)
+        out = self.dir / "out/launch.png"
+        result = subprocess.run(
+            ["bash", str(ROOT / "scripts/godot-capture.sh"), str(self.dir / "export"), str(out)],
+            text=True, capture_output=True,
+            env={**os.environ, "PATH": f"{self.dir / 'bin'}:{os.environ['PATH']}", "IMAGE": str(self.dir / "image.png")},
+        )
+        return result, out
+
+    @unittest.skipUnless(os.uname().sysname == "Linux", "mock Windows tools on Linux")
+    def test_windows_fallback_requires_a_valid_capture(self):
+        # Exercise Windows orchestration without downloading Mesa or running Windows.
+        for name, body in {
+            "uname": "echo MINGW64_NT",
+            "cygpath": 'echo "$2"',
+            "curl": "exit 0",
+            "sha256sum": "cat >/dev/null",
+            "7z": ('for a; do case $a in -o*) dest="${a#-o}";; esac; done\n'
+                   'mkdir -p "$dest/x64"; touch "$dest/x64/opengl32.dll" "$dest/x64/libgallium_wgl.dll"'),
+        }.items():
+            tool = self.dir / "bin" / name
+            tool.write_text("#!/bin/sh\n" + body + "\n")
+            tool.chmod(0o755)
+        good = png(*self.GOOD)
+        for first in ("exit 1", "echo 'CAPTURE ok 1152x648'", "cp \"$BAD_IMAGE\" \"$out\"; echo 'CAPTURE ok 1152x648'"):
+            with self.subTest(first=first):
+                exe = self.dir / "export/grand-coach.console.exe"
+                exe.write_text(
+                    '#!/bin/sh\nfor a; do case $a in --capture=*) out="${a#--capture=}";; esac; done\n'
+                    'echo "$*" >> "$CALLS"\n'
+                    'test -f ./extension.dll || exit 9\n'
+                    'case "$*" in *opengl3*) ' + first + '; exit 0;; esac\n'
+                    'cp "$IMAGE" "$out"; echo "CAPTURE ok 1152x648"\n')
+                exe.chmod(0o755)
+                (self.dir / "export/extension.dll").touch()
+                calls = self.dir / "calls"
+                calls.unlink(missing_ok=True)
+                bad = self.dir / "bad.png"
+                bad.write_bytes(png(640, 480, self.GOOD[2]))
+                with unittest.mock.patch.dict(os.environ, {"CALLS": str(calls), "BAD_IMAGE": str(bad)}):
+                    result, _ = self.capture("", good)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(len(calls.read_text().splitlines()), 2)
+                self.assertIn("--rendering-driver d3d12", calls.read_text())
+                self.assertFalse((self.dir / "export/opengl32.dll").exists())
+
+    @unittest.skipUnless(os.uname().sysname == "Linux", "Linux branch of the script")
+    def test_real_image_passes(self):
+        result, out = self.capture("echo 'CAPTURE ok 1152x648'\n", png(*self.GOOD))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(out.is_file())
+
+    @unittest.skipUnless(os.uname().sysname == "Linux", "Linux branch of the script")
+    def test_failures_do_not_pass(self):
+        ok = "echo 'CAPTURE ok 1152x648'\n"
+        cases = {
+            "success without an image": (ok, None),
+            "no capture report": ("", png(*self.GOOD)),
+            "run error": (ok + "exit 3\n", png(*self.GOOD)),
+            "script error": (ok + "echo 'SCRIPT ERROR: x'\n", png(*self.GOOD)),
+            "wrong size": (ok, png(640, 480, self.GOOD[2])),
+            "uniform image": (ok, png(1152, 648, lambda x, y: (30, 30, 30))),
+            "two colours": (ok, png(1152, 648, lambda x, y: (255, 255, 255) if x < 576 else (0, 0, 0))),
+            "not a PNG": (ok, b"not a png"),
+        }
+        for name, (body, image) in cases.items():
+            with self.subTest(name):
+                result, _ = self.capture(body, image)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
 
 
 if __name__ == "__main__":

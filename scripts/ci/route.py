@@ -43,7 +43,7 @@ def classify(base, event, schedule, deep):
             paths.discard(b"")
             names = [p.decode("utf-8", errors="strict") for p in paths]
             code = not names or any(not docs(p) for p in names)
-            gui = any(p.startswith(("crates/gui-egui/", "assets/")) for p in names)
+            gui = any(p.startswith(("godot/", "crates/gui-godot/", "crates/skat-app/", "assets/")) for p in names)
     return {
         "code": str(code).lower(),
         "gui": str(gui).lower(),

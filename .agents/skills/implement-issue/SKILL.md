@@ -46,15 +46,15 @@ to get green.
 
 ## 3a. Screenshots (frontend changes)
 
-If the change affects what the frontend shows (`crates/gui-egui/`,
+If the change affects what the frontend shows (`godot/`, `crates/gui-godot/`,
 `assets/`), show it in screenshots (D-45):
 
-- Add or adjust a scenario in `crates/gui-egui/examples/screenshots.rs`
-  that reaches the changed state, so the picture says something about the
-  change; reuse an existing one only if it already shows it.
-- Render: `cargo run --locked -p gui-egui --example screenshots -- <dir>
-  <scenario>...` (headless; needs a wgpu adapter, e.g. lavapipe
-  `mesa-vulkan-drivers`).
+- Add or adjust a flow in `godot/tests/interaction.gd` that reaches the changed
+  state and, when `GODOT_DIALOGUE_SCREENSHOTS` or `GODOT_LEARNING_SCREENSHOTS`
+  is set, saves a capture, so the picture says something about the change.
+- Render: `GODOT_LEARNING_SCREENSHOTS=<dir> xvfb-run -a godot --path godot
+  --script res://tests/interaction.gd` (needs the pinned Godot of
+  `scripts/godot-headless.sh` and lavapipe `mesa-vulkan-drivers`).
 - Look at every PNG (Read) and check it against the issue's intent before
   claiming the behaviour is checked.
 - Local session: render into a scratch directory and show the images to

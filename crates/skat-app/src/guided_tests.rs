@@ -2939,7 +2939,7 @@ fn null_last_fixture_widget_models_match_checked_session_outputs() {
     } else {
         assert_eq!(
             value,
-            include_str!("../../gui-egui/tests/fixtures/null-last.json")
+            include_str!("../tests/fixtures/guided/null-last.json")
         );
     }
 }
@@ -3570,7 +3570,7 @@ fn null_middle_fixture_widget_models_match_checked_sessions() {
     } else {
         assert_eq!(
             value,
-            include_str!("../../gui-egui/tests/fixtures/null-middle.json")
+            include_str!("../tests/fixtures/guided/null-middle.json")
         );
     }
 }
@@ -4074,7 +4074,7 @@ fn lead_master_fixture_widget_models_match_checked_sessions() {
     } else {
         assert_eq!(
             value,
-            include_str!("../../gui-egui/tests/fixtures/lead-master.json")
+            include_str!("../tests/fixtures/guided/lead-master.json")
         );
     }
 }
@@ -4175,7 +4175,7 @@ fn null_partner_lead_keeps_all_choices_and_observes_declarer() {
             guided["id"]["lineage"] = 0.into();
             guided["id"]["generation"] = 0.into();
             let expected: serde_json::Value = serde_json::from_str(include_str!(
-                "../../gui-egui/tests/fixtures/null-partner-lead.json"
+                "../tests/fixtures/guided/null-partner-lead.json"
             ))
             .unwrap();
             assert_eq!(
@@ -4231,7 +4231,7 @@ fn null_ouvert_partner_lead_keeps_all_choices_and_observes_declarer() {
             guided["id"]["lineage"] = 0.into();
             guided["id"]["generation"] = 0.into();
             let expected: serde_json::Value = serde_json::from_str(include_str!(
-                "../../gui-egui/tests/fixtures/null-ouvert-partner-lead.json"
+                "../tests/fixtures/guided/null-ouvert-partner-lead.json"
             ))
             .unwrap();
             assert_eq!(
@@ -4363,7 +4363,7 @@ fn ouvert_kontra_round_guides_both_free_calls() {
         assert_eq!(kontra_rule(&s.guided().unwrap()).action, Action::KeinKontra);
         if game == HERZ {
             let mut fixture: serde_json::Value = serde_json::from_str(include_str!(
-                "../../gui-egui/tests/fixtures/ouvert-kontra-round.json"
+                "../tests/fixtures/guided/ouvert-kontra-round.json"
             ))
             .unwrap();
             let mut actual = serde_json::json!({"table": s.view(), "guided": s.guided().unwrap()});
@@ -4409,7 +4409,7 @@ fn grand_ouvert_last_snapshot() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/grand-ouvert-last.json"
+        "../tests/fixtures/guided/grand-ouvert-last.json"
     ))
     .unwrap();
     assert_eq!(
@@ -4437,7 +4437,7 @@ fn grand_ouvert_feed_widget_snapshot() {
         std::fs::write(path, serde_json::to_string_pretty(&value).unwrap() + "\n").unwrap();
     } else {
         let expected: serde_json::Value = serde_json::from_str(include_str!(
-            "../../gui-egui/tests/fixtures/grand-ouvert-feed.json"
+            "../tests/fixtures/guided/grand-ouvert-feed.json"
         ))
         .unwrap();
         assert_eq!(value, expected);
@@ -4489,7 +4489,7 @@ fn grand_ouvert_win_early_all_choices_observe_actual_reply() {
             guided["id"]["lineage"] = 0.into();
             guided["id"]["generation"] = 0.into();
             let expected: serde_json::Value = serde_json::from_str(include_str!(
-                "../../gui-egui/tests/fixtures/grand-ouvert-early.json"
+                "../tests/fixtures/guided/grand-ouvert-early.json"
             ))
             .unwrap();
             assert_eq!(
@@ -4557,7 +4557,7 @@ fn suit_ouvert_last_snapshot() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-ouvert-last.json"
+        "../tests/fixtures/guided/suit-ouvert-last.json"
     ))
     .unwrap();
     assert_eq!(
@@ -4688,7 +4688,7 @@ fn grand_ouvert_defender_win_early_uses_revealed_declarer_and_actual_reply() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/grand-ouvert-defender-early.json"
+        "../tests/fixtures/guided/grand-ouvert-defender-early.json"
     ))
     .unwrap();
     assert_eq!(

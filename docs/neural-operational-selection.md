@@ -155,7 +155,7 @@ for name in card-play.gcnn card-play.json card-play.md; do
   git show 843e3978151df72140afe8fad4733ef54dfc08c9:assets/models/$name > /tmp/grand-coach-v1/$name
 done
 sha256sum /tmp/grand-coach-v1/card-play.gcnn
-GRAND_COACH_MODELS=/tmp/grand-coach-v1 cargo run --locked --release -p gui-egui
+GRAND_COACH_MODELS=/tmp/grand-coach-v1 godot --path godot
 ```
 
 Expected v1 SHA-256:
