@@ -729,8 +729,37 @@ func more_settings(path: String) -> void:
 		assert(table.get_node("%DebriefModel").text == table.texts.tr_key("setting-debrief-model"))
 		assert(table.get_node("%SeriesKind").get_item_text(1) == table.texts.tr_key("series-free"))
 		assert(table.get_node("%ShowSeed").text == table.texts.tr_key("setting-show-seed"))
+		await invalid_seed(table, lang)
 		table.queue_free()
 		await process_frame
+
+# An invalid seed is reported inside the open settings panel, requests no
+# restart and stays reported until a valid entry.
+func invalid_seed(table: Node, lang: String) -> void:
+	# The smallest supported window, where the seed entry needs scrolling.
+	root.size = Vector2i(960, 640)
+	table.get_node("%SettingsButton").pressed.emit()
+	var seed: LineEdit = table.get_node("%Seed")
+	var error: Label = table.get_node("%SeedError")
+	assert(not error.visible)
+	seed.text = "-3"
+	seed.text_submitted.emit("-3")
+	for i in range(3):
+		await process_frame
+	assert(error.is_visible_in_tree() and error.text == table.texts.tr_key("seed-invalid"))
+	assert(table.get_node("%SettingsScroll").get_global_rect().grow(1).encloses(error.get_global_rect()))
+	assert(seed.text == "42" and table.seed_value == 42 and table.pending_setting.is_empty())
+	assert(not table.get_node("ConfirmRestart").visible)
+	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
+		await RenderingServer.frame_post_draw
+		var path := OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("seed-invalid-%s.png" % lang)
+		assert(root.get_texture().get_image().save_png(path) == OK)
+	seed.text_submitted.emit("43")
+	assert(not error.visible and table.pending_setting == {"seed": 43})
+	table.get_node("ConfirmRestart").hide()
+	table.pending_setting = {}
+	table.get_node("%SettingsClose").pressed.emit()
+	root.size = Vector2i(1152, 648)
 
 # Goldfish, Mephisto and God Mode: the selector persists, restarts the series,
 # discloses the mode in both languages and shows every card only in God Mode.

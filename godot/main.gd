@@ -1991,6 +1991,7 @@ func _show_seed_changed(enabled: bool) -> void:
 	show_seed = enabled
 	_save_setting("developer", "show_seed", show_seed)
 	%Seed.visible = show_seed
+	%SeedError.hide()
 	_show()
 
 # Series length and seed change the deals, so they start a new series after
@@ -2007,8 +2008,10 @@ func _series_games_changed(value: float) -> void:
 
 func _seed_submitted(text: String) -> void:
 	%Seed.text = str(seed_value)
-	if not text.is_valid_int() or int(text) < 0 or str(int(text)) != text:
-		%Status.text = texts.tr_key("seed-invalid")
+	%SeedError.visible = not text.is_valid_int() or int(text) < 0 or str(int(text)) != text
+	if %SeedError.visible:
+		# The table's status line is hidden behind the settings panel.
+		%SettingsScroll.ensure_control_visible.call_deferred(%SeedError)
 		return
 	pending_setting = {"seed": int(text)}
 	_confirm_restart()
@@ -2522,6 +2525,7 @@ func _show() -> void:
 	%SettingsButton.text = texts.tr_key("menu-settings")
 	%SettingsTitle.text = texts.tr_key("menu-settings")
 	%SettingsClose.text = texts.tr_key("godot-settings-close")
+	%SeedError.text = texts.tr_key("seed-invalid")
 	if training_active:
 		_training_show()
 	%RecordingFiles/SaveRecording.disabled = not (view["can_next_game"] or view["series_finished"])
@@ -2664,6 +2668,7 @@ func _show() -> void:
 # takes focus or clicks.
 func _settings_show(open: bool) -> void:
 	_augen_up()
+	%SeedError.hide()
 	%Settings.visible = open
 	$Layout.visible = not open
 	(%SettingsClose if open else %SettingsButton).grab_focus.call_deferred()
