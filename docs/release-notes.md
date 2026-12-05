@@ -75,6 +75,16 @@ Visual coverage of the [release test plan](release-test-plan.md) sizes:
   [French, four colours](screenshots/release-1.1.0/de-deck-french4.png),
   [French, two colours](screenshots/release-1.1.0/de-deck-french2.png),
   [training](screenshots/release-1.1.0/en-training.png).
+- **The [D-72](decisions.md) table layout is not met.** Instead of coach left,
+  table and hand in the centre and last trick, Augen and score sheet in side
+  sections, the app is a single scrolling column with the coach below the
+  table. The current-trick cards sit side by side, not in a trick triangle. At
+  1600 × 1000 and 1280 × 820 settings fill the lower part of the first viewport
+  and the own hand cards need scrolling. The
+  [parity checklist](godot-parity.md#checklist) records the single column as
+  functional, not pixel-exact, parity. The 1.0.0 release test plan expected the
+  side layout and trick triangle; the 1.1.0 [plan](release-test-plan.md) asks
+  for readable content reachable by scrolling instead.
 - Windows was not rendered at the plan sizes, and no long-name case was set up
   for the captures.
 - Cosmetic, not release-blocking: the seat column wraps narrowly in the
@@ -83,6 +93,11 @@ Visual coverage of the [release test plan](release-test-plan.md) sizes:
 
 ## Known limitations
 
+- **Single-column table.** The side layout and trick triangle of
+  [D-72](decisions.md) are not met: the coach is below the table, current-trick
+  cards sit side by side, and at 1600 × 1000 and 1280 × 820 the own hand is not
+  in the first viewport ([parity checklist](godot-parity.md#checklist),
+  [release evidence](#release-evidence)).
 - **Screen readers are unverified.** The accessibility tree of the Godot app
   (localised names, roles, concealed Augen and Skat) was not checked, and
   native screen-reader behaviour on Linux and Windows is unknown. This is an
@@ -121,7 +136,10 @@ Standard-Portable-Paket; egui wurde entfernt. Verlauf und Aufzeichnungen aus
 und Übungen in neuen Verteilungen. Geprüft werden Linux (Ubuntu 24.04 CI) und
 Windows (Server 2025 CI); echte Windows-11-Hardware gilt nicht als
 verifiziert. Installation, Datenort und Upgrade stehen in
-[packaging](packaging.md). Bekannte Grenzen: Screenreader-Unterstützung ist
+[packaging](packaging.md). Bekannte Grenzen: Das Tisch-Layout aus D-72 ist
+nicht erfüllt (eine Scroll-Spalte, Coach unter dem Tisch, kein Stich-Dreieck,
+eigene Hand bei 1600 × 1000 und 1280 × 820 erst nach Scrollen;
+[Paritätsliste](godot-parity.md#checklist)), Screenreader-Unterstützung ist
 ungeprüft, kein Nachweis für Lernwirkung oder Transfer, ausgewählte
 Review-Momente ergeben keine Fehlerhäufigkeit, neuronale Gegner optional und
 experimentell mit Classic-Rückfall, keine Messung auf der Zielhardware, Pakete
