@@ -24,7 +24,7 @@ class MeasurementTests(unittest.TestCase):
             process = popen.return_value
             process.poll.return_value = None
             with self.assertRaisesRegex(ValueError, "timed out"):
-                measure.gui_run(Path("app"), False, {}, ".", 0)
+                measure.gui_run(Path("app"), {}, ".", 0)
             process.kill.assert_called_once()
             process.wait.assert_called_once()
 
@@ -47,10 +47,9 @@ class EmulatedTargetTests(unittest.TestCase):
 
 class PackageTests(unittest.TestCase):
     def setUp(self):
-        self.names = package.resources(package.ROOT)
-        self.files = {name: (package.ROOT / name).read_bytes() for name in (*package.LEGAL, *self.names, *package.MODELS, *package.PRE_PLAY)}
-        self.files.update({"grand-coach": b"test executable", "INSTALL.md": b"install", "THIRD-PARTY.md": b"sources"})
-        self.manifest = {"binary": "grand-coach", "embedded_resources": self.names, "models": [*package.MODELS, *package.PRE_PLAY],
+        self.files = {name: (package.ROOT / name).read_bytes() for name in (*package.LEGAL, package.GODOT_NOTICE, *package.MODELS, *package.PRE_PLAY)}
+        self.files.update({"grand-coach.x86_64": b"godot executable", "INSTALL.md": b"install", "THIRD-PARTY.md": b"sources"})
+        self.manifest = {"frontend": "godot", "binary": "grand-coach.x86_64", "models": [*package.MODELS, *package.PRE_PLAY],
                          "files": {k: package.digest(v) for k, v in self.files.items()}}
 
     def write(self, directory, files, windows=False):
@@ -61,8 +60,7 @@ class PackageTests(unittest.TestCase):
     def with_manifest(self, files):
         return {**files, "manifest.json": json.dumps(self.manifest).encode()}
 
-    def test_both_formats_repeat_and_roundtrip_real_resources(self):
-        self.assertEqual(len(self.names), 317)  # 291 cards + 24 portraits + de/en
+    def test_both_formats_repeat_and_roundtrip_real_files(self):
         for windows in (False, True):
             files = self.with_manifest(self.files)
             self.assertEqual(package.archive_bytes(files, windows, 1700000000),
@@ -93,17 +91,20 @@ class PackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             package.release_manifest(archive, b"other", inner, smoke)
 
-    def test_missing_notices_translation_and_card_fail_even_with_rehashed_manifest(self):
-        for missing in ("THIRD-PARTY-NOTICES", "assets/i18n/en.ftl", "assets/cards/french2/kreuz-ass.svg"):
-            # Select an actual face filename, independent of spelling conventions.
-            if missing.endswith("kreuz-ass.svg"):
-                missing = next(n for n in self.names if n.startswith("assets/cards/french2/"))
+    def test_missing_notices_fail_even_with_rehashed_manifest(self):
+        for missing in ("THIRD-PARTY-NOTICES", package.GODOT_NOTICE, "INSTALL.md"):
             files = dict(self.files)
             del files[missing]
             self.manifest["files"] = {k: package.digest(v) for k, v in files.items()}
             with tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises((ValueError, FileNotFoundError)):
                     package.verify(self.write(directory, self.with_manifest(files)))
+
+    def test_a_package_without_the_godot_marker_is_refused(self):
+        self.manifest["frontend"] = "egui"
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "Godot"):
+                package.verify(self.write(directory, self.with_manifest(self.files)))
 
     def test_missing_or_mismatching_model_fails_even_with_rehashed_manifest(self):
         for name, content in ((package.MODELS[0], None), (package.MODELS[0], b"corrupt"), (package.MODELS[1], None)):
@@ -130,32 +131,32 @@ class PackageTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     package.verify(self.write(directory, self.with_manifest(files)))
 
-    def godot_files(self):
-        files = {**self.files, package.GODOT_NOTICE: (package.ROOT / package.GODOT_NOTICE).read_bytes(),
-                 "grand-coach.x86_64": b"godot executable"}
-        del files["grand-coach"]
-        self.manifest.update(frontend="godot", binary="grand-coach.x86_64")
-        self.manifest["files"] = {k: package.digest(v) for k, v in files.items()}
-        return files
-
-    def test_godot_package_roundtrips_and_requires_engine_and_gdext_notices(self):
-        files = self.godot_files()
+    def test_package_requires_engine_and_gdext_notices(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = self.write(directory, self.with_manifest(files))
+            path = self.write(directory, self.with_manifest(self.files))
             self.assertEqual(package.verify(path)[0]["frontend"], "godot")
-        broken = {k: v for k, v in files.items() if k != package.GODOT_NOTICE}
-        bad_text = {**files, package.GODOT_NOTICE: b"no licence here"}
+        broken = {k: v for k, v in self.files.items() if k != package.GODOT_NOTICE}
+        bad_text = {**self.files, package.GODOT_NOTICE: b"no licence here"}
         for case in (broken, bad_text):
             self.manifest["files"] = {k: package.digest(v) for k, v in case.items()}
             with tempfile.TemporaryDirectory() as directory:
                 with self.assertRaises(ValueError):
                     package.verify(self.write(directory, self.with_manifest(case)))
 
-    def test_godot_build_needs_export_and_egui_rejects_it(self):
-        for frontend, export in (("godot", None), ("egui", Path("export"))):
-            args = SimpleNamespace(frontend=frontend, godot_export=export)
-            with self.assertRaises(ValueError):
-                package.build(args)
+    def test_build_refuses_a_missing_or_empty_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            export = Path(directory)
+            with self.assertRaisesRegex(ValueError, "missing/empty Godot export"):
+                package.build_godot(export, export / "out", False, "rustc", "x86_64-unknown-linux-gnu")
+            (export / "grand-coach.x86_64").write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "missing/empty Godot export"):
+                package.build_godot(export, export / "out", False, "rustc", "x86_64-unknown-linux-gnu")
+            (export / "grand-coach.x86_64").write_bytes(b"x")
+            with self.assertRaisesRegex(ValueError, "launch smoke"):
+                package.build_godot(export, export / "out", False, "rustc", "x86_64-unknown-linux-gnu")
+            (export / "smoke.txt").write_text("SMOKE failed\n")
+            with self.assertRaisesRegex(ValueError, "launch smoke"):
+                package.build_godot(export, export / "out", False, "rustc", "x86_64-unknown-linux-gnu")
 
     def test_godot_archive_marks_only_executables(self):
         files = {"grand-coach.x86_64": b"x", "LICENSE": b"y"}
@@ -165,25 +166,8 @@ class PackageTests(unittest.TestCase):
             with package.tarfile.open(path) as archive:
                 self.assertEqual({i.name: i.mode for i in archive}, {"LICENSE": 0o644, "grand-coach.x86_64": 0o755})
 
-    def test_godot_smoke_requires_ok_marker(self):
-        manifest = {"binary": "grand-coach.x86_64", "commit": "c"}
-        for output, code, fails in (("SMOKE ok 1 game\n", 0, False), ("nothing\n", 0, True),
-                                    ("SMOKE ok x\nSCRIPT ERROR\n", 0, True), ("SMOKE ok x\n", 1, True)):
-            with self.subTest(output=output), tempfile.TemporaryDirectory() as directory:
-                archive = Path(directory) / "p.tar.gz"
-                archive.write_bytes(b"a")
-                args = SimpleNamespace(archive=archive, out=Path(directory) / "out")
-                done = SimpleNamespace(stdout=output, returncode=code)
-                with patch.object(package.subprocess, "run", return_value=done):
-                    if fails:
-                        with self.assertRaises(ValueError):
-                            package.godot_smoke(args, manifest, {"grand-coach.x86_64": b"x"})
-                    else:
-                        package.godot_smoke(args, manifest, {"grand-coach.x86_64": b"x"})
-                        self.assertTrue((args.out / "smoke.json").is_file())
-
     def test_changed_bytes_extra_files_and_unsafe_paths_fail(self):
-        for name, content in (("grand-coach", b"tampered"), ("extra", b"unexpected"), ("../escape", b"bad")):
+        for name, content in (("grand-coach.x86_64", b"tampered"), ("extra", b"unexpected"), ("../escape", b"bad")):
             files = {**self.files, name: content}
             for windows in (False, True):
                 with tempfile.TemporaryDirectory() as directory:
@@ -217,6 +201,7 @@ class PackageTests(unittest.TestCase):
     def test_firewall_setup_failures_remove_every_created_rule(self):
         for failure in ("second_add", "canary"):
             active = set()
+
             def run(command, **kwargs):
                 name = next(arg[5:] for arg in command if arg.startswith("name="))
                 if "add" in command:
@@ -225,72 +210,95 @@ class PackageTests(unittest.TestCase):
                     active.add(name)
                 else:
                     active.remove(name)
-            def smoke_run(args, rules):
-                package.block_windows_network(Path("install"), [Path("app"), Path("probe")], rules)
-            with self.subTest(failure=failure), patch.object(package, "smoke_run", side_effect=smoke_run), \
-                 patch.object(package.platform, "system", return_value="Windows"), \
-                 patch.dict(package.os.environ, {"SystemRoot": "windows"}), \
-                 patch.object(package.shutil, "copy2"), patch.object(package.subprocess, "run", side_effect=run), \
-                 patch.object(package, "canary_reaches_network", side_effect=[True, failure == "canary"]):
-                with self.assertRaises((ValueError, subprocess.CalledProcessError)):
-                    package.smoke(None)
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                args, manifest, files = self.smoke_fixture(directory, windows=True)
+                (Path(directory) / "System32").mkdir()
+                (Path(directory) / "System32" / "curl.exe").write_bytes(b"curl")
+                with patch.object(package.platform, "system", return_value="Windows"), \
+                     patch.dict(package.os.environ, {"SystemRoot": directory}), \
+                     patch.object(package.subprocess, "run", side_effect=run), \
+                     patch.object(package, "canary_reaches_network", side_effect=[True, failure == "canary"]):
+                    with self.assertRaises((ValueError, subprocess.CalledProcessError)):
+                        package.godot_smoke(args, manifest, files)
             self.assertEqual(active, set())
 
-    def test_smoke_runs_all_probes_from_blocked_install_and_propagates_failure(self):
-        for failing_mode in (None, "create", "check", "quiz-answer", "legacy-training"):
-            with self.subTest(failing_mode=failing_mode), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                archive = root / "package.zip"
-                archive.write_bytes(b"archive")
-                (root / "persistence-probe.exe").write_bytes(b"probe")
-                args = SimpleNamespace(archive=archive, out=root / "out", windows_mesa=None, block_network=True)
-                manifest = {"binary": "grand-coach.exe", "models": list(package.MODELS), "commit": "test"}
-                files = {"grand-coach.exe": b"app", **{name: self.files[name] for name in package.MODELS}}
-                blocked = []
-                calls = []
-                def block(install, programs, rules):
-                    blocked.extend(programs)
-                    rules.append("rule")
-                def run(command, **kwargs):
-                    executable = Path(command[0])
-                    if executable.name == "persistence-probe.exe":
-                        calls.append((executable, command[1]))
-                        self.assertIn(executable, blocked)
-                        if command[1] == failing_mode:
-                            raise subprocess.CalledProcessError(1, command)
-                        if command[1] == "create":
-                            Path(command[2]).write_bytes(b'{"events": []}')
-                    else:
-                        screenshot = Path(kwargs["env"]["GRAND_COACH_SCREENSHOT"])
-                        screenshot.write_bytes(b"P6\n" + screenshot.name.encode() + b"x" * 100000)
-                        if kwargs["env"].get("GRAND_COACH_SMOKE_SCENARIO") == "training":
-                            history = Path(kwargs["env"]["GRAND_COACH_DATA"]) / "learning-history.json"
-                            if screenshot.name == "legacy-training.ppm":
-                                migrated = {**package.LEGACY_HISTORY, "format": 6,
-                                            "events": package.LEGACY_HISTORY["events"] + [{}]}
-                                if failing_mode == "legacy-training":
-                                    migrated["events"] = [{}]
-                                history.write_text(json.dumps(migrated))
-                            else:
-                                history.write_bytes(b"training history")
-                        if kwargs["env"].get("GRAND_COACH_SMOKE_SCENARIO") == "quiz-answer":
-                            (Path(kwargs["env"]["GRAND_COACH_DATA"]) / "learning-history.json").write_bytes(
-                                b'{"events": [{"event": {"action": {"Answer": {"given": 1}}}}]}'
-                                if failing_mode == "quiz-answer" else
-                                b'{"events": [{"event": {"action": {"Answer": {"given": 0}}}}]}')
-                with patch.object(package.platform, "platform", return_value="test"), \
-                     patch.object(package, "verify", return_value=(manifest, files)), \
-                     patch.object(package, "block_windows_network", side_effect=block), \
-                     patch.object(package, "unblock_windows_network") as cleanup, \
-                     patch.object(package.subprocess, "run", side_effect=run):
-                    if failing_mode:
-                        with self.assertRaises(ValueError if failing_mode in ("quiz-answer", "legacy-training") else subprocess.CalledProcessError):
-                            package.smoke(args)
-                    else:
-                        package.smoke(args)
-                        self.assertIn("create", [mode for _, mode in calls])
-                        self.assertIn("check", [mode for _, mode in calls])
-                    cleanup.assert_called_once_with(["rule"])
+    def smoke_fixture(self, directory, windows=False):
+        root = Path(directory)
+        probe = "persistence-probe.exe" if windows else "persistence-probe"
+        binary = "grand-coach.exe" if windows else "grand-coach.x86_64"
+        archive = root / "package.zip"
+        archive.write_bytes(b"archive")
+        (root / probe).write_bytes(b"probe")
+        args = SimpleNamespace(archive=archive, out=root / "out", windows_mesa=None, block_network=windows)
+        manifest = {"binary": binary, "models": list(package.MODELS), "commit": "test"}
+        files = {binary: b"app", **{name: self.files[name] for name in package.MODELS}}
+        if windows:
+            files["grand-coach.console.exe"] = b"console"
+        return args, manifest, files
+
+    def run_smoke(self, directory, failing=None, game_output="SMOKE ok 1 game\n", windows=False):
+        args, manifest, files = self.smoke_fixture(directory, windows)
+        blocked, probes, launches = [], [], []
+
+        def block(install, programs, rules):
+            blocked.extend(programs)
+            rules.append("rule")
+
+        def run(command, **kwargs):
+            executable = Path(command[0])
+            if executable.name.startswith("persistence-probe"):
+                probes.append(command[1])
+                self.assertTrue(not windows or executable in blocked)
+                if command[1] == failing:
+                    raise subprocess.CalledProcessError(1, command)
+                if command[1] == "create":
+                    Path(command[2]).write_bytes(b'{"events": []}')
+                return SimpleNamespace(returncode=0)
+            self.assertEqual(command[1:], ["--headless", "--", "--smoke"])
+            env = kwargs["env"]
+            history = Path(env["GRAND_COACH_DATA"]) / "learning-history.json"
+            scenario = env.get("GRAND_COACH_SMOKE_SCENARIO")
+            launches.append(scenario or "game")
+            if scenario == "training":
+                legacy = package.LEGACY_HISTORY
+                good = failing != "legacy"
+                history.write_text(json.dumps({**legacy, "format": 6, "events": legacy["events"] + ([{}] if good else [])}))
+            return SimpleNamespace(stdout=game_output, returncode=1 if failing == "exit" else 0)
+
+        with patch.object(package.platform, "platform", return_value="test"), \
+             patch.object(package, "block_windows_network", side_effect=block), \
+             patch.object(package, "unblock_windows_network") as cleanup, \
+             patch.object(package.subprocess, "run", side_effect=run):
+            package.godot_smoke(args, manifest, files)
+        return args, probes, launches, cleanup
+
+    def test_smoke_runs_every_lifecycle_stage_and_probe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args, probes, launches, cleanup = self.run_smoke(directory)
+            self.assertEqual(launches, ["game"] * 5 + ["training"])
+            for mode in ("create", "neural", "hybrid", "missing", "hybrid-missing", "format", "hybrid-format",
+                         "encoder", "hybrid-encoder", "fallback", "hybrid-fallback", "check"):
+                self.assertIn(mode, probes)
+            smoke = json.loads((args.out / "smoke.json").read_text())
+            self.assertEqual(smoke["result"], "passed")
+            self.assertEqual(smoke["network_isolation"], "not verified by this smoke")
+            cleanup.assert_called_once_with([])
+
+    def test_windows_smoke_blocks_the_network_for_the_app_and_probe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args, probes, launches, cleanup = self.run_smoke(directory, windows=True)
+            self.assertTrue(json.loads((args.out / "smoke.json").read_text())["network_isolation"].startswith("program-scoped"))
+            cleanup.assert_called_once_with(["rule"])
+
+    def test_smoke_fails_on_probe_marker_exit_script_error_or_lost_migration(self):
+        cases = (("create", subprocess.CalledProcessError, "SMOKE ok x\n"), ("check", subprocess.CalledProcessError, "SMOKE ok x\n"),
+                 ("fallback", subprocess.CalledProcessError, "SMOKE ok x\n"), ("legacy", ValueError, "SMOKE ok x\n"),
+                 ("exit", ValueError, "SMOKE ok x\n"), (None, ValueError, "nothing\n"),
+                 (None, ValueError, "SMOKE ok x\nSCRIPT ERROR\n"), (None, ValueError, "SMOKE failed: x\nSMOKE ok x\n"))
+        for failing, error, output in cases:
+            with self.subTest(failing=failing, output=output), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaises(error):
+                    self.run_smoke(directory, failing, output)
 
 
 if __name__ == "__main__":

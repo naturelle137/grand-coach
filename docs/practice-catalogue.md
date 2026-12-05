@@ -789,7 +789,7 @@ game value. Every concept now has a family. The lookup evaluates
 nothing and reads nothing of the recording. The button starts the same
 catalogue session as the menu (same entry, view and exposure record, existing
 assistance choice); closing it returns to the unchanged replay or series. No
-learning efficacy is claimed. egui keeps its menu entry for the four play families only; the pre-play, next-lead, Null overtaking, Drücken, Augen balance and higher-Trumpf, opposing-Trumpf, Null defender, public-reading, Null suit-exposure, trick-news, follow-suit, partner-lead, Trumpf-range, declarer trick-safety and Augen-target families are Godot-only.
+learning efficacy is claimed. Godot offers both the menu entry and the moment entry for every family.
 
 ## Starting from a settled live question
 

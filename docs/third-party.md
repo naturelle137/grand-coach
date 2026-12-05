@@ -14,7 +14,6 @@ against `cargo metadata`; an automated licence check is still to be set up.
 | File / library | Source (URL) | Author | Licence | Changes |
 |----------------|--------------|--------|---------|---------|
 | Standard licence texts `tools/notices/licenses/` (MIT, Apache-2.0, BSL-1.0, BSD-3-Clause, MPL-2.0) | <https://spdx.org/licenses/> (MPL-2.0 and BSD-3-Clause from <https://github.com/spdx/license-list-data>) | MIT, BSD-3-Clause: templates; Apache Software Foundation; Boost; Mozilla Foundation | Licence texts, copied verbatim as their terms permit | none; used only where a crate ships no licence file |
-| Fonts embedded by egui (`epaint_default_fonts` 0.37): Ubuntu-Light, Hack, Noto Emoji, emoji-icon-font, egui-icons | <https://crates.io/crates/epaint_default_fonts> | Canonical (Ubuntu); Source Foundry (Hack); Google (Noto Emoji); John Slegers (emoji-icon-font) | Ubuntu Font Licence 1.0; MIT with Bitstream Vera licence (Hack); OFL-1.1 (Noto Emoji); MIT (emoji-icon-font and its subset egui-icons) | none; compiled into `grand-coach` via the `default_fonts` feature, not stored in the repository |
 | `godot` / gdext 0.5.5 and its `godot-*` crates | <https://github.com/godot-rust/gdext> | godot-rust contributors | MPL-2.0 | none; linked into `gui-godot` |
 | `assets/godot/GODOT-LICENSE.txt` (Godot Engine 4.5.1 MIT licence text) | <https://godotengine.org/license/> | Godot Engine contributors; Juan Linietsky, Ariel Manzur | MIT | none; shipped in the Godot packages beside the export-template binary (Godot's own third-party component notices are not reproduced here) |
 
@@ -62,13 +61,8 @@ All are used unchanged from crates.io; versions are pinned in `Cargo.lock`.
 | `unicode-ident` | via `proc-macro2`, `syn` | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | `serde_json`, `itoa`, `zmij` | tests; `tools/nn-train` (training-data records) | MIT OR Apache-2.0 (`zmij`: MIT) |
 | `memchr` | via `serde_json` (tests, `tools/nn-train`) | Unlicense OR MIT |
-| `eframe`, `egui`, `egui_extras`, `egui-winit`, `egui_glow`, `epaint` | `gui-egui` (window, widgets, SVG loader; D-11) | MIT OR Apache-2.0 |
-| `resvg`, `usvg` | via `egui_extras` (SVG rendering, D-33) | Apache-2.0 OR MIT |
-| `tiny-skia`, `tiny-skia-path` | via `resvg` | BSD-3-Clause |
-| `winit`, `glutin`, `glow` and their platform crates | via `eframe` | MIT OR Apache-2.0 (some also Zlib) |
-| `fluent-bundle`, `fluent-syntax`, `intl-memoizer`, `intl_pluralrules`, `unic-langid` | `gui-egui`, `gui-godot` (translations, D-32) | MIT OR Apache-2.0 |
+| `fluent-bundle`, `fluent-syntax`, `intl-memoizer`, `intl_pluralrules`, `unic-langid` | `gui-godot` (translations, D-32) | MIT OR Apache-2.0 |
 | `self_cell` | via `fluent-bundle` | Apache-2.0 OR GPL-2.0-only (used under Apache-2.0) |
-| `egui_kittest`, `kittest` | `gui-egui` tests only (headless UI tests) | MIT OR Apache-2.0 |
 | `burn` 0.22.1 and its crates (`burn-core`, `burn-nn`, `burn-flex`, `burn-tensor`, `burn-pack`, …) | `skat-nn` (model definition, CPU inference with Flex; D-11) | MIT OR Apache-2.0 |
 | `gemm`, `pulp`, `cubecl-common`, `cubecl-zspace`, `half`, `bytemuck`, `hashbrown` and further Burn dependencies | via `burn` | MIT OR Apache-2.0 (some MIT, BSD, Zlib) |
 | `colored` | via `burn` (terminal colours in diagnostics) | MPL-2.0, used unchanged |

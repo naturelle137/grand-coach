@@ -828,7 +828,7 @@ Certain and unsupported all seen), and persistence with its own denominators,
 reopen, and format-8/legacy-file migration. `godot/tests/interaction.gd` also
 answers the overtake question in German and English, including the observation step (screenshots: [Abstich DE](screenshots/pr-546/abstich-step-de.png), [EN](screenshots/pr-546/abstich-step-en.png), [overtake DE](screenshots/pr-546/overtake-step-de.png), [EN](screenshots/pr-546/overtake-step-en.png)).
 
-The real widget flow in `crates/gui-egui/tests/live_abstich.rs` covers both
+The former egui widget flow (removed in #524) covered both
 languages, candidates, answer/help/skip/unsupported/return, unchanged recording,
 persisted restart and minimum window size. Godot (`godot/tests/interaction.gd`) checks the new category text in German and English. `screenshots` includes the
 `live-abstich-{entry,candidate,answer,help,skip,unsupported,return,overview}-{de,en}`

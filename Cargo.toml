@@ -8,7 +8,6 @@ members = [
     "crates/skat-ai",
     "crates/skat-coach",
     "crates/skat-app",
-    "crates/gui-egui",
     "crates/gui-godot",
     "tools/cardgen",
     "tools/portraitgen",

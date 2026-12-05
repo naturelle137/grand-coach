@@ -37,7 +37,7 @@ Hilfe, gespeicherte Replays und Trainingsmodus sind geplant.
 
 ### Systemvoraussetzungen
 
-Linux (Wayland oder X11) mit OpenGL bzw. EGL; Windows 11 ist das zweite
+Linux (Wayland oder X11) mit Vulkan bzw. OpenGL (Godot 4.5); Windows 11 ist das zweite
 Zielsystem, mit Build und Headless-Tests in CI. Der interaktive Test auf Windows 11 steht aus.
 
 ### Installation
@@ -58,8 +58,12 @@ Weitere Prüfungen stehen in [CONTRIBUTING.md](CONTRIBUTING.md).
 ### Benutzung
 
 ```sh
-cargo run --release -p gui-egui
+cargo build --release -p gui-godot   # Erweiterung für Godot
+godot --path godot                   # Godot 4.5.1 (siehe docs/godot-parity.md)
 ```
+
+Oder baue das portable Paket (`python3 scripts/package.py build --out dist`,
+[docs/packaging.md](docs/packaging.md)).
 
 Du spielst unten, die Gegner sitzen links und rechts. Beim Start öffnet sich
 „Neue Serie“ mit den Einstellungen der ersten Serie; die Gegner warten, bis
@@ -140,8 +144,12 @@ Further checks are listed in [CONTRIBUTING.md](CONTRIBUTING.md).
 ### Usage
 
 ```sh
-cargo run --release -p gui-egui
+cargo build --release -p gui-godot   # Godot extension
+godot --path godot                   # Godot 4.5.1 (see docs/godot-parity.md)
 ```
+
+Or build the portable package (`python3 scripts/package.py build --out dist`,
+[docs/packaging.md](docs/packaging.md)).
 
 You play at the bottom; the opponents sit left and right. At launch, "New
 series" opens with the settings of the first series; the opponents wait

@@ -193,20 +193,6 @@ native() {
     for test in the_cache_returns_exactly_the_loaded_data cache_files_keep_wide_features; do
         step cargo test --locked -p nn-train --test data "${features[@]}" -- --exact "$test"
     done
-    for test in launch_shows_the_new_series_settings every_card_face_renders \
-        language_and_faces_switch_without_touching_the_game free_play_ends_on_request; do
-        step cargo test --locked -p gui-egui --test gui -- --exact "$test"
-    done
-    step cargo test --locked -p gui-egui --test live_abstich -- --include-ignored
-    local out
-    out=$(mktemp -d)
-    step cargo run --locked -p gui-egui --example screenshots -- "$out" launch
-    test -s "$out/launch.png"
-    if [ -n "${NATIVE_RENDER_DIR:-}" ]; then
-        mkdir -p "$NATIVE_RENDER_DIR"
-        cp "$out/launch.png" "$NATIVE_RENDER_DIR/launch.png"
-    fi
-    rm -rf "$out"
 }
 
 portable() {
@@ -215,8 +201,6 @@ portable() {
     local features
     mapfile -t features < <(test_features)
     step cargo test --locked --workspace "${features[@]}"
-    # Exercise the explicit live question and persistence on actual widgets.
-    step cargo test --locked -p gui-egui --test live_abstich -- --include-ignored
     # Privacy at every strength stays mandatory, including existing slow fixtures.
     mapfile -t features < <(test_features skat-ai)
     step cargo test --locked -p skat-ai --test fairness "${features[@]}" -- --ignored

@@ -82,12 +82,12 @@ def prepare(archive, out):
         launch = out / "Grand-Coach-Lernvalidierung.cmd"
         content = ('@echo off\r\nset "GRAND_COACH_VALIDATION=1"\r\n'
                    'set "GRAND_COACH_DATA=%~dp0private-history"\r\n'
-                   '"%~dp0app\\grand-coach.exe"\r\n')
+                   f'"%~dp0app\\{manifest["binary"]}"\r\n')
     else:
         launch = out / "Grand-Coach-Lernvalidierung.sh"
         content = ('#!/bin/sh\nkit_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1\n'
                    'export GRAND_COACH_VALIDATION=1\nexport GRAND_COACH_DATA="$kit_dir/private-history"\n'
-                   'exec "$kit_dir/app/grand-coach"\n')
+                   f'exec "$kit_dir/app/{manifest["binary"]}"\n')
     write_new(launch, content.encode())
     launch.chmod(0o755)
     if not manifest["binary"].endswith(".exe"):

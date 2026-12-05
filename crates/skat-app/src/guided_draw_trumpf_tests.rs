@@ -288,7 +288,7 @@ fn suit_draw_trumpf_is_manual_and_uses_only_the_permitted_view() {
     guided["id"]["lineage"] = 0.into();
     guided["id"]["generation"] = 0.into();
     let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-draw-trumpf.json"
+        "../tests/fixtures/guided/suit-draw-trumpf.json"
     ))
     .unwrap();
     assert_eq!(

@@ -31,7 +31,7 @@ fn ordinary() -> Session {
         ..SessionConfig::default()
     });
     let commands: Vec<Command> = serde_json::from_str(include_str!(
-        "../../gui-egui/tests/fixtures/suit-feed-partner-route.json"
+        "../tests/fixtures/guided/suit-feed-partner-route.json"
     ))
     .unwrap();
     for cmd in commands {
@@ -349,7 +349,7 @@ fn suit_feed_partner_fixture_widget_models_match_actual_sessions() {
     } else {
         assert_eq!(
             text,
-            include_str!("../../gui-egui/tests/fixtures/suit-feed-partner.json")
+            include_str!("../tests/fixtures/guided/suit-feed-partner.json")
         );
     }
 }
