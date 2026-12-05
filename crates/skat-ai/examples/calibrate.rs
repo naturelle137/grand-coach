@@ -31,6 +31,10 @@
 //! `hybrid:<path>` uses experimental learned proposals verified by Strong,
 //! with fixed Strong fallback; it accepts no level or `+ak` suffix.
 //!
+//! `kontra:<path>[@<level>]` lets the learned model decide only Kontra and
+//! Re ([`skat_ai::LearnedKontra`], #422); the Classic `<level>` (default
+//! `strong`) decides everything else and every fallback.
+//!
 //! Prints a Markdown summary: the mean per-deal difference of Seeger-Fabian
 //! points per seat-game (A minus B) with its standard error and 95 %
 //! interval, plus declarer/defender results, bidding action rates,
@@ -44,7 +48,8 @@ use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
 use skat_ai::arena::{DealComparison, Interval, Tally, compare_with};
 use skat_ai::{
-    Budget, Cancel, Decision, HybridOpponent, Level, NeuralOpponent, Opponent, Player, Profile,
+    Budget, Cancel, Decision, HybridOpponent, LearnedKontra, Level, NeuralOpponent, Opponent,
+    Player, Profile,
 };
 use skat_core::{PlayerView, RuleConfig, Seat};
 use skat_nn::{Choice, NeuralModel, Phases, PolicyLevel};
@@ -101,6 +106,7 @@ enum Side {
     Classic(Profile),
     Neural(Arc<NeuralModel>, Profile, Choice, Phases),
     Hybrid(Arc<NeuralModel>),
+    Kontra(Arc<NeuralModel>, Profile),
 }
 
 enum Seated {
@@ -110,6 +116,7 @@ enum Seated {
     Classic(Opponent),
     Neural(NeuralOpponent),
     Hybrid(HybridOpponent),
+    Kontra(LearnedKontra),
 }
 
 impl Player for Seated {
@@ -125,6 +132,7 @@ impl Player for Seated {
                 .decide_two_stage(view, cancel, skat_analysis::TwoStage::PROPOSAL)
                 .map(|(decision, _, _)| decision),
             Seated::Hybrid(o) => Player::decide(o, view, cancel),
+            Seated::Kontra(o) => Player::decide(o, view, cancel),
             Seated::Experimental(o) => o.decide(view, cancel),
             Seated::Classic(o) => Player::decide(o, view, cancel),
             Seated::Neural(o) => Player::decide(o, view, cancel),
@@ -149,6 +157,13 @@ impl Side {
             let model = NeuralModel::load(&bytes, &skat_nn::sha256(&bytes))
                 .unwrap_or_else(|e| panic!("{path}: {e:?}"));
             return Side::Hybrid(Arc::new(model));
+        }
+        if let Some(rest) = spec.strip_prefix("kontra:") {
+            let (path, fallback) = rest.rsplit_once('@').unwrap_or((rest, "strong"));
+            let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+            let model = NeuralModel::load(&bytes, &skat_nn::sha256(&bytes))
+                .unwrap_or_else(|e| panic!("{path}: {e:?}"));
+            return Side::Kontra(Arc::new(model), profile(fallback));
         }
         if spec == "two-stage" {
             return Side::TwoStage;
@@ -212,6 +227,10 @@ impl Side {
             }
             Side::TwoStage => Seated::TwoStage(Opponent::new(Level::Strong, seed)),
             Side::Hybrid(model) => Seated::Hybrid(HybridOpponent::new(Ok(model.clone()), seed)),
+            Side::Kontra(model, p) => Seated::Kontra(LearnedKontra::new(
+                Ok(model.clone()),
+                Opponent { profile: *p, seed },
+            )),
             Side::Experimental => Seated::Experimental(skat_ai::ExperimentalOpponent {
                 seed,
                 samples: skat_ai::ExperimentalOpponent::SAMPLES,
@@ -238,6 +257,13 @@ impl Side {
                 format!(
                     "experimental hybrid proposals top-2 + rule, model {hash}, encoder {}, Strong budget/fallback",
                     model.header().encoder_version
+                )
+            }
+            Side::Kontra(model, p) => {
+                let hash: String = model.sha256().iter().map(|b| format!("{b:02x}")).collect();
+                format!(
+                    "learned Kontra/Re only, model {hash}, call above 0.5, everything else and fallback {}",
+                    describe(p)
                 )
             }
             Side::Experimental => format!(
