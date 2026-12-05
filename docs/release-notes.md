@@ -44,8 +44,60 @@ History (`learning-history.json`) lives outside the installation, in
 Back up before upgrading. Uninstalling keeps history and recordings; delete
 them separately to remove personal data.
 
+## Release evidence
+
+Published from commit `85d2be5cd27e0c80f19dd9a95b3c51c5e1858c81`:
+[RC packages 47529825535](https://github.com/naturelle137/grand-coach/actions/runs/47529825535) built and smoked both archives;
+[complete CI 47529823325](https://github.com/naturelle137/grand-coach/actions/runs/47529823325) passed `complete` on Ubuntu and
+Windows, `native`, both screenshot jobs and `ci-ok`.
+
+| Archive suffix | SHA-256 | Package smoke |
+|----------------|---------|---------------|
+| `x86_64-unknown-linux-gnu.tar.gz` | `65ec4a6f75d5c5693da0acfe35d245be8c6c6913779ec074ba3eaa5abb94cee4` | passed, also in the network-less container |
+| `x86_64-pc-windows-msvc.zip` | `9d017ac9c79dec4cef162a2d9aeeb7e74c0752be8b8e7ed7195d5e184f872e2f` | passed with the program-scoped firewall block |
+
+Visual coverage of the [release test plan](release-test-plan.md) sizes:
+
+- CI renders only the 1152×648 launch scene
+  ([Linux](screenshots/release-1.1.0/ci-linux-1152x648.png),
+  [Windows](screenshots/release-1.1.0/ci-windows-1152x648.png)), none of the
+  plan sizes.
+- Local Linux captures of the same commit (pinned Godot 4.5.1 with the project
+  sources and a debug extension, not the packaged binary; Xvfb, llvmpipe)
+  covered 1600 × 1000, 1280 × 820 and 960 × 640 in German and English, 125 % and
+  150 % scale at 960 × 640, the three card faces, held Augen, training and
+  history. Inspected samples:
+  [1600 × 1000](screenshots/release-1.1.0/de-1600x1000-top.png),
+  [1280 × 820](screenshots/release-1.1.0/en-1280x820-top.png),
+  [960 × 640](screenshots/release-1.1.0/de-960x640-hand.png),
+  [150 %](screenshots/release-1.1.0/en-960x640-scale150.png),
+  [held Augen](screenshots/release-1.1.0/en-augen-held.png),
+  [French, four colours](screenshots/release-1.1.0/de-deck-french4.png),
+  [French, two colours](screenshots/release-1.1.0/de-deck-french2.png),
+  [training](screenshots/release-1.1.0/en-training.png).
+- **The [D-72](decisions.md) table layout is not met.** Instead of coach left,
+  table and hand in the centre and last trick, Augen and score sheet in side
+  sections, the app is a single scrolling column with the coach below the
+  table. The current-trick cards sit side by side, not in a trick triangle. At
+  1600 × 1000 and 1280 × 820 settings fill the lower part of the first viewport
+  and the own hand cards need scrolling. The
+  [parity checklist](godot-parity.md#checklist) records the single column as
+  functional, not pixel-exact, parity. The 1.0.0 release test plan expected the
+  side layout and trick triangle; the 1.1.0 [plan](release-test-plan.md) asks
+  for readable content reachable by scrolling instead.
+- Windows was not rendered at the plan sizes, and no long-name case was set up
+  for the captures.
+- Cosmetic, not release-blocking: the seat column wraps narrowly in the
+  1152×648 bidding scene (strongest in English); at 960 × 640 with 150 % scale
+  the table needs horizontal scrolling; counts read "1 tricks" / "1 Stiche".
+
 ## Known limitations
 
+- **Single-column table.** The side layout and trick triangle of
+  [D-72](decisions.md) are not met: the coach is below the table, current-trick
+  cards sit side by side, and at 1600 × 1000 and 1280 × 820 the own hand is not
+  in the first viewport ([parity checklist](godot-parity.md#checklist),
+  [release evidence](#release-evidence)).
 - **Screen readers are unverified.** The accessibility tree of the Godot app
   (localised names, roles, concealed Augen and Skat) was not checked, and
   native screen-reader behaviour on Linux and Windows is unknown. This is an
@@ -84,7 +136,10 @@ Standard-Portable-Paket; egui wurde entfernt. Verlauf und Aufzeichnungen aus
 und Übungen in neuen Verteilungen. Geprüft werden Linux (Ubuntu 24.04 CI) und
 Windows (Server 2025 CI); echte Windows-11-Hardware gilt nicht als
 verifiziert. Installation, Datenort und Upgrade stehen in
-[packaging](packaging.md). Bekannte Grenzen: Screenreader-Unterstützung ist
+[packaging](packaging.md). Bekannte Grenzen: Das Tisch-Layout aus D-72 ist
+nicht erfüllt (eine Scroll-Spalte, Coach unter dem Tisch, kein Stich-Dreieck,
+eigene Hand bei 1600 × 1000 und 1280 × 820 erst nach Scrollen;
+[Paritätsliste](godot-parity.md#checklist)), Screenreader-Unterstützung ist
 ungeprüft, kein Nachweis für Lernwirkung oder Transfer, ausgewählte
 Review-Momente ergeben keine Fehlerhäufigkeit, neuronale Gegner optional und
 experimentell mit Classic-Rückfall, keine Messung auf der Zielhardware, Pakete
