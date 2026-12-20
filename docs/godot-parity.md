@@ -46,8 +46,28 @@ actions in the centre; last trick, Augen (hold button) and score sheet right in
 collapsible scrolling sections. All settings are in a panel opened by
 "Settings", which replaces the table until closed (button or Escape). Below
 1200 logical pixels the hand area spans the window, cards, portraits and own
-Skat are compact, and hand cards shrink to one row before they wrap. The
-current trick is still a row, not a triangle.
+Skat are compact, and hand cards shrink to one row before they wrap.
+
+The current trick is a triangle by physical seat (#706): left opponent upper
+left, right opponent upper right, own seat below between them; seats that have
+not played show an empty slot and later cards lie on top. The table shows it
+during card play, the debriefing snapshot before a recorded play decision and
+the recording window for the shown position (card names with players stay in
+the tooltips; the snapshot also lists them in play order).
+`interaction.gd` `check_trick` asserts slots, positions and layering in German
+and English across the seeded series (table, with the French decks),
+every recorded position (recording window), every recorded decision
+(snapshot) and, in `layout_flow`, that at 100 % scale the triangle lies inside
+the centre region clear of the hand down to 960 × 640. At 150 % the centre
+column scrolls. Rendered captures (Xvfb, llvmpipe, checked by eye):
+table at 960 × 640 [German](screenshots/issue-706/de-table-960x640.png),
+[English](screenshots/issue-706/en-table-960x640.png); at 1600 × 1000
+[German](screenshots/issue-706/de-table-1600x1000.png),
+[English](screenshots/issue-706/en-table-1600x1000.png); recording window
+[German](screenshots/issue-706/de-recording.png),
+[English](screenshots/issue-706/en-recording.png); debriefing snapshot
+[German](screenshots/issue-706/de-snapshot.png),
+[English](screenshots/issue-706/en-snapshot.png).
 
 `godot/tests/interaction.gd` `layout_flow` asserts the region placement, the
 closed settings panel and the whole own hand and every action inside the window
