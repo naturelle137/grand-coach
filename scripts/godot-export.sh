@@ -65,10 +65,28 @@ fetch() { # archive sha512
     echo "$2  $cache/$1" | sha512sum -c -
 }
 
+# Extract ZIP [members...] into DIR, flat (junk paths) when FLAT=1. Git Bash on
+# some Windows runner images has no unzip; 7z (preinstalled there) is the fallback.
+extract() { # archive dir [member...]
+    local archive=$1 dir=$2
+    shift 2
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -q ${FLAT:+-j} "$archive" "$@" -d "$dir"
+    else
+        local mode=x
+        [ -z "${FLAT:-}" ] || mode=e
+        if command -v cygpath >/dev/null 2>&1; then
+            archive=$(cygpath -w "$archive")
+            dir=$(cygpath -w "$dir")
+        fi
+        7z "$mode" "$archive" "-o$dir" -y "$@" >/dev/null
+    fi
+}
+
 godot=${GODOT:-}
 if [ -z "$godot" ]; then
     fetch "$EDITOR_ARCHIVE" "$EDITOR_SHA512"
-    unzip -q "$cache/$EDITOR_ARCHIVE" -d "$work/bin"
+    extract "$cache/$EDITOR_ARCHIVE" "$work/bin"
     godot=$work/bin/${editor_console:-$editor}
     chmod +x "$godot"
 fi
@@ -85,9 +103,9 @@ if [ "$platform" = Windows ]; then
 fi
 templates=$XDG_DATA_HOME/godot/export_templates/${VERSION/-/.}
 mkdir -p "$templates"
-unzip -q -j "$cache/$TEMPLATES_ARCHIVE" "templates/version.txt" "templates/$template" -d "$templates"
+FLAT=1 extract "$cache/$TEMPLATES_ARCHIVE" "$templates" "templates/version.txt" "templates/$template"
 if [ "$platform" = Windows ]; then
-    unzip -q -j "$cache/$TEMPLATES_ARCHIVE" templates/windows_release_x86_64_console.exe -d "$templates"
+    FLAT=1 extract "$cache/$TEMPLATES_ARCHIVE" "$templates" templates/windows_release_x86_64_console.exe
 fi
 
 cargo build --locked --release -p gui-godot
