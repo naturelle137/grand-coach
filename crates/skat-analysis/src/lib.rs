@@ -33,6 +33,7 @@ pub mod following;
 pub mod hand;
 pub mod hybrid;
 mod knowledge;
+pub mod lead;
 pub mod lesson;
 pub mod mechanism;
 pub mod null_exposure;

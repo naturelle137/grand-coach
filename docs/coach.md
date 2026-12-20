@@ -249,6 +249,39 @@ This can disclose the model's preference (D-60). Outside the deliberately entere
 guided dialogue below, earlier stages keep
 option-specific judgements for the review after the player acts.
 
+## Requested opening-lead recommendation (#720)
+
+Where the declarer of a Farbspiel makes the first lead with at least two legal
+cards, **Recommend a card** (`Command::RequestLead`) asks the coach for a
+concrete card (D-80, the explicit exception to D-49). Nothing is shown unasked
+and the card is never played; every legal card stays clickable and
+`SkipAdvice` puts the answer away. The coach level must not be off.
+
+- **Card:** the best option of the ordinary shared analysis
+  (`skat_coach::advise`, never the Easy rule); in God Mode the analysis knows
+  every card (`known`), but the text cites only the own cards.
+- **Plan and reason** (`skat_analysis::lead`, plain data in
+  `skat_coach::lead::LeadRecommendation`): *lead Trumpf first* when the card is
+  Trumpf and Trumpf are missing from the hand, citing the own Trumpf, the
+  missing ones and, after a pickup, the discarded ones. The missing Trumpf are
+  with the defenders (own Skat known) or with the defenders or in the Skat
+  (Hand); which defender holds which is never inferred. *Cash the card* when no
+  card of its suit outside the hand beats it (an Ass, or a Zehn behind the own
+  Ass), noting that a defender void in the suit can still trump it. No tactical
+  mechanism beyond these definitions is claimed.
+- **Honesty:** a card without a verifiable plan is named with the statement that
+  no reliable reason exists. The text calls the result an estimate over
+  possible deals; equivalent cards are listed (`Close`), an exhausted budget is
+  `Provisional`, and cards the analysis cannot rank give `Undecided` (no card).
+- **Scope:** defenders, Grand, Null, later leads, and the staged hints are
+  unchanged. At this lead `Command::StartGuided` is refused
+  (`AppError::GuidedUnavailable`) and the Godot window hides its button.
+- **Evidence:** `skat-coach` `tests/lead_recommendation.rs` (seeded positions
+  with differing hands, plan checked against the permitted view, forced and
+  unranked cases, hidden-defender-card substitution), `skat-app`
+  `tests/lead.rs` and the guided tests, and `godot/tests/interaction.gd`
+  (`lead_recommendation_flow`, German and English). No learner evidence.
+
 ## Guided Farbspiel dialogue (#131)
 
 **Think through this decision together** deliberately enters one decision's

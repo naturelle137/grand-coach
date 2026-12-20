@@ -90,7 +90,7 @@ mod view;
 
 pub use coach::{
     Advice, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView, Debriefing,
-    DebriefingMoment, LastMove, Pending, Unavailable,
+    DebriefingMoment, LastMove, LeadState, Pending, Unavailable,
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};

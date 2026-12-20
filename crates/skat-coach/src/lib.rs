@@ -33,6 +33,7 @@
 //! [`LessonContent::GameValue`]), never a preferred bid, game or discard.
 
 pub mod guided;
+pub mod lead;
 
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
 use skat_analysis::sampling::World;

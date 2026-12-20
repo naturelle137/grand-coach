@@ -327,6 +327,26 @@ pub enum Advice {
     Unavailable(Unavailable),
 }
 
+/// The requested opening-lead recommendation (#720).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum LeadState {
+    /// Not requested for this decision.
+    #[default]
+    None,
+    /// Requested, still being computed.
+    Computing,
+    /// The coach's answer, from the shared analysis.
+    Ready(Box<skat_coach::lead::LeadAdvice>),
+    /// The analysis was cancelled or failed; ask again.
+    Unavailable(Unavailable),
+}
+
+impl LeadState {
+    fn is_none(&self) -> bool {
+        *self == LeadState::None
+    }
+}
+
 /// A human action held back by the warning.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Pending {
@@ -406,6 +426,14 @@ pub struct CoachView {
     /// Advice is shown and can be put away with
     /// [`crate::Command::SkipAdvice`] until the next decision.
     pub skippable: bool,
+    /// The declarer's Farbspiel opening lead with a choice of cards: the
+    /// card recommendation can be requested ([`crate::Command::RequestLead`]).
+    /// The guided dialogue is not offered there (#720).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lead_available: bool,
+    /// The requested opening-lead recommendation.
+    #[serde(default, skip_serializing_if = "LeadState::is_none")]
+    pub lead: LeadState,
     /// The stage the next [`crate::Command::RequestAdvice`] reveals; `None`
     /// if everything is shown or there is no decision.
     pub next_stage: Option<Stage>,
@@ -430,6 +458,8 @@ impl CoachView {
         CoachView {
             settings,
             help_available: false,
+            lead_available: false,
+            lead: LeadState::None,
             skippable: false,
             next_stage: None,
             analysing: false,
@@ -474,6 +504,8 @@ pub(crate) struct CoachState {
     preview: Option<CoachResult>,
     /// The decision the human asked about, and the stage asked for.
     pub(crate) requested: Option<(DecisionKey, Stage)>,
+    /// The decision at which the human asked for the opening-lead card (#720).
+    pub(crate) lead_requested: Option<DecisionKey>,
     /// The decision whose advice the human put away.
     pub(crate) skipped: Option<DecisionKey>,
     /// An action held back.
@@ -500,6 +532,7 @@ impl CoachState {
             cache: None,
             preview: None,
             requested: None,
+            lead_requested: None,
             skipped: None,
             pending: None,
             acknowledged: Vec::new(),
@@ -522,6 +555,7 @@ impl CoachState {
         self.cache = None;
         self.preview = None;
         self.requested = None;
+        self.lead_requested = None;
         self.skipped = None;
         self.pending = None;
         self.acknowledged.clear();
@@ -551,6 +585,7 @@ impl CoachState {
         self.settings.warnings
             || self.pending.is_some()
             || self.requested.is_some_and(|(k, _)| k == key)
+            || self.lead_requested == Some(key)
             || match self.settings.level {
                 CoachLevel::Off | CoachLevel::OnRequest => false,
                 CoachLevel::Important | CoachLevel::EveryMove => self.skipped != Some(key),
@@ -816,7 +851,12 @@ impl CoachState {
 
     /// The coach part of the view: `key` is the human's current decision
     /// (`None`: none); `game_over` adds the debriefing.
-    pub(crate) fn view(&self, key: Option<DecisionKey>, game_over: bool) -> CoachView {
+    pub(crate) fn view(
+        &self,
+        key: Option<DecisionKey>,
+        game_over: bool,
+        player: &PlayerView,
+    ) -> CoachView {
         let on = self.settings.level != CoachLevel::Off;
         let mut view = CoachView {
             settings: self.settings,
@@ -826,6 +866,8 @@ impl CoachState {
             analysing: false,
             advice: Advice::None,
             pending: None,
+            lead_available: false,
+            lead: LeadState::None,
             last_move: self
                 .last_move
                 .as_ref()
@@ -862,7 +904,23 @@ impl CoachState {
             },
         };
         view.help_available = on;
-        view.skippable = on && view.advice != Advice::None;
+        view.lead_available = on && skat_coach::lead::is_opening_lead(player);
+        if view.lead_available && self.lead_requested == Some(key) {
+            let outcome = result.or_else(|| {
+                self.preview
+                    .as_ref()
+                    .filter(|r| r.key == key && r.budget == self.budget)
+            });
+            view.lead = match outcome.map(|r| &r.outcome) {
+                None => LeadState::Computing,
+                Some(Err(reason)) => LeadState::Unavailable(*reason),
+                Some(Ok(e)) => match skat_coach::lead::recommend(player, e) {
+                    Some(advice) => LeadState::Ready(Box::new(advice)),
+                    None => LeadState::Computing,
+                },
+            };
+        }
+        view.skippable = on && (view.advice != Advice::None || view.lead != LeadState::None);
         view.next_stage = self.next_stage(key).filter(|_| on);
         view.pending = self.pending.clone();
         view

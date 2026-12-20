@@ -1598,3 +1598,20 @@ godot-compare-partner-lead-no = Your partner did not take the trick.
 
 godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
+
+# Requested recommendation at the declarer's Farbspiel opening lead (#720)
+button-coach-lead = Recommend a card
+coach-lead-title = Recommendation: lead { $card }.
+coach-lead-plan-draw = Plan: lead Trumpf first. Trumpf in your hand: { $own }. Not in your hand: { $missing }.
+coach-lead-draw-defenders = These Trumpf are not in your Skat, so the defenders hold them. The cards do not show who holds which.
+coach-lead-draw-skat = They are with the defenders or in the Skat; the cards do not show where.
+coach-lead-discarded = Discarded Trumpf: { $cards }.
+coach-lead-plan-cash = Plan: cash { $card }. No { $suit } card outside your hand beats it.
+coach-lead-cash-outside = Still out in { $suit }: { $cards }.
+coach-lead-cash-trump = A defender without { $suit } can still trump it.
+coach-lead-no-reason = The analysis rates { $card } best. From the visible cards I cannot give a reliable reason for it and do not invent one.
+coach-lead-clear = This is an estimate over possible deals of the hidden cards, not a proof: { $card } scored better than every other card.
+coach-lead-close = This is an estimate, not a proof. About equally good: { $cards }.
+coach-lead-provisional = Provisional: the work budget did not cover every distribution. Take the card as a pointer, not a result.
+coach-lead-known = God Mode: the analysis knew every card. The reason cites only your own cards.
+coach-lead-undecided = The analysis cannot rank these cards reliably, so the coach names none.

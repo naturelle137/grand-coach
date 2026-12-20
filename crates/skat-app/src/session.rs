@@ -374,6 +374,10 @@ pub enum Command {
     RestoreQuizHelp,
     /// Ask the coach about the current decision of the human.
     RequestAdvice,
+    /// Ask the coach for a concrete card at the declarer's opening lead of a
+    /// Farbspiel with a choice of cards (#720). Only offered there
+    /// ([`crate::CoachView::lead_available`]); the card is never played.
+    RequestLead,
     /// Put the coach's advice for the current decision away until the next
     /// decision or a new request; the game, the settings and the analyses
     /// are unchanged. Nothing is ever forced on the player.
@@ -431,6 +435,11 @@ pub enum AppError {
     StaleLiveAbstich,
     /// The guided response belongs to another decision/session.
     StaleGuided,
+    /// The guided dialogue is not offered here: the declarer's Farbspiel
+    /// opening lead has the requested recommendation instead (#720).
+    GuidedUnavailable,
+    /// No opening-lead recommendation is available at this decision.
+    NoLeadRecommendation,
     /// The rule engine rejected the action.
     Rule(RuleError),
     /// It is an opponent's turn.
@@ -725,8 +734,11 @@ impl Session {
                     c
                 }
             } else {
-                self.coach
-                    .view(self.human_decision(), self.game.current_seat().is_none())
+                self.coach.view(
+                    self.human_decision(),
+                    self.game.current_seat().is_none(),
+                    &view,
+                )
             },
             {
                 let mut aid = self.quiz.view(&view, self.dealer);
@@ -1154,6 +1166,7 @@ impl Session {
                 command,
                 Command::Act(_)
                     | Command::RequestAdvice
+                    | Command::RequestLead
                     | Command::SkipAdvice
                     | Command::ProceedAnyway
                     | Command::Reconsider
@@ -1197,6 +1210,9 @@ impl Session {
                 }
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
+                if skat_coach::lead::is_opening_lead(&view) {
+                    return Err(AppError::GuidedUnavailable);
+                }
                 self.guided = Some(crate::guided::GuidedState::new(
                     key,
                     &view,
@@ -1251,6 +1267,21 @@ impl Session {
                 }
                 Ok(Vec::new())
             }
+            Command::RequestLead => {
+                let key = self.human_decision().ok_or(AppError::NoDecision)?;
+                if self.coach.settings.level == crate::CoachLevel::Off {
+                    return Err(AppError::CoachOff);
+                }
+                let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
+                if !skat_coach::lead::is_opening_lead(&view) {
+                    return Err(AppError::NoLeadRecommendation);
+                }
+                if self.coach.result(key).is_some_and(|r| r.is_unavailable()) {
+                    self.coach.cache = None;
+                }
+                self.coach.lead_requested = Some(key);
+                Ok(Vec::new())
+            }
             Command::SkipAdvice => {
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 if self.coach.settings.level == crate::CoachLevel::Off {
@@ -1258,6 +1289,7 @@ impl Session {
                 }
                 self.coach.skipped = Some(key);
                 self.coach.requested = None;
+                self.coach.lead_requested = None;
                 Ok(Vec::new())
             }
             Command::ProceedAnyway => {

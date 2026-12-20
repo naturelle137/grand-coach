@@ -158,6 +158,9 @@ layout_mode = 2
 [node name="Ask" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
+[node name="Lead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
+layout_mode = 2
+
 [node name="Hide" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
