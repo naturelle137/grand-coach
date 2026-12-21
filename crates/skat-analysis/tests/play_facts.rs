@@ -3,7 +3,7 @@
 //! Facts behind a Farbspiel declarer's opening lead (#720): which plan a card
 //! can be named for, from handwritten deals with a known Hand declarer.
 
-use skat_analysis::lead::{LeadPlan, facts, is_opening_lead};
+use skat_analysis::play::{PlayPlan, facts, is_opening_lead};
 use skat_core::{
     Action, Announcement, Card, CardSet, Deal, Game, GameType, Phase, Rank, RuleConfig, Seat, Suit,
 };
@@ -43,7 +43,7 @@ fn game(hand: CardSet) -> Game {
     game
 }
 
-fn plan(game: &Game, suit: Suit, rank: Rank) -> Option<LeadPlan> {
+fn plan(game: &Game, suit: Suit, rank: Rank) -> Option<PlayPlan> {
     let view = game.view(Seat::Vorhand);
     assert!(is_opening_lead(&view));
     facts(&view, Card::new(suit, rank))
@@ -66,12 +66,12 @@ fn trumpf_and_side_masters_have_a_plan_everything_else_none() {
         (Karo, Acht),
     ]);
     let g = game(hand);
-    assert_eq!(plan(&g, Kreuz, Bube), Some(LeadPlan::DrawTrumpf));
-    assert_eq!(plan(&g, Herz, Sieben), Some(LeadPlan::DrawTrumpf));
-    assert_eq!(plan(&g, Karo, Ass), Some(LeadPlan::CashMaster));
+    assert_eq!(plan(&g, Kreuz, Bube), Some(PlayPlan::DrawTrumpf));
+    assert_eq!(plan(&g, Herz, Sieben), Some(PlayPlan::DrawTrumpf));
+    assert_eq!(plan(&g, Karo, Ass), Some(PlayPlan::CashMaster));
     // The Zehn is a master only because the own Ass cannot be beaten.
-    assert_eq!(plan(&g, Karo, Zehn), Some(LeadPlan::CashMaster));
-    assert_eq!(plan(&g, Pik, Ass), Some(LeadPlan::CashMaster));
+    assert_eq!(plan(&g, Karo, Zehn), Some(PlayPlan::CashMaster));
+    assert_eq!(plan(&g, Pik, Ass), Some(PlayPlan::CashMaster));
     assert_eq!(plan(&g, Pik, Neun), None);
     assert_eq!(plan(&g, Kreuz, Zehn), None, "the Kreuz Ass is outside");
     assert_eq!(plan(&g, Karo, Acht), None);

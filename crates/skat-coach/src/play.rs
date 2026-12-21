@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Requested recommendation for a Farbspiel declarer's opening lead (#720).
+//! Requested card recommendation at any card-play decision of a Farbspiel or
+//! Grand, for the declarer and for a defender (#720, #744).
 //!
 //! The card is the best option of the shared analysis ([`Explanation`]), not
 //! a bot rule. The plan and the cited cards come from
-//! [`skat_analysis::lead`] and only name cards of the permitted view; where a
+//! [`skat_analysis::play`] and only name cards of the permitted view; where a
 //! missing Trumpf lies is never inferred. A card without a verifiable plan is
 //! still named (the analysis prefers it) but carries no reason. The structure
 //! holds no text; frontends translate it (`assets/i18n/`).
 
-use skat_analysis::lead::{self, LeadFacts};
-use skat_core::{Action, Card, CardSet, GameType, PlayerView};
+use skat_analysis::play::{self, PlayFacts};
+use skat_core::{Action, Card, CardSet, PlayerView};
 
-pub use skat_analysis::lead::{LeadPlan, is_opening_lead};
+pub use skat_analysis::play::{PlayPlan, is_opening_lead, is_requestable};
 
 use crate::{Explanation, Judgement, Status, Verdict};
 
 /// How firmly the analysis backs the recommended card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum LeadConfidence {
+pub enum PlayConfidence {
     /// The card is better than every other legal card beyond the noise
     /// margin (still a model estimate, not a proof).
     Clear,
@@ -29,18 +30,18 @@ pub enum LeadConfidence {
     Provisional,
 }
 
-/// A recommended opening lead with the cards that support it.
+/// A recommended card with the cards that support it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct LeadRecommendation {
+pub struct PlayRecommendation {
     /// The recommended legal card.
     pub card: Card,
     /// The plan the card fits; `None` if no reliable reason exists.
-    pub plan: Option<LeadPlan>,
+    pub plan: Option<PlayPlan>,
     /// How firmly the analysis backs the card.
-    pub confidence: LeadConfidence,
+    pub confidence: PlayConfidence,
     /// Other legal cards the analysis rates as good (equivalent); only with
-    /// [`LeadConfidence::Close`].
+    /// [`PlayConfidence::Close`].
     pub equivalent: Vec<Card>,
     /// Own Trumpf, highest first.
     pub own_trumpf: Vec<Card>,
@@ -53,26 +54,32 @@ pub struct LeadRecommendation {
     pub skat_unknown: bool,
     /// Cards of the led side suit outside the own hand (side-suit leads).
     pub suit_outside: Vec<Card>,
+    /// The card currently winning the trick, cited by the plan.
+    pub table_card: Option<Card>,
+    /// The plan holds in every admissible distribution of the hidden cards.
+    pub sure: bool,
+    /// The own Zehn kept back by [`PlayPlan::GuardTen`].
+    pub ten: Option<Card>,
     /// Every card was seen in the analysis (God Mode); the cited cards are
     /// still only the permitted view.
     pub known: bool,
 }
 
-/// What the coach answers to a request at an opening lead.
+/// What the coach answers to a request at a card-play decision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum LeadAdvice {
+pub enum PlayAdvice {
     /// A recommended card.
-    Recommended(Box<LeadRecommendation>),
+    Recommended(Box<PlayRecommendation>),
     /// The analysis could not rank the cards: no recommendation is invented.
     Undecided,
 }
 
-/// The recommendation for the opening lead of `view` from its finished
-/// `explanation`; `None` outside an opening lead, for an explanation of
+/// The recommendation for the card to play of `view` from its finished
+/// `explanation`; `None` outside a requestable decision, for an explanation of
 /// another decision or one that is not finished.
-pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<LeadAdvice> {
-    if !is_opening_lead(view)
+pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdvice> {
+    if !is_requestable(view)
         || explanation.seat != view.seat
         || explanation.actions != view.legal_actions
         || !matches!(
@@ -84,19 +91,22 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<LeadAdv
     }
     let ranked = explanation.best().filter(|o| o.estimate.is_some());
     let (Some(best), false) = (ranked, explanation.verdict == Verdict::Unknown) else {
-        return Some(LeadAdvice::Undecided);
+        return Some(PlayAdvice::Undecided);
     };
     let Action::Play(card) = best.action else {
-        return Some(LeadAdvice::Undecided);
+        return Some(PlayAdvice::Undecided);
     };
-    let Some(LeadFacts {
+    let Some(PlayFacts {
         plan,
         trumpf,
         suit_outside,
+        table_card,
+        sure,
+        ten,
         ..
-    }) = lead::facts(view, card)
+    }) = play::facts(view, card)
     else {
-        return Some(LeadAdvice::Undecided);
+        return Some(PlayAdvice::Undecided);
     };
     let game = view.contract?.game;
     let ordered = |set: CardSet| -> Vec<Card> {
@@ -106,11 +116,11 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<LeadAdv
         cards
     };
     let confidence = match (explanation.status, explanation.verdict) {
-        (Status::BudgetExhausted, _) => LeadConfidence::Provisional,
-        (_, Verdict::Close { .. }) => LeadConfidence::Close,
-        _ => LeadConfidence::Clear,
+        (Status::BudgetExhausted, _) => PlayConfidence::Provisional,
+        (_, Verdict::Close { .. }) => PlayConfidence::Close,
+        _ => PlayConfidence::Clear,
     };
-    let equivalent = if confidence == LeadConfidence::Close {
+    let equivalent = if confidence == PlayConfidence::Close {
         explanation
             .options
             .iter()
@@ -123,8 +133,7 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<LeadAdv
     } else {
         Vec::new()
     };
-    debug_assert!(matches!(game, GameType::Farbe(_)));
-    Some(LeadAdvice::Recommended(Box::new(LeadRecommendation {
+    Some(PlayAdvice::Recommended(Box::new(PlayRecommendation {
         card,
         plan,
         confidence,
@@ -134,6 +143,9 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<LeadAdv
         discarded_trumpf: ordered(trumpf.own_skat),
         skat_unknown: trumpf.skat_unknown,
         suit_outside: ordered(suit_outside),
+        table_card,
+        sure,
+        ten,
         known: explanation.basis.known,
     })))
 }
