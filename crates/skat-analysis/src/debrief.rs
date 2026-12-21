@@ -1,0 +1,537 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+//! Paired card-play continuations for the post-game review.
+//!
+//! A continuation is hypothetical: no card in it may be reported as a
+//! known opposing card. Compare the two lines in the same sampled world.
+
+use skat_core::{Action, Card, CardSet, CompletedTrick, GameType, Phase, PlayerView, Rank, Seat};
+
+use crate::analysis::own_worlds;
+use crate::double_dummy::{Position, Solver};
+use crate::sampling::{Diagnostic, HiddenCards};
+use crate::{Budget, Cancel, Interrupted, Meter};
+
+/// A tactical pattern observed in paired hypothetical lines. The only
+/// cards carried here belong to the deciding player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Reason {
+    /// A Trumpf play gains the divergent trick.
+    DrawTrump,
+    /// Keeping a Trumpf instead gains the divergent trick.
+    SaveTrump,
+    /// A higher own card adds points to a partner's trick.
+    FeedPartner,
+    /// Retaining an own lower side card lets it draw the ace before the ten.
+    GuardTen {
+        /// The deciding player's ten.
+        ten: Card,
+    },
+    /// A Trumpf cuts the current side-suit trick.
+    Cut,
+    /// An own side ace is retained and wins a later trick.
+    SaveAce {
+        /// The deciding player's ace.
+        ace: Card,
+    },
+    /// The alternative reaches a point threshold in this model line.
+    CountPoints {
+        /// Scoring threshold.
+        target: u8,
+        /// Points missing before the divergent trick.
+        needed: u8,
+    },
+}
+
+/// Inputs to the tactical pattern detector. The continuations are sampled
+/// worlds, not observations; use their frequency and uncertainty before
+/// presenting any reason. `own` and both alternatives come from the frozen
+/// permitted view, never from a simulated opponent hand.
+pub struct PatternInput<'a> {
+    /// Announced game.
+    pub game: GameType,
+    /// Seat deciding the card.
+    pub seat: Seat,
+    /// Declarer's seat.
+    pub declarer: Seat,
+    /// Own cards at the decision.
+    pub own: CardSet,
+    /// Card actually played.
+    pub chosen: Card,
+    /// Alternative card.
+    pub alternative: Card,
+    /// Led card already visible at the decision, if any.
+    pub led: Option<Card>,
+    /// Points already won by the deciding side, including only a known Skat.
+    pub known_points: u8,
+    /// Hypothetical continuations after the two cards.
+    pub chosen_line: &'a [CompletedTrick],
+    /// Alternative hypothetical continuation.
+    pub alternative_line: &'a [CompletedTrick],
+}
+
+/// Returns a checkable pattern when the alternative gains the first differing
+/// trick. A single witness does not prove a strategy or hidden ownership.
+pub fn detect_pattern(p: &PatternInput<'_>) -> Option<Reason> {
+    if p.game == GameType::Null
+        || p.chosen == p.alternative
+        || !p.own.contains(p.chosen)
+        || !p.own.contains(p.alternative)
+    {
+        return None;
+    }
+    let ours = |winner: Seat| (winner == p.declarer) == (p.seat == p.declarer);
+    let (index, chosen, alternative) = p
+        .chosen_line
+        .iter()
+        .zip(p.alternative_line)
+        .enumerate()
+        .find(|(_, (a, b))| a.winner != b.winner || a.augen() != b.augen())
+        .map(|(i, (a, b))| (i, a, b))?;
+    let gain = |t: &CompletedTrick| {
+        if ours(t.winner) {
+            i16::from(t.augen())
+        } else {
+            0
+        }
+    };
+    if gain(alternative) <= gain(chosen)
+        || p.alternative_line.iter().map(&gain).sum::<i16>()
+            <= p.chosen_line.iter().map(&gain).sum::<i16>()
+    {
+        return None;
+    }
+    let chosen_trump = p.game.is_trump(p.chosen);
+    let alt_trump = p.game.is_trump(p.alternative);
+    if index == 0
+        && p.led.is_some_and(|led| !p.game.is_trump(led))
+        && alt_trump
+        && !chosen_trump
+        && alternative.winner == p.seat
+    {
+        return Some(Reason::Cut);
+    }
+    if index == 0
+        && p.seat != p.declarer
+        && alternative.winner != p.seat
+        && alternative.winner != p.declarer
+        && chosen.winner == alternative.winner
+        && p.alternative.augen() > p.chosen.augen()
+    {
+        return Some(Reason::FeedPartner);
+    }
+    if p.chosen.rank() == Rank::Ass
+        && !chosen_trump
+        && !alt_trump
+        && p.alternative_line.iter().skip(1).any(|t| {
+            t.winner == p.seat
+                && t.cards
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &c)| c == p.chosen && t.seat_of(i) == p.seat)
+        })
+    {
+        return Some(Reason::SaveAce { ace: p.chosen });
+    }
+    if !chosen_trump && p.chosen.rank() != Rank::Zehn {
+        let ten = Card::new(p.chosen.suit(), Rank::Zehn);
+        if p.own.contains(ten)
+            && p.game.follow(p.alternative) != p.game.follow(p.chosen)
+            && p.game.beats(ten, p.chosen, ten)
+            && p.alternative_line.iter().enumerate().any(|(i, t)| {
+                t.cards
+                    .iter()
+                    .enumerate()
+                    .any(|(j, &c)| c == p.chosen && t.seat_of(j) == p.seat)
+                    && t.cards.iter().enumerate().any(|(j, &c)| {
+                        t.seat_of(j) != p.seat
+                            && c.rank() == Rank::Ass
+                            && p.game.follow(c) == p.game.follow(ten)
+                    })
+                    && p.alternative_line.iter().skip(i + 1).any(|later| {
+                        later.winner == p.seat
+                            && later
+                                .cards
+                                .iter()
+                                .enumerate()
+                                .any(|(j, &c)| c == ten && later.seat_of(j) == p.seat)
+                    })
+            })
+        {
+            return Some(Reason::GuardTen { ten });
+        }
+    }
+    if index == 0
+        && alt_trump
+        && !chosen_trump
+        && alternative.winner == p.seat
+        && alternative
+            .cards
+            .iter()
+            .enumerate()
+            .any(|(i, &c)| alternative.seat_of(i) != p.seat && p.game.is_trump(c))
+    {
+        return Some(Reason::DrawTrump);
+    }
+    if index == 0
+        && chosen_trump
+        && !alt_trump
+        && p.alternative_line.iter().skip(1).any(|t| {
+            t.winner == p.seat
+                && t.cards
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &c)| c == p.chosen && t.seat_of(i) == p.seat)
+        })
+    {
+        return Some(Reason::SaveTrump);
+    }
+    let prior = p
+        .alternative_line
+        .iter()
+        .take(index)
+        .map(|t| gain(t) as u8)
+        .sum::<u8>();
+    let base = p.known_points.saturating_add(prior);
+    let a = base.saturating_add(gain(alternative) as u8);
+    let c = base.saturating_add(gain(chosen) as u8);
+    for target in [61u8, 90] {
+        if c < target && a >= target {
+            return Some(Reason::CountPoints {
+                target,
+                needed: target.saturating_sub(base),
+            });
+        }
+    }
+    None
+}
+
+/// A weighted distribution of the first divergent trick in paired worlds.
+/// The bucket index is relative to the decision (zero is its current trick).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SampledDivergences {
+    /// Number of sampled or exhaustively enumerated worlds.
+    pub worlds: usize,
+    /// Sum of the bidding-evidence weights of all worlds.
+    pub total_weight: f64,
+    /// Sum of squared evidence weights, used for effective sample size.
+    pub squared_weight: f64,
+    /// Weight per first divergent trick. Worlds without a divergence are absent.
+    pub by_trick: [f64; 10],
+    /// Whether all consistent worlds were enumerated.
+    pub enumerated: bool,
+    /// Weighted model support for each observed tactical pattern.
+    pub patterns: Vec<(Reason, f64)>,
+}
+
+impl SampledDivergences {
+    /// Selects a pattern only with at least 75% weighted support. Sampled
+    /// (non-exhaustive) results also need 20 effective worlds and a 95%
+    /// Wilson lower bound above 50%. This is evidence for a model pattern,
+    /// not a guarantee or proof of real-world causation.
+    pub fn supported_pattern(&self) -> Option<Reason> {
+        if self.total_weight <= 0.0 || self.squared_weight <= 0.0 {
+            return None;
+        }
+        let effective = self.total_weight.powi(2) / self.squared_weight;
+        if !self.enumerated && effective < 20.0 {
+            return None;
+        }
+        self.patterns
+            .iter()
+            .filter_map(|&(reason, weight)| {
+                let p = weight / self.total_weight;
+                if p < 0.75 || p > 1.0 + 1e-10 {
+                    return None;
+                }
+                let p = p.min(1.0);
+                let z = 1.96_f64;
+                let lower = (p + z * z / (2.0 * effective)
+                    - z * ((p * (1.0 - p) / effective + z * z / (4.0 * effective * effective))
+                        .sqrt()))
+                    / (1.0 + z * z / effective);
+                (self.enumerated || lower > 0.5).then_some((reason, weight))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(reason, _)| reason)
+    }
+}
+
+/// Why the paired comparison could not be completed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SampleError {
+    /// The view cannot be used to construct valid worlds.
+    InvalidView(Vec<Diagnostic>),
+    /// The two cards must be legal at a card-play decision.
+    InvalidCards,
+    /// A world failed to produce both full continuations. No partial result is returned.
+    Trace(TraceError),
+}
+
+/// Trace two cards in the same worlds used by a regular seeded analysis.
+///
+/// This is separate from the live analysis: the card actually played is
+/// known only afterwards. It reproduces its sampler and evidence weights.
+/// Every world must finish within its own node budget, otherwise the result
+/// is unavailable. Neither worlds nor their private cards are returned.
+pub fn sampled_divergences(
+    view: &PlayerView,
+    chosen: Card,
+    alternative: Card,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Result<SampledDivergences, SampleError> {
+    if view.phase != Phase::Spiel
+        || !view.legal_actions.contains(&Action::Play(chosen))
+        || !view.legal_actions.contains(&Action::Play(alternative))
+    {
+        return Err(SampleError::InvalidCards);
+    }
+    let (Some(contract), Some(declarer)) = (view.contract, view.declarer) else {
+        return Err(SampleError::InvalidView(vec![Diagnostic::InvalidHistory]));
+    };
+    let hidden = HiddenCards::from_view(view).map_err(SampleError::InvalidView)?;
+    let (worlds, enumerated) = own_worlds(&hidden, budget.samples.max(1) as usize, seed);
+    let won: Vec<_> = view
+        .tricks
+        .iter()
+        .filter(|t| t.winner == declarer)
+        .collect();
+    let mut result = SampledDivergences {
+        worlds: worlds.len(),
+        total_weight: 0.0,
+        squared_weight: 0.0,
+        by_trick: [0.0; 10],
+        enumerated,
+        patterns: Vec::new(),
+    };
+    for world in worlds {
+        let weight = crate::evidence::weight(view, &world);
+        let position = Position {
+            game: contract.game,
+            declarer,
+            hands: world.hands,
+            skat: world.skat,
+            trick: view.current_trick,
+            declarer_augen: won.iter().map(|t| t.augen()).sum(),
+            declarer_tricks: won.len() as u8,
+            tricks_played: view.tricks.len() as u8,
+        };
+        let mut meter = Meter::new(budget.nodes_per_task, cancel.cloned());
+        let chosen_line = trace(&position, chosen, &mut meter).map_err(SampleError::Trace)?;
+        let alternative_line =
+            trace(&position, alternative, &mut meter).map_err(SampleError::Trace)?;
+        let outcomes = |line: &[CompletedTrick]| {
+            line.iter()
+                .map(|t| TrickOutcome {
+                    winner: t.winner,
+                    augen: t.augen(),
+                })
+                .collect::<Vec<_>>()
+        };
+        let divergence = first_divergence(&outcomes(&chosen_line), &outcomes(&alternative_line));
+        let known_points = view
+            .tricks
+            .iter()
+            .filter(|t| (t.winner == declarer) == (view.seat == declarer))
+            .map(CompletedTrick::augen)
+            .sum::<u8>()
+            + if view.seat == declarer {
+                view.own_skat.map_or(0, |s| s.augen())
+            } else {
+                0
+            };
+        let pattern = detect_pattern(&PatternInput {
+            game: contract.game,
+            seat: view.seat,
+            declarer,
+            own: view.hand,
+            chosen,
+            alternative,
+            led: view.current_trick.led(),
+            known_points,
+            chosen_line: &chosen_line,
+            alternative_line: &alternative_line,
+        })
+        .filter(|reason| {
+            // In a Hand game the declarer does not know the Skat points;
+            // an exact "points still needed" statement would be misleading.
+            !matches!(reason, Reason::CountPoints { .. })
+                || view.seat != declarer
+                || view.own_skat.is_some()
+        });
+        result.total_weight += weight;
+        result.squared_weight += weight * weight;
+        if let Some(d) = divergence {
+            result.by_trick[d.trick] += weight;
+        }
+        if let Some(pattern) = pattern {
+            if let Some((_, sum)) = result.patterns.iter_mut().find(|(p, _)| *p == pattern) {
+                *sum += weight;
+            } else {
+                result.patterns.push((pattern, weight));
+            }
+        }
+    }
+    Ok(result)
+}
+
+/// Failure to produce a complete, legal witness line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TraceError {
+    /// The position or first card is invalid, or the game is already over.
+    InvalidPosition,
+    /// The search was interrupted; the partial line must not be used.
+    Interrupted(Interrupted),
+    /// The solver did not identify a continuation preserving its value.
+    NoContinuation,
+}
+
+/// One deterministic double-dummy witness in a *hypothetical* world.
+///
+/// The first card is forced. At later turns the first legal card preserving
+/// the solver's value is selected. Equal-valued lines can have different
+/// intermediate tricks; this is one witness, not a unique predicted line.
+/// Cards in this result are private to the simulation and must not be
+/// presented as known facts about opponents. Work is charged to `meter`.
+pub fn trace(
+    position: &Position,
+    first: Card,
+    meter: &mut Meter,
+) -> Result<Vec<CompletedTrick>, TraceError> {
+    if position.check().is_err() || position.is_over() || !position.legal_cards().contains(first) {
+        return Err(TraceError::InvalidPosition);
+    }
+    let mut p = *position;
+    let mut solver = Solver::new(p.game, p.declarer);
+    let mut next = Some(first);
+    let mut tricks = Vec::new();
+    while !p.is_over() {
+        meter.check_cancel().map_err(TraceError::Interrupted)?;
+        let card = if let Some(first) = next.take() {
+            first
+        } else {
+            let value = solver.solve(&p, meter).map_err(TraceError::Interrupted)?;
+            let mut selected = None;
+            for card in p.legal_cards() {
+                let mut child = p;
+                child.play(card);
+                if solver
+                    .solve(&child, meter)
+                    .map_err(TraceError::Interrupted)?
+                    == value
+                {
+                    selected = Some(card);
+                    break;
+                }
+            }
+            selected.ok_or(TraceError::NoContinuation)?
+        };
+        let before = p.trick;
+        p.play(card);
+        if before.len() == 2 {
+            tricks.push(CompletedTrick {
+                leader: before.leader.expect("a two-card trick has a leader"),
+                cards: [before.cards[0].unwrap(), before.cards[1].unwrap(), card],
+                winner: p.trick.leader.expect("a completed trick has a winner"),
+            });
+        }
+    }
+    Ok(tricks)
+}
+
+/// Compare two forced cards on the same hypothetical position. Both lines
+/// must finish inside the shared budget; a partial comparison is discarded.
+/// The result contains only trick outcomes, never the simulated cards.
+pub fn compare_world(
+    position: &Position,
+    chosen: Card,
+    alternative: Card,
+    meter: &mut Meter,
+) -> Result<Option<Divergence>, TraceError> {
+    let chosen = trace(position, chosen, meter)?;
+    let alternative = trace(position, alternative, meter)?;
+    let outcomes = |line: Vec<CompletedTrick>| {
+        line.into_iter()
+            .map(|trick| TrickOutcome {
+                winner: trick.winner,
+                augen: trick.augen(),
+            })
+            .collect::<Vec<_>>()
+    };
+    Ok(first_divergence(&outcomes(chosen), &outcomes(alternative)))
+}
+
+/// The result of one completed trick in a hypothetical continuation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrickOutcome {
+    /// Seat winning the trick in this world.
+    pub winner: Seat,
+    /// Card points won in the trick.
+    pub augen: u8,
+}
+
+/// The first point at which the two continuations give different results.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Divergence {
+    /// Zero-based trick index relative to the decision.
+    pub trick: usize,
+    /// Result after the card actually played.
+    pub chosen: TrickOutcome,
+    /// Result after the candidate alternative.
+    pub alternative: TrickOutcome,
+}
+
+/// Finds the first difference in winner or points, not merely different
+/// cards. A shorter line (for instance after Null ends) is not invented as a
+/// trick; the caller must handle the missing continuation separately.
+pub fn first_divergence(
+    chosen: &[TrickOutcome],
+    alternative: &[TrickOutcome],
+) -> Option<Divergence> {
+    chosen
+        .iter()
+        .zip(alternative)
+        .enumerate()
+        .find_map(|(trick, (&chosen, &alternative))| {
+            (chosen != alternative).then_some(Divergence {
+                trick,
+                chosen,
+                alternative,
+            })
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_difference_is_about_trick_outcome() {
+        let same = TrickOutcome {
+            winner: Seat::Vorhand,
+            augen: 11,
+        };
+        let lost = TrickOutcome {
+            winner: Seat::Mittelhand,
+            augen: 11,
+        };
+        let fed = TrickOutcome {
+            winner: Seat::Vorhand,
+            augen: 21,
+        };
+        assert_eq!(
+            first_divergence(&[same, lost, same], &[same, fed, lost]),
+            Some(Divergence {
+                trick: 1,
+                chosen: lost,
+                alternative: fed
+            })
+        );
+        assert_eq!(first_divergence(&[same], &[same, lost]), None);
+        assert_eq!(first_divergence(&[], &[]), None);
+        assert_eq!(first_divergence(&[same], &[fed]).unwrap().trick, 0);
+    }
+}

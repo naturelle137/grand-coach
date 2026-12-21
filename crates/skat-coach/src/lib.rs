@@ -851,6 +851,60 @@ pub enum Note {
     Uncertain,
 }
 
+/// Result of comparing a played card after the decision. A model pattern
+/// is conditional evidence from sampled lines, never a known hidden card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum CardDebrief {
+    /// There is not enough evidence to call a card better.
+    Unclear,
+    /// A clear model gap identifies a legal alternative.
+    Better {
+        /// The alternative card from the player's own hand.
+        card: Card,
+        /// Supported model pattern, or none when its cause is unclear.
+        reason: Option<skat_analysis::debrief::Reason>,
+    },
+}
+
+/// Forms a post-play judgement from the existing analysis and optional paired
+/// continuations of the same view. Only a gap of at least `WEAK_POINTS`,
+/// exceeding the existing uncertainty margin, is called a mistake. Sampled
+/// analyses need at least 20 effective worlds. Unavailable continuations do
+/// not invent a tactical explanation.
+pub fn card_debrief(
+    e: &Explanation,
+    action: Action,
+    paired: Option<&skat_analysis::debrief::SampledDivergences>,
+) -> Option<CardDebrief> {
+    let Action::Play(chosen_card) = action else {
+        return None;
+    };
+    let chosen = e.option(action)?;
+    let Some(Action::Play(best)) = e.best().map(|o| o.action) else {
+        return Some(CardDebrief::Unclear);
+    };
+    let reliable = e.status == Status::Complete
+        && !e.basis.known
+        && e.basis.finished == e.basis.planned
+        && (e.basis.enumerated || e.basis.effective_samples >= 20.0);
+    if reliable && matches!(chosen.judgement, Judgement::Best | Judgement::Equivalent) {
+        return None;
+    }
+    if !reliable
+        || chosen.judgement != Judgement::Weak
+        || chosen.gap < WEAK_POINTS
+        || chosen.gap <= chosen.margin
+        || chosen_card == best
+    {
+        return Some(CardDebrief::Unclear);
+    }
+    Some(CardDebrief::Better {
+        card: best,
+        reason: paired.and_then(|p| p.supported_pattern()),
+    })
+}
+
 /// One own decision judged after the move.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

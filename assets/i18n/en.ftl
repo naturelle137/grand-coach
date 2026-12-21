@@ -1627,3 +1627,14 @@ godot-bidding-advice-basis = The Skat is unknown. Basis: { $samples } trial dist
 godot-bidding-advice-partial = Not every planned trial distribution finished; the figures are less certain.
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
+
+coach-card-unclear = Trick { $trick }: It is unclear whether another card was better than { $chosen }.
+coach-card-better = Trick { $trick }: After { $chosen }, the model prefers { $best }. { $reason }
+coach-card-reason-unknown = The reason is not clear.
+coach-card-draw = In many model lines it draws trump and wins the trick.
+coach-card-save-trump = In many model lines it saves a trump for a later trick.
+coach-card-feed = In many model lines it gives your partner more card points.
+coach-card-cut = In many model lines it trumps the side suit.
+coach-card-guard = In many model lines it keeps the guard for your { $card }.
+coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
+coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.

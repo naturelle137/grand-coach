@@ -32,6 +32,18 @@ The AI and coach use the same option evaluations from `skat-analysis` (D-37, D-3
   ranks by: own expected Seeger-Fabian points, for a defender minus half
   the declarer's expected game points.
 
+## Paired post-play card review (#724)
+
+`debrief` reproduces the regular sampler and bidding weights from the frozen
+player view and the original seed. For each world it forces the chosen and
+alternative cards, then follows one deterministic value-preserving
+double-dummy continuation. It records the first divergent trick and weights
+checked tactical patterns; the sampled hands and cards do not leave the
+simulation. If either continuation is incomplete, the comparison is refused.
+Equal-valued continuations need not have the same intermediate tricks. Their
+pattern frequencies are model evidence rather than a unique causal proof.
+See [card debrief](coach.md#card-debrief-724) for thresholds and limits.
+
 ## Shared deterministic rule path (#131)
 
 `baseline::play` is the original Easy card-play policy, moved from

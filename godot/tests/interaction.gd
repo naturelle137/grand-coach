@@ -2803,6 +2803,18 @@ func coach_text_flow(lang: String) -> void:
 	assert(debrief.contains(t.tr_key("coach-moment-chosen-weak", {"action": table._card(0), "best": table._card(9)})))
 	assert(table._debriefing_lines({"Ready": []})[1] == t.tr_key("coach-debriefing-none"))
 	assert(table._debriefing_lines({"Computing": {"remaining": 2, "moments": []}})[1] == t.tr_key("coach-debriefing-computing", {"count": 2}))
+	# Exercise the serialized post-play card result through the real widget.
+	var card_context := {"tricks": [], "action": {"Play": 0}, "bid": 18, "hand_game": false}
+	var card_reviews := [{"context": card_context, "result": {"Better": {"card": 9, "reason": "DrawTrump"}}}]
+	view["coach"]["card_reviews"] = card_reviews
+	table._show_coach_text(view)
+	var card_text: String = table.get_node("%CoachNote").text
+	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(9)))
+	assert(card_text.contains(t.tr_key("coach-card-draw")) and not card_text.contains("coach-card-"))
+	card_reviews[0]["result"] = "Unclear"
+	table._show_coach_text(view)
+	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-card-unclear", {"trick": 1, "chosen": table._card(0)})))
+	view["coach"].erase("card_reviews")
 	# Live: ask for hints at a human decision; the help button follows the
 	# stage and the advice arrives from the worker.
 	var selector = table.get_node("%CoachLevel")

@@ -1627,3 +1627,14 @@ godot-bidding-advice-basis = Der Skat ist unbekannt. Grundlage: { $samples } Pro
 godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
+
+coach-card-unclear = Stich { $trick }: Bei { $chosen } ist nicht klar, ob eine andere Karte besser war.
+coach-card-better = Stich { $trick }: Nach { $chosen } wäre { $best } im Modell besser. { $reason }
+coach-card-reason-unknown = Der Grund ist nicht sicher erkennbar.
+coach-card-draw = In vielen Modellverläufen zieht sie Trumpf und gewinnt den Stich.
+coach-card-save-trump = In vielen Modellverläufen bleibt ein Trumpf für einen späteren Stich erhalten.
+coach-card-feed = In vielen Modellverläufen erhält dein Partner damit mehr Augen.
+coach-card-cut = In vielen Modellverläufen stichst du damit die Fehlfarbe.
+coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $card } erhalten.
+coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
+coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
