@@ -16,6 +16,7 @@ ALLOW = {
     "Sie sagt nichts über unbekannte Karten",
     "Sie reizt nicht für dich",
     "Sie drückt nichts",
+    "Sie können dich zu einem Stich zwingen",
 }
 
 
