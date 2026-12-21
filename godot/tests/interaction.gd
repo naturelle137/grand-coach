@@ -265,6 +265,18 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
 		assert(not shown.intersects(area.get_global_rect()), context)
 		check_trick(table, trick, view["current_trick"], {})
+	# The centre needs no sideways scrolling (#712).
+	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
+	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	# Seat column: one line per seat, each opponent's name whole beside the portrait.
+	var seat_info: Label = table.get_node("%SeatInfo")
+	if seat_info.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
+		assert(seat_info.get_line_count() == view["players"].size(), "%s: seat lines %d: %s" % [context, seat_info.get_line_count(), seat_info.text])
+		assert(seat_info.size.x >= 200, context + " seat column too narrow")
+	for pair in table.get_node("%Cast").get_children():
+		var name_label: Label = pair.get_child(1)
+		assert(name_label.get_line_count() == 1 and name_label.size.x >= name_label.get_minimum_size().x - 1, "%s: name %s wraps" % [context, name_label.text])
+		assert(screen.encloses(pair.get_global_rect()), context + " portrait row outside")
 	var cards: Array = table.get_node("%Hand").get_children()
 	assert(cards.size() == view["hand"].size(), context)
 	var actions: Array = table.get_node("%Actions").get_children()
@@ -3167,7 +3179,9 @@ func check_sheet(table: Node, view: Dictionary) -> void:
 		var keys: Array = JSON.parse_string(table.app.figure_keys())
 		var pool: Array = view["cast"]["german" if lang == "de" else "english"]
 		var cast = table.get_node("%Cast")
-		var shown: Array = cast.get_children().filter(func(n): return not n.is_queued_for_deletion())
+		var shown: Array = []
+		for pair in cast.get_children().filter(func(n): return not n.is_queued_for_deletion()):
+			shown.append_array(pair.get_children())
 		assert(shown.size() == 4)
 		for seat in range(2):
 			var key: String = keys[int(pool[seat])]
