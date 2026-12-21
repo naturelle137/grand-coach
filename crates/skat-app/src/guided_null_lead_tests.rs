@@ -588,3 +588,51 @@ fn null_defender_opening_dialogue_observes_both_replies_for_every_lead() {
         }
     }
 }
+
+#[test]
+fn requested_null_coach_exposes_uncertainty_without_changing_the_deal() {
+    for ouvert in [false, true] {
+        let mut s = Session::new(SessionConfig {
+            seed: 1,
+            series: SeriesLength::Fixed(1),
+            opponents: Opponents::Levels([Level::Easy; 2]),
+            kontra_re: false,
+            display: TableDisplay::Closed,
+            ..SessionConfig::default()
+        });
+        s.execute(Command::SetCoach(CoachSettings::default()))
+            .unwrap();
+        for _ in 0..2 {
+            s.execute(Command::AdvanceOpponent).unwrap();
+        }
+        for _ in 0..5 {
+            s.execute(Command::Act(Action::Hold)).unwrap();
+            s.execute(Command::AdvanceOpponent).unwrap();
+        }
+        s.execute(Command::Act(Action::Hand)).unwrap();
+        s.execute(Command::Act(Action::Announce(skat_core::Announcement {
+            ouvert,
+            ..skat_core::Announcement::plain(NULL)
+        })))
+        .unwrap();
+        s.set_coach_budget(skat_analysis::Budget {
+            samples: 1,
+            nodes_per_task: 1,
+        });
+        let before = s.view();
+        assert_eq!(before.coach.advice, crate::Advice::None);
+        s.execute(Command::RequestAdvice).unwrap();
+        let result = s.coach_job().expect("requested analysis").run(None);
+        s.finish_coach(result).unwrap();
+        let after = s.view();
+        let hints = match after.coach.advice {
+            crate::Advice::Ready(hints) | crate::Advice::Provisional(hints) => hints,
+            other => panic!("expected advice: {other:?}"),
+        };
+        assert!(hints.null_unclear);
+        assert!(hints.null_advice.is_none());
+        assert_eq!(after.hand, before.hand);
+        assert_eq!(after.legal_actions, before.legal_actions);
+        assert_eq!(after.current_trick, before.current_trick);
+    }
+}

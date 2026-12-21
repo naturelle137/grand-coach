@@ -92,7 +92,9 @@ is conditional, not a forecast of the actual deal.
 For a clear gap, a separately bounded search traces both cards in each sampled
 world. It compares the first trick with a different winner or Augen and checks
 patterns for drawing or saving Trumpf, feeding the partner, guarding a ten,
-cutting or saving a side ace, and reaching 61 or 90. A pattern needs 75% of
+cutting or saving a side ace, and reaching 61 or 90. Null and Null Ouvert
+also check staying under a public card, keeping a low guard, shedding a high
+card, playing under a partner and leading a provably short suit. A pattern needs 75% of
 the total evidence weight; sampled results additionally need at least 20
 effective worlds and a 95% Wilson lower bound above 50%. It is described as a
 model pattern. Equal-valued continuations can differ: the deterministic line
@@ -310,9 +312,13 @@ A request first reveals the goal, facts and inferences. The second stage
 shows legal options in neutral order and a qualitative hint. With figures
 explicitly enabled, a further request reveals estimates for every option.
 This can disclose the model's preference (D-60). Outside the deliberately entered
-guided dialogue below and requested discard advice, earlier stages keep
+guided dialogue below, requested Null card advice and requested discard advice, earlier stages keep
 option-specific judgements for the review after the player acts. Automatic
-hints never expose the discard recommendation.
+hints never expose these recommendations. For an explicit Null request, a
+complete permitted-view comparison with a clear best card, 20 effective
+worlds or exact enumeration can name the card. A supported paired pattern or
+a visible card can explain it; if no reason or reliable card is available,
+the coach says so. All legal cards remain playable.
 
 ## Requested opening-lead recommendation (#720)
 
