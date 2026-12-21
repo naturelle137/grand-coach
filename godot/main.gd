@@ -3094,7 +3094,7 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	var pickup_win: int = other_win if a["hand"] else win
 	var reason = a["reason"]
 	if reason is Dictionary:
-		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": texts.tr_key("suit-" + str(reason["PickupGap"]).to_lower()),
+		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]]),
 			"hand": hand_win, "pickup": pickup_win}))
 	else:
 		lines.append(texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
@@ -3205,7 +3205,7 @@ func _discard_advice_lines(advice: Dictionary) -> Array[String]:
 		var data: Dictionary = reason[kind]
 		match kind:
 			"Void":
-				lines.append(texts.tr_key("coach-discard-void", {"suit": texts.tr_key("suit-" + str(data["suit"]).to_lower())}))
+				lines.append(texts.tr_key("coach-discard-void", {"suit": _suit_name(SUITS[data["suit"]])}))
 			"SecuredPoints":
 				lines.append(texts.tr_key("coach-discard-points", {"points": int(data["points"])}))
 			"GuardedTen":
