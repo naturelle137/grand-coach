@@ -1705,6 +1705,17 @@ role-defender = Gegenspieler
 card-legal = spielbar
 card-illegal = nicht spielbar
 
+
+mistakes-entry = Meine Fehler ({ $count })
+mistakes-none = Noch keine eigenen Stellungen. Nach einer Partie mit eingeschaltetem Coach und fertiger Nachbesprechung erscheinen hier Karten, für die eine bessere Karte gefunden wurde.
+mistakes-intro = Meine Fehler: Spiele Stellungen aus deinen eigenen Partien nach, in denen die Nachbesprechung eine bessere Karte als die gespielte fand. Zuerst wird nach einer Karte gefragt; danach folgen die bessere Karte und der Grund.
+mistakes-banner = Meine Fehler – Stellung { $number } von { $count }
+mistakes-question = Welche Karte spielst du hier? Wähle eine der erlaubten Karten unten.
+mistakes-skipped = Du hast die Antwort ohne Kartenwahl aufgedeckt.
+mistakes-correct = Du hast { $given } gewählt, die Karte, die die Nachbesprechung bevorzugte.
+mistakes-other = Du hast { $given } gewählt. Die Nachbesprechung bevorzugte { $better }.
+mistakes-original = In der Partie hast du { $chosen } gespielt; das Modell bevorzugt { $better } dagegen.
+mistakes-limits = Gezählt wird nur, was du hier geantwortet hast. Es ist ein Modellvergleich mit der damals gespielten Karte, kein Beweis, dass keine andere Karte gleich gut ist.
 coach-card-null-guard = In vielen Modellverläufen behältst du damit die { $guard } als Deckung für deine { $high }.
 coach-card-null-shed = In vielen Modellverläufen wirst du die höhere Karte los und behältst die { $low }.
 coach-card-null-partner = In vielen Modellverläufen gewinnt dein Partner diesen Stich und der Alleinspieler später einen Stich.

@@ -746,6 +746,9 @@ layout_mode = 2
 [node name="ValidationEntry" type="Button" parent="TrainingWindow/Content"]
 layout_mode = 2
 
+[node name="MistakesEntry" type="Button" parent="TrainingWindow/Content"]
+layout_mode = 2
+
 [node name="ValidationChooser" type="HFlowContainer" parent="TrainingWindow/Content"]
 visible = false
 layout_mode = 2
