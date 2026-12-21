@@ -19,6 +19,7 @@ func run() -> void:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
+		await mistakes_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
@@ -452,6 +453,84 @@ func fresh_side_ass_flow(lang: String) -> void:
 # Fresh positions of five further themes (#642): offered after a settled
 # catalogue answer, never forced, same answer controls and feedback, history
 # separated by family; "none found" is said and the game stays unchanged.
+# "Meine Fehler" (#743): disabled without stored moments; with three stored
+# weak moments the drill shows each exact view, asks for a card first, then
+# names the better card with the reason, and stores the responses.
+func mistakes_flow(lang: String) -> void:
+	var history := "user://interaction-mistakes-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-mistakes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var tr = table.texts
+	var window: Node = table.get_node("TrainingWindow")
+	var entry: Button = window.get_node("Content/MistakesEntry")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	assert(entry.visible and entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 0}))
+	assert(text.text.contains(tr.tr_key("mistakes-none")))
+	assert(table.app.mistake_count() == 0)
+	table.queue_free()
+	await process_frame
+	var fixture := FileAccess.get_file_as_string("res://tests/fixtures/own-mistakes-history.json")
+	var file := FileAccess.open(history, FileAccess.WRITE)
+	file.store_string(fixture)
+	file.close()
+	table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-mistakes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	window = table.get_node("TrainingWindow")
+	entry = window.get_node("Content/MistakesEntry")
+	text = window.get_node("Content/Scroll/Text")
+	var extra: Node = window.get_node("Content/FocusControls")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	assert(entry.visible and not entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 3}))
+	entry.pressed.emit()
+	await process_frame
+	for number in [1, 2, 3]:
+		var view: Dictionary = JSON.parse_string(table.app.mistake_view())
+		assert(int(view["number"]) == number and int(view["count"]) == 3 and view["feedback"] == null)
+		assert(text.text.contains(tr.tr_key("mistakes-banner", {"number": number, "count": 3})))
+		assert(text.text.contains(tr.tr_key("mistakes-question")))
+		assert(not text.text.contains(tr.tr_key("mistakes-limits")), "no answer before the choice")
+		for card in view["legal"]:
+			assert(extra.find_child("Card%d" % int(card), false, false) != null)
+		if OS.has_environment("GODOT_MISTAKES_SCREENSHOTS") and number == 1:
+			for _i in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("question-" + lang + ".png")) == OK)
+		var card: int = int(view["legal"][0])
+		extra.find_child("Card%d" % card, false, false).pressed.emit()
+		await process_frame
+		var settled: Dictionary = JSON.parse_string(table.app.mistake_view())
+		var feedback: Dictionary = settled["feedback"]
+		assert(int(feedback["given"]) == card)
+		assert(text.text.contains(tr.tr_key("mistakes-original", {"chosen": table._card(int(feedback["chosen"])), "better": table._card(int(feedback["better"]))})))
+		assert(text.text.contains(tr.tr_key("mistakes-limits")))
+		assert(text.text.contains(tr.tr_key("coach-card-save-trump")))
+		assert(extra.find_child("Next", false, false) != null and extra.find_child("Card%d" % card, false, false) == null)
+		if OS.has_environment("GODOT_MISTAKES_SCREENSHOTS") and number == 1:
+			for _i in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("answer-" + lang + ".png")) == OK)
+		extra.find_child("Next", false, false).pressed.emit()
+		await process_frame
+	# Three answers and four presentations are stored; the file reloads.
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
+	assert(saved["mistake_entries"].size() == 7 and saved["mistakes"].size() == 3)
+	table.queue_free()
+	await process_frame
+
 func fresh_themes_flow(lang: String) -> void:
 	var history := "user://interaction-themes-" + lang + ".json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))

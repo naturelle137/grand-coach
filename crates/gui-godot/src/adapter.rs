@@ -15,9 +15,9 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use skat_app::{
-    AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, CoachResult,
+    AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CoachResult,
     Command, ComparisonRow, FocusAnswer, FocusCommand, GameRecording, LearningFileError,
-    LearningHistory, OpponentMove, PlayerId, PracticeComparison, PriorExposure,
+    LearningHistory, MistakeSession, OpponentMove, PlayerId, PracticeComparison, PriorExposure,
     REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd,
     RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult,
     RetrievalEvent, Session, SessionConfig, TrainingCommand, TrainingFixture, TrainingSession,
@@ -42,6 +42,8 @@ pub enum AdapterError {
     NoTraining,
     /// The training refused the command; it is unchanged.
     Training(skat_app::TrainingError),
+    /// The own-mistake drill refused the command; it is unchanged.
+    Mistake(skat_app::MistakeError),
     /// The catalogue or its learning history refused the operation.
     Learning(skat_app::LearningError),
     /// The learning history could not be saved.
@@ -157,6 +159,7 @@ pub struct Adapter {
     replaying: Option<Replaying>,
     replay_budget: Budget,
     training: Option<Training>,
+    mistakes: Option<MistakeSession>,
 }
 
 /// A focused counting training outside the game (D-71) and the learning
@@ -165,6 +168,14 @@ struct Training {
     session: TrainingSession,
     attempt: Option<AttemptId>,
     presented: Option<(TrainingFixture, u32)>,
+}
+
+/// A command of the own-mistake drill (#743).
+#[derive(Deserialize)]
+enum MistakeWireCommand {
+    Answer(Card),
+    Skip,
+    Next,
 }
 
 #[derive(Deserialize)]
@@ -386,6 +397,7 @@ impl Adapter {
             replaying: None,
             replay_budget: Budget::INTERACTIVE,
             training: None,
+            mistakes: None,
         })
     }
 
@@ -720,6 +732,62 @@ impl Adapter {
     /// Leaves the training; the history keeps its events.
     pub fn stop_training(&mut self) {
         self.training = None;
+        self.mistakes = None;
+    }
+
+    /// How many own weak card moments the history holds to drill (#743).
+    pub fn mistake_count(&self) -> usize {
+        MistakeSession::available(&self.learning.history)
+    }
+
+    /// Starts the own-mistake drill and records its first presentation before
+    /// display. Refused with `Learning(NoOwnMistakes)` without stored moments.
+    pub fn start_mistakes(&mut self) -> Result<(), AdapterError> {
+        let session =
+            MistakeSession::start(&mut self.learning.history).map_err(AdapterError::Learning)?;
+        self.save_focus()?;
+        self.training = None;
+        self.mistakes = Some(session);
+        Ok(())
+    }
+
+    /// Executes one drill command; the stored response is saved before it is
+    /// shown.
+    pub fn mistake_command_json(&mut self, json: &str) -> Result<(), AdapterError> {
+        let wire: MistakeWireCommand =
+            serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let session = self.mistakes.as_mut().ok_or(AdapterError::NoTraining)?;
+        let history = &mut self.learning.history;
+        match wire {
+            MistakeWireCommand::Answer(card) => session.answer(history, card),
+            MistakeWireCommand::Skip => session.skip(history),
+            MistakeWireCommand::Next => session.next(history),
+        }
+        .map_err(AdapterError::Mistake)?;
+        self.save_focus()
+    }
+
+    /// The drill's `MistakeView` as JSON; the better card is inside only once
+    /// the position is settled.
+    pub fn mistake_view_json(&self) -> Option<String> {
+        self.mistakes
+            .as_ref()
+            .map(|s| serde_json::to_string(&s.view()).expect("plain data serialises"))
+    }
+
+    /// Keeps the weak card moments the finished debrief reviews found
+    /// (#743). Idempotent; ordinary games only, never same-deal practice.
+    fn record_mistakes(&mut self) {
+        if self.practice.is_some() {
+            return;
+        }
+        let mut changed = false;
+        for moment in self.session.coach_mistakes() {
+            changed |= self.learning.history.record_mistake(&moment) == Ok(true);
+        }
+        if changed && let Some(path) = self.learning.target() {
+            let _ = self.learning.history.save_local(path);
+        }
     }
 
     /// The running training's `TrainingView` as JSON, if one runs.
@@ -1185,6 +1253,9 @@ impl Adapter {
         match self.session.finish_coach(done.result) {
             Ok(events) => {
                 self.record_learning(&events);
+                if done.review {
+                    self.record_mistakes();
+                }
                 Ok(Some(
                     serde_json::to_string(&events).expect("plain data serialises"),
                 ))

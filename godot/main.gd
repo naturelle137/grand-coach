@@ -42,6 +42,7 @@ var replay_index := 0
 var replay_total := 0
 var recording_save := false
 var training_active := false
+var mistakes_active := false  # the shown drill is the own-mistake drill (#743)
 var focus_active := false
 # Reserved learner validation (#54), a deliberate catalogue session.
 var validation_chooser := false
@@ -270,6 +271,7 @@ func _ready() -> void:
 		form.get_node("Prior").add_item("")
 	$TrainingWindow/Content/Topics/Trumpf.pressed.connect(_training_start.bind("TrumpfOutside"))
 	$TrainingWindow/Content/Topics/Voids.pressed.connect(_training_start.bind("ProvenVoids"))
+	$TrainingWindow/Content/MistakesEntry.pressed.connect(_mistakes_start)
 	$TrainingWindow/Content/Controls/Answer.pressed.connect(_training_answer)
 	$TrainingWindow/Content/Controls/Help.pressed.connect(_training_command.bind("Help"))
 	$TrainingWindow/Content/Controls/Skip.pressed.connect(_training_command.bind("Skip"))
@@ -307,6 +309,7 @@ func _ready() -> void:
 # seen from one seat. The running game waits unchanged.
 func _training_open() -> void:
 	focus_active = false
+	mistakes_active = false
 	validation_active = false
 	validation_open = false
 	validation_failed = false
@@ -319,6 +322,7 @@ func _training_open() -> void:
 func _training_choose() -> void:
 	app.stop_training()
 	focus_active = false
+	mistakes_active = false
 	validation_chooser = false
 	validation_active = false
 	validation_open = false
@@ -334,6 +338,7 @@ func _training_close() -> void:
 	validation_failed = false
 	validation_chooser = false
 	training_active = false
+	mistakes_active = false
 	app.stop_training()
 	$TrainingWindow.hide()
 	$TrainingWindow.exclusive = false  # a hidden exclusive window still blocks the replay's popup
@@ -355,6 +360,7 @@ func _training_error(result: String) -> bool:
 
 func _training_start(topic: String) -> void:
 	focus_active = false
+	mistakes_active = false
 	if not _training_error(app.start_training(JSON.stringify(topic), JSON.stringify("AnswerBeforeReveal"))):
 		_training_show()
 
@@ -401,13 +407,19 @@ func _training_show() -> void:
 	window.get_node("Content/Close").text = texts.tr_key("training-return")
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
-	var choosing := not focus_active and app.training_view() == ""
+	var choosing := not focus_active and not mistakes_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
 	window.get_node("Content/Topics").visible = choosing and not validating and not failed
 	window.get_node("Content/Families").visible = choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").visible = choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
+	var own := app.mistake_count()
+	var mistakes_entry: Button = window.get_node("Content/MistakesEntry")
+	mistakes_entry.visible = choosing and not validating and not failed
+	mistakes_entry.text = texts.tr_key("mistakes-entry", {"count": own})
+	mistakes_entry.disabled = own == 0
+	mistakes_entry.tooltip_text = texts.tr_key("mistakes-none") if own == 0 else ""
 	window.get_node("Content/ValidationChooser").visible = validating
 	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
 	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
@@ -429,7 +441,11 @@ func _training_show() -> void:
 	controls.get_node("Next").text = texts.tr_key("training-next")
 	for family in FOCUS_FAMILIES:
 		window.get_node("Content/Families/" + family).text = texts.tr_key(FOCUS_FAMILIES[family])
-	window.get_node("Content/FocusControls").visible = focus_active
+	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active
+	if mistakes_active:
+		controls.visible = false
+		_mistakes_show()
+		return
 	if validating:
 		window.get_node("Content/Controls").visible = false
 		window.get_node("Content/Scroll/Text").text = "\n".join([texts.tr_key("validation-title"), texts.tr_key("validation-intro"),
@@ -446,7 +462,8 @@ func _training_show() -> void:
 	var text := window.get_node("Content/Scroll/Text")
 	if not view is Dictionary:
 		text.text = "\n".join([texts.tr_key("training-isolation"), texts.tr_key("training-intro"),
-			texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"), texts.tr_key("training-practice-only")])
+			texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"), texts.tr_key("training-practice-only"),
+			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")])
 		return
 	var settled = view["feedback"] != null
 	controls.get_node("Answer").disabled = settled
@@ -500,7 +517,102 @@ func _training_show() -> void:
 	shown.append_array(_played_cards(view["current_trick"]))
 	_faces(window.get_node("Content/Scroll"), "Faces", shown)
 
+# "Meine Fehler" (#743): positions of the learner's own weaker card plays,
+# replayed from the exact stored permitted view.
+func _mistakes_start() -> void:
+	if _training_error(app.start_mistakes()):
+		return
+	mistakes_active = true
+	focus_active = false
+	_training_show()
+
+func _mistakes_command(command: Variant) -> void:
+	_training_error(app.mistake_command(JSON.stringify(command)))
+	_training_show()
+
+func _reason_text(reason: Variant) -> String:
+	var detail := texts.tr_key("coach-card-reason-unknown")
+	if reason is String:
+		var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
+			"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
+		if keys.has(reason):
+			detail = texts.tr_key(keys[reason])
+	elif reason is Dictionary:
+		if reason.has("GuardTen"):
+			detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+		elif reason.has("SaveAce"):
+			detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+		elif reason.has("CountPoints"):
+			detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+				"needed": int(reason["CountPoints"]["needed"])})
+	return detail
+
+func _mistakes_show() -> void:
+	var view: Dictionary = JSON.parse_string(app.mistake_view())
+	var pos: Dictionary = view["position"]
+	var feedback = view["feedback"]
+	var settled: bool = feedback != null
+	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(int(pos["hand"])))
+	var extra := $TrainingWindow/Content/FocusControls
+	for child in extra.get_children():
+		extra.remove_child(child)
+		child.queue_free()
+	if not settled:
+		for card in view["legal"]:
+			var button := Button.new()
+			button.name = "Card%d" % int(card)
+			button.text = _card(int(card))
+			button.pressed.connect(_mistakes_command.bind({"Answer": int(card)}))
+			extra.add_child(button)
+		var skip := Button.new()
+		skip.name = "Skip"
+		skip.text = texts.tr_key("quiz-skip")
+		skip.pressed.connect(_mistakes_command.bind("Skip"))
+		extra.add_child(skip)
+	else:
+		var next := Button.new()
+		next.name = "Next"
+		next.text = texts.tr_key("training-next")
+		next.pressed.connect(_mistakes_command.bind("Next"))
+		extra.add_child(next)
+	var seat := _seat_name(pos["seat"])
+	var declarer := _seat_name(pos["declarer"])
+	var contract: Dictionary = pos["contract"]
+	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
+	var lines: Array[String] = [
+		texts.tr_key("mistakes-banner", {"number": int(view["number"]), "count": int(view["count"])}),
+		texts.tr_key("training-isolation"),
+		texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}),
+		texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer})]
+	for trick in pos["tricks"]:
+		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
+		lines.append(_card_list(trick["cards"]))
+	var current: Dictionary = pos["current_trick"]
+	var played: Array = current["cards"].filter(func(card): return card != null)
+	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
+	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
+	if pos["own_skat"] == null:
+		lines.append(texts.tr_key("training-skat-unknown"))
+	else:
+		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
+	var tail := lines.slice(1)
+	lines = [lines[0]]
+	if not settled:
+		lines.append(texts.tr_key("mistakes-question"))
+	else:
+		lines.append(texts.tr_key("training-result"))
+		if feedback["given"] == null:
+			lines.append(texts.tr_key("mistakes-skipped"))
+		else:
+			lines.append(texts.tr_key("mistakes-correct" if feedback["correct"] else "mistakes-other", {"given": _card(int(feedback["given"])), "better": _card(int(feedback["better"]))}))
+		lines.append(texts.tr_key("mistakes-original", {"chosen": _card(int(feedback["chosen"])), "better": _card(int(feedback["better"]))}))
+		lines.append(_reason_text(feedback["reason"]))
+		lines.append(texts.tr_key("mistakes-limits"))
+	lines.append_array(tail)
+	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+
 func _focus_start(family: String) -> void:
+	mistakes_active = false
 	if not _training_error(app.start_focus(JSON.stringify(family))):
 		focus_active = true
 		_training_show()
@@ -3422,20 +3534,7 @@ func _card_review_lines(reviews: Array) -> Array[String]:
 			continue
 		var better: Dictionary = result["Better"]
 		var reason = better["reason"]
-		var detail := texts.tr_key("coach-card-reason-unknown")
-		if reason is String:
-			var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
-				"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
-			if keys.has(reason):
-				detail = texts.tr_key(keys[reason])
-		elif reason is Dictionary:
-			if reason.has("GuardTen"):
-				detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
-			elif reason.has("SaveAce"):
-				detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
-			elif reason.has("CountPoints"):
-				detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
-					"needed": int(reason["CountPoints"]["needed"])})
+		var detail := _reason_text(reason)
 		lines.append(texts.tr_key("coach-card-better", {"trick": trick, "chosen": chosen,
 			"best": _card(int(better["card"])), "reason": detail}))
 	return lines
