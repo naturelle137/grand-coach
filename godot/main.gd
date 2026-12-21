@@ -3200,6 +3200,19 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	var hints: Dictionary = advice[state]
 	var lines: Array[String] = [texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · "
 		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())]
+	if hints.get("null_advice") is Dictionary:
+		var recommendation: Dictionary = hints["null_advice"]
+		lines.append(texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
+		if recommendation.get("reason") != null:
+			lines.append(_card_reason(recommendation["reason"]))
+		elif recommendation["under"] != null:
+			lines.append(texts.tr_key("coach-null-under", {"card": _card(int(recommendation["under"]))}))
+		else:
+			lines.append(texts.tr_key("coach-card-reason-unknown"))
+		return lines
+	if hints.get("null_unclear", false):
+		lines.append(texts.tr_key("coach-null-unclear"))
+		return lines
 	if hints.get("discard_advice") is Dictionary:
 		lines.append_array(_discard_advice_lines(hints["discard_advice"]))
 		return lines
@@ -3421,24 +3434,37 @@ func _card_review_lines(reviews: Array) -> Array[String]:
 		if not result is Dictionary or not result.has("Better"):
 			continue
 		var better: Dictionary = result["Better"]
-		var reason = better["reason"]
-		var detail := texts.tr_key("coach-card-reason-unknown")
-		if reason is String:
-			var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
-				"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
-			if keys.has(reason):
-				detail = texts.tr_key(keys[reason])
-		elif reason is Dictionary:
-			if reason.has("GuardTen"):
-				detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
-			elif reason.has("SaveAce"):
-				detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
-			elif reason.has("CountPoints"):
-				detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
-					"needed": int(reason["CountPoints"]["needed"])})
+		var detail := _card_reason(better["reason"])
 		lines.append(texts.tr_key("coach-card-better", {"trick": trick, "chosen": chosen,
 			"best": _card(int(better["card"])), "reason": detail}))
 	return lines
+
+# Format supported model patterns for both review and requested advice.
+func _card_reason(reason: Variant) -> String:
+	var detail := texts.tr_key("coach-card-reason-unknown")
+	if reason is String:
+		var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
+			"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut", "NullPartner": "coach-card-null-partner"}
+		if keys.has(reason):
+			detail = texts.tr_key(keys[reason])
+	elif reason is Dictionary:
+		if reason.has("GuardTen"):
+			detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+		elif reason.has("SaveAce"):
+			detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+		elif reason.has("CountPoints"):
+			detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+				"needed": int(reason["CountPoints"]["needed"])})
+		elif reason.has("NullKeepGuard"):
+			detail = texts.tr_key("coach-card-null-guard", {"guard": _card(int(reason["NullKeepGuard"]["guard"])),
+				"high": _card(int(reason["NullKeepGuard"]["high"]))})
+		elif reason.has("NullShedHigh"):
+			detail = texts.tr_key("coach-card-null-shed", {"low": _card(int(reason["NullShedHigh"]["low"]))})
+		elif reason.has("NullLeadShort"):
+			detail = texts.tr_key("coach-card-null-short", {"count": int(reason["NullLeadShort"]["count"])})
+		elif reason.has("NullStayUnder"):
+			detail = texts.tr_key("coach-card-null-under", {"higher": _card(int(reason["NullStayUnder"]["higher"]))})
+	return detail
 
 # The model's judgement of the chosen option, unrated when there is none.
 func _chosen_line(review: Dictionary) -> String:
