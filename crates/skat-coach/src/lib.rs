@@ -35,6 +35,7 @@
 //! carries sampled outcomes and exact card facts.
 
 pub mod bidding;
+pub mod declaration;
 pub mod guided;
 pub mod lead;
 
