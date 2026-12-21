@@ -894,6 +894,13 @@ impl Session {
         self.coach.review_job()
     }
 
+    /// The weaker card plays of the finished reviews with a better card named
+    /// by the debrief, for the learning history (#743). Empty while the coach
+    /// is off, in God Mode and for plays whose debrief was unclear.
+    pub fn coach_mistakes(&self) -> Vec<crate::StoredMistake> {
+        self.coach.mistakes()
+    }
+
     /// The finished coach analysis of the human's current decision, with
     /// the full ranking. For tools and tests only: frontends show the
     /// [`crate::CoachView`], which never names the best option before the

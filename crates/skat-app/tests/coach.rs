@@ -905,6 +905,23 @@ fn debriefing_shows_teachable_moments_after_the_game() {
             _ => panic!("card reviews only"),
         })
     ));
+    // Every card comparison naming a better card is kept as a drillable
+    // moment with the view it was played from (#743), in game order.
+    let better: Vec<_> = cards
+        .iter()
+        .filter_map(|entry| match (entry.result, entry.context.action) {
+            (skat_app::coach_model::CardDebrief::Better { card, .. }, Action::Play(chosen)) => {
+                Some((chosen, card))
+            }
+            _ => None,
+        })
+        .collect();
+    let stored: Vec<_> = s
+        .coach_mistakes()
+        .into_iter()
+        .map(|m| (m.chosen, m.better))
+        .collect();
+    assert_eq!(stored, better);
     // Zero to three moments, each with a supported lesson of its own
     // concept, never forced, in game order.
     assert!(moments.len() <= 3);

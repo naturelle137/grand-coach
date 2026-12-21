@@ -587,6 +587,9 @@ pub(crate) struct Reviewed {
     pub(crate) review: MoveReview,
     pub(crate) context: Box<DecisionContext>,
     pub(crate) card_debrief: Option<CardDebrief>,
+    /// The permitted view of a card decision, kept only for the own-mistake
+    /// drill (#743).
+    pub(crate) view: Option<Box<PlayerView>>,
 }
 
 /// Coach state of a session.
@@ -793,7 +796,7 @@ impl CoachState {
         }
         match self.result(key).map(|r| r.outcome.clone()) {
             Some(Ok(e)) => {
-                if let Some((note, lesson)) = self.store_review(key, &e, context, None) {
+                if let Some((note, lesson)) = self.store_review(key, &e, context, None, None) {
                     last.note = Some(note);
                     last.lesson = lesson;
                 }
@@ -819,6 +822,7 @@ impl CoachState {
         e: &Explanation,
         context: Box<DecisionContext>,
         card_debrief: Option<CardDebrief>,
+        view: Option<Box<PlayerView>>,
     ) -> Option<(Note, Option<LessonContent>)> {
         let r = review(e, context.action)?;
         let lesson = r.lesson_for(self.settings.focus).map(|t| t.content.clone());
@@ -828,6 +832,7 @@ impl CoachState {
             review: r,
             context,
             card_debrief,
+            view,
         });
         Some(out)
     }
@@ -907,7 +912,7 @@ impl CoachState {
             }
             Ok(e) => {
                 let q = self.queue.remove(i);
-                self.store_review(q.key, e, q.context, result.card_debrief)
+                self.store_review(q.key, e, q.context, result.card_debrief, Some(q.view))
                     .unwrap_or((Note::Uncertain, None))
             }
         };
@@ -918,6 +923,30 @@ impl CoachState {
             last.lesson = lesson;
         }
         true
+    }
+
+    /// The weaker card plays of this game the debrief found a better card for,
+    /// each with the permitted view it was played from (#743), in game order.
+    pub(crate) fn mistakes(&self) -> Vec<crate::StoredMistake> {
+        let mut found: Vec<(usize, crate::StoredMistake)> = self
+            .reviews
+            .iter()
+            .filter_map(|r| {
+                let Some(CardDebrief::Better { card, reason }) = r.card_debrief else {
+                    return None;
+                };
+                let Action::Play(chosen) = r.context.action else {
+                    return None;
+                };
+                let view = r.view.as_deref()?;
+                Some((
+                    r.key.actions,
+                    crate::StoredMistake::new(view, chosen, card, reason)?,
+                ))
+            })
+            .collect();
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, m)| m).collect()
     }
 
     /// The debriefing of a finished game.
