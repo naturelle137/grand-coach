@@ -21,7 +21,7 @@ use `skat-app` route/fixture tests, `gui-godot` adapter tests and
 declarer's own first lead of a Farbspiel (Hand or pickup, Ouvert included) with at
 least two legal cards, the guided dialogue is not offered (`StartGuided` returns
 `AppError::GuidedUnavailable`) and the learner can instead request a
-[concrete recommendation](coach.md#requested-opening-lead-recommendation-720)
+[concrete recommendation](coach.md#requested-card-recommendation-720-744)
 from the shared analysis. The Farbspiel `DrawTrumpf`, `LeadMaster` and lead
 fallback sections below therefore describe only later declarer leads, defender
 leads and Grand/Null in the app; the `skat-coach` lesson function still builds
