@@ -379,6 +379,50 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Own weak card moments available to drill (#743).
+    #[func]
+    fn mistake_count(&self) -> i64 {
+        self.adapter
+            .as_ref()
+            .map_or(0, |a| a.mistake_count() as i64)
+    }
+
+    /// Starts the own-mistake drill. Returns `""` on success, else an error JSON.
+    #[func]
+    fn start_mistakes(&mut self) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_mistakes()
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// Executes a drill command (`{"Answer": card}`, `"Skip"`, `"Next"`).
+    #[func]
+    fn mistake_command(&mut self, command: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .mistake_command_json(&command.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// The current drill view, or `""`.
+    #[func]
+    fn mistake_view(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .and_then(Adapter::mistake_view_json)
+            .map(|v| GString::from(v.as_str()))
+            .unwrap_or_default()
+    }
+
     /// Leaves the training.
     #[func]
     fn stop_training(&mut self) {

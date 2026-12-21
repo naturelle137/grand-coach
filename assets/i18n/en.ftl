@@ -1695,6 +1695,17 @@ coach-card-cut = In many model lines it trumps the side suit.
 coach-card-guard = In many model lines it keeps the guard for your { $card }.
 coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
 coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.
+
+mistakes-entry = My mistakes ({ $count })
+mistakes-none = No own positions yet. After a game with the coach on and a finished debriefing, cards for which a better card was found appear here.
+mistakes-intro = My mistakes: replay positions from your own games where the debriefing found a better card than the one you played. You are asked for a card first; the better card and the reason follow.
+mistakes-banner = My mistakes – position { $number } of { $count }
+mistakes-question = Which card do you play here? Choose one of the legal cards below.
+mistakes-skipped = You asked for the answer without choosing a card.
+mistakes-correct = You chose { $given }, the card the debriefing preferred.
+mistakes-other = You chose { $given }. The debriefing preferred { $better }.
+mistakes-original = In the game you played { $chosen }; the model prefers { $better } over it.
+mistakes-limits = This counts what you answered here. It is a model comparison with the card you played then, not proof that no other card is as good.
 coach-card-null-guard = In many model lines this keeps your { $guard } as a guard for your { $high }.
 coach-card-null-shed = In many model lines you shed the higher card and keep your { $low }.
 coach-card-null-partner = In many model lines your partner wins this trick and the declarer wins a later trick.

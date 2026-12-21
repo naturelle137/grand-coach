@@ -905,7 +905,8 @@ Trumpf-range themes; format 17 for the Null overtaking, partner overtaking,
 Augen-balance, next-lead and Drücken themes; format 19 for the Null defender,
 Null exposure, trick-news and follow-suit themes; format 20 for public reading,
 trick safety and partner lead; format 30 for remaining Trumpf and proven voids;
-format 32 for hand structure and game value; older files migrate unchanged, and
+format 32 for hand structure and game value; format 33 adds the own-mistake
+drill's lists ([below](#my-mistakes-drill-from-stored-card-moments-743)); older files migrate unchanged, and
 format-15 entries without a family are side Ass). Each
 `FreshEntry` holds the `FreshSource` (family, seed, trump suit,
 `practice_deals::FRESH_REVISION`) and the catalogue's entry shape (question,
@@ -1150,3 +1151,37 @@ same position; answer, seed and hidden cards are not stored. Tests compare the
 answers over fixed seeds with `skat_analysis` counting and with a plain-code
 count from the public tricks. The catalogue is unchanged; the app offers both
 (see [fresh sessions](#fresh-practice-sessions-587-642-653-654-655)).
+
+## My mistakes: drill from stored card moments (#743)
+
+"Meine Fehler" in the training window replays the learner's own weaker card
+plays. It is not a registry family: the catalogue's cases and generators are
+fixed, reproducible positions, while this drill's positions are the learner's
+own games. It lives in `training/mistakes.rs` beside the catalogue sessions.
+
+- **Stored moment (format 33).** When the card debrief (#724, see
+  [card debrief](coach.md#card-debrief-724)) names a better card, the adapter
+  stores a `StoredMistake` in the history's `mistakes` list: the player's
+  permitted `PlayerView` before the card (no other hand, no unseen Skat), the
+  card played, the better card and the supported reason or none. Unclear
+  comparisons, God Mode and same-deal practice store nothing. The id is a
+  fingerprint of view and cards, so recording again changes nothing; at most
+  `MAX_STORED_MISTAKES` (200) are kept, oldest dropped. Loading refuses a
+  moment that is not the own seat's card turn, whose two cards are not both
+  legal and different, or whose id does not match.
+- **Entry.** The entry shows the count of stored positions only, no mastery
+  claim, and is disabled with a line saying how positions arise when there are
+  none.
+- **Drill.** `MistakeSession` presents the exact stored view and the legal
+  cards, with neither card named. Answering (or skipping) reveals the played
+  card, the better card and the detector reason in the debrief's wording. A
+  card other than the better one is not called wrong beyond that; the model
+  compared only the better card with the one played.
+- **Responses.** Each presentation is one `Training` attempt; its
+  `MistakeEntry` rows (`Presented`, then `Answer { given, better, correct }`
+  or `Skipped`) sit in `mistake_entries`, apart from catalogue and fresh
+  entries, so they never count as catalogue exposure or as unseen transfer.
+  They count what was answered; nothing here measures mastery.
+
+The Godot interaction test loads `godot/tests/fixtures/own-mistakes-history.json`
+(three moments; a Rust test keeps it equal to the generated history).
