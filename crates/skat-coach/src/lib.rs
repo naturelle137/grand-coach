@@ -784,11 +784,23 @@ pub struct OptionFigures {
     pub estimate: Option<Estimate>,
 }
 
-/// What the coach shows before the move: the revealed stages only. It
-/// never ranks or labels the options (D-49).
+/// What the coach shows before the move. Automatic stages do not rank
+/// options; explicitly requested Null or discard advice can name a choice.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Hints {
+    /// Explicitly requested Null card advice, if available.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub null_advice: Option<NullAdvice>,
+    /// The requested Null comparison could not identify a reliable card.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "std::ops::Not::not")
+    )]
+    pub null_unclear: bool,
     /// Recommendation for an explicitly requested discard decision.
     #[cfg_attr(
         feature = "serde",
@@ -874,6 +886,8 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
             .collect()
     });
     Hints {
+        null_advice: None,
+        null_unclear: false,
         discard_advice: e.discard_advice.clone(),
         stage,
         decision: e.decision,
@@ -891,6 +905,66 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
         concept: shown.map(|t| t.concept),
         compare_question: stage >= Stage::Situation,
     }
+}
+
+/// A sampled Null recommendation and a fact visible at the decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct NullAdvice {
+    /// Recommended legal card.
+    pub card: Card,
+    /// A visible higher card already on the table, if the recommendation stays under it.
+    pub under: Option<Card>,
+    /// A supported pattern from paired model continuations, if available.
+    pub reason: Option<skat_analysis::debrief::Reason>,
+}
+
+/// Form requested advice only from a completed permitted-view comparison.
+pub fn null_advice(view: &PlayerView, e: &Explanation) -> Option<NullAdvice> {
+    if view.contract?.game != GameType::Null
+        || e.status != Status::Complete
+        || e.basis.known
+        || e.basis.finished != e.basis.planned
+        || (!e.basis.enumerated && e.basis.effective_samples < 20.0)
+        || e.verdict != Verdict::Clear
+    {
+        return None;
+    }
+    let Action::Play(card) = e.best()?.action else {
+        return None;
+    };
+    if !view.legal_actions.contains(&Action::Play(card)) {
+        return None;
+    }
+    let under = view
+        .current_trick
+        .led()
+        .filter(|_| view.declarer == Some(view.seat))
+        .and_then(|led| {
+            view.current_trick
+                .cards
+                .iter()
+                .flatten()
+                .copied()
+                .filter(|&seen| {
+                    seen.suit() == led.suit()
+                        && !GameType::Null.beats(card, seen, led)
+                        && card.suit() == led.suit()
+                        && card != seen
+                })
+                .reduce(|best, seen| {
+                    if GameType::Null.beats(seen, best, led) {
+                        seen
+                    } else {
+                        best
+                    }
+                })
+        });
+    Some(NullAdvice {
+        card,
+        under,
+        reason: None,
+    })
 }
 
 /// The short note on an own move right after it (D-49).

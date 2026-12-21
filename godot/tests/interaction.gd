@@ -2858,6 +2858,19 @@ func coach_text_flow(lang: String) -> void:
 	card_reviews[0]["result"] = "Unclear"
 	table._show_coach_text(view)
 	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-card-unclear", {"trick": 1, "chosen": table._card(0)})))
+	card_reviews[0]["result"] = {"Better": {"card": 9, "reason": {"NullKeepGuard": {"guard": 0, "high": 1}}}}
+	table._show_coach_text(view)
+	card_text = table.get_node("%CoachNote").text
+	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(1)) and card_text.contains(table._card(9)))
+	assert(card_text.contains(t.tr_key("coach-card-null-guard", {"guard": table._card(0), "high": table._card(1)})))
+	hints["null_advice"] = {"card": 9, "under": null, "reason": {"NullShedHigh": {"low": 0}}}
+	var null_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(null_text.contains(table._card(9)) and null_text.contains(table._card(0)))
+	assert(null_text.contains(t.tr_key("coach-card-null-shed", {"low": table._card(0)})))
+	hints.erase("null_advice")
+	hints["null_unclear"] = true
+	assert("\n".join(table._advice_lines(view, {"Ready": hints})).contains(t.tr_key("coach-null-unclear")))
+	hints.erase("null_unclear")
 	view["coach"].erase("card_reviews")
 	# Live: ask for hints at a human decision; the help button follows the
 	# stage and the advice arrives from the worker.

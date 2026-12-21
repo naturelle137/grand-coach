@@ -42,6 +42,11 @@ checked tactical patterns; the sampled hands and cards do not leave the
 simulation. If either continuation is incomplete, the comparison is refused.
 Equal-valued continuations need not have the same intermediate tricks. Their
 pattern frequencies are model evidence rather than a unique causal proof.
+Null compares whether the declarer takes any trick, rather than Augen. Its
+patterns check staying below a public lead, retaining a lower guard, shedding
+a higher card, staying below a partner and leading a provably short suit. The
+short-suit bound uses only revealed cards or cards still possible from the
+permitted view; it does not identify a hidden holder.
 See [card debrief](coach.md#card-debrief-724) for thresholds and limits.
 
 ## Shared deterministic rule path (#131)

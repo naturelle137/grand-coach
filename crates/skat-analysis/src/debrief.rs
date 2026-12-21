@@ -17,6 +17,30 @@ use crate::{Budget, Cancel, Interrupted, Meter};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Reason {
+    /// Staying under an already visible card avoids taking this trick.
+    NullStayUnder {
+        /// A higher card already on the table.
+        higher: Card,
+    },
+    /// A lower own card is retained as a guard for a higher one.
+    NullKeepGuard {
+        /// The lower card retained.
+        guard: Card,
+        /// The higher own card protected by it.
+        high: Card,
+    },
+    /// A higher own card is played while a lower own card remains.
+    NullShedHigh {
+        /// The lower card retained.
+        low: Card,
+    },
+    /// The partner wins the current trick instead of the declarer.
+    NullPartner,
+    /// A lead attacks a suit whose remaining length is bounded by the view.
+    NullLeadShort {
+        /// Maximum possible cards in that suit in the declarer's hand.
+        count: u8,
+    },
     /// A Trumpf play gains the divergent trick.
     DrawTrump,
     /// Keeping a Trumpf instead gains the divergent trick.
@@ -63,6 +87,8 @@ pub struct PatternInput<'a> {
     pub alternative: Card,
     /// Led card already visible at the decision, if any.
     pub led: Option<Card>,
+    /// Cards the declarer can still hold, bounded by the permitted view.
+    pub declarer_possible: Option<CardSet>,
     /// Points already won by the deciding side, including only a known Skat.
     pub known_points: u8,
     /// Hypothetical continuations after the two cards.
@@ -74,12 +100,11 @@ pub struct PatternInput<'a> {
 /// Returns a checkable pattern when the alternative gains the first differing
 /// trick. A single witness does not prove a strategy or hidden ownership.
 pub fn detect_pattern(p: &PatternInput<'_>) -> Option<Reason> {
-    if p.game == GameType::Null
-        || p.chosen == p.alternative
-        || !p.own.contains(p.chosen)
-        || !p.own.contains(p.alternative)
-    {
+    if p.chosen == p.alternative || !p.own.contains(p.chosen) || !p.own.contains(p.alternative) {
         return None;
+    }
+    if p.game == GameType::Null {
+        return detect_null(p);
     }
     let ours = |winner: Seat| (winner == p.declarer) == (p.seat == p.declarer);
     let (index, chosen, alternative) = p
@@ -202,6 +227,99 @@ pub fn detect_pattern(p: &PatternInput<'_>) -> Option<Reason> {
                 target,
                 needed: target.saturating_sub(base),
             });
+        }
+    }
+    None
+}
+
+fn detect_null(p: &PatternInput<'_>) -> Option<Reason> {
+    // Null ends immediately when the declarer wins a trick. A shorter
+    // continuation is therefore meaningful; comparing Augen is not.
+    let chosen_loses = p.chosen_line.iter().any(|t| t.winner == p.declarer);
+    let alternative_loses = p.alternative_line.iter().any(|t| t.winner == p.declarer);
+    let improves = if p.seat == p.declarer {
+        chosen_loses && !alternative_loses
+    } else {
+        !chosen_loses && alternative_loses
+    };
+    if !improves {
+        return None;
+    }
+    if p.seat == p.declarer {
+        if let Some(led) = p.led
+            && p.chosen_line.first().is_some_and(|t| t.winner == p.seat)
+            && p.alternative_line
+                .first()
+                .is_some_and(|t| t.winner != p.seat)
+            && p.chosen.suit() == led.suit()
+            && p.alternative.suit() == led.suit()
+            && p.game.beats(p.chosen, led, led)
+            && p.game.beats(led, p.alternative, led)
+        {
+            return Some(Reason::NullStayUnder { higher: led });
+        }
+        if p.chosen.suit() != p.alternative.suit() {
+            if let Some(high) =
+                p.own.into_iter().find(|&card| {
+                    card.suit() == p.chosen.suit()
+                        && p.game.beats(card, p.chosen, p.chosen)
+                        && p.chosen_line.iter().any(|trick| {
+                            trick.winner == p.seat
+                                && trick.cards.iter().enumerate().any(|(i, &played)| {
+                                    trick.seat_of(i) == p.seat && played == card
+                                })
+                        })
+                        && p.alternative_line.iter().enumerate().any(|(index, trick)| {
+                            trick.winner != p.seat
+                                && trick.cards.iter().enumerate().any(|(i, &played)| {
+                                    trick.seat_of(i) == p.seat && played == card
+                                })
+                                && p.alternative_line.iter().skip(index + 1).any(|later| {
+                                    later.cards.iter().enumerate().any(|(i, &played)| {
+                                        later.seat_of(i) == p.seat && played == p.chosen
+                                    })
+                                })
+                        })
+                })
+            {
+                return Some(Reason::NullKeepGuard {
+                    guard: p.chosen,
+                    high,
+                });
+            }
+        } else if p.game.beats(p.alternative, p.chosen, p.chosen) {
+            return Some(Reason::NullShedHigh { low: p.chosen });
+        }
+    } else if let Some(first) = p.alternative_line.first() {
+        if p.led.is_none() {
+            if let Some(hand) = p.declarer_possible {
+                let count = hand
+                    .into_iter()
+                    .filter(|c| c.suit() == p.alternative.suit())
+                    .count();
+                if (1..=2).contains(&count) && p.chosen.suit() != p.alternative.suit() {
+                    return Some(Reason::NullLeadShort { count: count as u8 });
+                }
+            }
+        } else {
+            let played_before = (p.seat.index() + 3 - first.leader.index()) % 3;
+            if played_before > 0 {
+                let led = first.cards[0];
+                let mut winner = 0;
+                for i in 1..played_before {
+                    if p.game.beats(first.cards[i], first.cards[winner], led) {
+                        winner = i;
+                    }
+                }
+                let partner = first.seat_of(winner);
+                if partner != p.seat
+                    && partner != p.declarer
+                    && first.winner == partner
+                    && !p.game.beats(p.alternative, first.cards[winner], led)
+                {
+                    return Some(Reason::NullPartner);
+                }
+            }
         }
     }
     None
@@ -343,6 +461,15 @@ pub fn sampled_divergences(
             } else {
                 0
             };
+        let public_cards: CardSet = view
+            .tricks
+            .iter()
+            .flat_map(|t| t.cards)
+            .chain(view.current_trick.cards.iter().flatten().copied())
+            .collect();
+        let declarer_possible = view.declarer_cards.unwrap_or_else(|| {
+            CardSet::ALL - view.hand - public_cards - view.own_skat.unwrap_or(CardSet::EMPTY)
+        });
         let pattern = detect_pattern(&PatternInput {
             game: contract.game,
             seat: view.seat,
@@ -351,6 +478,7 @@ pub fn sampled_divergences(
             chosen,
             alternative,
             led: view.current_trick.led(),
+            declarer_possible: Some(declarer_possible),
             known_points,
             chosen_line: &chosen_line,
             alternative_line: &alternative_line,
