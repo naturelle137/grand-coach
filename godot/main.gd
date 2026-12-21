@@ -2090,7 +2090,9 @@ func _coerce_rookie() -> void:
 	for i in range(2):
 		if levels[i] == "Rookie":
 			levels[i] = "Easy"
-			%Opponents.get_child(i).select(LEVELS.find("Easy"))
+			var selector: OptionButton = %Opponents.get_child(i)
+			if selector.item_count > LEVELS.find("Easy"):
+				selector.select(LEVELS.find("Easy"))
 			_save_setting("game", "level_%d" % i, "Easy")
 
 func _level_changed(index: int, player: int) -> void:
@@ -2733,6 +2735,15 @@ func _fit() -> void:
 	var count := maxi(cards.size(), 1)
 	var natural := MIN_CARD if size.x < 700 else (64.0 if compact else 80.0)
 	_size_cards(cards, clampf(floorf((width - (count - 1) * 4) / count), MIN_CARD, natural))
+	# At the smallest logical width the text alternatives for playing cards
+	# otherwise occupy several rows below the window. Their physical font is
+	# still at least 15 px at the offered 150% display scale.
+	for button in %Actions.get_children():
+		if button is Button:
+			if size.x < 700:
+				button.add_theme_font_size_override("font_size", 10)
+			else:
+				button.remove_theme_font_size_override("font_size")
 	# Keep the trick visible while the centre details scroll on small screens.
 	if %Trick.get_parent() != %Centre:
 		%Trick.reparent(%Centre, false)
@@ -3038,6 +3049,9 @@ func _show_coach_text(view: Dictionary) -> void:
 		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
 	note_lines.append_array(_card_review_lines(card_reviews))
+	if coach.get("discard_review") is Dictionary:
+		note_lines.append(texts.tr_key("coach-discard-review"))
+		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
@@ -3133,6 +3147,9 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	var hints: Dictionary = advice[state]
 	var lines: Array[String] = [texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · "
 		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())]
+	if hints.get("discard_advice") is Dictionary:
+		lines.append_array(_discard_advice_lines(hints["discard_advice"]))
+		return lines
 	lines.append(_objective_line(hints["role"], hints["objective"]))
 	if state == "Provisional":
 		lines.append(texts.tr_key("coach-provisional"))
@@ -3177,6 +3194,38 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
+
+func _discard_advice_lines(advice: Dictionary) -> Array[String]:
+	var best: Dictionary = advice["best"]
+	var lines: Array[String] = [texts.tr_key("coach-discard-recommend", {"cards": _mask_cards(int(best["cards"])), "game": _discard_game(best)})]
+	var reasons: Array = best["reasons"]
+	if not reasons.is_empty():
+		var reason: Dictionary = reasons[0]
+		var kind: String = reason.keys()[0]
+		var data: Dictionary = reason[kind]
+		match kind:
+			"Void":
+				lines.append(texts.tr_key("coach-discard-void", {"suit": texts.tr_key("suit-" + str(data["suit"]).to_lower())}))
+			"SecuredPoints":
+				lines.append(texts.tr_key("coach-discard-points", {"points": int(data["points"])}))
+			"GuardedTen":
+				lines.append(texts.tr_key("coach-discard-guard", {"ten": _card(int(data["ten"])), "guard": _card(int(data["guard"]))}))
+			"LooseTen":
+				lines.append(texts.tr_key("coach-discard-loose-ten", {"ten": _card(int(data["ten"]))}))
+			"KeptTrumps":
+				lines.append(texts.tr_key("coach-discard-trumps", {"count": int(data["count"])}))
+			"NullHigher":
+				lines.append(texts.tr_key("coach-discard-null", {"card": _card(int(data["card"])), "lower": _card(int(data["lower"]))}))
+	else:
+		lines.append(texts.tr_key("coach-discard-no-reason"))
+	if advice["alternative"] is Dictionary:
+		var other: Dictionary = advice["alternative"]
+		lines.append(texts.tr_key("coach-discard-close", {"cards": _mask_cards(int(other["cards"])), "game": _discard_game(other)}))
+	lines.append(texts.tr_key("coach-discard-model", {"count": int(advice["samples"])}))
+	return lines
+
+func _discard_game(candidate: Dictionary) -> String:
+	return texts.tr_key("game-null-ouvert") if candidate.get("ouvert", false) else _game_name(candidate["game"])
 
 func _objective_line(role: String, objective: Variant) -> String:
 	var defender := role == "Defender"

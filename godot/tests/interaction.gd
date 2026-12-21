@@ -286,6 +286,8 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		var bounds: Rect2 = control.get_global_rect()
 		assert(control.is_visible_in_tree() and bounds.size.x >= 20 and bounds.size.y >= 20, context)
 		assert(screen.encloses(bounds), "%s: %s %s outside %s" % [context, control.name, bounds, screen])
+		if control is Button:
+			assert(control.get_theme_font_size("font_size") * entry[2] >= 15, context + ": action font too small")
 	# Nothing covers the hand or the actions: they are no part of a scrolled box.
 	var node: Node = area
 	while node != table:
@@ -2429,6 +2431,36 @@ func live_discard_flow(lang: String) -> void:
 		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
 	assert(view["phase"] == "Druecken" and view["hand"].size() == 12)
 	table._show()
+	# Ask through the actual app path and wait for the worker result. The
+	# twelve-card hand remains untouched while the recommendation is shown.
+	var before_hand: Array = view["hand"].duplicate()
+	table._act("RequestAdvice")
+	deadline = Time.get_ticks_msec() + 120000
+	var advice = null
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		var shown_advice = view["coach"]["advice"]
+		if shown_advice is Dictionary and (shown_advice.has("Ready") or shown_advice.has("Provisional")):
+			var hints: Dictionary = shown_advice.values()[0]
+			if hints.get("discard_advice") is Dictionary:
+				advice = hints["discard_advice"]
+				break
+	assert(advice is Dictionary, "discard advice did not arrive")
+	assert(view["hand"] == before_hand and view["phase"] == "Druecken")
+	var suggestion: Dictionary = advice["best"]
+	var coach_text: String = table.get_node("%CoachAdvice").text
+	assert(coach_text.contains(table._mask_cards(int(suggestion["cards"]))))
+	assert(coach_text.contains(table._discard_game(suggestion)))
+	for entry_size in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry_size, "discard advice %s %s" % [lang, entry_size])
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	await scroll_to(table.get_node("%CoachAdvice"))
+	if OS.has_environment("GODOT_DISCARD_SCREENSHOTS"):
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
 	var start: Button = entry.get_node("Discard")
 	assert(entry.visible and start.visible and entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
 	assert(start.text == texts.tr_key("godot-live-discard-start"))

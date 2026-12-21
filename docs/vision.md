@@ -13,7 +13,8 @@ From Reizen and Drücken through the last trick, the coach should help the
 player find the question an experienced player would ask here. The question
 changes with the contract, the role, who still has to play and what the player
 has seen. A hint draws attention to one relevant detail and leaves the choice
-to the player. After the move, the coach can revisit the position, compare
+to the player. After taking the Skat, a requested recommendation names two
+cards, a game and an observable card fact. After the move, the coach can revisit the position, compare
 alternatives and explain when a familiar Skat tactic works or fails.
 A defender might give up the lead so their partner can lead through the
 declarer on the next trick. Seeing that opportunity takes an understanding

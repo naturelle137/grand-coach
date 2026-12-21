@@ -10,7 +10,8 @@
 //! options in it, like Mephisto (D-62). Like opponent moves,
 //! the analysis runs wherever the frontend wants ([`CoachJob::run`]); the
 //! result is accepted only for the position it was computed for. Before
-//! the move the view carries only [`Hints`], never the ranking (D-49).
+//! the move the view carries [`Hints`]; discard advice is revealed only
+//! after an explicit request (D-49).
 
 use std::sync::{Arc, OnceLock};
 
@@ -438,6 +439,9 @@ pub struct CardReview {
 /// The coach's part of the table view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CoachView {
+    /// A weaker discard and the sampled alternative, once the game ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discard_review: Option<skat_coach::DiscardAdvice>,
     /// Current settings.
     pub settings: CoachSettings,
     /// The help action ([`crate::Command::RequestAdvice`]) is possible.
@@ -470,6 +474,7 @@ impl CoachView {
     /// hint, note or debriefing can reveal the answer (D-64).
     pub(crate) fn withheld(settings: CoachSettings) -> CoachView {
         CoachView {
+            discard_review: None,
             settings,
             help_available: false,
             skippable: false,
@@ -643,6 +648,15 @@ impl CoachState {
 
     /// The stage a request at `key` reveals next.
     pub(crate) fn next_stage(&self, key: DecisionKey) -> Option<Stage> {
+        if self
+            .explanation(key)
+            .is_some_and(|e| e.discard_advice.is_some())
+            && !self
+                .requested
+                .is_some_and(|(requested, _)| requested == key)
+        {
+            return Some(self.shown(key).unwrap_or(Stage::Considerations));
+        }
         match self.shown(key) {
             None => Some(Stage::Considerations),
             Some(s) => s.next().filter(|n| *n <= self.top_stage()),
@@ -888,6 +902,13 @@ impl CoachState {
     pub(crate) fn view(&self, key: Option<DecisionKey>, game_over: bool) -> CoachView {
         let on = self.settings.level != CoachLevel::Off;
         let mut view = CoachView {
+            discard_review: (on && game_over)
+                .then(|| {
+                    self.reviews
+                        .iter()
+                        .find_map(|r| r.review.discard_advice.clone())
+                })
+                .flatten(),
             settings: self.settings,
             help_available: false,
             skippable: false,
@@ -951,6 +972,17 @@ impl CoachState {
                 Some(Err(reason)) => Advice::Unavailable(*reason),
             },
         };
+        // Automatic staged hints keep the recommendation hidden until the
+        // player explicitly asks for advice at this decision.
+        if !self
+            .requested
+            .is_some_and(|(requested, _)| requested == key)
+        {
+            match &mut view.advice {
+                Advice::Ready(hints) | Advice::Provisional(hints) => hints.discard_advice = None,
+                _ => {}
+            }
+        }
         view.help_available = on;
         view.skippable = on && view.advice != Advice::None;
         view.next_stage = self.next_stage(key).filter(|_| on);

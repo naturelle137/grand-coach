@@ -11,8 +11,9 @@
 //! documented thresholds below (`docs/coach.md`, D-48). It returns no
 //! texts; frontends translate the structure.
 //!
-//! No telling ahead (D-49): before the move a frontend shows only
-//! [`Hints`], revealed stage by stage and never naming the best option.
+//! Before the move a frontend shows [`Hints`] stage by stage (D-49).
+//! An explicit request at Drücken can reveal sampled discard advice;
+//! automatic hints conceal it.
 //! Only the explicitly entered [`guided`] dialogue may reveal its shared
 //! Easy rule card after an attempt or deliberate reveal (D-49);
 //! after the move [`review`] judges the chosen action, and at the end of
@@ -30,11 +31,13 @@
 //! or the exact mechanisms of the chosen card, to the frontend as plain
 //! data. Before card play these are the own hand structure and the legal
 //! game values ([`LessonContent::HandStructure`],
-//! [`LessonContent::GameValue`]), never a preferred bid, game or discard.
+//! [`LessonContent::GameValue`]). Requested discard advice separately
+//! carries sampled outcomes and exact card facts.
 
 pub mod bidding;
 pub mod guided;
 
+use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
 use skat_analysis::sampling::World;
 use skat_analysis::{Budget, Cancel, analyze, analyze_known, utility};
@@ -60,6 +63,50 @@ pub use skat_core::Follow;
 /// Differences up to this many Seeger-Fabian points count as equal
 /// (double-dummy values resolve scoring classes, so options often tie).
 pub const TIE_POINTS: f64 = 1.0;
+
+/// Sampled pair/game outcomes within this many Seeger-Fabian points are
+/// presented as close, not as a clear preference.
+pub const DISCARD_CLOSE_POINTS: f64 = 5.0;
+
+/// Requested discard recommendation and its paired-sample alternative.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DiscardAdvice {
+    /// Highest scoring pair and plain game.
+    pub best: DiscardCandidate,
+    /// A different pair or game within the stated threshold.
+    pub alternative: Option<DiscardCandidate>,
+    /// Highest game outcome for each pair, used after the choice.
+    pub pairs: Vec<(skat_core::CardSet, f64)>,
+    /// Number of sampled hidden distributions.
+    pub samples: u32,
+}
+
+fn discard_advice(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Option<DiscardAdvice> {
+    let ranked = rank_discards(view, budget.samples, seed, cancel)?;
+    let best = ranked.first()?.clone();
+    let alternative = ranked
+        .get(1)
+        .filter(|c| best.mean - c.mean <= DISCARD_CLOSE_POINTS)
+        .cloned();
+    let mut pairs = Vec::new();
+    for candidate in &ranked {
+        if !pairs.iter().any(|(cards, _)| *cards == candidate.cards) {
+            pairs.push((candidate.cards, candidate.mean));
+        }
+    }
+    Some(DiscardAdvice {
+        best,
+        alternative,
+        pairs,
+        samples: budget.samples,
+    })
+}
 
 /// An option is weak, worth a warning, when it is expected to cost at
 /// least this many Seeger-Fabian points against the best option, and more
@@ -401,6 +448,12 @@ pub struct Basis {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Explanation {
+    /// Sampled discard and game advice, only for the pickup decision.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub discard_advice: Option<DiscardAdvice>,
     /// The deciding seat.
     pub seat: Seat,
     /// The kind of decision.
@@ -736,6 +789,12 @@ pub struct OptionFigures {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Hints {
+    /// Recommendation for an explicitly requested discard decision.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub discard_advice: Option<DiscardAdvice>,
     /// The revealed stage.
     pub stage: Stage,
     /// The kind of decision.
@@ -815,6 +874,7 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
             .collect()
     });
     Hints {
+        discard_advice: e.discard_advice.clone(),
         stage,
         decision: e.decision,
         role: e.role,
@@ -909,6 +969,12 @@ pub fn card_debrief(
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MoveReview {
+    /// The sampled recommendation when the chosen discard was weaker.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub discard_advice: Option<DiscardAdvice>,
     /// The kind of decision.
     pub decision: Decision,
     /// The seat's role.
@@ -992,6 +1058,18 @@ pub fn review(e: &Explanation, chosen: Action) -> Option<MoveReview> {
         .max_by(|a, b| a.gap.total_cmp(&b.gap))
         .cloned();
     Some(MoveReview {
+        discard_advice: e
+            .discard_advice
+            .as_ref()
+            .filter(|advice| match chosen.action {
+                Action::Discard(cards) => advice
+                    .pairs
+                    .iter()
+                    .find(|(pair, _)| *pair == cards)
+                    .is_some_and(|(_, score)| advice.best.mean - score > DISCARD_CLOSE_POINTS),
+                _ => false,
+            })
+            .cloned(),
         decision: e.decision,
         role: e.role,
         status: e.status,
@@ -1206,6 +1284,7 @@ pub fn explain(view: &PlayerView, analysis: &Analysis) -> Option<Explanation> {
             .iter()
             .any(|o| o.judgement == Judgement::Weak && natural(view, o.action));
     Some(Explanation {
+        discard_advice: None,
         seat: view.seat,
         decision,
         role,
@@ -1245,8 +1324,12 @@ pub fn advise(
     seed: u64,
     cancel: Option<&Cancel>,
 ) -> Option<Explanation> {
-    let analysis = analyze(view, budget, seed, cancel).ok()?;
-    explain(view, &analysis)
+    let analysis = analyze(view, fact_budget(view, budget), seed, cancel).ok()?;
+    let mut explanation = explain(view, &analysis)?;
+    if view.phase == Phase::Druecken {
+        explanation.discard_advice = discard_advice(view, budget, seed, cancel);
+    }
+    Some(explanation)
 }
 
 /// Fair experimental search, with an optional provisional explanation.
@@ -1257,10 +1340,11 @@ pub fn advise_experimental(
     cancel: Option<&Cancel>,
     preview: Option<&mut dyn FnMut(Explanation)>,
 ) -> Option<Explanation> {
+    let analysis_budget = fact_budget(view, budget);
     let analysis = match preview {
         Some(send) => skat_analysis::analyze_experimental(
             view,
-            budget,
+            analysis_budget,
             seed,
             cancel,
             Some(&mut |a| {
@@ -1269,17 +1353,20 @@ pub fn advise_experimental(
                 }
             }),
         ),
-        None => skat_analysis::analyze_experimental(view, budget, seed, cancel, None),
+        None => skat_analysis::analyze_experimental(view, analysis_budget, seed, cancel, None),
     }
     .ok()?;
-    explain(view, &analysis)
+    let mut explanation = explain(view, &analysis)?;
+    if view.phase == Phase::Druecken {
+        explanation.discard_advice = discard_advice(view, budget, seed, cancel);
+    }
+    Some(explanation)
 }
 
 /// Like [`advise`], but every option is evaluated in the real deal
-/// `all`, exactly, as Mephisto does: the all-seeing coach of God Mode
-/// (D-62). Only for uses allowed to see every card. The explanation keeps
-/// every rule of [`advise`]; hints still never name the best option
-/// before the move (D-49). `None` if it is not this seat's turn, or `all`
+/// `all`, as Mephisto does: the all-seeing coach of God Mode (D-62).
+/// Discard recommendations still use only the permitted view and sampled
+/// worlds. `None` if it is not this seat's turn, or `all`
 /// does not belong to the position of `view`.
 pub fn advise_known(
     view: &PlayerView,
@@ -1287,8 +1374,33 @@ pub fn advise_known(
     budget: Budget,
     cancel: Option<&Cancel>,
 ) -> Option<Explanation> {
-    let analysis = analyze_known(view, World::from_omniscient(all), budget, cancel).ok()?;
-    explain(view, &analysis)
+    let analysis = analyze_known(
+        view,
+        World::from_omniscient(all),
+        fact_budget(view, budget),
+        cancel,
+    )
+    .ok()?;
+    let mut explanation = explain(view, &analysis)?;
+    if view.phase == Phase::Druecken {
+        explanation.discard_advice = discard_advice(view, budget, decision_seed(0, view), cancel);
+    }
+    Some(explanation)
+}
+
+// The pair/game rollout supplies discard comparisons. The legacy search
+// evaluates the pair only and then chooses a declaration by a rule; it must
+// not delay the requested joint comparison or be mistaken for that result.
+// Still gather its exact pre-play facts, leaving its estimates provisional.
+fn fact_budget(view: &PlayerView, budget: Budget) -> Budget {
+    if view.phase == Phase::Druecken {
+        Budget {
+            samples: 1,
+            nodes_per_task: 1,
+        }
+    } else {
+        budget
+    }
 }
 
 fn decision(view: &PlayerView) -> Decision {
