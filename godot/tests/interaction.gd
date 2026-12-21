@@ -36,6 +36,7 @@ func run() -> void:
 		await trick_safety_flow(lang)
 		await trumpf_standing_flow(lang)
 		await hand_value_flow(lang)
+		await bidding_advice_flow(lang)
 		await live_discard_flow(lang)
 		await public_reading_flow(lang)
 		await follow_suit_flow(lang)
@@ -2228,6 +2229,81 @@ func trumpf_standing_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-standing.cfg", "user://interaction-standing-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The bidding advice (#731, D-80): asked for at an own Reizen decision, computed
+# off the main thread from the permitted view, worded in both languages with the
+# bid limit, game, Hand or pickup, the named losers and a reason; nothing is bid.
+func bidding_advice_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-bidding-advice.cfg"
+	table.learning_path = "user://interaction-bidding-advice-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("%DialogueEntry")
+	table.seed_value = 1
+	table._start_series()
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if not view["opponent_to_move"] and not view["legal_actions"].is_empty():
+			break
+	assert(view["phase"] == "Reizen" and not view.has("bidding_advice"))
+	table._show()
+	var ask: Button = entry.get_node("BidAdvice")
+	var shown: Label = table.get_node("%BiddingAdvice")
+	assert(entry.visible and ask.visible and not shown.visible)
+	assert(ask.text == texts.tr_key("godot-bidding-advice-start"))
+	ask.pressed.emit()
+	var legal: Array = view["legal_actions"]
+	var advice: Variant = null
+	deadline = Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		advice = view.get("bidding_advice")
+		if advice is Dictionary:
+			break
+	assert(advice is Dictionary and advice.has("Ready"), str(advice))
+	assert(view["legal_actions"] == legal and view["phase"] == "Reizen")
+	var a: Dictionary = advice["Ready"]
+	assert(shown.visible)
+	var text := shown.text
+	assert(text.contains(texts.tr_key("godot-bidding-advice-title")))
+	assert(text.contains(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+		"limit": int(a["limit"]), "game": table._game_name(a["game"])})))
+	var held: Array = []
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			held.append(i)
+	var own: Array = view["hand"].map(func(c): return int(c))
+	for card in held:
+		assert(own.has(card) and text.contains(table._card(card)))
+	assert(text.contains(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])})))
+	# No bot level, bot rule or hidden card in the learner text.
+	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
+		assert(not text.contains(banned), banned)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(shown.text.contains(texts.tr_key("godot-bidding-advice-title")))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		var scroll: Node = shown
+		while scroll != null and not scroll is ScrollContainer:
+			scroll = scroll.get_parent()
+		if scroll != null:
+			scroll.ensure_control_visible(shown)
+		for frame in range(4):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-bidding-advice-" + lang + ".png")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-bidding-advice.cfg", "user://interaction-bidding-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 

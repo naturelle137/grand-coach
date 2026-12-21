@@ -78,6 +78,7 @@ PRs and the focused references (architecture, analysis, AI, coach, testing).
 | D-59 | 2026-11-30 | Capture a permitted decision snapshot when the human acts. Reviews use only the cards and history visible then. The coach uses two bounded worker lanes: current decisions and uninterrupted oldest reviews; cancelled/parked live and practice workers share the two-computation bound (internal analysis parallelism remains CPU-count bounded). Coach-off cancels both lanes; new games invalidate them. Classic review ordering is FIFO; optional learned priority never drops decisions or supplies lesson evidence. Priorities are cached per snapshot/action and model hash, invalidated on model switch. Ordinary results retain decision/lineage/budget identity and remain valid across ordering-only switches; cancelled reviews stay queued, new games discard the queue. Incremental verified moments are labelled as a changing selection until all reviews finish. |
 | D-60 | 2026-11-13 | Stage 3 requires both enabled figures and a request. Show estimates in neutral legal order. They can reveal model preference. Ordinary stages 1 and 2 keep live options unjudged. Guided rule answers (D-49) need no estimates; their optional separate model comparison retains original decision, objective, budget, uncertainty and basis and never rewrites the heuristic. |
 | D-78 | 2026-11-26 | Explain the non-Ouvert partner-ahead no-loser card fallback as its own guided branch: all legal cards remain available, and Easy's lowest-cost ordering is an arbitrary rule, not evidence of strategic quality. Only a complete permitted defender view admits the lesson. |
+| D-80 | 2026-12-21 | On request in the bidding phase the coach names bid limit, game, Hand or pickup, the named losers and one reason for the learner's own ten cards, from sampled Skats and double-dummy card play of the permitted view. Thresholds: limit share 0.8, close margin 5 points, weak below 50 % wins. Where the counting rule disagrees the data says so; learner text names no bot level or rule. |
 
 ## Frontend and assets
 
@@ -288,3 +289,40 @@ Unsearched alternatives remain unvalued. Enumerated/exact decisions and model
 failures retain Classic. No shipped default changes. Strategy measurements,
 selector integration and calibration remain pending under existing compute
 holds; see [the backend contract](analysis.md#hybrid-proposals-experimental-76).
+
+## D-80 Bidding advice for the own ten cards
+
+2026-12-21. On request at an own Reizen decision (`Command::RequestBiddingAdvice`,
+independent of the coach level) `skat-analysis::hand_plan` evaluates the
+learner's ten cards from the permitted view only: per candidate game (four
+Farbspiele, Grand, Null) the Spitzen, own Trumpf, named standing cards and
+losers, and for Hand and pickup the expected outcome over sampled
+distributions of the unseen cards (the Skat is one of the places), each solved
+double-dummy with the continuation discard of the candidate game. The sampled
+card play is today's reference engine; the whole-game engine (#723) replaces it
+behind `evaluate`. Both sides play perfectly, so win chances are optimistic for
+the declarer; Kontra/Re is not simulated. The advice never bids or plays.
+
+Named values, all in code (`hand_plan`) and shown to the learner only as
+percentages:
+
+- **Bid limit**: the highest standard bid that the game reaches in at least
+  80 % of the sampled Skats (`LIMIT_SHARE`); Null uses its fixed value.
+- **Best option**: highest expected Seeger-Fabian points of the learner when
+  bidding up to the limit.
+- **Close**: the runner-up (another game, or the other mode of the same game)
+  is within 5 points (`CLOSE_MARGIN`); the text then says it is close and
+  names the other option with its win chance.
+- **Weak**: the best option wins in fewer than 50 % of the samples
+  (`WEAK_WIN_CHANCE`); the text says the hand is weak.
+- **Losers**: side-suit cards below a gap in the unbroken run from the top of
+  their suit; Trumpf never counts. In Null the cards that could be forced to
+  win a trick. A hand may have none.
+- **Counting rule check**: `rule_disagrees` compares the sampled best game and
+  mode with the plain counting rule the opponents also use. The flag is data
+  for tests and reports (the 30-hand test counts it); learner text only says
+  that plain counting of Trumpf, Jacks and Aces sees it differently and
+  names no bot level or rule.
+
+The learner text never names a hidden card. The existing Spitzen/game-value
+question stays a practice question; its intro now points to the advice.

@@ -703,3 +703,19 @@ unknown Skat decide; a single higher Trumpf that may lie in the unknown Skat
 gives `0..=1`. It uses only the permitted view and makes no play
 recommendation. Null, Ouvert, non-lead positions, side cards and cards
 outside the own legal plays return `None`.
+
+## Bidding-phase hand evaluation (#731, D-80)
+
+`hand_plan::evaluate(view, budget, seed, cancel)` takes a Reizen view and
+returns a `HandPlan`: for each of Kreuz, Pik, Herz, Karo, Grand and Null the
+Spitzen, own Trumpf, standing cards and named losers, and for pickup and Hand a
+`ModeEstimate` (bid limit, game-value range, win chance, expected
+Seeger-Fabian points, standard error, samples). Distributions come from the
+seat's information set with bidding evidence weights; pickup uses the
+continuation discard of the candidate game; every card play is solved
+double-dummy, so the figures are optimistic for the declarer. Kontra/Re is not
+simulated. Work: twelve double-dummy solves per distribution, measured at about
+1 to 3 s for 12 distributions in a release build; the app uses at most
+`BIDDING_SAMPLES` (16) and runs it off the main thread. Results are
+deterministic for view, budget and seed unless cancelled. Thresholds and the
+counting-rule check: D-80.

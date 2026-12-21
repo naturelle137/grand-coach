@@ -203,6 +203,7 @@ func _ready() -> void:
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
 	%DialogueEntry/HandValue.pressed.connect(_act.bind("StartLiveHandValue"))
+	%DialogueEntry/BidAdvice.pressed.connect(_act.bind("RequestBiddingAdvice"))
 	%DialogueEntry/Discard.pressed.connect(_act.bind("StartLiveDiscard"))
 	%DialogueEntry/Augen.pressed.connect(_act.bind("StartLiveAugen"))
 	%DialogueEntry/Safety.pressed.connect(_act.bind("StartLiveTrickSafety"))
@@ -2166,6 +2167,9 @@ func _process(_delta: float) -> void:
 	else:
 		app.start_coach()
 		app.start_review()
+	if app.poll_bidding_advice():
+		_show()
+	app.start_bidding_advice()
 	var events := app.poll_opponent()
 	if events != "":
 		if not _report_error(events):
@@ -3013,6 +3017,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	var lines := _advice_lines(view, coach["advice"])
 	%CoachAdvice.text = "\n".join(lines)
 	%CoachAdvice.visible = not lines.is_empty()
+	var bidding := _bidding_advice_lines(view)
+	%BiddingAdvice.text = "\n".join(bidding)
+	%BiddingAdvice.visible = not bidding.is_empty()
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
 	if last is Dictionary and coach["settings"]["level"] != "Off":
@@ -3026,6 +3033,65 @@ func _show_coach_text(view: Dictionary) -> void:
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
+
+# Bidding advice (#731, D-80): bid limit, game, Hand or pickup, the named
+# losers and one reason, worded from the plain data of the permitted analysis.
+func _bidding_advice_lines(view: Dictionary) -> Array[String]:
+	var advice = view.get("bidding_advice", "None")
+	var lines: Array[String] = []
+	if advice is String:
+		if advice == "Computing":
+			lines.append(texts.tr_key("godot-bidding-advice-computing"))
+		return lines
+	if advice.has("Unavailable"):
+		lines.append(texts.tr_key("godot-bidding-advice-unavailable"))
+		return lines
+	var a: Dictionary = advice["Ready"]
+	var is_null: bool = str(a["game"]) == "Null"
+	lines.append(texts.tr_key("godot-bidding-advice-title"))
+	lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
+	if is_null:
+		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
+	else:
+		lines.append(texts.tr_key("godot-bidding-advice-cards", {"mit": "yes" if a["spitzen"]["mit"] else "no",
+			"count": int(a["spitzen"]["count"]), "trumpf": int(a["trumpf"])}))
+	var losers: Array = []
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			losers.append(i)
+	var suffix := "-null" if is_null else ""
+	if losers.is_empty():
+		lines.append(texts.tr_key("godot-bidding-advice-no-losers" + suffix))
+	else:
+		lines.append(texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers)}))
+	var win := int(a["win_percent"])
+	var other = a["other_mode_percent"]
+	var other_win: int = win if other == null else int(other)
+	var hand_win: int = win if a["hand"] else other_win
+	var pickup_win: int = other_win if a["hand"] else win
+	var reason = a["reason"]
+	if reason is Dictionary:
+		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": texts.tr_key("suit-" + str(reason["PickupGap"]).to_lower()),
+			"hand": hand_win, "pickup": pickup_win}))
+	else:
+		lines.append(texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
+			"HandBetter": "godot-bidding-advice-reason-hand-better",
+			"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)], {"hand": hand_win, "pickup": pickup_win}))
+	if a["weak"]:
+		lines.append(texts.tr_key("godot-bidding-advice-weak", {"win": win}))
+	if a["close"] is Dictionary:
+		var close: Dictionary = a["close"]
+		var other_name := _game_name(close["game"])
+		other_name += " " + texts.tr_key("godot-bidding-advice-mode-hand" if close["hand"] else "godot-bidding-advice-mode-pickup")
+		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": other_name,
+			"other_win": int(close["win_percent"]), "win": win}))
+	if a["counting_differs"]:
+		lines.append(texts.tr_key("godot-bidding-advice-counting"))
+	lines.append(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])}))
+	if a["partial"]:
+		lines.append(texts.tr_key("godot-bidding-advice-partial"))
+	return lines
 
 # One button per mapped debriefing decision, rebuilt only when they change.
 func _debriefing_practice(debriefing: Variant) -> void:
@@ -3367,6 +3433,8 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 		and not view["contract"]["ouvert"] and view["current_trick"].size() == 2
 	%DialogueEntry/HandValue.text = texts.tr_key("godot-live-hand-value-start")
 	%DialogueEntry/HandValue.visible = view["phase"] == "Reizen"
+	%DialogueEntry/BidAdvice.text = texts.tr_key("godot-bidding-advice-start")
+	%DialogueEntry/BidAdvice.visible = view["phase"] == "Reizen"
 	%DialogueEntry/Discard.text = texts.tr_key("godot-live-discard-start")
 	%DialogueEntry/Discard.visible = view["phase"] == "Druecken"
 	%DialogueEntry/Augen.text = texts.tr_key("godot-augen-start")

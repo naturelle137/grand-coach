@@ -70,6 +70,11 @@ struct CoachDone {
     result: CoachResult,
 }
 
+struct BiddingDone {
+    generation: u64,
+    result: skat_app::BiddingAdviceResult,
+}
+
 /// A finished analysis of the opened recording.
 enum ReplayDone {
     Comment(ReplayCoachResult),
@@ -143,6 +148,9 @@ pub struct Adapter {
     coach_receiver: Receiver<CoachDone>,
     coach_in_flight: bool,
     review_in_flight: bool,
+    bidding_sender: Sender<BiddingDone>,
+    bidding_receiver: Receiver<BiddingDone>,
+    bidding_in_flight: bool,
     learning: Learning,
     practice: Option<Practice>,
     replay: Option<GameRecording>,
@@ -357,6 +365,7 @@ impl Adapter {
         let session = parse_config(config_json)?;
         let (sender, receiver) = channel();
         let (coach_sender, coach_receiver) = channel();
+        let (bidding_sender, bidding_receiver) = channel();
         Ok(Adapter {
             session,
             generation: 0,
@@ -368,6 +377,9 @@ impl Adapter {
             coach_receiver,
             coach_in_flight: false,
             review_in_flight: false,
+            bidding_sender,
+            bidding_receiver,
+            bidding_in_flight: false,
             learning: Learning::default(),
             practice: None,
             replay: None,
@@ -400,6 +412,10 @@ impl Adapter {
         self.coach_receiver = coach_receiver;
         self.coach_in_flight = false;
         self.review_in_flight = false;
+        let (bidding_sender, bidding_receiver) = channel();
+        self.bidding_sender = bidding_sender;
+        self.bidding_receiver = bidding_receiver;
+        self.bidding_in_flight = false;
         std::mem::replace(&mut self.session, session)
     }
 
@@ -1174,6 +1190,46 @@ impl Adapter {
                 ))
             }
             Err(AppError::StaleCoachResult) => Ok(None),
+            Err(e) => Err(AdapterError::App(e)),
+        }
+    }
+
+    /// Starts the bidding-advice analysis the player asked for (#731) on a
+    /// worker thread (permitted view only). Returns `false` if none is due or
+    /// one is running.
+    pub fn start_bidding_advice(&mut self) -> bool {
+        if self.bidding_in_flight {
+            return false;
+        }
+        let Some(job) = self.session.bidding_advice_job() else {
+            return false;
+        };
+        self.bidding_in_flight = true;
+        let (generation, cancel, sender) = (
+            self.generation,
+            self.cancel.clone(),
+            self.bidding_sender.clone(),
+        );
+        thread::spawn(move || {
+            let result = job.run(Some(&cancel));
+            let _ = sender.send(BiddingDone { generation, result });
+        });
+        true
+    }
+
+    /// Applies a finished bidding-advice analysis; stale results are dropped.
+    /// Returns `true` if the view changed.
+    pub fn poll_bidding_advice(&mut self) -> Result<bool, AdapterError> {
+        let Ok(done) = self.bidding_receiver.try_recv() else {
+            return Ok(false);
+        };
+        if done.generation != self.generation {
+            return Ok(false);
+        }
+        self.bidding_in_flight = false;
+        match self.session.finish_bidding_advice(done.result) {
+            Ok(_) => Ok(true),
+            Err(AppError::StaleCoachResult) => Ok(false),
             Err(e) => Err(AdapterError::App(e)),
         }
     }

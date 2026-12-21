@@ -32,6 +32,7 @@
 //! game values ([`LessonContent::HandStructure`],
 //! [`LessonContent::GameValue`]), never a preferred bid, game or discard.
 
+pub mod bidding;
 pub mod guided;
 
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
