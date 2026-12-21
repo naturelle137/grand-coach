@@ -57,9 +57,12 @@ the tooltips; the snapshot also lists them in play order).
 `interaction.gd` `check_trick` asserts slots, positions and layering in German
 and English across the seeded series (table, with the French decks),
 every recorded position (recording window), every recorded decision
-(snapshot) and, in `layout_flow`, that at 100 % scale the triangle lies inside
-the centre region clear of the hand down to 960 × 640. At 150 % the centre
-column scrolls. Rendered captures (Xvfb, llvmpipe, checked by eye):
+(snapshot) and, in `layout_flow`, that the triangle lies inside the centre
+region clear of the hand at 960 × 640 and 100 %, 125 % and 150 %, for all
+three decks. The centre details scroll independently of the visible triangle.
+Rendered captures (Xvfb, llvmpipe, checked by eye): 150 % at 960 × 640
+[German](pr-artifacts/issue-706-scale/de-960x640-150.png),
+[English](pr-artifacts/issue-706-scale/en-960x640-150.png);
 table at 960 × 640 [German](screenshots/issue-706/de-table-960x640.png),
 [English](screenshots/issue-706/en-table-960x640.png); at 1600 × 1000
 [German](screenshots/issue-706/de-table-1600x1000.png),
@@ -72,13 +75,12 @@ table at 960 × 640 [German](screenshots/issue-706/de-table-960x640.png),
 `godot/tests/interaction.gd` `layout_flow` asserts the region placement, the
 closed settings panel and the whole own hand and every action inside the window
 without scrolling at 1600 × 1000, 1280 × 820, 1152 × 648, 960 × 640 and
-1280 × 820 at 150 %, from bidding through card play, in German and English
-(Godot 4.5.1). Rendered captures (Xvfb, llvmpipe, checked by eye):
+1280 × 820 at 150 %, and 960 × 640 at 125 % and 150 %, from bidding through
+card play, in German and English (Godot 4.5.1). Rendered captures (Xvfb, llvmpipe, checked by eye):
 1600 × 1000 [German](screenshots/issue-705/de-1600x1000.png),
 [English](screenshots/issue-705/en-1600x1000.png); 960 × 640
 [German](screenshots/issue-705/de-960x640.png),
-[English](screenshots/issue-705/en-960x640.png). 960 × 640 at 150 % is not
-covered.
+[English](screenshots/issue-705/en-960x640.png).
 
 ## Checklist
 

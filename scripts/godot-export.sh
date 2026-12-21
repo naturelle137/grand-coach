@@ -65,10 +65,40 @@ fetch() { # archive sha512
     echo "$2  $cache/$1" | sha512sum -c -
 }
 
+# Extract selected members flat, or the whole editor archive when no members are given.
+extract_zip() { # archive destination [members...]
+    local archive=$1 destination=$2
+    shift 2
+    mkdir -p "$destination"
+    if command -v unzip >/dev/null 2>&1; then
+        if [ "$#" -gt 0 ]; then
+            unzip -q -j "$archive" "$@" -d "$destination"
+        else
+            unzip -q "$archive" -d "$destination"
+        fi
+    else
+        local python=python3
+        command -v "$python" >/dev/null 2>&1 || python=python
+        if [ "$platform" = Windows ]; then
+            archive=$(cygpath -w "$archive")
+            destination=$(cygpath -w "$destination")
+        fi
+        "$python" -c 'import pathlib, shutil, sys, zipfile
+archive, destination, *members = sys.argv[1:]
+with zipfile.ZipFile(archive) as z:
+    if members:
+        for member in members:
+            with z.open(member) as source, open(pathlib.Path(destination) / pathlib.PurePosixPath(member).name, "wb") as target:
+                shutil.copyfileobj(source, target)
+    else:
+        z.extractall(destination)' "$archive" "$destination" "$@"
+    fi
+}
+
 godot=${GODOT:-}
 if [ -z "$godot" ]; then
     fetch "$EDITOR_ARCHIVE" "$EDITOR_SHA512"
-    unzip -q "$cache/$EDITOR_ARCHIVE" -d "$work/bin"
+    extract_zip "$cache/$EDITOR_ARCHIVE" "$work/bin"
     godot=$work/bin/${editor_console:-$editor}
     chmod +x "$godot"
 fi
@@ -85,9 +115,9 @@ if [ "$platform" = Windows ]; then
 fi
 templates=$XDG_DATA_HOME/godot/export_templates/${VERSION/-/.}
 mkdir -p "$templates"
-unzip -q -j "$cache/$TEMPLATES_ARCHIVE" "templates/version.txt" "templates/$template" -d "$templates"
+extract_zip "$cache/$TEMPLATES_ARCHIVE" "$templates" "templates/version.txt" "templates/$template"
 if [ "$platform" = Windows ]; then
-    unzip -q -j "$cache/$TEMPLATES_ARCHIVE" templates/windows_release_x86_64_console.exe -d "$templates"
+    extract_zip "$cache/$TEMPLATES_ARCHIVE" "$templates" templates/windows_release_x86_64_console.exe
 fi
 
 cargo build --locked --release -p gui-godot
