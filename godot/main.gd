@@ -2431,9 +2431,12 @@ func _portrait(key: String) -> Texture2D:
 	return portraits[key]
 
 func _show_cast() -> void:
-	var box: HBoxContainer = %Cast
+	var box: HFlowContainer = %Cast
 	_clear(box)
 	for seat in [1, 2]:
+		# Picture and name stay together when the row wraps.
+		var pair := HBoxContainer.new()
+		box.add_child(pair)
 		var picture := TextureRect.new()
 		picture.texture = _portrait(cast_keys[seat])
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -2441,10 +2444,10 @@ func _show_cast() -> void:
 		# Keep the figure square when the row beside it grows taller.
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		box.add_child(picture)
+		pair.add_child(picture)
 		var name_label := Label.new()
 		name_label.text = _player(seat)
-		box.add_child(name_label)
+		pair.add_child(name_label)
 
 func _call_text(call: Variant) -> String:
 	if call is String:
@@ -2747,7 +2750,7 @@ func _fit() -> void:
 	if skat != null:
 		skat.alignment = FlowContainer.ALIGNMENT_CENTER
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
-	for picture in %Cast.get_children():
+	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
 			picture.custom_minimum_size = Vector2.ONE * (40 if compact else 56)
 	_wrap(%CoachItems)
@@ -3033,7 +3036,12 @@ func _show_coach_text(view: Dictionary) -> void:
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
 			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
-	note_lines.append_array(_debriefing_lines(coach["debriefing"]))
+	var card_reviews: Array = coach.get("card_reviews", [])
+	var debrief_lines := _debriefing_lines(coach["debriefing"])
+	if not card_reviews.is_empty():
+		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
+	note_lines.append_array(debrief_lines)
+	note_lines.append_array(_card_review_lines(card_reviews))
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
@@ -3269,6 +3277,48 @@ func _debriefing_lines(debriefing: Variant) -> Array[String]:
 		var moment: Dictionary = entry["moment"]
 		var review: Dictionary = moment["review"]
 		lines.append("• %s: %s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)])
+	return lines
+
+# Comparisons use only the historical permitted view. Reasons describe
+# patterns in hypothetical lines, never the actual hidden hands.
+func _card_review_lines(reviews: Array) -> Array[String]:
+	var lines: Array[String] = []
+	# Prioritize actionable comparisons; limit the text to three decisions.
+	var ordered: Array = []
+	for entry in reviews:
+		if entry["result"] is Dictionary:
+			ordered.append(entry)
+	for entry in reviews:
+		if entry["result"] is String:
+			ordered.append(entry)
+	for entry in ordered.slice(0, 3):
+		var context: Dictionary = entry["context"]
+		var result = entry["result"]
+		var trick := int(context["tricks"].size()) + 1
+		var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
+		if result is String:
+			lines.append(texts.tr_key("coach-card-unclear", {"trick": trick, "chosen": chosen}))
+			continue
+		if not result is Dictionary or not result.has("Better"):
+			continue
+		var better: Dictionary = result["Better"]
+		var reason = better["reason"]
+		var detail := texts.tr_key("coach-card-reason-unknown")
+		if reason is String:
+			var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
+				"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
+			if keys.has(reason):
+				detail = texts.tr_key(keys[reason])
+		elif reason is Dictionary:
+			if reason.has("GuardTen"):
+				detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+			elif reason.has("SaveAce"):
+				detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+			elif reason.has("CountPoints"):
+				detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+					"needed": int(reason["CountPoints"]["needed"])})
+		lines.append(texts.tr_key("coach-card-better", {"trick": trick, "chosen": chosen,
+			"best": _card(int(better["card"])), "reason": detail}))
 	return lines
 
 # The model's judgement of the chosen option, unrated when there is none.

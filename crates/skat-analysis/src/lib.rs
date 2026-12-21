@@ -27,6 +27,7 @@ pub mod augen_target;
 pub mod baseline;
 mod budget;
 pub mod counting;
+pub mod debrief;
 pub mod discard_advice;
 pub mod double_dummy;
 pub mod evidence;

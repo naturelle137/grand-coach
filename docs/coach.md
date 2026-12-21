@@ -46,6 +46,28 @@ its minimum commitment as belonging to the position before the decision;
 a higher jump commits to its actual bid, not that historical minimum.
 The lesson reuses the original shared analysis without another evaluation.
 
+## Card debrief (#724)
+
+After the game, card decisions use the frozen permitted view and the same
+seeded distributions as the shared option analysis. A complete comparison
+names a better card only for a gap of at least 10 utility points, above two
+combined standard errors, and at least 20 effective sampled worlds (or exact
+enumeration). Equivalent choices are not mistakes; incomplete or ambiguous
+comparisons say the answer is unclear. The model's double-dummy continuation
+is conditional, not a forecast of the actual deal.
+
+For a clear gap, a separately bounded search traces both cards in each sampled
+world. It compares the first trick with a different winner or Augen and checks
+patterns for drawing or saving Trumpf, feeding the partner, guarding a ten,
+cutting or saving a side ace, and reaching 61 or 90. A pattern needs 75% of
+the total evidence weight; sampled results additionally need at least 20
+effective worlds and a 95% Wilson lower bound above 50%. It is described as a
+model pattern. Equal-valued continuations can differ: the deterministic line
+is one witness, not a unique prediction. If the bounded trace fails or no
+pattern meets the threshold, the coach names no tactical cause. Only the
+player's own cards and public information can be cited; hidden cards are not
+identified as known. The trace budget is capped at 200,000 nodes per world.
+
 ## Counting aid and quiz (D-64)
 
 Two independent settings, both off by default and separate from the coach

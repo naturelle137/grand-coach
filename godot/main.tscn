@@ -290,17 +290,17 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Seats" type="HFlowContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+[node name="Seats" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 layout_mode = 2
 
-[node name="Cast" type="HBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
+[node name="Cast" type="HFlowContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
 unique_name_in_owner = true
 layout_mode = 2
 
 [node name="SeatInfo" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 0
+autowrap_mode = 3
 
 [node name="Trick" type="Control" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 unique_name_in_owner = true
