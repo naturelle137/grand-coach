@@ -163,6 +163,11 @@ impl CoachJob {
             budget: self.budget,
             seed: self.seed,
             card_debrief: None,
+            null_advice: None,
+            null_decision: self
+                .view
+                .contract
+                .is_some_and(|c| c.game == skat_core::GameType::Null),
             outcome: Ok(Box::new(e)),
         };
         let explanation = match &self.all {
@@ -198,6 +203,34 @@ impl CoachJob {
             .ok();
             card_debrief(explanation, action, paired.as_ref())
         });
+        let null_advice = explanation.as_ref().and_then(|e| {
+            let mut advice = skat_coach::null_advice(&self.view, e)?;
+            if !self.review
+                && let Some(Action::Play(other)) = e.options.iter().rev().find_map(|option| {
+                    matches!(
+                        card_debrief(e, option.action, None),
+                        Some(CardDebrief::Better { .. })
+                    )
+                    .then_some(option.action)
+                })
+            {
+                let budget = Budget {
+                    nodes_per_task: self.budget.nodes_per_task.min(200_000),
+                    ..self.budget
+                };
+                advice.reason = skat_analysis::debrief::sampled_divergences(
+                    &self.view,
+                    other,
+                    advice.card,
+                    budget,
+                    self.seed,
+                    cancel,
+                )
+                .ok()
+                .and_then(|p| p.supported_pattern());
+            }
+            Some(advice)
+        });
         let outcome = match explanation {
             Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
             Some(e) => Ok(Box::new(e)),
@@ -209,6 +242,11 @@ impl CoachJob {
             budget: self.budget,
             seed: self.seed,
             card_debrief: card_result,
+            null_advice,
+            null_decision: self
+                .view
+                .contract
+                .is_some_and(|c| c.game == skat_core::GameType::Null),
             outcome,
         }
     }
@@ -273,6 +311,8 @@ pub struct CoachResult {
     budget: Budget,
     seed: u64,
     card_debrief: Option<CardDebrief>,
+    null_advice: Option<skat_coach::NullAdvice>,
+    null_decision: bool,
     outcome: Result<Box<Explanation>, Unavailable>,
 }
 
@@ -323,6 +363,11 @@ impl CoachResult {
             budget: job.budget,
             seed: job.seed,
             card_debrief: None,
+            null_advice: None,
+            null_decision: job
+                .view
+                .contract
+                .is_some_and(|c| c.game == skat_core::GameType::Null),
             outcome: Err(Unavailable::Failed),
         }
     }
@@ -1022,6 +1067,14 @@ impl CoachState {
         {
             match &mut view.advice {
                 Advice::Ready(hints) | Advice::Provisional(hints) => hints.discard_advice = None,
+                _ => {}
+            }
+        } else if let Some(result) = result.filter(|r| r.null_decision) {
+            match &mut view.advice {
+                Advice::Ready(hints) | Advice::Provisional(hints) => {
+                    hints.null_advice = result.null_advice;
+                    hints.null_unclear = result.null_advice.is_none();
+                }
                 _ => {}
             }
         }

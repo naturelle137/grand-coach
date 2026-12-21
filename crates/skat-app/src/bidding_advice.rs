@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! On-request bidding advice for the human's own ten cards (#731, D-80). The
-//! player asks at a Reizen decision; the analysis runs wherever the frontend
-//! wants ([`BiddingAdviceJob::run`]) and sees the permitted view only, in God
-//! Mode too. It is independent of the coach level and never plays or bids.
+//! On-request bidding advice for the human's own ten cards (#731, D-80) and
+//! declaration advice at the Ansage (#741). The player asks at a Reizen or
+//! Ansage decision; the analysis runs wherever the frontend wants
+//! ([`BiddingAdviceJob::run`]) and sees the permitted view only, in God Mode
+//! too. It is independent of the coach level and never plays, bids or
+//! announces.
 
 use serde::{Deserialize, Serialize};
+use skat_analysis::declaration_plan::declare;
 use skat_analysis::hand_plan::{PlanError, evaluate};
 use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise};
-use skat_core::PlayerView;
+use skat_coach::declaration::{DeclarationAdvice, advise as advise_declaration};
+use skat_core::{Phase, PlayerView};
 
 use crate::coach::{DecisionKey, Unavailable};
 
@@ -42,10 +46,20 @@ impl BiddingAdviceJob {
     /// Evaluates the own ten cards. `cancel` stops it; a cancelled result is
     /// never shown as advice.
     pub fn run(&self, cancel: Option<&Cancel>) -> BiddingAdviceResult {
-        let outcome = match evaluate(&self.view, self.budget, self.seed, cancel) {
-            Ok(plan) => advise(&plan).map(Box::new).ok_or(Unavailable::Failed),
-            Err(PlanError::Cancelled) => Err(Unavailable::Cancelled),
-            Err(_) => Err(Unavailable::Failed),
+        let outcome = if self.view.phase == Phase::Ansage {
+            match declare(&self.view, self.budget, self.seed, cancel) {
+                Ok(plan) => advise_declaration(&plan, self.view.hand)
+                    .map(|a| Advice::Declaration(Box::new(a)))
+                    .ok_or(Unavailable::Failed),
+                Err(e) => Err(unavailable(&e)),
+            }
+        } else {
+            match evaluate(&self.view, self.budget, self.seed, cancel) {
+                Ok(plan) => advise(&plan)
+                    .map(|a| Advice::Bidding(Box::new(a)))
+                    .ok_or(Unavailable::Failed),
+                Err(e) => Err(unavailable(&e)),
+            }
         };
         BiddingAdviceResult {
             key: self.key,
@@ -54,12 +68,25 @@ impl BiddingAdviceJob {
     }
 }
 
+fn unavailable(e: &PlanError) -> Unavailable {
+    match e {
+        PlanError::Cancelled => Unavailable::Cancelled,
+        _ => Unavailable::Failed,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Advice {
+    Bidding(Box<BiddingAdvice>),
+    Declaration(Box<DeclarationAdvice>),
+}
+
 /// A finished analysis, to be passed to
 /// [`crate::Session::finish_bidding_advice`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct BiddingAdviceResult {
     key: DecisionKey,
-    outcome: Result<Box<BiddingAdvice>, Unavailable>,
+    outcome: Result<Advice, Unavailable>,
 }
 
 /// What the table shows of the bidding advice.
@@ -70,8 +97,10 @@ pub enum BiddingAdviceView {
     None,
     /// Asked for; the analysis is not finished.
     Computing,
-    /// The advice.
+    /// The bidding advice.
     Ready(Box<BiddingAdvice>),
+    /// The declaration advice at the Ansage (#741).
+    Declaration(Box<DeclarationAdvice>),
     /// Cancelled or failed; asking again computes it again.
     Unavailable(Unavailable),
 }
@@ -127,7 +156,8 @@ impl BiddingAdviceState {
         match self.result.as_ref().filter(|r| r.key == key) {
             None => BiddingAdviceView::Computing,
             Some(r) => match &r.outcome {
-                Ok(a) => BiddingAdviceView::Ready(a.clone()),
+                Ok(Advice::Bidding(a)) => BiddingAdviceView::Ready(a.clone()),
+                Ok(Advice::Declaration(a)) => BiddingAdviceView::Declaration(a.clone()),
                 Err(u) => BiddingAdviceView::Unavailable(*u),
             },
         }
