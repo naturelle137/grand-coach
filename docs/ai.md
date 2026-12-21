@@ -257,6 +257,48 @@ the model decide Kontra (`Profile::search_kontra`) instead of the rules of
 thumb. `kontra:<model>[@<level>]` lets the model decide only Kontra and Re
 ([#422](#learned-kontrare-round-422)).
 
+### Whole-game strength ladder (#722)
+
+`ladder` ranks every engine over whole games (Reizen to the last trick), the
+same deals, seeds and six seatings as `calibrate`, for every engine pair:
+the Classic levels (`rookie easy medium strong goldfish`, always; drop with
+`--no-classic`), any `--engine NAME=SPEC` (spec syntax of `calibrate`: search
+profiles, `nn:`, `nn-strong:`, `hybrid:`, candidates by path) and
+`--model PATH`, which adds `nn:PATH@strong`, `nn-strong:PATH` and
+`hybrid:PATH`. Commands, all with a mandatory `--deals N`:
+
+```sh
+cargo run --locked --release -p skat-ai --example ladder -- pilot --run R --deals 2000 --search-deals 200 --model M.gcnn
+cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deals 2000 --search-deals 200 --model M.gcnn
+```
+
+- **Pilot**: plays a few deals per pair (`--pilot-deals`), prints deals/s per
+  pair and the estimated wall time for the declared deals, and stores
+  `pilot.json`. `run` refuses without `--deals`, and without a matching
+  pilot unless `--no-pilot`; it prints the estimate before it starts.
+- **Reduced N**: pairs with a search engine (everything except Rookie, Easy,
+  `nn:`/`nnq:`) use `--search-deals`; `--pair-deals A,B=K` sets one pair.
+  Deals of a smaller N are a prefix of a larger one, so they stay paired.
+- **Chunks**: each pair is split into chunks of `--chunk` deals, written
+  atomically to `<out>/chunks/<pair>/` (default
+  `../grand-coach-data/ladder/<run>`). A killed run restarts from the last
+  complete chunk and gives identical results; `run.txt` (engines, model
+  hashes, suite, chunk size) refuses a different engine set in the directory.
+- **Time limit**: `--limit-secs` per deal (six games, default 300). A deal
+  over the limit is stored as a timeout, counted in the report and excluded
+  from the statistics; no outcome is imputed.
+- **Report** (`report.md`, `report.json`): ranking by points per seat-game
+  (equal weight per opponent, 95 % interval from the per-pair standard
+  errors of paired deals), the pair table with differences and intervals,
+  deals done versus declared, timeouts, missing and partial pairs, the
+  declarer/defender split, contract mix (Null, Grand, suit, Hand, Ouvert,
+  announced Schneider/Schwarz), passes and Einpassen. Rankings depend on the
+  field of opponents; the pair table is the head-to-head evidence.
+
+The full run is a separate shell job (CPU only, `--threads`); the pilot
+output of the reference machine is in
+`[docs/pr-artifacts/agent-9940-722/ladder-pilot.md](pr-artifacts/agent-9940-722/ladder-pilot.md)`.
+
 ### Experimental versus Strong
 
 An equal-budget check (24 samples, 200 validation deals, six seatings)

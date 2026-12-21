@@ -2433,9 +2433,12 @@ func _portrait(key: String) -> Texture2D:
 	return portraits[key]
 
 func _show_cast() -> void:
-	var box: HBoxContainer = %Cast
+	var box: HFlowContainer = %Cast
 	_clear(box)
 	for seat in [1, 2]:
+		# Picture and name stay together when the row wraps.
+		var pair := HBoxContainer.new()
+		box.add_child(pair)
 		var picture := TextureRect.new()
 		picture.texture = _portrait(cast_keys[seat])
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -2443,10 +2446,10 @@ func _show_cast() -> void:
 		# Keep the figure square when the row beside it grows taller.
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		box.add_child(picture)
+		pair.add_child(picture)
 		var name_label := Label.new()
 		name_label.text = _player(seat)
-		box.add_child(name_label)
+		pair.add_child(name_label)
 
 func _call_text(call: Variant) -> String:
 	if call is String:
@@ -2740,7 +2743,7 @@ func _fit() -> void:
 	if skat != null:
 		skat.alignment = FlowContainer.ALIGNMENT_CENTER
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
-	for picture in %Cast.get_children():
+	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
 			picture.custom_minimum_size = Vector2.ONE * (40 if compact else 56)
 	_wrap(%CoachItems)
