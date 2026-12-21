@@ -5625,6 +5625,7 @@ dependencies = [
  "burn",
  "rand_chacha 0.10.0",
  "serde",
+ "serde_json",
  "skat-analysis",
  "skat-core",
  "skat-nn",
