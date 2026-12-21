@@ -805,6 +805,10 @@ fn debriefing_shows_teachable_moments_after_the_game() {
     let last = s.view().coach.last_move.expect("a note");
     assert_eq!((last.action, last.note), (weak, Some(Note::ClearlyWeaker)));
     assert_eq!(s.view().coach.debriefing, None, "only after the game");
+    assert!(
+        s.view().coach.card_reviews.is_empty(),
+        "no post-play comparison during a game"
+    );
     let mut forced = false;
     loop {
         s.run_opponents();
@@ -829,6 +833,17 @@ fn debriefing_shows_teachable_moments_after_the_game() {
     let Some(Debriefing::Ready(moments)) = s.view().coach.debriefing else {
         panic!("debriefing ready");
     };
+    let cards = s.view().coach.card_reviews;
+    assert!(
+        cards.iter().any(|entry| entry.context.action == weak),
+        "the cached pre-move analysis still receives a post-play card review"
+    );
+    assert!(cards.iter().all(
+        |entry| entry.context.hand.contains(&match entry.context.action {
+            Action::Play(card) => card,
+            _ => panic!("card reviews only"),
+        })
+    ));
     // Zero to three moments, each with a supported lesson of its own
     // concept, never forced, in game order.
     assert!(moments.len() <= 3);

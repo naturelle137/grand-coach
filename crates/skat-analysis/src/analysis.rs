@@ -630,7 +630,7 @@ fn outcome_utility(defender: bool, outcome: &Outcome) -> f64 {
 /// Distributions of the seat's information set: all of them if there are
 /// at most `samples`, else `samples` drawn with `seed`; and whether they
 /// were enumerated.
-fn own_worlds(hidden: &HiddenCards, samples: usize, seed: u64) -> (Vec<World>, bool) {
+pub(crate) fn own_worlds(hidden: &HiddenCards, samples: usize, seed: u64) -> (Vec<World>, bool) {
     match hidden.enumerate(samples) {
         Some(all) => (all, true),
         None => {
