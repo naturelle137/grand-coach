@@ -2,7 +2,7 @@
 
 The playable desktop app includes the rule engine, series and score sheet,
 Classic strength levels and special tables, German and English card and coach
-views, six lessons, an optional learning focus and a debriefing of up to three
+views, six lessons, an optional learning focus, a card comparison and a debriefing of up to three
 decisions, an optional counting aid and counting questions. God Mode exposes
 the deal to the player and coach; an open display shows it to the player only. The debriefing can show the table as it
 appeared when the player acted. Platform coverage and release checks are in
