@@ -2311,7 +2311,7 @@ func _act(command: Variant) -> void:
 
 func _card(index: int) -> String:
 	return texts.tr_key("card-name", {
-		"suit": texts.tr_key(["suit-kreuz", "suit-pik", "suit-herz", "suit-karo"][index / 8]),
+		"suit": _suit_name(index / 8),
 		"rank": texts.tr_key(["rank-sieben", "rank-acht", "rank-neun", "rank-zehn",
 			"rank-bube", "rank-dame", "rank-koenig", "rank-ass"][index % 8])})
 
@@ -2472,7 +2472,7 @@ func _player(index: int) -> String:
 func _contract_parts(game: Variant, hand: bool, levels: Dictionary) -> Array[String]:
 	var parts: Array[String] = []
 	if game is Dictionary:
-		parts.append(texts.tr_key("suit-" + str(game["Farbe"]).to_lower()))
+		parts.append(_suit_name(SUITS[game["Farbe"]]))
 	else:
 		parts.append(texts.tr_key("game-" + str(game).to_lower()))
 	if hand:
@@ -3202,7 +3202,7 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	var pickup_win: int = other_win if a["hand"] else win
 	var reason = a["reason"]
 	if reason is Dictionary:
-		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": texts.tr_key("suit-" + str(reason["PickupGap"]).to_lower()),
+		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]]),
 			"hand": hand_win, "pickup": pickup_win}))
 	else:
 		lines.append(texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
@@ -3450,7 +3450,7 @@ func _discard_advice_lines(advice: Dictionary) -> Array[String]:
 		var data: Dictionary = reason[kind]
 		match kind:
 			"Void":
-				lines.append(texts.tr_key("coach-discard-void", {"suit": texts.tr_key("suit-" + str(data["suit"]).to_lower())}))
+				lines.append(texts.tr_key("coach-discard-void", {"suit": _suit_name(SUITS[data["suit"]])}))
 			"SecuredPoints":
 				lines.append(texts.tr_key("coach-discard-points", {"points": int(data["points"])}))
 			"GuardedTen":
@@ -3665,11 +3665,12 @@ func _chosen_line(review: Dictionary) -> String:
 
 func _class_name(follow: Variant) -> String:
 	if follow is Dictionary:
-		return texts.tr_key("suit-" + str(follow["Farbe"]).to_lower())
+		return _suit_name(SUITS[follow["Farbe"]])
 	return texts.tr_key("quiz-class-trumpf")
 
 func _suit_name(index: int) -> String:
-	return texts.tr_key(["suit-kreuz", "suit-pik", "suit-herz", "suit-karo"][index])
+	var keys := ["suit-eichel", "suit-laub", "suit-herz", "suit-schellen"] if deck == "german" else ["suit-kreuz", "suit-pik", "suit-herz", "suit-karo"]
+	return texts.tr_key(keys[index])
 
 func _aid_lines(aid: Dictionary) -> Array[String]:
 	var lines: Array[String] = [texts.tr_key("aid-played", {"count": aid["played"].size()})]
@@ -4077,7 +4078,7 @@ func _reveal_buttons(guided: Dictionary, steps: Array) -> void:
 		_dialogue_button(texts.tr_key("guided-reveal"), _guided_command(guided, "Reveal"))
 
 func _game_name(game: Variant) -> String:
-	return texts.tr_key("suit-" + str(game["Farbe"]).to_lower()) if game is Dictionary \
+	return _suit_name(SUITS[game["Farbe"]]) if game is Dictionary \
 		else texts.tr_key("game-" + str(game).to_lower())
 
 func _skat_line(skat: Variant) -> String:
@@ -4314,7 +4315,7 @@ func _pre_rule_lines(rule: Dictionary, ansage: bool, pickup: bool, view: Diction
 		else:
 			lines.append(texts.tr_key("guided-pre-strength-hand" if int(r["strength"]) >= int(r["threshold"])
 				else "guided-pre-strength-pickup", {"strength": int(r["strength"]), "threshold": int(r["threshold"])}))
-			lines.append(texts.tr_key("guided-pre-strength-count"))
+			lines.append(texts.tr_key("guided-pre-strength-count", {"highest": _suit_name(0)}))
 	elif kind == "Discard":
 		lines.append(texts.tr_key("guided-pre-keeps-null" if str(r["branch"]) == "Null" else "guided-pre-keeps"))
 		var put := 0
@@ -4362,7 +4363,7 @@ func _announce_lines(r: Dictionary, lines: Array[String]) -> void:
 		for c in r["candidates"]:
 			if c["fits"] and top != null and int(c["strength"]) == int(top["strength"]):
 				tied.append(_game_name(c["game"]))
-		lines.append(texts.tr_key("guided-ann-tie", {"games": ", ".join(tied), "game": _game_name(r["game"])})
+		lines.append(texts.tr_key("guided-ann-tie", {"games": ", ".join(tied), "game": _game_name(r["game"]), "order": ", ".join([_suit_name(0), _suit_name(1), _suit_name(2), _suit_name(3), texts.tr_key("game-grand")])})
 			if tied.size() > 1 else texts.tr_key("guided-ann-strongest", {"game": _game_name(r["game"])}))
 	if r["null_risks"] != null:
 		lines.append(texts.tr_key("guided-ann-ouvert") if int(r["null_risks"]) == 0
@@ -4445,7 +4446,7 @@ func _show_kontra(guided: Dictionary, view: Dictionary, lines: Array[String]) ->
 		if rule["card"] != null:
 			lines.append(texts.tr_key("guided-kontra-card", {"card": _card(int(rule["card"]["card"]))}))
 		lines.append(texts.tr_key("guided-kontra-fact-factor" if not re or is_null
-			else "guided-pre-strength-count"))
+			else "guided-pre-strength-count", {"highest": _suit_name(0)}))
 		if not ouvert_round:
 			lines.append(texts.tr_key(pick.call(
 				by_game.call("guided-kontra-caveat-kontra", "guided-kontra-caveat-kontra-grand",
@@ -4519,7 +4520,7 @@ func _show_reizen(guided: Dictionary, lines: Array[String]) -> void:
 			lines.append(texts.tr_key("guided-bid-weak"))
 		else:
 			var game = rule["game"]
-			var name: String = texts.tr_key("suit-" + str(game["Farbe"]).to_lower()) \
+			var name: String = _suit_name(SUITS[game["Farbe"]]) \
 				if game is Dictionary else texts.tr_key("game-" + str(game).to_lower())
 			lines.append(texts.tr_key("guided-bid-game", {"game": name, "ceiling": int(rule["ceiling"])}))
 			lines.append(texts.tr_key("guided-bid-branch-" + branch.to_lower()))
