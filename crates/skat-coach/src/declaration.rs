@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+//! Declaration advice at the Ansage (#741): the game to declare, whether to
+//! announce Schneider, Schwarz or Ouvert, the game value against the bid
+//! (overbid risk) and one reason tied to the declarer's own cards. Everything
+//! is read off one [`DeclarationPlan`] of `skat-analysis`; this module only
+//! picks and labels, and returns no texts. Losers and standing cards come from
+//! the same [`standing_and_losers`] as the bidding advice, so the two advices
+//! read as one plan on the same cards.
+
+use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan};
+use skat_analysis::hand_plan::{PlanStatus, WEAK_WIN_CHANCE, standing_and_losers};
+use skat_core::{Announcement, Card, CardSet, GameType, Rank, Seat, Spitzen};
+
+pub use skat_analysis::hand_plan::CLOSE_MARGIN;
+
+/// Why this game, tied to the own cards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum DeclarationReason {
+    /// Grand: Buben and standing Aces decide.
+    Grand {
+        /// Buben in the ten cards.
+        jacks: u8,
+        /// Standing Aces (Aces at the top of their side suit).
+        aces: u8,
+    },
+    /// Suit game: the trump length decides.
+    Trumps {
+        /// Trumpf in the ten cards, Buben included.
+        trumps: u8,
+        /// Buben among them.
+        jacks: u8,
+    },
+    /// Null with no card that can be forced to take a trick.
+    NullSafe,
+    /// Null although some cards could be forced to take a trick.
+    NullRisk {
+        /// Number of those cards.
+        losers: u8,
+    },
+}
+
+/// A different game, for the comparison.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct OtherGame {
+    /// What would be announced.
+    pub announcement: Announcement,
+    /// Lowest game value over the sampled distributions.
+    pub value_low: u16,
+    /// Highest game value.
+    pub value_high: u16,
+    /// Sampled win chance in percent.
+    pub win_percent: u8,
+    /// Within [`CLOSE_MARGIN`] points of the advised option.
+    pub close: bool,
+}
+
+/// Advice for the Ansage, plain data for the frontend to word.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct DeclarationAdvice {
+    /// The learner's seat.
+    pub seat: Seat,
+    /// What to announce: game, and Schneider, Schwarz or Ouvert.
+    pub announcement: Announcement,
+    /// The game is played Hand.
+    pub hand: bool,
+    /// The bid the game must reach.
+    pub bid: u16,
+    /// Lowest game value over the sampled distributions.
+    pub value_low: u16,
+    /// Highest game value over the sampled distributions.
+    pub value_high: u16,
+    /// Share of the sampled distributions in which the value stays below the
+    /// bid, in percent (the game is then lost, ISkO 5.4).
+    pub overbid_percent: u8,
+    /// Spitzen of the ten cards plus the Skat (`None`: Hand game or Null).
+    pub spitzen: Option<Spitzen>,
+    /// Own Trumpf of the game (Buben included).
+    pub trumpf: u8,
+    /// Own cards that win a trick whatever the opposing hands are.
+    pub standing: CardSet,
+    /// The named losers (Null: cards that could be forced to win a trick).
+    pub losers: CardSet,
+    /// The reason, tied to the cards.
+    pub reason: DeclarationReason,
+    /// Sampled win chance of the advised option in percent.
+    pub win_percent: u8,
+    /// Win chance of the same game without announcements, if it was one.
+    pub plain_percent: Option<u8>,
+    /// The advised option wins less often than [`WEAK_WIN_CHANCE`].
+    pub weak: bool,
+    /// The best option of another game, if any.
+    pub other: Option<OtherGame>,
+    /// Not every planned distribution finished.
+    pub partial: bool,
+    /// Distributions the figures rest on.
+    pub samples: u32,
+}
+
+fn percent(chance: f64) -> u8 {
+    (chance * 100.0).round().clamp(0.0, 100.0) as u8
+}
+
+/// The advice for `plan` on the declarer's `hand` (the ten cards played);
+/// `None` if no distribution finished.
+pub fn advise(plan: &DeclarationPlan, hand: CardSet) -> Option<DeclarationAdvice> {
+    let best = *plan.best()?;
+    let game = best.announcement.game;
+    let (standing, losers) = standing_and_losers(game, hand);
+    let trumps = hand & game.trumps();
+    let jacks = hand.iter().filter(|c| c.rank() == Rank::Bube).count() as u8;
+    let reason = match game {
+        GameType::Null if losers.is_empty() => DeclarationReason::NullSafe,
+        GameType::Null => DeclarationReason::NullRisk {
+            losers: losers.len() as u8,
+        },
+        GameType::Grand => DeclarationReason::Grand {
+            jacks,
+            aces: standing
+                .iter()
+                .filter(|c: &Card| c.rank() == Rank::Ass)
+                .count() as u8,
+        },
+        GameType::Farbe(_) => DeclarationReason::Trumps {
+            trumps: trumps.len() as u8,
+            jacks,
+        },
+    };
+    let announced = best.announcement != Announcement::plain(game);
+    Some(DeclarationAdvice {
+        seat: plan.seat,
+        announcement: best.announcement,
+        hand: plan.hand_game,
+        bid: plan.bid,
+        value_low: best.value.low,
+        value_high: best.value.high,
+        overbid_percent: percent(best.overbid_chance),
+        spitzen: best.spitzen,
+        trumpf: trumps.len() as u8,
+        standing,
+        losers,
+        reason,
+        win_percent: percent(best.win_chance),
+        plain_percent: plain_chance(plan, &best, announced),
+        weak: best.win_chance < WEAK_WIN_CHANCE,
+        other: plan.best_other_game().map(|o| other(plan, o)),
+        partial: plan.status == PlanStatus::Partial,
+        samples: best.samples,
+    })
+}
+
+fn plain_chance(plan: &DeclarationPlan, best: &DeclarationOption, announced: bool) -> Option<u8> {
+    announced
+        .then(|| plan.plain(best.announcement.game))
+        .flatten()
+        .map(|p| percent(p.win_chance))
+}
+
+fn other(plan: &DeclarationPlan, o: &DeclarationOption) -> OtherGame {
+    OtherGame {
+        announcement: o.announcement,
+        value_low: o.value.low,
+        value_high: o.value.high,
+        win_percent: percent(o.win_chance),
+        close: plan.is_close(o),
+    }
+}

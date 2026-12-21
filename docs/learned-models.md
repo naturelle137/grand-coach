@@ -486,6 +486,51 @@ cargo run --locked --release -p nn-train -- whole ../grand-coach-data/selfplay/w
   --snapshot-every 5 --seed 723
 ```
 
+**Sparse-contract curriculum (#742).** In the smoke run the learner's Hand
+declarations fell from 37 to 0 and Ouvert from 11 to 0 in 273 iterations;
+Null stayed at 0–1. Plain self-play deals rarely give a Null, Hand or Ouvert
+hand, so the rare contracts are never rewarded. Three flags, all off by
+default (today's behaviour and old recipes stay valid):
+
+- `--sparse-share X`: a share X of the games is dealt by a filter. Per game
+  the kind cycles Null, Hand, Ouvert; the deal seed is searched (up to 4096
+  derived seeds, then the plain deal) until a learner seat holds a hand of
+  that kind (`Sparse::suits`: Null sum of rank positions ≤ 22 (random mean
+  35); Hand three Jacks and two Aces or two Jacks, eight trumps and two Aces;
+  Ouvert a very low hand or four Jacks with two Aces). It only chooses which
+  deals the learner meets; the learner still decides alone what to declare.
+  The log counts them as `sparse_games`.
+- `--contract-norm`: advantages of pick-up/Hand and declaration decisions are
+  normalised within their contract group (pick up, Hand, Null, Ouvert,
+  other) instead of over the iteration; groups under four rows fall back to
+  the iteration, so a rare Null is not judged against the common suit games.
+- `--declaration-entropy-floor X [--declaration-floor-weight W]`: a hinge
+  penalty W·max(0, X − entropy) on the pick-up/Hand and declaration rows
+  (weight 1 when a floor is set); `floor_penalty` is logged.
+
+**Strong gauntlet.** `--gauntlet-every K [--gauntlet-games N]` (N = 12) plays
+the current learner against two Classic Strong every K iterations on the same
+fixed deals, learner sampling at temperature 1. `whole.json` logs per
+iteration `gauntlet`: games, learner seat-games, points per seat-game for the
+learner and for Strong, and the learner's declared contracts. It is a log
+only, never part of the loss, and a few deals are noisy: no strength claim.
+
+Bounded run `whole-curriculum-01` (same recipe as the smoke run plus
+`--sparse-share 0.3 --contract-norm --declaration-entropy-floor 0.3
+--gauntlet-every 10 --gauntlet-games 12`; 28 minutes, 8 threads, resumed once
+after an interruption). Last 50 iterations, learner declarations summed:
+
+| Run | Iterations | Declared | Null | Hand | Ouvert |
+| --- | --- | --- | --- | --- | --- |
+| `whole-smoke-01` | 224–273 | 1071 | 3 | 7 | 1 |
+| `whole-curriculum-01` | 186–235 | 1221 | 10 | 356 | 7 |
+
+Null and Hand stay above zero (Null in 9 and Hand in 50 of the last 50
+iterations, against 3 and 7 in the smoke run). The curriculum run's Hand
+share is inflated by the filtered deals and says nothing about play at a real
+table. The Strong gauntlet (12 deals) still loses (−11.6 to −27 points per
+seat-game at the end), as expected this early. No strength claim.
+
 The smoke run only shows that the loop runs, logs and resumes; it makes no
 strength claim. Long runs and the strength ladder follow in #716 and #717.
 

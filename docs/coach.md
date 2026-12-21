@@ -60,6 +60,25 @@ God Mode, never bids and is shown with the sample count. A close call and a
 weak hand are said as such; where plain card counting points elsewhere the
 text says so without naming any opponent level. A new decision drops it.
 
+## Declaration advice (#741)
+
+At an own Ansage decision the same button asks **Declaration advice for my
+game**. The coach names the game, whether to announce Schneider, Schwarz or
+Ouvert (only where the rules allow it), the game value range against the bid
+with the overbid risk, the named losers and one reason tied to the cards
+(Buben and standing Aces for Grand, Trumpf length for a suit, whether any card
+could be forced to take a trick for Null). The best other game is named with
+its value and win chance, as close when within 5 points. Everything comes from
+`skat-analysis::declaration_plan` (sampled opposing hands, double-dummy play,
+settled against the bid; [D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards));
+the coach only labels it (`skat_coach::declaration::advise`). The job, view
+slot and rules of the bidding advice apply: background, no coach level,
+permitted view also in God Mode, shown with the sample count, never announces.
+Losers use the same function as the bidding advice, so both read as one plan
+on the same cards. `cargo run --release -p skat-coach --example declaration_agreement`
+prints the agreement with a 4x larger reference run and with plain counting;
+disagreements are listed ([report](pr-artifacts/agent-10059/declaration-agreement.md)).
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same
@@ -73,7 +92,9 @@ is conditional, not a forecast of the actual deal.
 For a clear gap, a separately bounded search traces both cards in each sampled
 world. It compares the first trick with a different winner or Augen and checks
 patterns for drawing or saving Trumpf, feeding the partner, guarding a ten,
-cutting or saving a side ace, and reaching 61 or 90. A pattern needs 75% of
+cutting or saving a side ace, and reaching 61 or 90. Null and Null Ouvert
+also check staying under a public card, keeping a low guard, shedding a high
+card, playing under a partner and leading a provably short suit. A pattern needs 75% of
 the total evidence weight; sampled results additionally need at least 20
 effective worlds and a 95% Wilson lower bound above 50%. It is described as a
 model pattern. Equal-valued continuations can differ: the deterministic line
@@ -291,9 +312,13 @@ A request first reveals the goal, facts and inferences. The second stage
 shows legal options in neutral order and a qualitative hint. With figures
 explicitly enabled, a further request reveals estimates for every option.
 This can disclose the model's preference (D-60). Outside the deliberately entered
-guided dialogue below and requested discard advice, earlier stages keep
+guided dialogue below, requested Null card advice and requested discard advice, earlier stages keep
 option-specific judgements for the review after the player acts. Automatic
-hints never expose the discard recommendation.
+hints never expose these recommendations. For an explicit Null request, a
+complete permitted-view comparison with a clear best card, 20 effective
+worlds or exact enumeration can name the card. A supported paired pattern or
+a visible card can explain it; if no reason or reliable card is available,
+the coach says so. All legal cards remain playable.
 
 ## Requested card recommendation (#720, #744)
 

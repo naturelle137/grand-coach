@@ -1670,6 +1670,34 @@ godot-bidding-advice-partial = Not every planned trial distribution finished; th
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
 
+godot-declaration-advice-start = Declaration advice for my game
+godot-declaration-advice-computing = Working out the declaration from trial deals with random opposing cards …
+godot-declaration-advice-unavailable = The declaration advice could not be worked out. Ask again.
+godot-declaration-advice-title = Declaration advice for your ten cards
+godot-declaration-advice-headline = Declare { $game }.
+godot-declaration-advice-reason-grand = Grand: { $jacks } { $jacks ->
+    [one] Bube
+   *[other] Buben
+  } and { $aces ->
+    [one] one standing Ace
+   *[other] { $aces } standing Aces
+  }.
+godot-declaration-advice-reason-trumps = { $game } as Trumpf: you hold { $trumps } Trumpf, { $jacks } of them Buben.
+godot-declaration-advice-reason-null-safe = Null: none of your cards forces you to take a trick.
+godot-declaration-advice-reason-null-risk = Null: { $losers } of your cards could force you to take a trick.
+godot-declaration-advice-value = The game is worth { $low } to { $high } in the trial deals, your bid is { $bid }.
+godot-declaration-advice-value-fixed = The game is worth { $value }, your bid is { $bid }.
+godot-declaration-advice-overbid = Overbid risk: in { $percent } % of the trial deals the game value stays below your bid { $bid }, and the game is lost.
+godot-declaration-advice-no-overbid = The game value reaches your bid in every trial deal.
+godot-declaration-advice-win = You win { $win } % of the trial deals.
+godot-declaration-advice-announce = With { $level } you win { $win } % of the trial deals, without { $plain } %.
+godot-declaration-advice-plain = No Schneider, Schwarz or Ouvert: announcing more does not pay in the trial deals.
+godot-declaration-advice-weak = The game is weak: even this choice wins only { $win } % of the trial deals.
+godot-declaration-advice-other = Instead { $game }: worth { $low } to { $high }, wins { $win } % of the trial deals.
+godot-declaration-advice-other-close = This is close: { $game } is worth { $low } to { $high } and wins { $win } %. The estimate does not separate them reliably.
+godot-declaration-advice-basis = Basis: { $samples } trial distributions of the opposing cards, from your own cards, the bidding and your Skat only.
+godot-declaration-advice-partial = Not every planned trial distribution finished; the figures are less certain.
+
 coach-card-unclear = Trick { $trick }: It is unclear whether another card was better than { $chosen }.
 coach-card-better = Trick { $trick }: After { $chosen }, the model prefers { $best }. { $reason }
 coach-card-reason-unknown = The reason is not clear.
@@ -1680,3 +1708,11 @@ coach-card-cut = In many model lines it trumps the side suit.
 coach-card-guard = In many model lines it keeps the guard for your { $card }.
 coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
 coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.
+coach-card-null-guard = In many model lines this keeps your { $guard } as a guard for your { $high }.
+coach-card-null-shed = In many model lines you shed the higher card and keep your { $low }.
+coach-card-null-partner = In many model lines your partner wins this trick and the declarer wins a later trick.
+coach-card-null-short = The declarer can have at most { $count } card(s) in this suit; in many model lines the declarer has to take a trick.
+coach-card-null-under = This stays under the { $higher } already played and avoids taking this trick in many model lines.
+coach-null-recommend = Play { $card }; the model prefers this card.
+coach-null-unclear = It is unclear which card is better here.
+coach-null-under = This stays under the { $card } already played; further cards can still change the trick.

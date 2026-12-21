@@ -40,6 +40,7 @@ func run() -> void:
 		await hand_value_flow(lang)
 		await bidding_advice_flow(lang)
 		await live_discard_flow(lang)
+		await declaration_advice_flow(lang)
 		await public_reading_flow(lang)
 		await follow_suit_flow(lang)
 		await augen_flow(lang)
@@ -2488,6 +2489,85 @@ func bidding_advice_flow(lang: String) -> void:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
+# Declaration advice at the Ansage (#741): the same button as the bidding
+# advice, asked after pickup and discard; nothing is announced.
+func declaration_advice_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-declaration-advice.cfg"
+	table.learning_path = "user://interaction-declaration-advice-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("%DialogueEntry")
+	table.seed_value = 1
+	table._start_series()
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			continue
+		if view["phase"] == "Ansage" and not view["legal_actions"].is_empty():
+			break
+		if view["legal_actions"].is_empty():
+			table._act("NextGame" if view["can_next_game"] else "EndSeries")
+			continue
+		# Bid, pick up the Skat and discard until the learner declares.
+		var wanted: Array = view["legal_actions"].filter(func(a): return not (a is String and a in ["Pass", "Hand"]))
+		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
+	assert(view["phase"] == "Ansage" and view["hand"].size() == 10)
+	table._show()
+	var ask: Button = entry.get_node("BidAdvice")
+	var shown: Label = table.get_node("%BiddingAdvice")
+	assert(entry.visible and ask.visible and not shown.visible)
+	assert(ask.text == texts.tr_key("godot-declaration-advice-start"))
+	ask.pressed.emit()
+	var legal: Array = view["legal_actions"]
+	var advice: Variant = null
+	deadline = Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		advice = view.get("bidding_advice")
+		if advice is Dictionary:
+			break
+	assert(advice is Dictionary and advice.has("Declaration"), str(advice))
+	assert(view["legal_actions"] == legal and view["phase"] == "Ansage")
+	var a: Dictionary = advice["Declaration"]
+	assert(legal.has({"Announce": a["announcement"]}) or legal.has({"Announce": a["announcement"].duplicate()}), str(a["announcement"]))
+	assert(shown.visible)
+	var text := shown.text
+	assert(text.contains(texts.tr_key("godot-declaration-advice-title")))
+	assert(text.contains(texts.tr_key("godot-declaration-advice-headline", {"game": table._announcement_name(a["announcement"], a["hand"])})))
+	assert(text.contains(table._declaration_value_line(a["value_low"], a["value_high"], a["bid"])))
+	assert(text.contains(texts.tr_key("godot-declaration-advice-win", {"win": int(a["win_percent"])})))
+	assert(text.contains(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])})))
+	var own: Array = view["hand"].map(func(c): return int(c))
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			assert(own.has(i) and text.contains(table._card(i)))
+	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
+		assert(not text.contains(banned), banned)
+	for entry_size in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry_size, "declaration advice %s %s" % [lang, entry_size])
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	await scroll_to(shown)
+	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DECLARATION_SCREENSHOTS").path_join("declaration-" + lang + ".png")) == OK)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(shown.text.contains(texts.tr_key("godot-declaration-advice-title")))
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-declaration-advice.cfg", "user://interaction-declaration-advice-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
 # The Reizen question (#676): its own entry beside the Reizen dialogue, a game
 # selector, the three-part answer and the history line; nothing is bid.
 func hand_value_flow(lang: String) -> void:
@@ -3025,6 +3105,19 @@ func coach_text_flow(lang: String) -> void:
 	card_reviews[0]["result"] = "Unclear"
 	table._show_coach_text(view)
 	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-card-unclear", {"trick": 1, "chosen": table._card(0)})))
+	card_reviews[0]["result"] = {"Better": {"card": 9, "reason": {"NullKeepGuard": {"guard": 0, "high": 1}}}}
+	table._show_coach_text(view)
+	card_text = table.get_node("%CoachNote").text
+	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(1)) and card_text.contains(table._card(9)))
+	assert(card_text.contains(t.tr_key("coach-card-null-guard", {"guard": table._card(0), "high": table._card(1)})))
+	hints["null_advice"] = {"card": 9, "under": null, "reason": {"NullShedHigh": {"low": 0}}}
+	var null_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(null_text.contains(table._card(9)) and null_text.contains(table._card(0)))
+	assert(null_text.contains(t.tr_key("coach-card-null-shed", {"low": table._card(0)})))
+	hints.erase("null_advice")
+	hints["null_unclear"] = true
+	assert("\n".join(table._advice_lines(view, {"Ready": hints})).contains(t.tr_key("coach-null-unclear")))
+	hints.erase("null_unclear")
 	view["coach"].erase("card_reviews")
 	# Live: ask for hints at a human decision; the help button follows the
 	# stage and the advice arrives from the worker.
