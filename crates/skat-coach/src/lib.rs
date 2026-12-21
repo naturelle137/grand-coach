@@ -36,6 +36,7 @@
 
 pub mod bidding;
 pub mod guided;
+pub mod lead;
 
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};

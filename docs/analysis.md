@@ -599,6 +599,17 @@ boundary and counterexample cases; `tests/counting_fixtures.rs` additionally
 covers known discards, Hand and Ouvert. Hidden-card substitution checks both
 baseline and focused questions and their derivations.
 
+## Opening-lead facts (#720)
+
+`skat_analysis::lead` holds the exact permitted-view facts behind a Farbspiel
+declarer's requested opening-lead recommendation (D-81,
+[coach contract](coach.md#requested-opening-lead-recommendation-720)). The card
+comes from `analyze`; `lead::facts` only says whether it fits *lead Trumpf while
+Trumpf are missing* or *cash a side card nothing outside the own hand beats*,
+with the own, missing and discarded Trumpf (`TrumpfSets`) and the cards of the
+suit still outside. Any other card has no plan. Nothing infers a defender's
+holding.
+
 ## Null opening lead (#176)
 
 The [bounded opening-lead dialogue](guided-dialogue.md#null-opening-lead-176)
