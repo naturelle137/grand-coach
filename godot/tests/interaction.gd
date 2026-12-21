@@ -37,6 +37,7 @@ func run() -> void:
 		await trick_safety_flow(lang)
 		await trumpf_standing_flow(lang)
 		await hand_value_flow(lang)
+		await bidding_advice_flow(lang)
 		await live_discard_flow(lang)
 		await public_reading_flow(lang)
 		await follow_suit_flow(lang)
@@ -160,7 +161,7 @@ func keyboard_reachability_flow() -> void:
 # D-72 table layout: coach left, table centre, side sections right; below
 # 1200 px the hand area spans the window. The own hand and every legal action
 # are on screen without scrolling at the listed window sizes and scales.
-const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5]]
+const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5]]
 const SETTINGS := ["Scale", "Language", "Deck", "KontraRe", "OpenDisplay", "CountingAid", "Quiz", "CoachLevel", "CoachWarnings", "ShowFigures",
 	"CoachFocus", "DebriefModel", "Retrieval", "RetrievalLevel", "SeriesKind", "SeriesGames", "ShowSeed", "Seed", "Mode", "Engine", "Opponents"]
 
@@ -189,8 +190,10 @@ func layout_flow() -> void:
 			var phase := str(view["phase"])
 			if not seen.has(phase) or phase == "Spiel" and int(view["tricks_played"]) in [1, 5]:
 				seen[phase] = true
-				for entry in LAYOUT_SIZES:
-					await check_in_viewport(table, view, entry, "%s %s %s" % [lang, phase, entry])
+				for deck_index in range(3 if phase == "Spiel" else 1):
+					table._deck_changed(deck_index)
+					for entry in LAYOUT_SIZES:
+						await check_in_viewport(table, view, entry, "%s %s deck %s %s" % [lang, phase, deck_index, entry])
 			table._act({"Act": series_action(view)})
 		for phase in ["Reizen", "SkatAufnahme", "Druecken", "Ansage", "Spiel"]:
 			assert(seen.has(phase), "layout not checked in %s: %s" % [phase, seen.keys()])
@@ -259,13 +262,23 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	if str(view["phase"]) == "Spiel":
 		var trick: Control = table.get_node("%Trick")
 		var shown := trick.get_global_rect()
-		var region: Rect2 = table.get_node("%Centre/CentreScroll").get_global_rect()
+		var region: Rect2 = table.get_node("%Centre").get_global_rect()
 		assert(trick.is_visible_in_tree(), context)
-		# At 150 % the centre is lower than its content and scrolls (clipped).
-		if entry[2] == 1.0:
-			assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
-			assert(not shown.intersects(area.get_global_rect()), context)
+		assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
+		assert(not shown.intersects(area.get_global_rect()), context)
 		check_trick(table, trick, view["current_trick"], {})
+	# The centre needs no sideways scrolling (#712).
+	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
+	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	# Seat column: one line per seat, each opponent's name whole beside the portrait.
+	var seat_info: Label = table.get_node("%SeatInfo")
+	if seat_info.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
+		assert(seat_info.get_line_count() == view["players"].size(), "%s: seat lines %d: %s" % [context, seat_info.get_line_count(), seat_info.text])
+		assert(seat_info.size.x >= 200, context + " seat column too narrow")
+	for pair in table.get_node("%Cast").get_children():
+		var name_label: Label = pair.get_child(1)
+		assert(name_label.get_line_count() == 1 and name_label.size.x >= name_label.get_minimum_size().x - 1, "%s: name %s wraps" % [context, name_label.text])
+		assert(screen.encloses(pair.get_global_rect()), context + " portrait row outside")
 	var cards: Array = table.get_node("%Hand").get_children()
 	assert(cards.size() == view["hand"].size(), context)
 	var actions: Array = table.get_node("%Actions").get_children()
@@ -274,6 +287,8 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		var bounds: Rect2 = control.get_global_rect()
 		assert(control.is_visible_in_tree() and bounds.size.x >= 20 and bounds.size.y >= 20, context)
 		assert(screen.encloses(bounds), "%s: %s %s outside %s" % [context, control.name, bounds, screen])
+		if control is Button:
+			assert(control.get_theme_font_size("font_size") * entry[2] >= 15, context + ": action font too small")
 	# Nothing covers the hand or the actions: they are no part of a scrolled box.
 	var node: Node = area
 	while node != table:
@@ -2330,6 +2345,81 @@ func trumpf_standing_flow(lang: String) -> void:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
+# The bidding advice (#731, D-80): asked for at an own Reizen decision, computed
+# off the main thread from the permitted view, worded in both languages with the
+# bid limit, game, Hand or pickup, the named losers and a reason; nothing is bid.
+func bidding_advice_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-bidding-advice.cfg"
+	table.learning_path = "user://interaction-bidding-advice-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("%DialogueEntry")
+	table.seed_value = 1
+	table._start_series()
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if not view["opponent_to_move"] and not view["legal_actions"].is_empty():
+			break
+	assert(view["phase"] == "Reizen" and not view.has("bidding_advice"))
+	table._show()
+	var ask: Button = entry.get_node("BidAdvice")
+	var shown: Label = table.get_node("%BiddingAdvice")
+	assert(entry.visible and ask.visible and not shown.visible)
+	assert(ask.text == texts.tr_key("godot-bidding-advice-start"))
+	ask.pressed.emit()
+	var legal: Array = view["legal_actions"]
+	var advice: Variant = null
+	deadline = Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		advice = view.get("bidding_advice")
+		if advice is Dictionary:
+			break
+	assert(advice is Dictionary and advice.has("Ready"), str(advice))
+	assert(view["legal_actions"] == legal and view["phase"] == "Reizen")
+	var a: Dictionary = advice["Ready"]
+	assert(shown.visible)
+	var text := shown.text
+	assert(text.contains(texts.tr_key("godot-bidding-advice-title")))
+	assert(text.contains(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+		"limit": int(a["limit"]), "game": table._game_name(a["game"])})))
+	var held: Array = []
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			held.append(i)
+	var own: Array = view["hand"].map(func(c): return int(c))
+	for card in held:
+		assert(own.has(card) and text.contains(table._card(card)))
+	assert(text.contains(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])})))
+	# No bot level, bot rule or hidden card in the learner text.
+	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
+		assert(not text.contains(banned), banned)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(shown.text.contains(texts.tr_key("godot-bidding-advice-title")))
+	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
+		table.get_node("TrainingWindow").hide()
+		var scroll: Node = shown
+		while scroll != null and not scroll is ScrollContainer:
+			scroll = scroll.get_parent()
+		if scroll != null:
+			scroll.ensure_control_visible(shown)
+		for frame in range(4):
+			await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-bidding-advice-" + lang + ".png")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-bidding-advice.cfg", "user://interaction-bidding-advice-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
 # The Reizen question (#676): its own entry beside the Reizen dialogue, a game
 # selector, the three-part answer and the history line; nothing is bid.
 func hand_value_flow(lang: String) -> void:
@@ -2440,6 +2530,36 @@ func live_discard_flow(lang: String) -> void:
 		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
 	assert(view["phase"] == "Druecken" and view["hand"].size() == 12)
 	table._show()
+	# Ask through the actual app path and wait for the worker result. The
+	# twelve-card hand remains untouched while the recommendation is shown.
+	var before_hand: Array = view["hand"].duplicate()
+	table._act("RequestAdvice")
+	deadline = Time.get_ticks_msec() + 120000
+	var advice = null
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		var shown_advice = view["coach"]["advice"]
+		if shown_advice is Dictionary and (shown_advice.has("Ready") or shown_advice.has("Provisional")):
+			var hints: Dictionary = shown_advice.values()[0]
+			if hints.get("discard_advice") is Dictionary:
+				advice = hints["discard_advice"]
+				break
+	assert(advice is Dictionary, "discard advice did not arrive")
+	assert(view["hand"] == before_hand and view["phase"] == "Druecken")
+	var suggestion: Dictionary = advice["best"]
+	var coach_text: String = table.get_node("%CoachAdvice").text
+	assert(coach_text.contains(table._mask_cards(int(suggestion["cards"]))))
+	assert(coach_text.contains(table._discard_game(suggestion)))
+	for entry_size in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry_size, "discard advice %s %s" % [lang, entry_size])
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	await scroll_to(table.get_node("%CoachAdvice"))
+	if OS.has_environment("GODOT_DISCARD_SCREENSHOTS"):
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
 	var start: Button = entry.get_node("Discard")
 	assert(entry.visible and start.visible and entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
 	assert(start.text == texts.tr_key("godot-live-discard-start"))
@@ -2826,6 +2946,18 @@ func coach_text_flow(lang: String) -> void:
 	assert(debrief.contains(t.tr_key("coach-moment-chosen-weak", {"action": table._card(0), "best": table._card(9)})))
 	assert(table._debriefing_lines({"Ready": []})[1] == t.tr_key("coach-debriefing-none"))
 	assert(table._debriefing_lines({"Computing": {"remaining": 2, "moments": []}})[1] == t.tr_key("coach-debriefing-computing", {"count": 2}))
+	# Exercise the serialized post-play card result through the real widget.
+	var card_context := {"tricks": [], "action": {"Play": 0}, "bid": 18, "hand_game": false}
+	var card_reviews := [{"context": card_context, "result": {"Better": {"card": 9, "reason": "DrawTrump"}}}]
+	view["coach"]["card_reviews"] = card_reviews
+	table._show_coach_text(view)
+	var card_text: String = table.get_node("%CoachNote").text
+	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(9)))
+	assert(card_text.contains(t.tr_key("coach-card-draw")) and not card_text.contains("coach-card-"))
+	card_reviews[0]["result"] = "Unclear"
+	table._show_coach_text(view)
+	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-card-unclear", {"trick": 1, "chosen": table._card(0)})))
+	view["coach"].erase("card_reviews")
 	# Live: ask for hints at a human decision; the help button follows the
 	# stage and the advice arrives from the worker.
 	var selector = table.get_node("%CoachLevel")
@@ -3266,7 +3398,9 @@ func check_sheet(table: Node, view: Dictionary) -> void:
 		var keys: Array = JSON.parse_string(table.app.figure_keys())
 		var pool: Array = view["cast"]["german" if lang == "de" else "english"]
 		var cast = table.get_node("%Cast")
-		var shown: Array = cast.get_children().filter(func(n): return not n.is_queued_for_deletion())
+		var shown: Array = []
+		for pair in cast.get_children().filter(func(n): return not n.is_queued_for_deletion()):
+			shown.append_array(pair.get_children())
 		assert(shown.size() == 4)
 		for seat in range(2):
 			var key: String = keys[int(pool[seat])]

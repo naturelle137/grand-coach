@@ -10,15 +10,16 @@
 //! options in it, like Mephisto (D-62). Like opponent moves,
 //! the analysis runs wherever the frontend wants ([`CoachJob::run`]); the
 //! result is accepted only for the position it was computed for. Before
-//! the move the view carries only [`Hints`], never the ranking (D-49).
+//! the move the view carries [`Hints`]; discard advice is revealed only
+//! after an explicit request (D-49).
 
 use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use skat_ai::{Budget, Cancel};
 use skat_coach::{
-    Concept, Explanation, Hints, LessonContent, Moment, MoveReview, Note, Stage, Status, Warning,
-    advise, advise_known, decision_seed, hints_for, moments, review,
+    CardDebrief, Concept, Explanation, Hints, LessonContent, Moment, MoveReview, Note, Stage,
+    Status, Warning, advise, advise_known, card_debrief, decision_seed, hints_for, moments, review,
 };
 use skat_core::{Action, OmniscientView, PlayerView};
 
@@ -121,6 +122,7 @@ pub struct CoachJob {
     budget: Budget,
     seed: u64,
     review: bool,
+    played: Option<Action>,
     experimental: bool,
 }
 
@@ -131,8 +133,14 @@ impl CoachJob {
     #[doc(hidden)]
     pub fn input_identity(&self) -> String {
         format!(
-            "{:?}|{:?}|{:?}|{}|{}|{}",
-            self.view, self.all, self.budget, self.seed, self.review, self.experimental
+            "{:?}|{:?}|{:?}|{}|{}|{}|{:?}",
+            self.view,
+            self.all,
+            self.budget,
+            self.seed,
+            self.review,
+            self.experimental,
+            self.played
         )
     }
 
@@ -154,6 +162,7 @@ impl CoachJob {
             key: self.key,
             budget: self.budget,
             seed: self.seed,
+            card_debrief: None,
             outcome: Ok(Box::new(e)),
         };
         let explanation = match &self.all {
@@ -170,6 +179,25 @@ impl CoachJob {
             }
             None => advise(&self.view, self.budget, self.seed, cancel),
         };
+        let card_result = self.played.and_then(|action| {
+            let explanation = explanation.as_ref()?;
+            let initial = card_debrief(explanation, action, None)?;
+            let (Action::Play(chosen), CardDebrief::Better { card: best, .. }) = (action, initial)
+            else {
+                return Some(initial);
+            };
+            // Trace work is deliberately bounded separately from the ordinary
+            // analysis; an unfinished trace yields an honest unknown reason.
+            let budget = Budget {
+                nodes_per_task: self.budget.nodes_per_task.min(200_000),
+                ..self.budget
+            };
+            let paired = skat_analysis::debrief::sampled_divergences(
+                &self.view, chosen, best, budget, self.seed, cancel,
+            )
+            .ok();
+            card_debrief(explanation, action, paired.as_ref())
+        });
         let outcome = match explanation {
             Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
             Some(e) => Ok(Box::new(e)),
@@ -180,6 +208,7 @@ impl CoachJob {
             key: self.key,
             budget: self.budget,
             seed: self.seed,
+            card_debrief: card_result,
             outcome,
         }
     }
@@ -243,6 +272,7 @@ pub struct CoachResult {
     key: DecisionKey,
     budget: Budget,
     seed: u64,
+    card_debrief: Option<CardDebrief>,
     outcome: Result<Box<Explanation>, Unavailable>,
 }
 
@@ -292,6 +322,7 @@ impl CoachResult {
             key: job.key,
             budget: job.budget,
             seed: job.seed,
+            card_debrief: None,
             outcome: Err(Unavailable::Failed),
         }
     }
@@ -418,7 +449,19 @@ pub enum Debriefing {
 
 /// The coach's part of the table view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CardReview {
+    /// Original decision snapshot.
+    pub context: DecisionContext,
+    /// Comparison of the played card with the model's best option.
+    pub result: CardDebrief,
+}
+
+/// The coach's part of the table view.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CoachView {
+    /// A weaker discard and the sampled alternative, once the game ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discard_review: Option<skat_coach::DiscardAdvice>,
     /// Current settings.
     pub settings: CoachSettings,
     /// The help action ([`crate::Command::RequestAdvice`]) is possible.
@@ -449,6 +492,9 @@ pub struct CoachView {
     pub last_move: Option<LastMove>,
     /// The debriefing, once the game is over.
     pub debriefing: Option<Debriefing>,
+    /// Post-game card comparisons; absent while a game is in progress.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_reviews: Vec<CardReview>,
 }
 
 impl CoachView {
@@ -456,6 +502,7 @@ impl CoachView {
     /// hint, note or debriefing can reveal the answer (D-64).
     pub(crate) fn withheld(settings: CoachSettings) -> CoachView {
         CoachView {
+            discard_review: None,
             settings,
             help_available: false,
             lead_available: false,
@@ -467,6 +514,7 @@ impl CoachView {
             pending: None,
             last_move: None,
             debriefing: None,
+            card_reviews: Vec::new(),
         }
     }
 }
@@ -488,6 +536,7 @@ pub(crate) struct Reviewed {
     pub(crate) key: DecisionKey,
     pub(crate) review: MoveReview,
     pub(crate) context: Box<DecisionContext>,
+    pub(crate) card_debrief: Option<CardDebrief>,
 }
 
 /// Coach state of a session.
@@ -634,6 +683,15 @@ impl CoachState {
 
     /// The stage a request at `key` reveals next.
     pub(crate) fn next_stage(&self, key: DecisionKey) -> Option<Stage> {
+        if self
+            .explanation(key)
+            .is_some_and(|e| e.discard_advice.is_some())
+            && !self
+                .requested
+                .is_some_and(|(requested, _)| requested == key)
+        {
+            return Some(self.shown(key).unwrap_or(Stage::Considerations));
+        }
         match self.shown(key) {
             None => Some(Stage::Considerations),
             Some(s) => s.next().filter(|n| *n <= self.top_stage()),
@@ -662,9 +720,30 @@ impl CoachState {
             note: None,
             lesson: None,
         };
+        // A post-play card comparison needs the actual card, so even a
+        // cached pre-play analysis cannot stand in for its review job.
+        if matches!(action, Action::Play(_)) && view.legal_actions.len() > 1 {
+            if let Some(Ok(explanation)) = self.result(key).map(|r| &r.outcome)
+                && let Some(previous) = review(explanation, action)
+            {
+                last.note = Some(previous.note());
+                last.lesson = previous
+                    .lesson_for(self.settings.focus)
+                    .map(|t| t.content.clone());
+            }
+            self.queue.push(Queued {
+                priority: OnceLock::new(),
+                key,
+                view: Box::new(view.clone()),
+                all: None,
+                context,
+            });
+            self.last_move = Some((key, last));
+            return;
+        }
         match self.result(key).map(|r| r.outcome.clone()) {
             Some(Ok(e)) => {
-                if let Some((note, lesson)) = self.store_review(key, &e, context) {
+                if let Some((note, lesson)) = self.store_review(key, &e, context, None) {
                     last.note = Some(note);
                     last.lesson = lesson;
                 }
@@ -689,6 +768,7 @@ impl CoachState {
         key: DecisionKey,
         e: &Explanation,
         context: Box<DecisionContext>,
+        card_debrief: Option<CardDebrief>,
     ) -> Option<(Note, Option<LessonContent>)> {
         let r = review(e, context.action)?;
         let lesson = r.lesson_for(self.settings.focus).map(|t| t.content.clone());
@@ -697,6 +777,7 @@ impl CoachState {
             key,
             review: r,
             context,
+            card_debrief,
         });
         Some(out)
     }
@@ -739,6 +820,7 @@ impl CoachState {
         };
         let mut job = self.job(q.key, (*q.view).clone(), q.all.as_deref().cloned());
         job.review = true;
+        job.played = Some(q.context.action);
         Some(job)
     }
 
@@ -775,7 +857,7 @@ impl CoachState {
             }
             Ok(e) => {
                 let q = self.queue.remove(i);
-                self.store_review(q.key, e, q.context)
+                self.store_review(q.key, e, q.context, result.card_debrief)
                     .unwrap_or((Note::Uncertain, None))
             }
         };
@@ -829,6 +911,7 @@ impl CoachState {
             all: all.map(Box::new),
             budget: self.budget,
             review: false,
+            played: None,
         }
     }
 
@@ -859,6 +942,13 @@ impl CoachState {
     ) -> CoachView {
         let on = self.settings.level != CoachLevel::Off;
         let mut view = CoachView {
+            discard_review: (on && game_over)
+                .then(|| {
+                    self.reviews
+                        .iter()
+                        .find_map(|r| r.review.discard_advice.clone())
+                })
+                .flatten(),
             settings: self.settings,
             help_available: false,
             skippable: false,
@@ -874,6 +964,27 @@ impl CoachState {
                 .filter(|(_, m)| on && !(game_over && m.note == Some(Note::Forced)))
                 .map(|(_, m)| m.clone()),
             debriefing: (on && game_over).then(|| self.debriefing()),
+            card_reviews: if on && game_over {
+                let mut reviews: Vec<_> = self
+                    .reviews
+                    .iter()
+                    .filter_map(|r| {
+                        r.card_debrief.map(|result| {
+                            (
+                                r.key.actions,
+                                CardReview {
+                                    context: (*r.context).clone(),
+                                    result,
+                                },
+                            )
+                        })
+                    })
+                    .collect();
+                reviews.sort_by_key(|(index, _)| *index);
+                reviews.into_iter().map(|(_, review)| review).collect()
+            } else {
+                Vec::new()
+            },
         };
         let Some(key) = key else {
             return view;
@@ -903,6 +1014,17 @@ impl CoachState {
                 Some(Err(reason)) => Advice::Unavailable(*reason),
             },
         };
+        // Automatic staged hints keep the recommendation hidden until the
+        // player explicitly asks for advice at this decision.
+        if !self
+            .requested
+            .is_some_and(|(requested, _)| requested == key)
+        {
+            match &mut view.advice {
+                Advice::Ready(hints) | Advice::Provisional(hints) => hints.discard_advice = None,
+                _ => {}
+            }
+        }
         view.help_available = on;
         view.lead_available = on && skat_coach::lead::is_opening_lead(player);
         if view.lead_available && self.lead_requested == Some(key) {

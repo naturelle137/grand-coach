@@ -13,7 +13,7 @@ use `skat-app` route/fixture tests, `gui-godot` adapter tests and
 
 ## Rule and evidence definition
 
-**Hidden at the declarer's Farbspiel opening lead (#720, D-80).** At the
+**Hidden at the declarer's Farbspiel opening lead (#720, D-81).** At the
 declarer's own first lead of a Farbspiel (Hand or pickup, Ouvert included) with at
 least two legal cards, the guided dialogue is not offered (`StartGuided` returns
 `AppError::GuidedUnavailable`) and the learner can instead request a

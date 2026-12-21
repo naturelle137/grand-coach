@@ -32,6 +32,7 @@
 //! assert_eq!(session.view().sheet.records.len(), 3);
 //! ```
 
+mod bidding_advice;
 mod coach;
 mod context;
 mod data_dir;
@@ -88,6 +89,9 @@ pub mod practice_deals_safety;
 pub mod practice_deals_trumpf;
 mod view;
 
+pub use bidding_advice::{
+    BIDDING_SAMPLES, BiddingAdviceJob, BiddingAdviceResult, BiddingAdviceView,
+};
 pub use coach::{
     Advice, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView, Debriefing,
     DebriefingMoment, LastMove, LeadState, Pending, Unavailable,

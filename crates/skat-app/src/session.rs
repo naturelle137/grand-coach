@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use skat_ai::{Budget, Cancel, HybridOpponent, Level, Mephisto, NeuralOpponent, Opponent, Profile};
 use skat_core::{Action, Event, Game, OmniscientView, Phase, RuleConfig, RuleError, Seat};
 
+use crate::bidding_advice::{BiddingAdviceJob, BiddingAdviceResult};
 use crate::coach::{
     CoachEvent, CoachJob, CoachResult, CoachSettings, CoachState, CoachView, DecisionKey, Pending,
 };
@@ -378,6 +379,9 @@ pub enum Command {
     /// Farbspiel with a choice of cards (#720). Only offered there
     /// ([`crate::CoachView::lead_available`]); the card is never played.
     RequestLead,
+    /// Ask for the bid limit, game and Hand or pickup for the own ten
+    /// cards at a Reizen decision (#731); not a game action.
+    RequestBiddingAdvice,
     /// Put the coach's advice for the current decision away until the next
     /// decision or a new request; the game, the settings and the analyses
     /// are unchanged. Nothing is ever forced on the player.
@@ -456,6 +460,8 @@ pub enum AppError {
     NotFreePlay,
     /// The human has no decision to take right now.
     NoDecision,
+    /// Bidding advice is only possible at a Reizen decision.
+    NotBidding,
     /// The coach is off.
     CoachOff,
     /// No action is held back by the coach.
@@ -583,6 +589,9 @@ pub struct OpponentMove {
     action: Action,
 }
 
+/// Stream of the bidding advice's sampling seed, apart from the coach's.
+const BIDDING_STREAM: u64 = 0x6269_6464_696e_6731;
+
 /// A running series. All randomness comes from the configured seed, so the
 /// same seed and the same human commands give the same series.
 #[derive(Clone, Debug)]
@@ -623,6 +632,8 @@ pub struct Session {
     pub(crate) live_compare: Option<crate::live_abstich::LiveCompare>,
     /// The frontend offers the live observation step (#546); off by default.
     pub(crate) live_observation_step: bool,
+    /// The on-request bidding advice (#731); never influences the game.
+    pub(crate) bidding: crate::bidding_advice::BiddingAdviceState,
 }
 
 impl Session {
@@ -690,6 +701,7 @@ impl Session {
             live_abstich: Default::default(),
             live_compare: None,
             live_observation_step: false,
+            bidding: Default::default(),
         })
     }
 
@@ -714,7 +726,7 @@ impl Session {
         let human_seat = PlayerId::HUMAN.seat(self.dealer);
         let view = self.game.view(human_seat);
         let open_cards = self.displayed_cards(view.contract.map(|c| c.game));
-        build_view(
+        let mut table = build_view(
             &self.config,
             self.number,
             self.dealer,
@@ -748,7 +760,13 @@ impl Session {
                 }
                 aid
             },
-        )
+        );
+        // Asked for explicitly at this decision; held back like every other
+        // answer while a question or a dialogue is open.
+        if !(self.quiz.withhold_coach() || self.guided.is_some() || self.live_abstich.open) {
+            table.bidding_advice = self.bidding.view(self.human_decision());
+        }
+        table
     }
 
     /// Display path (D-68): every card for the human's table with an open
@@ -838,6 +856,29 @@ impl Session {
             );
         }
         self.coach.review_job()
+    }
+
+    /// The bidding-advice analysis due now, if the human asked for it at the
+    /// current Reizen decision. Compute it with [`BiddingAdviceJob::run`] (on
+    /// any thread) and pass the result to [`Session::finish_bidding_advice`].
+    /// It holds only the human's permitted view, also in God Mode.
+    pub fn bidding_advice_job(&self) -> Option<BiddingAdviceJob> {
+        let key = self.human_decision().filter(|&k| self.bidding.due(k))?;
+        let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
+        let seed = skat_coach::decision_seed(self.coach.seed ^ BIDDING_STREAM, &view);
+        Some(BiddingAdviceJob::new(key, view, self.coach.budget, seed))
+    }
+
+    /// Takes a finished bidding-advice analysis; stale results are rejected.
+    pub fn finish_bidding_advice(
+        &mut self,
+        result: BiddingAdviceResult,
+    ) -> Result<Vec<AppEvent>, AppError> {
+        let key = self.human_decision().ok_or(AppError::StaleCoachResult)?;
+        if !self.bidding.accept(key, result) {
+            return Err(AppError::StaleCoachResult);
+        }
+        Ok(Vec::new())
     }
 
     /// Oldest pending review independently of the current foreground request.
@@ -1167,6 +1208,7 @@ impl Session {
                 Command::Act(_)
                     | Command::RequestAdvice
                     | Command::RequestLead
+                    | Command::RequestBiddingAdvice
                     | Command::SkipAdvice
                     | Command::ProceedAnyway
                     | Command::Reconsider
@@ -1280,6 +1322,14 @@ impl Session {
                     self.coach.cache = None;
                 }
                 self.coach.lead_requested = Some(key);
+                Ok(Vec::new())
+            }
+            Command::RequestBiddingAdvice => {
+                let key = self.human_decision().ok_or(AppError::NoDecision)?;
+                if self.game.phase() != skat_core::Phase::Reizen {
+                    return Err(AppError::NotBidding);
+                }
+                self.bidding.request(key);
                 Ok(Vec::new())
             }
             Command::SkipAdvice => {
@@ -1538,6 +1588,7 @@ impl Session {
             live_abstich: Default::default(),
             live_compare: None,
             live_observation_step: false,
+            bidding: Default::default(),
         };
         practice.refresh_quiz();
         practice.quiz.take_events();

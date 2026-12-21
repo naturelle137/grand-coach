@@ -8,6 +8,7 @@ use skat_core::{
     OmniscientView, Phase, PlayerView, Seat,
 };
 
+use crate::bidding_advice::BiddingAdviceView;
 use crate::coach::CoachView;
 use crate::figures::SeriesCast;
 use crate::quiz::AssistView;
@@ -92,6 +93,9 @@ pub struct TableView {
     /// `true` in an isolated practice attempt ([`crate::Session::start_practice`]):
     /// one unscored game, never part of a series.
     pub practice: bool,
+    /// The on-request bidding advice for the own ten cards (#731).
+    #[serde(default, skip_serializing_if = "BiddingAdviceView::is_none")]
+    pub bidding_advice: BiddingAdviceView,
 }
 
 /// One player at the table.
@@ -297,6 +301,7 @@ pub(crate) fn build_view(
         series_finished,
         series_result: series_finished.then(|| sheet.result()),
         can_next_game: game_over && !series_finished && !practice,
+        bidding_advice: Default::default(),
         can_end_series: game_over
             && !series_finished
             && !practice

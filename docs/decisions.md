@@ -67,8 +67,8 @@ PRs and the focused references (architecture, analysis, AI, coach, testing).
 | D-10 | 2026-10-29 | Plan an optional counting quiz and dedicated practice outside a live game. |
 | D-13 | 2026-10-29 | The coach produces structured explanations (text keys + parameters); translation happens only in the presentation layer. |
 | D-48 | 2026-11-01 | Use shared utility and uncertainty for weak moves, equivalence and warnings. Hold the selected action for confirmation and execute it at most once. [Policies](coach.md#policies-d-48). |
-| D-49 | 2026-12-20 | Reveal help in stages. Early, default, automatic hints and unaided tasks conceal recommendations. The one exception besides the guided dialogue is the explicitly requested card of D-80. Only an explicitly entered [guided dialogue](coach.md#guided-farbspiel-dialogue-131) may reveal the actual shared Easy rule action after an attempt or deliberate reveal. All legal actions remain playable; no auto-play. D-60 governs separate requested figures. Review ordinary moves after play. |
-| D-50 | 2026-11-01 | Use concise, conditional lessons from shared evidence. A score difference alone cannot explain a strategic mechanism. Future practice distinguishes assisted from unaided attempts. |
+| D-49 | 2026-12-21 | Reveal help in stages. Early, default, automatic hints and unaided tasks conceal recommendations; D-60 governs requested figures. The explicitly requested opening-lead card of D-81 is a further exception. After card play the debrief may name a better legal card when the comparison meets the stated evidence threshold, with an honest uncertainty fallback. On request after Skat pickup, the coach may name a sampled discard pair and game with a checkable card fact and a close alternative. An explicitly entered [guided dialogue](coach.md#guided-farbspiel-dialogue-131) may reveal its shared rule action after an attempt or deliberate reveal. All legal actions remain playable; no auto-play. |
+| D-50 | 2026-12-21 | Use concise, conditional lessons from shared evidence. After play, a reliable score comparison may be explained by a checked pattern in paired hypothetical continuations; distinguish model evidence from known cards and state uncertainty when no pattern is supported. Future practice distinguishes assisted from unaided attempts. |
 | D-52 | 2026-11-01 | Figures default off. Put comparisons and assumptions behind debriefing details. When evidence is lacking, show an honest fallback. |
 | D-53 | 2026-11-01 | Lesson evidence distinguishes exact observations from samples and tracks sources. Only reliable comparisons support mechanism lessons. [Evidence contract](analysis.md#evidence-for-lessons). |
 | D-55 | 2026-11-01 | Teach remaining Trumpf and proven voids from exact evidence, respecting the contract and unknown Skat. |
@@ -78,7 +78,8 @@ PRs and the focused references (architecture, analysis, AI, coach, testing).
 | D-59 | 2026-11-30 | Capture a permitted decision snapshot when the human acts. Reviews use only the cards and history visible then. The coach uses two bounded worker lanes: current decisions and uninterrupted oldest reviews; cancelled/parked live and practice workers share the two-computation bound (internal analysis parallelism remains CPU-count bounded). Coach-off cancels both lanes; new games invalidate them. Classic review ordering is FIFO; optional learned priority never drops decisions or supplies lesson evidence. Priorities are cached per snapshot/action and model hash, invalidated on model switch. Ordinary results retain decision/lineage/budget identity and remain valid across ordering-only switches; cancelled reviews stay queued, new games discard the queue. Incremental verified moments are labelled as a changing selection until all reviews finish. |
 | D-60 | 2026-11-13 | Stage 3 requires both enabled figures and a request. Show estimates in neutral legal order. They can reveal model preference. Ordinary stages 1 and 2 keep live options unjudged. Guided rule answers (D-49) need no estimates; their optional separate model comparison retains original decision, objective, budget, uncertainty and basis and never rewrites the heuristic. |
 | D-78 | 2026-11-26 | Explain the non-Ouvert partner-ahead no-loser card fallback as its own guided branch: all legal cards remain available, and Easy's lowest-cost ordering is an arbitrary rule, not evidence of strategic quality. Only a complete permitted defender view admits the lesson. |
-| D-80 | 2026-12-20 | At a Farbspiel declarer's own opening lead with a choice of cards, the learner can explicitly request a concrete card ([#720](https://github.com/naturelle137/grand-coach/issues/720), part of #714). The card is the best option of the shared `skat-analysis` search, not a bot rule. Its plan (lead Trumpf while some are missing, or cash a side card nothing outside the own hand beats) is named only when `skat_analysis::lead` verifies it from the permitted view; the reason cites those cards and the exact Trumpf split, never infers a defender's holding, and says where the estimate is close, provisional or unranked. A card without a verifiable plan is named with an explicit statement that no reliable reason exists. The Easy tie-break dialogue is hidden at exactly this lead. Defenders, Grand, Null, later leads and the staged hints keep D-49. [Contract](coach.md#requested-opening-lead-recommendation-720). |
+| D-80 | 2026-12-21 | On request in the bidding phase the coach names bid limit, game, Hand or pickup, the named losers and one reason for the learner's own ten cards, from sampled Skats and double-dummy card play of the permitted view. Thresholds: limit share 0.8, close margin 5 points, weak below 50 % wins. Where the counting rule disagrees the data says so; learner text names no bot level or rule. |
+| D-81 | 2026-12-21 | At a Farbspiel declarer's own opening lead with a choice of cards, the learner can explicitly request a concrete card ([#720](https://github.com/naturelle137/grand-coach/issues/720), part of #714). The card is the best option of the shared `skat-analysis` search, not a bot rule. Its plan (lead Trumpf while some are missing, or cash a side card nothing outside the own hand beats) is named only when `skat_analysis::lead` verifies it from the permitted view; the reason cites those cards and the exact Trumpf split, never infers a defender's holding, and says where the estimate is close, provisional or unranked. A card without a verifiable plan is named with an explicit statement that no reliable reason exists. The Easy tie-break dialogue is hidden at exactly this lead. Defenders, Grand, Null, later leads and the staged hints keep D-49. [Contract](coach.md#requested-opening-lead-recommendation-720). |
 
 ## Frontend and assets
 
@@ -289,3 +290,40 @@ Unsearched alternatives remain unvalued. Enumerated/exact decisions and model
 failures retain Classic. No shipped default changes. Strategy measurements,
 selector integration and calibration remain pending under existing compute
 holds; see [the backend contract](analysis.md#hybrid-proposals-experimental-76).
+
+## D-80 Bidding advice for the own ten cards
+
+2026-12-21. On request at an own Reizen decision (`Command::RequestBiddingAdvice`,
+independent of the coach level) `skat-analysis::hand_plan` evaluates the
+learner's ten cards from the permitted view only: per candidate game (four
+Farbspiele, Grand, Null) the Spitzen, own Trumpf, named standing cards and
+losers, and for Hand and pickup the expected outcome over sampled
+distributions of the unseen cards (the Skat is one of the places), each solved
+double-dummy with the continuation discard of the candidate game. The sampled
+card play is today's reference engine; the whole-game engine (#723) replaces it
+behind `evaluate`. Both sides play perfectly, so win chances are optimistic for
+the declarer; Kontra/Re is not simulated. The advice never bids or plays.
+
+Named values, all in code (`hand_plan`) and shown to the learner only as
+percentages:
+
+- **Bid limit**: the highest standard bid that the game reaches in at least
+  80 % of the sampled Skats (`LIMIT_SHARE`); Null uses its fixed value.
+- **Best option**: highest expected Seeger-Fabian points of the learner when
+  bidding up to the limit.
+- **Close**: the runner-up (another game, or the other mode of the same game)
+  is within 5 points (`CLOSE_MARGIN`); the text then says it is close and
+  names the other option with its win chance.
+- **Weak**: the best option wins in fewer than 50 % of the samples
+  (`WEAK_WIN_CHANCE`); the text says the hand is weak.
+- **Losers**: side-suit cards below a gap in the unbroken run from the top of
+  their suit; Trumpf never counts. In Null the cards that could be forced to
+  win a trick. A hand may have none.
+- **Counting rule check**: `rule_disagrees` compares the sampled best game and
+  mode with the plain counting rule the opponents also use. The flag is data
+  for tests and reports (the 30-hand test counts it); learner text only says
+  that plain counting of Trumpf, Jacks and Aces sees it differently and
+  names no bot level or rule.
+
+The learner text never names a hidden card. The existing Spitzen/game-value
+question stays a practice question; its intro now points to the advice.

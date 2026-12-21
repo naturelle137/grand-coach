@@ -197,6 +197,11 @@ pub fn pickup_rule(view: &PlayerView) -> Option<PickupRule> {
 /// suits and unguarded Tens (their Augen count for the declarer).
 pub fn discard(cards: CardSet) -> CardSet {
     let (game, _) = choose_game(cards);
+    discard_for(game, cards)
+}
+
+/// The two cards [`discard`] puts away when `game` is played with `cards`.
+pub fn discard_for(game: GameType, cards: CardSet) -> CardSet {
     let mut ranked: Vec<Card> = cards.iter().collect();
     ranked.sort_by_key(|&card| keep_score(game, cards, card));
     ranked[..2].iter().copied().collect()

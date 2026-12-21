@@ -91,6 +91,67 @@ fn run_coach(session: &mut Session) -> Vec<AppEvent> {
 }
 
 #[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn requested_discard_advice_and_weaker_pair_reach_the_debrief() {
+    let mut s = session(1, false);
+    s.set_coach_budget(TINY);
+    set(&mut s, CoachLevel::EveryMove, false);
+    for _ in 0..100 {
+        assert!(to_human(&mut s));
+        let view = s.view();
+        if view.phase == Phase::Druecken {
+            break;
+        }
+        let action = view
+            .legal_actions
+            .iter()
+            .find(|action| !matches!(action, Action::Pass | Action::Hand))
+            .copied()
+            .unwrap_or(view.legal_actions[0]);
+        s.execute(Command::Act(action)).unwrap();
+    }
+    assert_eq!(s.view().phase, Phase::Druecken);
+    run_coach(&mut s);
+    if let Advice::Ready(hints) | Advice::Provisional(hints) = &s.view().coach.advice {
+        assert!(
+            hints.discard_advice.is_none(),
+            "automatic hints do not reveal the recommendation"
+        );
+    }
+    s.execute(Command::RequestAdvice).unwrap();
+    let advice = match s.view().coach.advice {
+        Advice::Ready(hints) | Advice::Provisional(hints) => hints
+            .discard_advice
+            .clone()
+            .expect("requested recommendation"),
+        other => panic!("{other:?}"),
+    };
+    let &(weaker, _) = advice
+        .pairs
+        .iter()
+        .find(|(_, score)| advice.best.mean - score > skat_app::coach_model::DISCARD_CLOSE_POINTS)
+        .expect("fixture has a weaker discard");
+    s.execute(Command::Act(Action::Discard(weaker))).unwrap();
+    for _ in 0..100 {
+        s.run_opponents();
+        let view = s.view();
+        if view.acting.is_none() {
+            break;
+        }
+        if let Some(action) = view.legal_actions.first() {
+            s.execute(Command::Act(*action)).unwrap();
+        }
+    }
+    assert!(s.view().acting.is_none());
+    let review = s
+        .view()
+        .coach
+        .discard_review
+        .expect("weaker discard in debrief");
+    assert_eq!(review.best, advice.best);
+}
+
+#[test]
 fn levels_and_requests() {
     let mut s = session(1, false);
     s.set_coach_budget(TINY);
@@ -805,6 +866,10 @@ fn debriefing_shows_teachable_moments_after_the_game() {
     let last = s.view().coach.last_move.expect("a note");
     assert_eq!((last.action, last.note), (weak, Some(Note::ClearlyWeaker)));
     assert_eq!(s.view().coach.debriefing, None, "only after the game");
+    assert!(
+        s.view().coach.card_reviews.is_empty(),
+        "no post-play comparison during a game"
+    );
     let mut forced = false;
     loop {
         s.run_opponents();
@@ -829,6 +894,17 @@ fn debriefing_shows_teachable_moments_after_the_game() {
     let Some(Debriefing::Ready(moments)) = s.view().coach.debriefing else {
         panic!("debriefing ready");
     };
+    let cards = s.view().coach.card_reviews;
+    assert!(
+        cards.iter().any(|entry| entry.context.action == weak),
+        "the cached pre-move analysis still receives a post-play card review"
+    );
+    assert!(cards.iter().all(
+        |entry| entry.context.hand.contains(&match entry.context.action {
+            Action::Play(card) => card,
+            _ => panic!("card reviews only"),
+        })
+    ));
     // Zero to three moments, each with a supported lesson of its own
     // concept, never forced, in game order.
     assert!(moments.len() <= 3);

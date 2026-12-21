@@ -1,0 +1,447 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+//! Pre-play evaluation of the own ten cards during bidding (#731, D-80): per
+//! candidate game (the four Farbspiele, Grand, Null) the named losers and
+//! standing cards, the Spitzen, a bid limit and the expected outcome of
+//! playing Hand or picking up the Skat.
+//!
+//! The outcomes are sampled from the seat's permitted view only: distributions
+//! of the unseen cards (the Skat is one of the places they can go; bidding
+//! evidence weights them like in [`crate::analyze`]), then for each one the
+//! Skat is picked up (continuation discard of the candidate game) or left
+//! unseen (Hand), and card play is solved double-dummy. Both sides therefore
+//! play perfectly: the estimates are optimistic for the declarer, the same
+//! reference engine the option evaluation uses. The whole-game engine can
+//! replace the sampling behind [`evaluate`] without changing these types.
+//! Kontra and Re are not simulated.
+
+use skat_core::{
+    Action, Announcement, Card, CardSet, Contract, GameType, KontraLevel, Phase, PlayerView, Seat,
+    Spitzen, reizwerte, spitzen,
+};
+
+use crate::analysis::{Solvers, own_worlds, run_parallel};
+use crate::budget::{Budget, Cancel, Interrupted, Meter};
+use crate::double_dummy::{DdValue, Position, Stakes};
+use crate::evidence;
+use crate::hand::{TRUMP_GAMES, null_risk_cards, power};
+use crate::policy;
+use crate::preplay::Range;
+use crate::sampling::{Diagnostic, HiddenCards, World};
+
+/// Share of the sampled Skats in which a game must reach a bid for it to be
+/// within the bid limit (D-80).
+pub const LIMIT_SHARE: f64 = 0.8;
+/// Two options whose expected Seeger-Fabian points differ by less than this
+/// are called close (D-80).
+pub const CLOSE_MARGIN: f64 = 5.0;
+/// Below this win chance the best option is still a weak game (D-80).
+pub const WEAK_WIN_CHANCE: f64 = 0.5;
+
+/// Why no evaluation exists.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlanError {
+    /// The view is not a bidding decision (the Skat is not yet decided).
+    NotBidding,
+    /// The view is inconsistent.
+    Inconsistent(Vec<Diagnostic>),
+    /// Cancelled before any distribution finished.
+    Cancelled,
+}
+
+/// Whether the sampling finished.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum PlanStatus {
+    /// Every planned distribution finished.
+    Complete,
+    /// Some distributions ran out of budget or were cancelled; the figures
+    /// use the finished ones only.
+    Partial,
+}
+
+/// Expected outcome of one candidate game played Hand or with pickup.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ModeEstimate {
+    /// Played Hand (otherwise with pickup).
+    pub hand: bool,
+    /// Highest bid the game reaches in at least [`LIMIT_SHARE`] of the sampled
+    /// Skats (0: none reaches the lowest bid).
+    pub limit: u16,
+    /// Lowest and highest game value (Spitzen and Hand only) over the
+    /// sampled Skats.
+    pub value: Range,
+    /// Probability the declarer wins when bidding up to `limit`.
+    pub win_chance: f64,
+    /// Expected Seeger-Fabian points when bidding up to `limit`.
+    pub expected_score: f64,
+    /// Standard error of `expected_score`.
+    pub std_error: f64,
+    /// Distributions it rests on.
+    pub samples: u32,
+}
+
+/// The own ten cards seen as one candidate game.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Candidate {
+    /// The candidate game.
+    pub game: GameType,
+    /// Spitzen of the own ten cards (`None` for Null); the Skat can change them.
+    pub spitzen: Option<Spitzen>,
+    /// Own Trumpf (Buben included); empty for Null.
+    pub trumpf: CardSet,
+    /// Own cards that win a trick whatever the Skat is: the unbroken run from
+    /// the top of the Trumpf and of every side suit. Empty for Null.
+    pub standing: CardSet,
+    /// Own cards that are probably lost: side-suit cards below a gap in the
+    /// run from the top (Farbspiel, Grand) or cards of a Null hand that could
+    /// be forced to take a trick.
+    pub losers: CardSet,
+    /// With pickup; `None` if no distribution finished.
+    pub pickup: Option<ModeEstimate>,
+    /// Hand; `None` if no distribution finished.
+    pub hand: Option<ModeEstimate>,
+}
+
+impl Candidate {
+    /// The estimate of one mode.
+    pub fn mode(&self, hand: bool) -> Option<&ModeEstimate> {
+        if hand { &self.hand } else { &self.pickup }.as_ref()
+    }
+}
+
+/// What the plain counting rule (Trumpf, Jacks, Aces) would choose for the
+/// same ten cards; for the comparison the caller reports, never for the learner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct RuleChoice {
+    /// Its game.
+    pub game: GameType,
+    /// Its bid limit (0: it passes).
+    pub limit: u16,
+    /// It plays Hand.
+    pub hand: bool,
+}
+
+/// The evaluation of the own ten cards in the bidding phase.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct HandPlan {
+    /// The evaluated seat.
+    pub seat: Seat,
+    /// Whether every planned distribution finished.
+    pub status: PlanStatus,
+    /// Distributions planned.
+    pub planned: u32,
+    /// Distributions finished.
+    pub finished: u32,
+    /// Seed used for sampling.
+    pub seed: u64,
+    /// Kreuz, Pik, Herz, Karo, Grand, Null.
+    pub candidates: Vec<Candidate>,
+    /// The counting rule on the same cards.
+    pub rule: RuleChoice,
+}
+
+/// The best option of a [`HandPlan`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Recommendation {
+    /// The game to play.
+    pub game: GameType,
+    /// Play Hand (otherwise pick up the Skat).
+    pub hand: bool,
+    /// Highest bid.
+    pub limit: u16,
+    /// The best option's estimate.
+    pub estimate: ModeEstimate,
+    /// The next best option (another game, or the other mode of this game).
+    pub runner_up: Option<(GameType, bool, ModeEstimate)>,
+    /// The runner-up is within [`CLOSE_MARGIN`] points.
+    pub close: bool,
+    /// The best option wins less often than [`WEAK_WIN_CHANCE`].
+    pub weak: bool,
+    /// The same game in the other mode, if it was evaluated.
+    pub other_mode: Option<ModeEstimate>,
+}
+
+impl HandPlan {
+    /// The candidate of `game`.
+    pub fn candidate(&self, game: GameType) -> Option<&Candidate> {
+        self.candidates.iter().find(|c| c.game == game)
+    }
+
+    /// Every evaluated option, best expected points first (ties: candidate
+    /// order, pickup before Hand).
+    pub fn ranked(&self) -> Vec<(GameType, ModeEstimate)> {
+        let mut all: Vec<(GameType, ModeEstimate)> = self
+            .candidates
+            .iter()
+            .flat_map(|c| {
+                [c.pickup, c.hand]
+                    .into_iter()
+                    .flatten()
+                    .map(move |m| (c.game, m))
+            })
+            .collect();
+        all.sort_by(|a, b| b.1.expected_score.total_cmp(&a.1.expected_score));
+        all
+    }
+
+    /// The best option and how clear it is; `None` if nothing finished.
+    pub fn recommendation(&self) -> Option<Recommendation> {
+        let ranked = self.ranked();
+        let &(game, estimate) = ranked.first()?;
+        let runner_up = ranked.get(1).map(|&(g, m)| (g, m.hand, m));
+        let other_mode = self
+            .candidate(game)
+            .and_then(|c| c.mode(!estimate.hand))
+            .copied();
+        Some(Recommendation {
+            game,
+            hand: estimate.hand,
+            limit: estimate.limit,
+            estimate,
+            close: runner_up
+                .is_some_and(|(_, _, m)| estimate.expected_score - m.expected_score < CLOSE_MARGIN),
+            runner_up,
+            weak: estimate.win_chance < WEAK_WIN_CHANCE,
+            other_mode,
+        })
+    }
+
+    /// `true` if the counting rule would choose another game or mode than the
+    /// sampled best option, or pass where the sampled option is not weak.
+    pub fn rule_disagrees(&self, rec: &Recommendation) -> bool {
+        (self.rule.limit == 0 && !rec.weak)
+            || (self.rule.limit != 0 && (self.rule.game != rec.game || self.rule.hand != rec.hand))
+    }
+}
+
+/// Candidate games in order.
+fn games() -> Vec<GameType> {
+    let mut games = TRUMP_GAMES.to_vec();
+    games.push(GameType::Null);
+    games
+}
+
+/// Standing and lost cards of `cards` for `game` (see [`Candidate`]).
+pub fn standing_and_losers(game: GameType, cards: CardSet) -> (CardSet, CardSet) {
+    if game == GameType::Null {
+        return (CardSet::EMPTY, null_risk_cards(cards));
+    }
+    let run = |all: CardSet| -> CardSet {
+        let mut ordered: Vec<Card> = all.iter().collect();
+        ordered.sort_by_key(|&c| -power(game, c));
+        ordered
+            .into_iter()
+            .take_while(|&c| cards.contains(c))
+            .collect()
+    };
+    let trumps = game.trumps();
+    let mut standing = run(trumps);
+    let mut losers = CardSet::EMPTY;
+    for suit in skat_core::Suit::ALL {
+        let side = suit.cards() - trumps;
+        let top = run(side);
+        standing |= top;
+        losers |= (cards & side) - top;
+    }
+    (standing, losers)
+}
+
+/// One distribution's solved options: per game, per mode (pickup, Hand).
+struct Sampled {
+    value: u16,
+    dd: DdValue,
+    stakes: Stakes,
+}
+
+/// Evaluates the own ten cards of `view` (a bidding decision) with
+/// `budget.samples` distributions. Deterministic for `view`, `budget` and
+/// `seed` unless cancelled.
+pub fn evaluate(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Result<HandPlan, PlanError> {
+    if view.phase != Phase::Reizen || view.declarer.is_some() {
+        return Err(PlanError::NotBidding);
+    }
+    let hidden = HiddenCards::from_view(view).map_err(PlanError::Inconsistent)?;
+    let samples = budget.samples.max(1) as usize;
+    let (worlds, _) = own_worlds(&hidden, samples, seed);
+    let games = games();
+    let seat = view.seat;
+    let results = run_parallel(&worlds, |world| {
+        let mut meter = Meter::new(budget.nodes_per_task, cancel.cloned());
+        sample_world(view, world, &games, &mut meter)
+    });
+    let weights: Vec<f64> = worlds.iter().map(|w| evidence::weight(view, w)).collect();
+    let finished: Vec<(f64, &Vec<Sampled>)> = results
+        .iter()
+        .zip(&weights)
+        .filter_map(|(r, &w)| r.as_ref().ok().map(|s| (w, s)))
+        .filter(|&(w, _)| w > 0.0)
+        .collect();
+    if finished.is_empty() {
+        return Err(if cancel.is_some_and(Cancel::is_cancelled) {
+            PlanError::Cancelled
+        } else {
+            PlanError::Inconsistent(vec![Diagnostic::NoConsistentDeal])
+        });
+    }
+    let candidates = games
+        .iter()
+        .enumerate()
+        .map(|(g, &game)| {
+            let (standing, losers) = standing_and_losers(game, view.hand);
+            let mode = |hand: bool| {
+                let items: Vec<(f64, &Sampled)> = finished
+                    .iter()
+                    .map(|&(w, s)| (w, &s[g * 2 + usize::from(hand)]))
+                    .collect();
+                estimate(seat, hand, &items)
+            };
+            Candidate {
+                game,
+                spitzen: spitzen(game, view.hand),
+                trumpf: view.hand & game.trumps(),
+                standing,
+                losers,
+                pickup: mode(false),
+                hand: mode(true),
+            }
+        })
+        .collect();
+    let (rule_game, rule_limit) = policy::choose_game(view.hand);
+    Ok(HandPlan {
+        seat,
+        status: if finished.len() == worlds.len() {
+            PlanStatus::Complete
+        } else {
+            PlanStatus::Partial
+        },
+        planned: worlds.len() as u32,
+        finished: finished.len() as u32,
+        seed,
+        candidates,
+        rule: RuleChoice {
+            game: rule_game,
+            limit: rule_limit,
+            hand: policy::hand_or_pickup(view.hand) == Action::Hand,
+        },
+    })
+}
+
+/// The reizwert limit, value range and outcome of one mode over the sampled
+/// distributions.
+fn estimate(seat: Seat, hand: bool, items: &[(f64, &Sampled)]) -> Option<ModeEstimate> {
+    let total: f64 = items.iter().map(|(w, _)| w).sum();
+    if items.is_empty() || total <= 0.0 {
+        return None;
+    }
+    let share = |v: u16| {
+        items
+            .iter()
+            .filter(|(_, s)| s.value >= v)
+            .map(|(w, _)| w)
+            .sum::<f64>()
+            / total
+    };
+    let limit = reizwerte()
+        .into_iter()
+        .filter(|&v| share(v) >= LIMIT_SHARE)
+        .max()
+        .unwrap_or(0);
+    let rows: Vec<(f64, i32, bool)> = items
+        .iter()
+        .map(|&(w, s)| {
+            let stakes = Stakes {
+                bid: limit,
+                ..s.stakes
+            };
+            let result = s.dd.settle(seat, &stakes);
+            (w, result.seeger_fabian()[seat.index()], result.won)
+        })
+        .collect();
+    let mean =
+        |f: &dyn Fn(&(f64, i32, bool)) -> f64| rows.iter().map(|r| r.0 * f(r)).sum::<f64>() / total;
+    let score = mean(&|r| f64::from(r.1));
+    let variance = mean(&|r| (f64::from(r.1) - score).powi(2));
+    let squares: f64 = rows.iter().map(|r| r.0 * r.0).sum();
+    let ess = total * total / squares;
+    Some(ModeEstimate {
+        hand,
+        limit,
+        value: Range {
+            low: items.iter().map(|(_, s)| s.value).min().unwrap_or(0),
+            high: items.iter().map(|(_, s)| s.value).max().unwrap_or(0),
+        },
+        win_chance: mean(&|r| f64::from(u8::from(r.2))),
+        expected_score: score,
+        std_error: (variance / ess).sqrt(),
+        samples: rows.len() as u32,
+    })
+}
+
+/// Solves every candidate game, pickup and Hand, in one distribution.
+fn sample_world(
+    view: &PlayerView,
+    world: &World,
+    games: &[GameType],
+    meter: &mut Meter,
+) -> Result<Vec<Sampled>, Interrupted> {
+    meter.check_cancel()?;
+    let seat = view.seat;
+    let mut solvers = Solvers::default();
+    let mut out = Vec::with_capacity(games.len() * 2);
+    for &game in games {
+        for hand in [false, true] {
+            let twelve = view.hand | world.skat;
+            let (own, skat) = if hand {
+                (view.hand, world.skat)
+            } else {
+                let put = policy::discard_for(game, twelve);
+                (twelve - put, put)
+            };
+            let mut hands = world.hands;
+            hands[seat.index()] = own;
+            let contract = Contract::new(Announcement::plain(game), hand);
+            let position = Position {
+                game,
+                declarer: seat,
+                hands,
+                skat,
+                trick: skat_core::Trick::default(),
+                declarer_augen: 0,
+                declarer_tricks: 0,
+                tricks_played: 0,
+            };
+            let value = match contract.null_value() {
+                Some(v) => v,
+                None => {
+                    let base = game.base_value().expect("suit or Grand");
+                    base * (spitzen(game, twelve).map_or(0, |s| u16::from(s.count))
+                        + 1
+                        + u16::from(hand))
+                }
+            };
+            let dd = solvers.solve(&position, meter)?;
+            out.push(Sampled {
+                value,
+                dd,
+                stakes: Stakes {
+                    contract,
+                    bid: 0,
+                    spitzen: spitzen(game, twelve),
+                    kontra: KontraLevel::None,
+                },
+            });
+        }
+    }
+    Ok(out)
+}

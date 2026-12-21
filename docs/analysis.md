@@ -32,6 +32,18 @@ The AI and coach use the same option evaluations from `skat-analysis` (D-37, D-3
   ranks by: own expected Seeger-Fabian points, for a defender minus half
   the declarer's expected game points.
 
+## Paired post-play card review (#724)
+
+`debrief` reproduces the regular sampler and bidding weights from the frozen
+player view and the original seed. For each world it forces the chosen and
+alternative cards, then follows one deterministic value-preserving
+double-dummy continuation. It records the first divergent trick and weights
+checked tactical patterns; the sampled hands and cards do not leave the
+simulation. If either continuation is incomplete, the comparison is refused.
+Equal-valued continuations need not have the same intermediate tricks. Their
+pattern frequencies are model evidence rather than a unique causal proof.
+See [card debrief](coach.md#card-debrief-724) for thresholds and limits.
+
 ## Shared deterministic rule path (#131)
 
 `baseline::play` is the original Easy card-play policy, moved from
@@ -585,7 +597,7 @@ baseline and focused questions and their derivations.
 ## Opening-lead facts (#720)
 
 `skat_analysis::lead` holds the exact permitted-view facts behind a Farbspiel
-declarer's requested opening-lead recommendation (D-80,
+declarer's requested opening-lead recommendation (D-81,
 [coach contract](coach.md#requested-opening-lead-recommendation-720)). The card
 comes from `analyze`; `lead::facts` only says whether it fits *lead Trumpf while
 Trumpf are missing* or *cash a side card nothing outside the own hand beats*,
@@ -714,3 +726,19 @@ unknown Skat decide; a single higher Trumpf that may lie in the unknown Skat
 gives `0..=1`. It uses only the permitted view and makes no play
 recommendation. Null, Ouvert, non-lead positions, side cards and cards
 outside the own legal plays return `None`.
+
+## Bidding-phase hand evaluation (#731, D-80)
+
+`hand_plan::evaluate(view, budget, seed, cancel)` takes a Reizen view and
+returns a `HandPlan`: for each of Kreuz, Pik, Herz, Karo, Grand and Null the
+Spitzen, own Trumpf, standing cards and named losers, and for pickup and Hand a
+`ModeEstimate` (bid limit, game-value range, win chance, expected
+Seeger-Fabian points, standard error, samples). Distributions come from the
+seat's information set with bidding evidence weights; pickup uses the
+continuation discard of the candidate game; every card play is solved
+double-dummy, so the figures are optimistic for the declarer. Kontra/Re is not
+simulated. Work: twelve double-dummy solves per distribution, measured at about
+1 to 3 s for 12 distributions in a release build; the app uses at most
+`BIDDING_SAMPLES` (16) and runs it off the main thread. Results are
+deterministic for view, budget and seed unless cancelled. Thresholds and the
+counting-rule check: D-80.

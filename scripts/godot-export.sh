@@ -65,28 +65,40 @@ fetch() { # archive sha512
     echo "$2  $cache/$1" | sha512sum -c -
 }
 
-# Extract ZIP [members...] into DIR, flat (junk paths) when FLAT=1. Git Bash on
-# some Windows runner images has no unzip; 7z (preinstalled there) is the fallback.
-extract() { # archive dir [member...]
-    local archive=$1 dir=$2
+# Extract selected members flat, or the whole editor archive when no members are given.
+extract_zip() { # archive destination [members...]
+    local archive=$1 destination=$2
     shift 2
+    mkdir -p "$destination"
     if command -v unzip >/dev/null 2>&1; then
-        unzip -q ${FLAT:+-j} "$archive" "$@" -d "$dir"
-    else
-        local mode=x
-        [ -z "${FLAT:-}" ] || mode=e
-        if command -v cygpath >/dev/null 2>&1; then
-            archive=$(cygpath -w "$archive")
-            dir=$(cygpath -w "$dir")
+        if [ "$#" -gt 0 ]; then
+            unzip -q -j "$archive" "$@" -d "$destination"
+        else
+            unzip -q "$archive" -d "$destination"
         fi
-        7z "$mode" "$archive" "-o$dir" -y "$@" >/dev/null
+    else
+        local python=python3
+        command -v "$python" >/dev/null 2>&1 || python=python
+        if [ "$platform" = Windows ]; then
+            archive=$(cygpath -w "$archive")
+            destination=$(cygpath -w "$destination")
+        fi
+        "$python" -c 'import pathlib, shutil, sys, zipfile
+archive, destination, *members = sys.argv[1:]
+with zipfile.ZipFile(archive) as z:
+    if members:
+        for member in members:
+            with z.open(member) as source, open(pathlib.Path(destination) / pathlib.PurePosixPath(member).name, "wb") as target:
+                shutil.copyfileobj(source, target)
+    else:
+        z.extractall(destination)' "$archive" "$destination" "$@"
     fi
 }
 
 godot=${GODOT:-}
 if [ -z "$godot" ]; then
     fetch "$EDITOR_ARCHIVE" "$EDITOR_SHA512"
-    extract "$cache/$EDITOR_ARCHIVE" "$work/bin"
+    extract_zip "$cache/$EDITOR_ARCHIVE" "$work/bin"
     godot=$work/bin/${editor_console:-$editor}
     chmod +x "$godot"
 fi
@@ -103,9 +115,9 @@ if [ "$platform" = Windows ]; then
 fi
 templates=$XDG_DATA_HOME/godot/export_templates/${VERSION/-/.}
 mkdir -p "$templates"
-FLAT=1 extract "$cache/$TEMPLATES_ARCHIVE" "$templates" "templates/version.txt" "templates/$template"
+extract_zip "$cache/$TEMPLATES_ARCHIVE" "$templates" "templates/version.txt" "templates/$template"
 if [ "$platform" = Windows ]; then
-    FLAT=1 extract "$cache/$TEMPLATES_ARCHIVE" "$templates" templates/windows_release_x86_64_console.exe
+    extract_zip "$cache/$TEMPLATES_ARCHIVE" "$templates" templates/windows_release_x86_64_console.exe
 fi
 
 cargo build --locked --release -p gui-godot
