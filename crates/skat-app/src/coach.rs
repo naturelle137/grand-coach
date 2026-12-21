@@ -412,7 +412,7 @@ pub enum LeadState {
     /// Requested, still being computed.
     Computing,
     /// The coach's answer, from the shared analysis.
-    Ready(Box<skat_coach::lead::LeadAdvice>),
+    Ready(Box<skat_coach::play::PlayAdvice>),
     /// The analysis was cancelled or failed; ask again.
     Unavailable(Unavailable),
 }
@@ -514,11 +514,15 @@ pub struct CoachView {
     /// Advice is shown and can be put away with
     /// [`crate::Command::SkipAdvice`] until the next decision.
     pub skippable: bool,
-    /// The declarer's Farbspiel opening lead with a choice of cards: the
-    /// card recommendation can be requested ([`crate::Command::RequestLead`]).
-    /// The guided dialogue is not offered there (#720).
+    /// Any own card-play decision of a Farbspiel or Grand with a choice of
+    /// cards: the card recommendation can be requested
+    /// ([`crate::Command::RequestLead`], #720, #744).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lead_available: bool,
+    /// The declarer's Farbspiel opening lead: the guided dialogue is not
+    /// offered there, the recommendation replaces it (#720).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opening_lead: bool,
     /// The requested opening-lead recommendation.
     #[serde(default, skip_serializing_if = "LeadState::is_none")]
     pub lead: LeadState,
@@ -551,6 +555,7 @@ impl CoachView {
             settings,
             help_available: false,
             lead_available: false,
+            opening_lead: false,
             lead: LeadState::None,
             skippable: false,
             next_stage: None,
@@ -1031,6 +1036,7 @@ impl CoachState {
             advice: Advice::None,
             pending: None,
             lead_available: false,
+            opening_lead: false,
             lead: LeadState::None,
             last_move: self
                 .last_move
@@ -1108,7 +1114,8 @@ impl CoachState {
             }
         }
         view.help_available = on;
-        view.lead_available = on && skat_coach::lead::is_opening_lead(player);
+        view.lead_available = on && skat_coach::play::is_requestable(player);
+        view.opening_lead = skat_coach::play::is_opening_lead(player);
         if view.lead_available && self.lead_requested == Some(key) {
             let outcome = result.or_else(|| {
                 self.preview
@@ -1118,7 +1125,7 @@ impl CoachState {
             view.lead = match outcome.map(|r| &r.outcome) {
                 None => LeadState::Computing,
                 Some(Err(reason)) => LeadState::Unavailable(*reason),
-                Some(Ok(e)) => match skat_coach::lead::recommend(player, e) {
+                Some(Ok(e)) => match skat_coach::play::recommend(player, e) {
                     Some(advice) => LeadState::Ready(Box::new(advice)),
                     None => LeadState::Computing,
                 },

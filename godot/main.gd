@@ -3450,16 +3450,39 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 		return lines
 	var r: Dictionary = advice["Recommended"]
 	var card := _card(int(r["card"]))
-	lines.append(texts.tr_key("coach-lead-title", {"card": card}))
+	var leading: bool = view["current_trick"].is_empty()
+	lines.append(texts.tr_key("coach-lead-title" if leading else "coach-play-title", {"card": card}))
 	var plan = r["plan"]
+	var table = _card(int(r["table_card"])) if r.get("table_card") != null else ""
+	var suit_of := _suit_name(int(r["card"]) / 8)
 	if plan == "DrawTrumpf":
 		lines.append(texts.tr_key("coach-lead-plan-draw", {"own": _card_list(r["own_trumpf"]),
 			"missing": _card_list(r["missing_trumpf"])}))
 		lines.append(texts.tr_key("coach-lead-draw-skat" if r["skat_unknown"] else "coach-lead-draw-defenders"))
 		if not r["discarded_trumpf"].is_empty():
 			lines.append(texts.tr_key("coach-lead-discarded", {"cards": _card_list(r["discarded_trumpf"])}))
+	elif plan == "LeadThrough":
+		lines.append(texts.tr_key("coach-lead-through", {"suit": suit_of}))
+	elif plan == "LeadToPartner":
+		lines.append(texts.tr_key("coach-lead-to-partner", {"suit": suit_of}))
+		if r["sure"]:
+			lines.append(texts.tr_key("coach-lead-partner-sure"))
+	elif plan == "FeedPartner":
+		lines.append(texts.tr_key("coach-play-feed", {"card": card, "table": table}))
+		lines.append(texts.tr_key("coach-play-feed-sure" if r["sure"] else "coach-play-feed-open", {"table": table}))
+	elif plan == "TakeCheap":
+		lines.append(texts.tr_key("coach-play-take", {"card": card, "table": table}))
+		lines.append(texts.tr_key("coach-play-take-sure" if r["sure"] else "coach-play-take-open", {"card": card}))
+	elif plan == "GuardTen":
+		lines.append(texts.tr_key("coach-play-guard", {"card": card, "ten": _card(int(r["ten"])), "suit": suit_of, "cards": _card_list(r["suit_outside"])}))
+	elif plan == "GiveLow":
+		lines.append(texts.tr_key("coach-play-give-low", {"card": card, "table": table}))
+	elif plan == "KeepAugen":
+		lines.append(texts.tr_key("coach-play-keep-augen", {"card": card, "table": table}))
+	elif plan == "KeepCard":
+		lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
 	elif plan == "CashMaster":
-		var suit := _suit_name(int(r["card"]) / 8)
+		var suit := suit_of
 		lines.append(texts.tr_key("coach-lead-plan-cash", {"card": card, "suit": suit}))
 		if not r["suit_outside"].is_empty():
 			lines.append(texts.tr_key("coach-lead-cash-outside", {"suit": suit, "cards": _card_list(r["suit_outside"])}))
@@ -3476,6 +3499,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(cards)}))
 		"Provisional":
 			lines.append(texts.tr_key("coach-lead-provisional"))
+		"Unranked":
+			lines.append(texts.tr_key("coach-play-unranked"))
 	if r["known"]:
 		lines.append(texts.tr_key("coach-lead-known"))
 	return lines
@@ -3899,7 +3924,7 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
 	# The declarer's Farbspiel opening lead has the requested recommendation
 	# instead of the bot-rule dialogue (#720).
-	%DialogueEntry/Guided.visible = not view["coach"].get("lead_available", false)
+	%DialogueEntry/Guided.visible = not view["coach"].get("opening_lead", false)
 	var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
 		and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
 	var asks_lead: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2

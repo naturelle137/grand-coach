@@ -6,7 +6,7 @@
 //! privacy.
 
 use skat_analysis::Budget;
-use skat_coach::lead::{LeadAdvice, LeadConfidence, LeadPlan, LeadRecommendation, recommend};
+use skat_coach::play::{PlayAdvice, PlayConfidence, PlayPlan, PlayRecommendation, recommend};
 use skat_coach::{Status, advise};
 use skat_core::{
     Action, Announcement, Card, CardSet, Deal, Game, GameType, Phase, PlayerView, Rank, RuleConfig,
@@ -40,12 +40,12 @@ fn opening(deal: Deal, suit: Suit, hand: bool) -> Option<Game> {
     (game.declarer() == Some(Seat::Vorhand)).then_some(game)
 }
 
-fn recommendation(view: &PlayerView) -> LeadRecommendation {
+fn recommendation(view: &PlayerView) -> PlayRecommendation {
     let explanation = advise(view, BUDGET, 7, None).expect("analysis");
     assert_eq!(explanation.status, Status::Complete);
     match recommend(view, &explanation).expect("an opening lead") {
-        LeadAdvice::Recommended(r) => *r,
-        LeadAdvice::Undecided => panic!("undecided"),
+        PlayAdvice::Recommended(r) => *r,
+        PlayAdvice::Undecided => panic!("undecided"),
     }
 }
 
@@ -91,10 +91,10 @@ fn plan_and_cited_cards_come_from_the_permitted_view() {
         }
         assert_eq!(r.skat_unknown, view.own_skat.is_none());
         match r.plan {
-            Some(LeadPlan::DrawTrumpf) => {
+            Some(PlayPlan::DrawTrumpf) => {
                 assert!(g.is_trump(r.card) && !r.missing_trumpf.is_empty());
             }
-            Some(LeadPlan::CashMaster) => {
+            Some(PlayPlan::CashMaster) => {
                 assert!(!g.is_trump(r.card));
                 let ass = Card::new(r.card.suit(), Rank::Ass);
                 assert!(
@@ -104,9 +104,9 @@ fn plan_and_cited_cards_come_from_the_permitted_view() {
                 );
                 assert!(r.suit_outside.iter().all(|c| !view.hand.contains(*c)));
             }
-            None => {}
+            _ => {}
         }
-        if r.confidence != LeadConfidence::Close {
+        if r.confidence != PlayConfidence::Close {
             assert!(r.equivalent.is_empty());
         }
         plans.insert(r.plan);
@@ -162,7 +162,7 @@ fn only_a_choice_at_the_declarer_opening_lead_is_recommended() {
     };
     game.apply(Action::Play(card)).unwrap();
     let next = game.view(Seat::Mittelhand);
-    assert!(!skat_coach::lead::is_opening_lead(&next));
+    assert!(!skat_coach::play::is_opening_lead(&next));
 }
 
 #[test]
@@ -170,10 +170,10 @@ fn a_single_legal_card_or_grand_is_no_opening_choice() {
     let (_, game) = seeded_positions(1).remove(0);
     let mut view = game.view(Seat::Vorhand);
     view.legal_actions.truncate(1);
-    assert!(!skat_coach::lead::is_opening_lead(&view));
+    assert!(!skat_coach::play::is_opening_lead(&view));
     let mut grand = game.view(Seat::Vorhand);
     grand.contract.as_mut().unwrap().game = GameType::Grand;
-    assert!(!skat_coach::lead::is_opening_lead(&grand));
+    assert!(!skat_coach::play::is_opening_lead(&grand));
 }
 
 #[test]
@@ -182,16 +182,16 @@ fn an_exhausted_budget_is_provisional_and_an_unfinished_one_is_not_advice() {
     let view = game.view(Seat::Vorhand);
     let mut e = advise(&view, BUDGET, 7, None).unwrap();
     e.status = Status::BudgetExhausted;
-    let Some(LeadAdvice::Recommended(r)) = recommend(&view, &e) else {
+    let Some(PlayAdvice::Recommended(r)) = recommend(&view, &e) else {
         panic!("recommended")
     };
-    assert_eq!(r.confidence, LeadConfidence::Provisional);
+    assert_eq!(r.confidence, PlayConfidence::Provisional);
     e.status = Status::InProgress;
     assert!(recommend(&view, &e).is_none());
 }
 
 #[test]
-fn unranked_cards_are_not_recommended() {
+fn unranked_cards_get_a_fact_based_uncertain_suggestion() {
     let (_, game) = seeded_positions(1).remove(0);
     let view = game.view(Seat::Vorhand);
     let mut e = advise(&view, BUDGET, 7, None).unwrap();
@@ -199,5 +199,10 @@ fn unranked_cards_are_not_recommended() {
         o.estimate = None;
     }
     e.verdict = skat_coach::Verdict::Unknown;
-    assert_eq!(recommend(&view, &e), Some(LeadAdvice::Undecided));
+    let Some(PlayAdvice::Recommended(r)) = recommend(&view, &e) else {
+        panic!("unranked suggestion")
+    };
+    assert_eq!(r.confidence, PlayConfidence::Unranked);
+    assert!(view.legal_actions.contains(&Action::Play(r.card)));
+    assert!(r.plan.is_some());
 }

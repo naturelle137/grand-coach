@@ -1264,7 +1264,7 @@ impl Session {
                 }
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
-                if skat_coach::lead::is_opening_lead(&view) {
+                if skat_coach::play::is_opening_lead(&view) {
                     return Err(AppError::GuidedUnavailable);
                 }
                 self.guided = Some(crate::guided::GuidedState::new(
@@ -1327,7 +1327,7 @@ impl Session {
                     return Err(AppError::CoachOff);
                 }
                 let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
-                if !skat_coach::lead::is_opening_lead(&view) {
+                if !skat_coach::play::is_requestable(&view) {
                     return Err(AppError::NoLeadRecommendation);
                 }
                 if self.coach.result(key).is_some_and(|r| r.is_unavailable()) {

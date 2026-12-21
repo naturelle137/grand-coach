@@ -320,38 +320,50 @@ worlds or exact enumeration can name the card. A supported paired pattern or
 a visible card can explain it; if no reason or reliable card is available,
 the coach says so. All legal cards remain playable.
 
-## Requested opening-lead recommendation (#720)
+## Requested card recommendation (#720, #744)
 
-Where the declarer of a Farbspiel makes the first lead with at least two legal
-cards, **Recommend a card** (`Command::RequestLead`) asks the coach for a
-concrete card (D-81, the explicit exception to D-49). Nothing is shown unasked
-and the card is never played; every legal card stays clickable and
-`SkipAdvice` puts the answer away. The coach level must not be off.
+At every own card-play decision of a Farbspiel or Grand (Ouvert included) with
+at least two legal cards, for the declarer and for a defender, **Recommend a
+card** (`Command::RequestLead`) asks the coach for a concrete card (D-81, the
+explicit exception to D-49). Nothing is shown unasked and the card is never
+played; every legal card stays clickable and `SkipAdvice` puts the answer away.
+The coach level must not be off. Null is not covered.
 
 - **Card:** the best option of the ordinary shared analysis
-  (`skat_coach::advise`, never the Easy rule); in God Mode the analysis knows
-  every card (`known`), but the text cites only the own cards.
-- **Plan and reason** (`skat_analysis::lead`, plain data in
-  `skat_coach::lead::LeadRecommendation`): *lead Trumpf first* when the card is
-  Trumpf and Trumpf are missing from the hand, citing the own Trumpf, the
-  missing ones and, after a pickup, the discarded ones. The missing Trumpf are
-  with the defenders (own Skat known) or with the defenders or in the Skat
-  (Hand); which defender holds which is never inferred. *Cash the card* when no
-  card of its suit outside the hand beats it (an Ass, or a Zehn behind the own
-  Ass), noting that a defender void in the suit can still trump it. No tactical
-  mechanism beyond these definitions is claimed.
-- **Honesty:** a card without a verifiable plan is named with the statement that
-  no reliable reason exists. The text calls the result an estimate over
-  possible deals; equivalent cards are listed (`Close`), an exhausted budget is
-  `Provisional`, and cards the analysis cannot rank give `Undecided` (no card).
-- **Scope:** defenders, Grand, Null, later leads, and the staged hints are
-  unchanged. At this lead `Command::StartGuided` is refused
-  (`AppError::GuidedUnavailable`) and the Godot window hides its button.
-- **Evidence:** `skat-coach` `tests/lead_recommendation.rs` (seeded positions
-  with differing hands, plan checked against the permitted view, forced and
-  unranked cases, hidden-defender-card substitution), `skat-app`
-  `tests/lead.rs` and the guided tests, and `godot/tests/interaction.gd`
-  (`lead_recommendation_flow`, German and English). No learner evidence.
+  (`skat_coach::advise`, never the Easy rule). If no option was evaluated,
+  a detected visible-card plan suggests a card; otherwise a low-Augen legal
+  card is suggested, explicitly without an analysis ranking. In God Mode the
+  analysis knows every card (`known`), but the text cites only permitted cards.
+- **Plan and reason** (`skat_analysis::play`, plain data in
+  `skat_coach::play::PlayRecommendation`), each verified from the permitted
+  view only: *draw Trumpf* (declarer leads Trumpf while some are missing; own,
+  missing and discarded Trumpf cited, holders never inferred); *cash the card*
+  (no card of its suit outside the hand beats it; another player void in the
+  suit can still trump it); defender leads *through* the declarer (declarer
+  sits directly behind) or *toward the partner* (partner directly behind, with
+  "takes it in every distribution" only if `partner_takes` is `Certain`);
+  *feed the partner* (partner's card currently wins, the card is the most
+  valuable one that does not overtake; sure only when playing last); *take the
+  trick cheaply* (cheapest legal card beating the table card; sure only when
+  last); *keep the Zehn* (Ass of the suit still outside the own hand);
+  *give the fewest Augen* to a lost trick, or *keep Augen* while the partner
+  wins. If none applies, name a legal card retained for later as a concrete
+  trade-off, without claiming that it will win a trick. No tactical mechanism
+  beyond these definitions is claimed.
+- **Honesty:** the text calls the result an estimate over possible deals;
+  equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
+  and an unranked suggestion is explicitly uncertain. The panel shows one block;
+  no bot level or tie-break text.
+- **Scope:** Null and the staged hints are unchanged. At the declarer's
+  Farbspiel opening lead `Command::StartGuided` is refused
+  (`AppError::GuidedUnavailable`, `CoachView::opening_lead`) and the Godot
+  window hides its button; elsewhere the guided dialogue coexists.
+- **Evidence:** `skat-coach` `tests/play_positions.rs` (40 seeded positions over
+  all seats, roles, Farbspiel/Grand and Ouvert, every reason re-checked on the
+  permitted view), `tests/play_recommendation.rs` (opening lead, privacy),
+  `skat-analysis` `tests/play_facts.rs`, `skat-app` `tests/lead.rs`, and
+  `godot/tests/interaction.gd` (`lead_recommendation_flow`,
+  `play_recommendation_flow`, German and English). No learner evidence.
 
 ## Guided Farbspiel dialogue (#131)
 

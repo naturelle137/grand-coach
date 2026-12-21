@@ -296,7 +296,7 @@ fn suit_declarer_lead_gets_the_requested_recommendation_from_the_permitted_view(
     };
     assert!(matches!(
         **advice,
-        skat_coach::lead::LeadAdvice::Recommended(_)
+        skat_coach::play::PlayAdvice::Recommended(_)
     ));
     assert_eq!(a.lead, b.lead);
 }
