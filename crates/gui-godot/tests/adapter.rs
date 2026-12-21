@@ -1025,6 +1025,18 @@ fn training_and_history_equal_the_direct_skat_app_result() {
 /// Advances the adapter and a direct session in lockstep (first legal action)
 /// to the first human card choice among at least two cards.
 fn to_card_choice(adapter: &mut Adapter, session: &mut Session) {
+    to_choice(adapter, session, None);
+}
+
+/// A card choice where the guided dialogue is offered: not the declarer's
+/// Farbspiel opening lead, which has the requested recommendation (#720).
+fn to_guided_choice(adapter: &mut Adapter, session: &mut Session) {
+    to_choice(adapter, session, Some(false));
+}
+
+/// Like [`to_card_choice`], but only at (`Some(true)`) or only away from
+/// (`Some(false)`) the declarer's Farbspiel opening lead.
+fn to_choice(adapter: &mut Adapter, session: &mut Session, lead: Option<bool>) {
     for _ in 0..2000 {
         let v = view(adapter);
         if v.opponent_to_move {
@@ -1039,7 +1051,7 @@ fn to_card_choice(adapter: &mut Adapter, session: &mut Session) {
             .iter()
             .filter(|a| matches!(a, skat_app::Action::Play(_)))
             .count();
-        if plays >= 2 {
+        if plays >= 2 && lead.is_none_or(|l| v.coach.lead_available == l) {
             return;
         }
         let next = match v.legal_actions.first() {
@@ -1137,7 +1149,7 @@ fn settle(adapter: &mut Adapter, session: &mut Session) {
 fn guided_dialogue_runs_to_observation_with_the_permitted_view_only() {
     let mut adapter = Adapter::new(&json(&config(21))).unwrap();
     let mut session = Session::new(config(21));
-    to_card_choice(&mut adapter, &mut session);
+    to_guided_choice(&mut adapter, &mut session);
     assert_eq!(adapter.guided_json(), "null");
 
     same(&mut adapter, &mut session, Command::StartGuided).unwrap();
@@ -1836,6 +1848,33 @@ fn lead_and_null_dialogues_match_the_direct_session() {
 }
 
 #[test]
+fn lead_recommendation_matches_the_direct_session_and_hides_the_guided_dialogue() {
+    let mut adapter = Adapter::new(&json(&config(21))).unwrap();
+    let mut session = Session::new(config(21));
+    to_choice(&mut adapter, &mut session, Some(true));
+    assert!(view(&adapter).coach.lead_available);
+    assert_eq!(
+        same(&mut adapter, &mut session, Command::StartGuided),
+        Err(AppError::GuidedUnavailable)
+    );
+    assert_eq!(adapter.guided_json(), "null");
+    same(&mut adapter, &mut session, Command::RequestLead).unwrap();
+    assert_eq!(view(&adapter).coach.lead, skat_app::LeadState::Computing);
+    assert!(adapter.start_coach());
+    finish_coach(&mut adapter);
+    let result = session.coach_job().expect("recommendation due").run(None);
+    session.finish_coach(result).unwrap();
+    let after = view(&adapter);
+    assert!(matches!(after.coach.lead, skat_app::LeadState::Ready(_)));
+    assert_eq!(after.coach, session.view().coach);
+    // The Godot window reads plain data: the card index and the cited cards.
+    let json: serde_json::Value = serde_json::from_str(&adapter.view_json()).unwrap();
+    let rec = &json["coach"]["lead"]["Ready"]["Recommended"];
+    assert!(rec["card"].is_u64() && rec["own_trumpf"].is_array());
+    assert_eq!(json["coach"]["lead_available"], true);
+}
+
+#[test]
 fn card_memory_and_model_comparison_match_the_direct_session() {
     let mut adapter = Adapter::new(&json(&config(21))).unwrap();
     let mut session = Session::new(config(21));
@@ -1844,7 +1883,7 @@ fn card_memory_and_model_comparison_match_the_direct_session() {
         ..skat_app::CoachSettings::default()
     };
     same(&mut adapter, &mut session, Command::SetCoach(coach)).unwrap();
-    to_card_choice(&mut adapter, &mut session);
+    to_guided_choice(&mut adapter, &mut session);
     same(&mut adapter, &mut session, Command::StartGuided).unwrap();
     let permitted = view(&adapter);
     let (id, direct) = guided_ids(&adapter, &session);

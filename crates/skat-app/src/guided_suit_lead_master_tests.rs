@@ -428,7 +428,7 @@ fn suit_lead_master_god_fixture_matches_session() {
 }
 
 #[test]
-fn ouvert_declarer_open_display_keeps_the_lead_dialogue_permitted_and_manual() {
+fn ouvert_declarer_open_display_gets_the_requested_lead_instead_of_the_dialogue() {
     use skat_core::{Announcement, Game, GameType, RuleConfig, Suit};
     let deal = fx::deal(&[7, 3, 15, 11, 14, 31, 26, 25, 5, 10], &[], &[]);
     let mut game = Game::from_deal(deal, RuleConfig { kontra_re: false });
@@ -446,56 +446,34 @@ fn ouvert_declarer_open_display_keeps_the_lead_dialogue_permitted_and_manual() {
     ] {
         game.apply(a).unwrap();
     }
-    let mut initial = session(deal, game);
-    initial.config.display = TableDisplay::Open;
-    assert!(initial.view().open_cards.is_some());
-    let mut snapshot = initial.clone();
-    snapshot.execute(Command::StartGuided).unwrap();
-    respond(
-        &mut snapshot,
-        G::Answer(A::Lead {
-            seat: Seat::Vorhand,
-            declarer: true,
-        }),
-    )
-    .unwrap();
-    assert_eq!(snapshot.guided().unwrap().step, S::Check);
-    respond(&mut snapshot, G::Reveal).unwrap();
-    // The screenshot fixture uses a directly revealed answer.
-    let mut revealed = initial.clone();
-    revealed.execute(Command::StartGuided).unwrap();
-    respond(&mut revealed, G::Reveal).unwrap();
-    let mut guided = serde_json::to_value(revealed.guided().unwrap()).unwrap();
-    guided["id"]["lineage"] = 0.into();
-    guided["id"]["generation"] = 0.into();
-    let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../tests/fixtures/guided/suit-lead-master-ouvert.json"
-    ))
-    .unwrap();
-    assert_eq!(
-        serde_json::json!({"table": revealed.view(), "guided": guided}),
-        expected
-    );
-    let legal = initial.view().legal_actions;
-    for action in legal {
-        let mut s = initial.clone();
+    let ask = |display: TableDisplay| {
+        let mut s = session(deal, game.clone());
+        s.config.display = display;
+        s.set_coach_budget(skat_ai::Budget {
+            samples: 4,
+            nodes_per_task: 20_000_000,
+        });
+        assert_eq!(s.view().open_cards.is_some(), display == TableDisplay::Open);
+        // The bot-rule dialogue is hidden at this lead; nothing is recorded.
         let before = s.export_current_recording_privileged();
-        s.execute(Command::StartGuided).unwrap();
-        respond(&mut s, G::Return).unwrap();
-        assert_eq!(s.export_current_recording_privileged(), before);
-        s.execute(Command::StartGuided).unwrap();
-        respond(&mut s, G::Reveal).unwrap();
         assert_eq!(
-            s.guided().unwrap().rule.unwrap().branch,
-            crate::GuidedBranch::LeadMaster
+            s.execute(Command::StartGuided),
+            Err(AppError::GuidedUnavailable)
         );
+        assert!(s.guided().is_none());
+        assert!(s.view().coach.lead_available);
+        s.execute(Command::RequestLead).unwrap();
+        let job = s.coach_job().unwrap();
+        s.finish_coach(job.run(None)).unwrap();
         assert_eq!(s.export_current_recording_privileged(), before);
-        s.execute(Command::Act(action)).unwrap();
-        s.run_opponents();
-        assert_eq!(s.guided().unwrap().step, S::Observe);
-        respond(&mut s, G::Reveal).unwrap();
-        assert!(s.guided().unwrap().observation.is_some());
-    }
+        // Asking never plays: every legal card is still available.
+        assert_eq!(s.view().legal_actions.len(), 10);
+        s.view().coach.lead
+    };
+    // The display choice never feeds the coach (D-68).
+    let open = ask(TableDisplay::Open);
+    assert!(matches!(open, crate::LeadState::Ready(_)));
+    assert_eq!(open, ask(TableDisplay::Closed));
 }
 
 #[test]
