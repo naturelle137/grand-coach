@@ -13,6 +13,17 @@ use `skat-app` route/fixture tests, `gui-godot` adapter tests and
 
 ## Rule and evidence definition
 
+**Hidden at the declarer's Farbspiel opening lead (#720, D-81).** At the
+declarer's own first lead of a Farbspiel (Hand or pickup, Ouvert included) with at
+least two legal cards, the guided dialogue is not offered (`StartGuided` returns
+`AppError::GuidedUnavailable`) and the learner can instead request a
+[concrete recommendation](coach.md#requested-opening-lead-recommendation-720)
+from the shared analysis. The Farbspiel `DrawTrumpf`, `LeadMaster` and lead
+fallback sections below therefore describe only later declarer leads, defender
+leads and Grand/Null in the app; the `skat-coach` lesson function still builds
+those lessons, and the two `skat-app` fixtures of the declarer's first
+Farbspiel lead were replaced by recommendation tests.
+
 The card-play scope includes `UnderPartner`, `WinLast`, Grand `WinEarly` (including the revealed Ouvert declarer) and
 [Farbspiel `WinEarly`](#farbspiel-winearly-178) on the human's own current second turn,
 [early Grand `FeedPartner`](#grand-second-seat-feedpartner-131), last-seat Grand and [Farbspiel `FeedPartner`](#farbspiel-last-seat-feedpartner-185), [Grand `LeadMaster`](#grand-lead-with-a-follow-class-master-171),

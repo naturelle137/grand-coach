@@ -199,6 +199,7 @@ func _ready() -> void:
 	%CoachBox/Controls/Proceed.pressed.connect(_act.bind("ProceedAnyway"))
 	%CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
 	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
+	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
@@ -3027,8 +3028,12 @@ func _show_coach_text(view: Dictionary) -> void:
 		help.get_node("Ask").text = texts.tr_key(STAGE_KEYS[next])
 	help.get_node("Hide").visible = coach["skippable"]
 	help.get_node("Hide").text = texts.tr_key("button-coach-skip")
-	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible
+	var lead = coach.get("lead", "None")
+	help.get_node("Lead").visible = coach.get("lead_available", false) and str(lead) == "None"
+	help.get_node("Lead").text = texts.tr_key("button-coach-lead")
+	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible
 	var lines := _advice_lines(view, coach["advice"])
+	lines.append_array(_lead_lines(view, lead))
 	%CoachAdvice.text = "\n".join(lines)
 	%CoachAdvice.visible = not lines.is_empty()
 	var bidding := _bidding_advice_lines(view)
@@ -3133,6 +3138,54 @@ func _debriefing_practice(debriefing: Variant) -> void:
 		_practise_button(box, concept, true)
 	box.visible = box.get_child_count() > 0
 
+# Requested opening-lead recommendation (#720): the session names the card, the
+# plan and the cards of the permitted view; only wording happens here.
+func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if lead is String:
+		if lead == "Computing":
+			lines.append(texts.tr_key("coach-status-computing"))
+		return lines
+	var state: String = lead.keys()[0]
+	if state == "Unavailable":
+		lines.append(texts.tr_key("coach-unavailable-" + str(lead[state]).to_lower()))
+		return lines
+	var advice = lead["Ready"]
+	if advice is String:
+		lines.append(texts.tr_key("coach-lead-undecided"))
+		return lines
+	var r: Dictionary = advice["Recommended"]
+	var card := _card(int(r["card"]))
+	lines.append(texts.tr_key("coach-lead-title", {"card": card}))
+	var plan = r["plan"]
+	if plan == "DrawTrumpf":
+		lines.append(texts.tr_key("coach-lead-plan-draw", {"own": _card_list(r["own_trumpf"]),
+			"missing": _card_list(r["missing_trumpf"])}))
+		lines.append(texts.tr_key("coach-lead-draw-skat" if r["skat_unknown"] else "coach-lead-draw-defenders"))
+		if not r["discarded_trumpf"].is_empty():
+			lines.append(texts.tr_key("coach-lead-discarded", {"cards": _card_list(r["discarded_trumpf"])}))
+	elif plan == "CashMaster":
+		var suit := _suit_name(int(r["card"]) / 8)
+		lines.append(texts.tr_key("coach-lead-plan-cash", {"card": card, "suit": suit}))
+		if not r["suit_outside"].is_empty():
+			lines.append(texts.tr_key("coach-lead-cash-outside", {"suit": suit, "cards": _card_list(r["suit_outside"])}))
+		if not r["missing_trumpf"].is_empty():
+			lines.append(texts.tr_key("coach-lead-cash-trump", {"suit": suit}))
+	else:
+		lines.append(texts.tr_key("coach-lead-no-reason", {"card": card}))
+	match str(r["confidence"]):
+		"Clear":
+			lines.append(texts.tr_key("coach-lead-clear", {"card": card}))
+		"Close":
+			var cards: Array = [r["card"]]
+			cards.append_array(r["equivalent"])
+			lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(cards)}))
+		"Provisional":
+			lines.append(texts.tr_key("coach-lead-provisional"))
+	if r["known"]:
+		lines.append(texts.tr_key("coach-lead-known"))
+	return lines
+
 func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	if advice is String:
 		match advice:
@@ -3147,6 +3200,19 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	var hints: Dictionary = advice[state]
 	var lines: Array[String] = [texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · "
 		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())]
+	if hints.get("null_advice") is Dictionary:
+		var recommendation: Dictionary = hints["null_advice"]
+		lines.append(texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
+		if recommendation.get("reason") != null:
+			lines.append(_card_reason(recommendation["reason"]))
+		elif recommendation["under"] != null:
+			lines.append(texts.tr_key("coach-null-under", {"card": _card(int(recommendation["under"]))}))
+		else:
+			lines.append(texts.tr_key("coach-card-reason-unknown"))
+		return lines
+	if hints.get("null_unclear", false):
+		lines.append(texts.tr_key("coach-null-unclear"))
+		return lines
 	if hints.get("discard_advice") is Dictionary:
 		lines.append_array(_discard_advice_lines(hints["discard_advice"]))
 		return lines
@@ -3368,24 +3434,37 @@ func _card_review_lines(reviews: Array) -> Array[String]:
 		if not result is Dictionary or not result.has("Better"):
 			continue
 		var better: Dictionary = result["Better"]
-		var reason = better["reason"]
-		var detail := texts.tr_key("coach-card-reason-unknown")
-		if reason is String:
-			var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
-				"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
-			if keys.has(reason):
-				detail = texts.tr_key(keys[reason])
-		elif reason is Dictionary:
-			if reason.has("GuardTen"):
-				detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
-			elif reason.has("SaveAce"):
-				detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
-			elif reason.has("CountPoints"):
-				detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
-					"needed": int(reason["CountPoints"]["needed"])})
+		var detail := _card_reason(better["reason"])
 		lines.append(texts.tr_key("coach-card-better", {"trick": trick, "chosen": chosen,
 			"best": _card(int(better["card"])), "reason": detail}))
 	return lines
+
+# Format supported model patterns for both review and requested advice.
+func _card_reason(reason: Variant) -> String:
+	var detail := texts.tr_key("coach-card-reason-unknown")
+	if reason is String:
+		var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
+			"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut", "NullPartner": "coach-card-null-partner"}
+		if keys.has(reason):
+			detail = texts.tr_key(keys[reason])
+	elif reason is Dictionary:
+		if reason.has("GuardTen"):
+			detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+		elif reason.has("SaveAce"):
+			detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+		elif reason.has("CountPoints"):
+			detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+				"needed": int(reason["CountPoints"]["needed"])})
+		elif reason.has("NullKeepGuard"):
+			detail = texts.tr_key("coach-card-null-guard", {"guard": _card(int(reason["NullKeepGuard"]["guard"])),
+				"high": _card(int(reason["NullKeepGuard"]["high"]))})
+		elif reason.has("NullShedHigh"):
+			detail = texts.tr_key("coach-card-null-shed", {"low": _card(int(reason["NullShedHigh"]["low"]))})
+		elif reason.has("NullLeadShort"):
+			detail = texts.tr_key("coach-card-null-short", {"count": int(reason["NullLeadShort"]["count"])})
+		elif reason.has("NullStayUnder"):
+			detail = texts.tr_key("coach-card-null-under", {"higher": _card(int(reason["NullStayUnder"]["higher"]))})
+	return detail
 
 # The model's judgement of the chosen option, unrated when there is none.
 func _chosen_line(review: Dictionary) -> String:
@@ -3524,6 +3603,9 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 		and not view["legal_actions"].is_empty() and guided == null and abstich == null
 	%DialogueEntry.visible = entry
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
+	# The declarer's Farbspiel opening lead has the requested recommendation
+	# instead of the bot-rule dialogue (#720).
+	%DialogueEntry/Guided.visible = not view["coach"].get("lead_available", false)
 	var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
 		and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
 	var asks_lead: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2

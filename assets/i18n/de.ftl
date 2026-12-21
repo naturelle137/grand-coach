@@ -1611,6 +1611,23 @@ godot-compare-partner-lead-no = Dein Partner hat den Stich nicht genommen.
 godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 
+# Requested recommendation at the declarer's Farbspiel opening lead (#720)
+button-coach-lead = Karte empfehlen
+coach-lead-title = Empfehlung: Spiele { $card } aus.
+coach-lead-plan-draw = Plan: erst Trumpf spielen. Trumpf auf deiner Hand: { $own }. Nicht auf deiner Hand: { $missing }.
+coach-lead-draw-defenders = Diese Trümpfe liegen nicht in deinem Skat; sie sind also bei den Gegnern. Wer welchen hat, sagen die Karten nicht.
+coach-lead-draw-skat = Sie sind bei den Gegnern oder im Skat; die Karten zeigen nicht, wo.
+coach-lead-discarded = Gedrückte Trümpfe: { $cards }.
+coach-lead-plan-cash = Plan: { $card } abziehen. Außerhalb deiner Hand schlägt keine Karte der Farbe { $suit } sie.
+coach-lead-cash-outside = Noch draußen in { $suit }: { $cards }.
+coach-lead-cash-trump = Ein Gegner ohne { $suit } kann sie trotzdem abstechen.
+coach-lead-no-reason = Die Analyse bewertet { $card } am besten. Aus den sichtbaren Karten kann ich dafür keinen verlässlichen Grund nennen und erfinde keinen.
+coach-lead-clear = Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis: { $card } schnitt besser ab als jede andere Karte.
+coach-lead-close = Das ist eine Schätzung, kein Beweis. Ungefähr gleich gut sind: { $cards }.
+coach-lead-provisional = Vorläufig: Das Rechenbudget reichte nicht für alle Verteilungen. Nimm die Karte als Hinweis, nicht als Ergebnis.
+coach-lead-known = Gottmodus: Die Analyse kannte alle Karten. Der Grund nennt nur deine eigenen Karten.
+coach-lead-undecided = Die Analyse kann diese Karten nicht verlässlich ordnen. Der Coach nennt deshalb keine.
+
 godot-bidding-advice-start = Reizempfehlung für meine Hand
 godot-bidding-advice-computing = Die Reizempfehlung wird aus Probespielen mit zufälligem Skat und zufälligen Gegnerkarten berechnet …
 godot-bidding-advice-unavailable = Die Reizempfehlung konnte nicht berechnet werden. Frage erneut an.
@@ -1650,3 +1667,11 @@ coach-card-cut = In vielen Modellverläufen stichst du damit die Fehlfarbe.
 coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $card } erhalten.
 coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
 coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
+coach-card-null-guard = In vielen Modellverläufen behältst du damit die { $guard } als Deckung für deine { $high }.
+coach-card-null-shed = In vielen Modellverläufen wirst du die höhere Karte los und behältst die { $low }.
+coach-card-null-partner = In vielen Modellverläufen gewinnt dein Partner diesen Stich und der Alleinspieler später einen Stich.
+coach-card-null-short = Der Alleinspieler kann höchstens { $count } Karte(n) dieser Farbe haben; in vielen Modellverläufen muss er einen Stich nehmen.
+coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher } und nimmst diesen Stich in vielen Modellverläufen nicht.
+coach-null-recommend = Spiel { $card }; die Modellrechnung bevorzugt diese Karte.
+coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
+coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
