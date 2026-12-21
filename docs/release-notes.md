@@ -87,10 +87,11 @@ Visual coverage of the [release test plan](release-test-plan.md) sizes:
   for readable content reachable by scrolling instead.
 - Windows was not rendered at the plan sizes, and no long-name case was set up
   for the captures.
-- Cosmetic, not release-blocking: the seat column wraps narrowly in the
+- Cosmetic, not release-blocking: the seat column wrapped narrowly in the
   1152×648 bidding scene (strongest in English); at 960 × 640 with 150 % scale
-  the table needs horizontal scrolling; counts read "1 tricks" / "1 Stiche"
-  (fixed after 1.1.0, [#710](https://github.com/naturelle137/grand-coach/issues/710)).
+  the centre needed horizontal scrolling; counts read "1 tricks" / "1 Stiche".
+  All three are fixed after 1.1.0 ([#710](https://github.com/naturelle137/grand-coach/issues/710),
+  [#712](https://github.com/naturelle137/grand-coach/issues/712)).
 
 ## Known limitations
 
