@@ -7,6 +7,7 @@ from pathlib import Path
 PATTERN = re.compile(r"\b(?:Sie|Ihnen|Ihr(?:e[nmrs]?|[nms])?)\b")
 # Each allowed occurrence is tied to its whole sentence fragment, not merely a key.
 ALLOW = {
+    "Sie sind bei den Gegnern oder im Skat",
     "Sie können auf die verdeckten Hände verteilt sein",
     "Sie zählen für die Spitzen",
     "Sie darf auch deinen Partner überholen",
