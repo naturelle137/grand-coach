@@ -33,6 +33,7 @@ func run() -> void:
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
 		await lead_recommendation_flow(lang)
+		await play_recommendation_flow(lang)
 		await null_overtake_flow(lang)
 		await null_exposure_flow(lang)
 		await null_stay_flow(lang)
@@ -1186,7 +1187,7 @@ func dialogue_flow(lang: String) -> void:
 	while view != null and not reached_observation:
 		table._show()
 		assert(entry.visible and not dialogue.visible)
-		if view["coach"].get("lead_available", false):
+		if view["coach"].get("opening_lead", false):
 			# The declarer's Farbspiel opening lead has the requested recommendation instead (#720).
 			assert(not entry.get_node("Guided").visible)
 			view = await next_card_choice(table, true)
@@ -1425,7 +1426,7 @@ func lead_recommendation_flow(lang: String) -> void:
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
-			if view["coach"].get("lead_available", false):
+			if view["coach"].get("opening_lead", false):
 				break
 			var chosen: Variant = null
 			for want in [{"Bid": 18}, "Hand", "Hold", "Pass"]:
@@ -1441,7 +1442,7 @@ func lead_recommendation_flow(lang: String) -> void:
 				view = null
 				break
 			table._act({"Act": chosen})
-		if view != null and view["coach"].get("lead_available", false):
+		if view != null and view["coach"].get("opening_lead", false):
 			break
 		view = null
 	assert(view != null, "no Farbspiel opening lead as declarer in 300 seeds")
@@ -1466,6 +1467,7 @@ func lead_recommendation_flow(lang: String) -> void:
 	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
 	assert(not lead_button.visible)
 	var shown = view["coach"]["lead"]["Ready"]
+	assert(shown is Dictionary, "a requested card must be named")
 	if shown is Dictionary:
 		var rec: Dictionary = shown["Recommended"]
 		assert(view["legal_actions"].any(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) == int(rec["card"])))
@@ -1473,12 +1475,9 @@ func lead_recommendation_flow(lang: String) -> void:
 		if rec["plan"] == "DrawTrumpf":
 			assert(advice.text.contains(table._card_list(rec["missing_trumpf"])))
 			assert(advice.text.contains(table._card_list(rec["own_trumpf"])))
-		elif rec["plan"] == null:
-			assert(advice.text.contains(texts.tr_key("coach-lead-no-reason", {"card": table._card(int(rec["card"]))})))
+		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		assert(advice.text.contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
 			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
-	else:
-		assert(advice.text.contains(texts.tr_key("coach-lead-undecided")))
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	var enabled = table.get_node("%Hand").get_children().filter(
@@ -1495,7 +1494,88 @@ func lead_recommendation_flow(lang: String) -> void:
 	for i in range(30):
 		await process_frame
 	view = JSON.parse_string(table.app.view())
-	assert(not view["coach"].has("lead") and not view["coach"].get("lead_available", false))
+	assert(not view["coach"].has("lead"))
+	table.queue_free()
+
+# The requested card at a later card-play decision, here as defender (#744):
+# the human passes, the first decision with a trick on the table is asked about.
+func play_recommendation_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-play.cfg"
+	table.learning_path = "user://interaction-play-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var view: Variant = null
+	for seed in range(1, 300):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("%Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			if view["coach"].get("lead_available", false) and not view["current_trick"].is_empty() \
+					and view["declarer"] != null and int(view["declarer"]) != 0:
+				break
+			if view["legal_actions"].has("Pass"):
+				table._act({"Act": "Pass"})
+			elif view["coach"].get("lead_available", false) and view["declarer"] != null and int(view["declarer"]) != 0:
+				# Own lead as defender: play on to a decision with a trick on the table.
+				table._act({"Act": view["legal_actions"][0]})
+			else:
+				view = null
+				break
+		if view != null and view["coach"].get("lead_available", false) and not view["current_trick"].is_empty():
+			break
+		view = null
+	assert(view != null, "no defender card-play decision in 300 seeds")
+	table._show()
+	var help = table.get_node("%CoachHelp")
+	var button = help.get_node("Lead")
+	var advice = table.get_node("%CoachAdvice")
+	assert(help.visible and button.visible and button.text == texts.tr_key("button-coach-lead"))
+	var hand_before: Array = view["hand"].duplicate()
+	button.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 60000
+	var ready := false
+	while Time.get_ticks_msec() < deadline and not ready:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		ready = view["coach"].get("lead") is Dictionary
+	assert(ready, "no card recommendation arrived")
+	await process_frame
+	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
+	var shown = view["coach"]["lead"]["Ready"]
+	var rendered := ""
+	assert(shown is Dictionary, "a requested card must be named")
+	if shown is Dictionary:
+		var rec: Dictionary = shown["Recommended"]
+		assert(advice.text.contains(texts.tr_key("coach-play-title", {"card": table._card(int(rec["card"]))})))
+		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
+		# Exercise the fallback wording on this actual view in both languages.
+		var kept = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) != int(rec["card"]))[0]["Play"]
+		var fallback = rec.duplicate(true)
+		fallback["plan"] = "KeepCard"
+		fallback["kept_card"] = kept
+		fallback["confidence"] = "Unranked"
+		rendered = " ".join(table._lead_lines(view, {"Ready": {"Recommended": fallback}}))
+		assert(rendered.contains(table._card(int(rec["card"]))) and rendered.contains(table._card(int(kept))))
+		assert(rendered.contains(texts.tr_key("coach-play-unranked")))
+	assert(view["hand"] == hand_before)
+	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
+		root.size = Vector2i(1280, 800)
+		await scroll_to(advice)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-recommendation-%s.png" % lang)) == OK)
+		# Show the same position with the unranked, retained-card trade-off.
+		await process_frame
+		advice.text = rendered
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-unranked-%s.png" % lang)) == OK)
 	table.queue_free()
 
 # The permitted view without the coach panel, which an open question withholds.

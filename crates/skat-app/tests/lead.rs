@@ -5,7 +5,7 @@
 //! plays or records anything, that the bot-rule dialogue is hidden at this
 //! lead, privacy in God Mode, and the shape of the serialised view.
 
-use skat_app::coach_model::lead::{LeadAdvice, LeadPlan};
+use skat_app::coach_model::play::{PlayAdvice, PlayPlan};
 use skat_app::{
     Action, Announcement, AppError, Budget, CoachLevel, CoachSettings, Command, GameType,
     LeadState, Level, Opponents, Phase, SeriesLength, Session, SessionConfig, Suit, Unavailable,
@@ -90,7 +90,7 @@ fn the_request_computes_then_names_a_legal_card_with_a_plan_from_the_view() {
     let LeadState::Ready(advice) = &after.coach.lead else {
         panic!("{:?}", after.coach.lead)
     };
-    let LeadAdvice::Recommended(r) = &**advice else {
+    let PlayAdvice::Recommended(r) = &**advice else {
         panic!("undecided")
     };
     assert!(after.legal_actions.contains(&Action::Play(r.card)));
@@ -101,7 +101,7 @@ fn the_request_computes_then_names_a_legal_card_with_a_plan_from_the_view() {
     for c in &r.missing_trumpf {
         assert!(!after.hand.contains(c));
     }
-    if r.plan == Some(LeadPlan::DrawTrumpf) {
+    if r.plan == Some(PlayPlan::DrawTrumpf) {
         assert!(trumpf.contains(r.card) && !r.missing_trumpf.is_empty());
     }
     // Asking neither plays nor changes the game; the staged hints are separate.
@@ -117,7 +117,7 @@ fn the_request_computes_then_names_a_legal_card_with_a_plan_from_the_view() {
     s.execute(Command::Act(card)).unwrap();
     s.run_opponents();
     assert_eq!(s.view().coach.lead, LeadState::None);
-    assert!(!s.view().coach.lead_available);
+    assert!(!s.view().coach.opening_lead);
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn the_bot_rule_dialogue_is_not_offered_at_this_lead() {
 }
 
 #[test]
-fn only_the_opening_lead_and_an_active_coach_allow_the_request() {
+fn only_an_own_card_choice_and_an_active_coach_allow_the_request() {
     let mut s = first(easy());
     s.execute(Command::SetCoach(CoachSettings {
         level: CoachLevel::Off,
@@ -145,8 +145,21 @@ fn only_the_opening_lead_and_an_active_coach_allow_the_request() {
     let card = s.view().legal_actions[0];
     s.execute(Command::Act(card)).unwrap();
     s.run_opponents();
+    // The next own card decision (#744) is offered the request too, but only
+    // when it has a choice of cards.
     let v = s.view();
-    if !v.legal_actions.is_empty() {
+    let choice = v
+        .legal_actions
+        .iter()
+        .filter(|a| matches!(a, Action::Play(_)))
+        .count()
+        >= 2;
+    assert_eq!(v.coach.lead_available, choice);
+    if choice {
+        assert!(!v.coach.opening_lead);
+        assert_eq!(s.execute(Command::RequestLead), Ok(Vec::new()));
+        assert_eq!(s.view().coach.lead, LeadState::Computing);
+    } else if !v.legal_actions.is_empty() {
         assert_eq!(
             s.execute(Command::RequestLead),
             Err(AppError::NoLeadRecommendation)
@@ -187,7 +200,7 @@ fn differing_deals_give_differing_recommendations() {
         s.execute(Command::RequestLead).unwrap();
         answer(&mut s);
         if let LeadState::Ready(a) = s.view().coach.lead
-            && let LeadAdvice::Recommended(r) = *a
+            && let PlayAdvice::Recommended(r) = *a
         {
             seen.insert((r.card, r.plan));
         }
@@ -209,7 +222,7 @@ fn god_mode_marks_the_analysis_but_cites_only_own_cards() {
     let LeadState::Ready(a) = view.coach.lead else {
         panic!()
     };
-    let LeadAdvice::Recommended(r) = *a else {
+    let PlayAdvice::Recommended(r) = *a else {
         panic!()
     };
     assert!(r.known);
