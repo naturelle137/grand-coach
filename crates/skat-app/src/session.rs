@@ -378,6 +378,8 @@ pub enum Command {
     /// Ask for the bid limit, game and Hand or pickup for the own ten
     /// cards at a Reizen decision (#731); not a game action.
     RequestBiddingAdvice,
+    /// Ask for declaration advice at the Ansage (#741).
+    RequestDeclarationAdvice,
     /// Put the coach's advice for the current decision away until the next
     /// decision or a new request; the game, the settings and the analyses
     /// are unchanged. Nothing is ever forced on the player.
@@ -453,6 +455,8 @@ pub enum AppError {
     NoDecision,
     /// Bidding advice is only possible at a Reizen decision.
     NotBidding,
+    /// Declaration advice is only possible at an Ansage decision.
+    NotAnnouncing,
     /// The coach is off.
     CoachOff,
     /// No action is held back by the coach.
@@ -1196,6 +1200,7 @@ impl Session {
                 Command::Act(_)
                     | Command::RequestAdvice
                     | Command::RequestBiddingAdvice
+                    | Command::RequestDeclarationAdvice
                     | Command::SkipAdvice
                     | Command::ProceedAnyway
                     | Command::Reconsider
@@ -1297,6 +1302,14 @@ impl Session {
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 if self.game.phase() != skat_core::Phase::Reizen {
                     return Err(AppError::NotBidding);
+                }
+                self.bidding.request(key);
+                Ok(Vec::new())
+            }
+            Command::RequestDeclarationAdvice => {
+                let key = self.human_decision().ok_or(AppError::NoDecision)?;
+                if self.game.phase() != skat_core::Phase::Ansage {
+                    return Err(AppError::NotAnnouncing);
                 }
                 self.bidding.request(key);
                 Ok(Vec::new())

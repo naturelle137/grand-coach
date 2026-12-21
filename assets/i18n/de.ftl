@@ -1640,6 +1640,34 @@ godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fer
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
 
+godot-declaration-advice-start = Ansageempfehlung für mein Spiel
+godot-declaration-advice-computing = Die Ansage wird aus Probespielen mit zufälligen Gegnerkarten berechnet …
+godot-declaration-advice-unavailable = Die Ansageempfehlung konnte nicht berechnet werden. Frage erneut an.
+godot-declaration-advice-title = Ansageempfehlung für deine zehn Karten
+godot-declaration-advice-headline = Sage { $game } an.
+godot-declaration-advice-reason-grand = Grand: { $jacks } { $jacks ->
+    [one] Bube
+   *[other] Buben
+  } und { $aces ->
+    [one] ein stehendes Ass
+   *[other] { $aces } stehende Asse
+  }.
+godot-declaration-advice-reason-trumps = { $game } als Trumpf: du hältst { $trumps } Trumpf, davon { $jacks } Buben.
+godot-declaration-advice-reason-null-safe = Null: keine deiner Karten zwingt dich, einen Stich zu nehmen.
+godot-declaration-advice-reason-null-risk = Null: { $losers } deiner Karten könnten dich zwingen, einen Stich zu nehmen.
+godot-declaration-advice-value = Das Spiel ist in den Probespielen { $low } bis { $high } wert, dein Reizwert ist { $bid }.
+godot-declaration-advice-value-fixed = Das Spiel ist { $value } wert, dein Reizwert ist { $bid }.
+godot-declaration-advice-overbid = Überreizungsgefahr: In { $percent } % der Probespiele bleibt der Spielwert unter deinem Reizwert { $bid }, und das Spiel ist verloren.
+godot-declaration-advice-no-overbid = Der Spielwert erreicht deinen Reizwert in jedem Probespiel.
+godot-declaration-advice-win = Du gewinnst { $win } % der Probespiele.
+godot-declaration-advice-announce = Mit { $level } gewinnst du { $win } % der Probespiele, ohne { $plain } %.
+godot-declaration-advice-plain = Kein Schneider, Schwarz oder Ouvert: Mehr anzusagen lohnt sich in den Probespielen nicht.
+godot-declaration-advice-weak = Das Spiel ist schwach: Auch diese Wahl gewinnt nur { $win } % der Probespiele.
+godot-declaration-advice-other = Stattdessen { $game }: { $low } bis { $high } wert, gewinnt { $win } % der Probespiele.
+godot-declaration-advice-other-close = Das ist knapp: { $game } ist { $low } bis { $high } wert und gewinnt { $win } %. Die Schätzung trennt beide nicht verlässlich.
+godot-declaration-advice-basis = Grundlage: { $samples } Probeverteilungen der Gegnerkarten, nur aus deinen Karten, dem Reizen und deinem Skat.
+godot-declaration-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
+
 coach-card-unclear = Stich { $trick }: Bei { $chosen } ist nicht klar, ob eine andere Karte besser war.
 coach-card-better = Stich { $trick }: Nach { $chosen } wäre { $best } im Modell besser. { $reason }
 coach-card-reason-unknown = Der Grund ist nicht sicher erkennbar.

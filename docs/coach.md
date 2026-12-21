@@ -60,6 +60,25 @@ God Mode, never bids and is shown with the sample count. A close call and a
 weak hand are said as such; where plain card counting points elsewhere the
 text says so without naming any opponent level. A new decision drops it.
 
+## Declaration advice (#741)
+
+At an own Ansage decision the same button asks **Declaration advice for my
+game**. The coach names the game, whether to announce Schneider, Schwarz or
+Ouvert (only where the rules allow it), the game value range against the bid
+with the overbid risk, the named losers and one reason tied to the cards
+(Buben and standing Aces for Grand, Trumpf length for a suit, whether any card
+could be forced to take a trick for Null). The best other game is named with
+its value and win chance, as close when within 5 points. Everything comes from
+`skat-analysis::declaration_plan` (sampled opposing hands, double-dummy play,
+settled against the bid; [D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards));
+the coach only labels it (`skat_coach::declaration::advise`). The job, view
+slot and rules of the bidding advice apply: background, no coach level,
+permitted view also in God Mode, shown with the sample count, never announces.
+Losers use the same function as the bidding advice, so both read as one plan
+on the same cards. `cargo run --release -p skat-coach --example declaration_agreement`
+prints the agreement with a 4x larger reference run and with plain counting;
+disagreements are listed ([report](pr-artifacts/agent-10059/declaration-agreement.md)).
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same
