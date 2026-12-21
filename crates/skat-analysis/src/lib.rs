@@ -13,7 +13,8 @@
 //!   shared continuation policy ([`policy`]), within a deterministic
 //!   [`Budget`],
 //! - the exact counting aid and counting questions ([`counting`]),
-//! - simple hand measures ([`hand`]),
+//! - simple hand measures ([`hand`]) and the bidding-phase evaluation of the
+//!   own ten cards ([`hand_plan`], #731),
 //! - the evidence contract for coach lessons ([`lesson`]) and the exact
 //!   card-play mechanisms they may cite ([`mechanism`]), and the exact
 //!   pre-play hand structure and game values ([`preplay`]),
@@ -33,6 +34,7 @@ pub mod double_dummy;
 pub mod evidence;
 pub mod following;
 pub mod hand;
+pub mod hand_plan;
 pub mod hybrid;
 mod knowledge;
 pub mod lesson;

@@ -167,6 +167,12 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
+[node name="BiddingAdvice" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
 [node name="CoachNote" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
@@ -202,6 +208,10 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="HandValue" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+visible = false
+layout_mode = 2
+
+[node name="BidAdvice" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
 visible = false
 layout_mode = 2
 

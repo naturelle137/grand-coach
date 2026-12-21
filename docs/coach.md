@@ -46,6 +46,20 @@ its minimum commitment as belonging to the position before the decision;
 a higher jump commits to its actual bid, not that historical minimum.
 The lesson reuses the original shared analysis without another evaluation.
 
+## Bidding advice (D-80)
+
+At an own Reizen decision the player can ask **Bidding advice for my hand**.
+The coach names the bid limit, the game, Hand or pickup, the named losers and
+one reason tied to the cards (for example the suit gap the Skat fills), for
+the ten own cards only. Everything comes from
+`skat-analysis::hand_plan` (sampled Skats and sampled card play, thresholds in
+[D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards)); the coach
+only labels it (`skat_coach::bidding::advise`). It runs in the background
+(`BiddingAdviceJob`), needs no coach level, sees the permitted view also in
+God Mode, never bids and is shown with the sample count. A close call and a
+weak hand are said as such; where plain card counting points elsewhere the
+text says so without naming any opponent level. A new decision drops it.
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same
