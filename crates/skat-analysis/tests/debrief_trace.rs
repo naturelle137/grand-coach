@@ -152,6 +152,7 @@ fn tactical_patterns_require_their_specific_witness() {
         chosen: c("H7"),
         alternative: c("CJ"),
         led: None,
+        declarer_possible: None,
         known_points: 0,
         chosen_line: &chosen,
         alternative_line: &alt,

@@ -103,6 +103,7 @@ fn seeded_legal_positions_witness_each_tactical_detector() {
                     chosen,
                     alternative,
                     led: view.current_trick.led(),
+                    declarer_possible: view.declarer_cards,
                     known_points,
                     chosen_line: &chosen_line,
                     alternative_line: &alternative_line,

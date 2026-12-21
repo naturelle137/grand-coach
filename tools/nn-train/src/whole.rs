@@ -55,7 +55,9 @@ use burn::tensor::activation::log_softmax;
 use burn::tensor::{Bytes, Device, Tensor};
 use serde::{Deserialize, Serialize};
 use skat_ai::{BaselineOpponent, Level, NeuralOpponent, Opponent, Player, Profile};
-use skat_core::{Action, Contract, Game, GameType, KontraLevel, Phase, PlayerView, Seat};
+use skat_core::{
+    Action, CardSet, Contract, Game, GameType, KontraLevel, Phase, PlayerView, Rank, Seat, Suit,
+};
 use skat_nn::{
     ACTIONS, Choice, ModelHeader, NeuralModel, Phases, PolicyLevel, PolicyValueNet, action_index,
     masked_softmax, read_header, sha256, write_model,
@@ -79,6 +81,8 @@ pub const MAX_MODEL_BYTES: usize = 10_000_000;
 /// refusal by playing a card).
 pub const KINDS: [&str; 6] = ["reizen", "skat", "druecken", "ansage", "spiel", "kontra"];
 
+const KIND_SKAT: usize = 1;
+const KIND_ANSAGE: usize = 3;
 const KIND_CARD: usize = 4;
 const KIND_KONTRA: usize = 5;
 
@@ -88,6 +92,78 @@ const OPPONENT_KEY: u64 = 0x7768_6f70_706f;
 const SAMPLE_KEY: u64 = 0x7768_7361_6d70;
 const ORDER_KEY: u64 = 0x7768_6f72_6465;
 const MIXED_KEY: u64 = 0x7768_6d69_7865;
+const SPARSE_KEY: u64 = 0x7768_7370_7273;
+const GAUNTLET_KEY: u64 = 0x7768_6761_6e74;
+
+/// Candidate deals tried per curriculum game before it falls back to the
+/// unfiltered deal.
+pub const SPARSE_TRIES: usize = 4096;
+
+/// A kind of rare contract the sparse-contract curriculum deals towards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sparse {
+    /// A hand of low cards for a Null game.
+    Null,
+    /// A strong hand worth playing Hand (without the Skat).
+    Hand,
+    /// A hand so lopsided that an open game can pay (a very low hand or four
+    /// Jacks with Aces).
+    Ouvert,
+}
+
+impl Sparse {
+    /// Every kind, in the order the curriculum cycles through them.
+    pub const ALL: [Sparse; 3] = [Sparse::Null, Sparse::Hand, Sparse::Ouvert];
+
+    /// Whether the ten cards `hand` suit this kind of contract. A coarse
+    /// filter of the deal, not a rule of play: it only decides which deals
+    /// the learner meets, never what it must declare.
+    pub fn suits(self, hand: CardSet) -> bool {
+        let (mut jacks, mut aces, mut low) = (0, 0, 0);
+        let mut suit_len = [0usize; 4];
+        for c in hand.iter() {
+            low += usize::from(c.rank().index());
+            match c.rank() {
+                Rank::Bube => jacks += 1,
+                Rank::Ass => aces += 1,
+                _ => {}
+            }
+            if c.rank() != Rank::Bube {
+                suit_len[Suit::ALL.iter().position(|&s| s == c.suit()).expect("suit")] += 1;
+            }
+        }
+        let longest = suit_len.into_iter().max().unwrap_or(0);
+        match self {
+            // Mean of a random hand is 35.
+            Sparse::Null => low <= 22,
+            Sparse::Hand => {
+                (jacks >= 3 && aces >= 2) || (jacks >= 2 && jacks + longest >= 8 && aces >= 2)
+            }
+            Sparse::Ouvert => low <= 17 || (jacks == 4 && aces >= 2),
+        }
+    }
+}
+
+/// The deal seed of a curriculum game: `seed` itself or the first of
+/// [`SPARSE_TRIES`] derived seeds in which a learner seat holds a hand that
+/// suits `kind`; `seed` if there is none. Deterministic.
+pub fn sparse_deal(seed: u64, learner: [bool; 3], kind: Sparse) -> (u64, bool) {
+    for attempt in 0..SPARSE_TRIES {
+        let candidate = if attempt == 0 {
+            seed
+        } else {
+            mix(seed, attempt as u64)
+        };
+        let game = Game::new(candidate, RULES);
+        if Seat::ALL
+            .into_iter()
+            .any(|s| learner[s.index()] && kind.suits(game.view(s).hand))
+        {
+            return (candidate, true);
+        }
+    }
+    (seed, false)
+}
 
 /// The decision kind of `view` (index into [`KINDS`]).
 pub fn decision_kind(view: &PlayerView) -> usize {
@@ -148,6 +224,31 @@ pub struct WholeHyper {
     /// `strong`, `ref` (the start network) and `snap` (learner snapshots
     /// that decide every phase).
     pub pool: Vec<(PoolKind, u32)>,
+    /// Share of games (0 to 1) dealt by the sparse-contract curriculum: the
+    /// deal is searched until a learner seat holds a hand for Null, Hand or
+    /// Ouvert (cycling by game). 0 keeps today's plain deals.
+    #[serde(default)]
+    pub sparse_share: f32,
+    /// Advantages of the Hand/pick-up and declaration decisions are
+    /// normalised per contract kind (Hand, pick-up, Null, Ouvert, other
+    /// games) instead of over the whole iteration, so rare contracts are
+    /// not judged against the common ones.
+    #[serde(default)]
+    pub contract_norm: bool,
+    /// Entropy floor (nats) of the Hand/pick-up and declaration decisions:
+    /// below it a hinge penalty pushes the policy back up; 0 is off.
+    #[serde(default)]
+    pub declaration_entropy_floor: f32,
+    /// Weight of that penalty (mean over the affected rows).
+    #[serde(default)]
+    pub declaration_floor_weight: f32,
+    /// A gauntlet against Strong runs every this many iterations (0: never).
+    /// It is logged only, never trained on.
+    #[serde(default)]
+    pub gauntlet_every: usize,
+    /// Games per gauntlet (a multiple of 6 rotates every seating evenly).
+    #[serde(default)]
+    pub gauntlet_games: usize,
     /// Run seed.
     pub seed: u64,
 }
@@ -171,6 +272,12 @@ impl Default for WholeHyper {
             snapshot_every: 10,
             pool_snapshots: 8,
             pool: parse_pool("easy=2,medium=2,strong=1,ref=1,snap=4").expect("valid default"),
+            sparse_share: 0.0,
+            contract_norm: false,
+            declaration_entropy_floor: 0.0,
+            declaration_floor_weight: 0.0,
+            gauntlet_every: 0,
+            gauntlet_games: 0,
             seed: 0,
         }
     }
@@ -261,6 +368,8 @@ pub struct WholePlayed {
     pub kontra: KontraLevel,
     /// Whether the declarer won.
     pub declarer_won: bool,
+    /// Whether the sparse-contract curriculum dealt this game.
+    pub sparse: bool,
     /// The learner's decisions in decision order.
     pub steps: Vec<WholeStep>,
 }
@@ -284,6 +393,26 @@ pub struct ContractMix {
     pub announced: usize,
     /// Games the learner won.
     pub won: usize,
+}
+
+/// A gauntlet of the current learner against Classic Strong, played on the
+/// same deals every time and logged only (never trained on).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Gauntlet {
+    /// Games played.
+    pub games: usize,
+    /// Learner seat-games (one or two seats per game).
+    pub seat_games: usize,
+    /// Sum of the learner's Seeger-Fabian points over those seat-games.
+    pub points: i64,
+    /// Learner points per seat-game.
+    pub mean_points: f64,
+    /// Strong's points per seat-game.
+    pub opponent_mean_points: f64,
+    /// Games thrown in.
+    pub thrown_in: usize,
+    /// The contracts the learner declared.
+    pub contracts: ContractMix,
 }
 
 /// Decisions and mean acting entropy of one decision kind in an iteration.
@@ -325,6 +454,12 @@ pub struct WholeLog {
     pub kontra_said: usize,
     /// Decisions and entropy per kind, in [`KINDS`] order.
     pub kinds: Vec<KindStats>,
+    /// Games dealt by the sparse-contract curriculum (a filtered deal found).
+    #[serde(default)]
+    pub sparse_games: usize,
+    /// The Strong gauntlet after this iteration's update, if one ran.
+    #[serde(default)]
+    pub gauntlet: Option<Gauntlet>,
     /// Anchor weight used in this iteration.
     pub anchor_weight: f32,
     /// Mean clipped surrogate loss over the Adam steps.
@@ -336,6 +471,9 @@ pub struct WholeLog {
     pub anchor_ce: f64,
     /// Mean KL divergence from the start network over card-play rows (nats).
     pub reference_kl: f64,
+    /// Mean hinge penalty of the declaration entropy floor over its rows.
+    #[serde(default)]
+    pub floor_penalty: f64,
     /// Share of decisions whose probability ratio was clipped.
     pub clipped: f64,
     /// Seconds playing games.
@@ -548,6 +686,20 @@ pub fn whole_step(
     })
 }
 
+/// How one game is set up: who sits where and which streams drive it.
+struct Table {
+    deal_seed: u64,
+    sparse: bool,
+    kind: PoolKind,
+    learner: [bool; 3],
+    flip: usize,
+    snapshot: usize,
+    opponent_key: u64,
+    sample_key: u64,
+    anchored: bool,
+    referenced: bool,
+}
+
 /// Plays game `game` of iteration `iteration` (from 0) of a run with
 /// `hyper` and returns it from the learner's side.
 fn play_game(
@@ -558,18 +710,72 @@ fn play_game(
 ) -> io::Result<WholePlayed> {
     let key = |k: u64| mix(mix(mix(hyper.seed ^ k, iteration as u64), game as u64), 0);
     let learner = learner_seats(game);
-    let kind = draw(hyper, key(POOL_KEY));
-    let opponents = seat_kinds([kind, kind], learner, (key(MIXED_KEY) & 1) as usize);
-    let snapshot = (key(POOL_KEY) >> 32) as usize;
-    let seed_of = |seat: Seat| mix(key(OPPONENT_KEY), seat.index() as u64);
+    let (deal_seed, sparse) = if hyper.sparse_share > 0.0
+        && (key(SPARSE_KEY) >> 11) as f64 / (1u64 << 53) as f64 <= f64::from(hyper.sparse_share)
+    {
+        let kind = Sparse::ALL[(key(SPARSE_KEY) % Sparse::ALL.len() as u64) as usize];
+        sparse_deal(key(DEAL_KEY), learner, kind)
+    } else {
+        (key(DEAL_KEY), false)
+    };
+    play_table(
+        models,
+        Table {
+            deal_seed,
+            sparse,
+            kind: draw(hyper, key(POOL_KEY)),
+            learner,
+            flip: (key(MIXED_KEY) & 1) as usize,
+            snapshot: (key(POOL_KEY) >> 32) as usize,
+            opponent_key: key(OPPONENT_KEY),
+            sample_key: key(SAMPLE_KEY),
+            anchored: hyper.anchor_at(iteration) > 0.0,
+            referenced: hyper.reference_weight > 0.0,
+        },
+    )
+}
+
+/// Game `game` of the gauntlet: Strong on both other seats, the same deals
+/// and streams at every gauntlet whatever the iteration.
+fn play_gauntlet_game(hyper: &WholeHyper, models: &Models, game: usize) -> io::Result<WholePlayed> {
+    let key = |k: u64| mix(mix(hyper.seed ^ GAUNTLET_KEY ^ k, game as u64), 0);
+    play_table(
+        models,
+        Table {
+            deal_seed: key(DEAL_KEY),
+            sparse: false,
+            kind: PoolKind::Strong,
+            learner: learner_seats(game),
+            flip: (key(MIXED_KEY) & 1) as usize,
+            snapshot: 0,
+            opponent_key: key(OPPONENT_KEY),
+            sample_key: key(SAMPLE_KEY),
+            anchored: false,
+            referenced: false,
+        },
+    )
+}
+
+fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
+    let Table {
+        deal_seed,
+        sparse,
+        kind,
+        learner,
+        flip,
+        snapshot,
+        opponent_key,
+        sample_key,
+        anchored,
+        referenced,
+    } = t;
+    let opponents = seat_kinds([kind, kind], learner, flip);
+    let seed_of = |seat: Seat| mix(opponent_key, seat.index() as u64);
     let players: Vec<Option<Box<dyn Player + Send + Sync>>> = Seat::ALL
         .into_iter()
         .map(|s| opponents[s.index()].map(|kind| pool_player(kind, models, snapshot, seed_of(s))))
         .collect();
-    let anchored = hyper.anchor_at(iteration) > 0.0;
-    let referenced = hyper.reference_weight > 0.0;
-    let mut rngs = Seat::ALL.map(|s| SplitMix(mix(key(SAMPLE_KEY), s.index() as u64)));
-    let deal_seed = key(DEAL_KEY);
+    let mut rngs = Seat::ALL.map(|s| SplitMix(mix(sample_key, s.index() as u64)));
     let mut game = Game::new(deal_seed, RULES);
     let mut steps: Vec<WholeStep> = Vec::new();
     let mut actions = Vec::new();
@@ -620,6 +826,7 @@ fn play_game(
         contract: game.contract(),
         kontra: game.kontra(),
         declarer_won,
+        sparse,
         steps: steps
             .into_iter()
             .map(|mut s| {
@@ -637,6 +844,63 @@ fn play_iteration(
     iteration: usize,
     limits: &RlLimits,
 ) -> io::Result<Vec<WholePlayed>> {
+    play_many(hyper.games, limits, |g| {
+        play_game(hyper, models, iteration, g)
+    })
+}
+
+/// The gauntlet of the learner in `models` against Strong.
+fn gauntlet(hyper: &WholeHyper, models: &Models, limits: &RlLimits) -> io::Result<Gauntlet> {
+    let games = play_many(hyper.gauntlet_games, limits, |g| {
+        play_gauntlet_game(hyper, models, g)
+    })?;
+    let mut out = Gauntlet {
+        games: games.len(),
+        ..Gauntlet::default()
+    };
+    let (mut opponent_seats, mut opponent_points) = (0usize, 0i64);
+    for g in &games {
+        out.thrown_in += usize::from(g.thrown_in);
+        for seat in 0..3 {
+            if g.learner[seat] {
+                out.seat_games += 1;
+                out.points += i64::from(g.points[seat]);
+                if g.declarer.is_some_and(|d| d.index() == seat) {
+                    count_contract(&mut out.contracts, g);
+                }
+            } else {
+                opponent_seats += 1;
+                opponent_points += i64::from(g.points[seat]);
+            }
+        }
+    }
+    out.mean_points = out.points as f64 / out.seat_games.max(1) as f64;
+    out.opponent_mean_points = opponent_points as f64 / opponent_seats.max(1) as f64;
+    Ok(out)
+}
+
+fn count_contract(contracts: &mut ContractMix, g: &WholePlayed) {
+    if let Some(c) = g.contract {
+        contracts.declared += 1;
+        match c.game {
+            GameType::Farbe(_) => contracts.farbe += 1,
+            GameType::Grand => contracts.grand += 1,
+            GameType::Null => contracts.null += 1,
+        }
+        contracts.hand += usize::from(c.hand);
+        contracts.ouvert += usize::from(c.ouvert);
+        contracts.announced += usize::from(c.schneider || c.schwarz);
+        contracts.won += usize::from(g.declarer_won);
+    }
+}
+
+/// Plays games `0..games` with `play` on the worker threads and returns them
+/// in game order.
+fn play_many(
+    games: usize,
+    limits: &RlLimits,
+    play: impl Fn(usize) -> io::Result<WholePlayed> + Sync,
+) -> io::Result<Vec<WholePlayed>> {
     let next = AtomicUsize::new(0);
     let threads = std::num::NonZeroUsize::new(limits.cpus.get() / limits.workers)
         .unwrap_or(std::num::NonZeroUsize::MIN);
@@ -648,10 +912,10 @@ fn play_iteration(
                         let mut done = Vec::new();
                         loop {
                             let g = next.fetch_add(1, Ordering::Relaxed);
-                            if g >= hyper.games {
+                            if g >= games {
                                 break done;
                             }
-                            done.push((g, play_game(hyper, models, iteration, g)));
+                            done.push((g, play(g)));
                         }
                     })
                 })
@@ -698,6 +962,8 @@ struct UpdateStats {
     anchor_rows: usize,
     kl: f64,
     kl_rows: usize,
+    floor: f64,
+    floor_batches: usize,
 }
 
 /// Mini-batch tensors of learner decisions.
@@ -713,12 +979,15 @@ struct Batch {
     /// 1 for rows with an anchor, else 0.
     anchor_row: Tensor<2>,
     entropy_weight: Tensor<2>,
+    /// 1 for Hand/pick-up and declaration rows, else 0.
+    floor_row: Tensor<2>,
     log_prob: Tensor<2>,
     advantage: Tensor<2>,
     reward: Tensor<2>,
     won: Tensor<2>,
     anchor_rows: usize,
     reference_rows: usize,
+    floor_rows: usize,
 }
 
 fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &Device) -> Batch {
@@ -733,6 +1002,7 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
     let mut reference_row = vec![0.0f32; n];
     let mut anchor_row = vec![0.0f32; n];
     let mut entropy_weight = Vec::with_capacity(n);
+    let mut floor_row = vec![0.0f32; n];
     for (b, s) in steps.iter().enumerate() {
         features.extend_from_slice(&s.features);
         for &a in &s.legal {
@@ -754,6 +1024,7 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
             anchor_row[b] = 1.0;
             anchor[b * ACTIONS + s.legal[position] as usize] = 1.0;
         }
+        floor_row[b] = f32::from(u8::from(s.kind == KIND_SKAT || s.kind == KIND_ANSAGE));
         entropy_weight.push(if s.kind < KIND_CARD {
             hyper.preplay_entropy_weight
         } else {
@@ -767,6 +1038,8 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
         taken: tensor(taken, [n, ACTIONS], device),
         reference: tensor(reference, [n, ACTIONS], device),
         reference_entropy: column(reference_entropy),
+        floor_rows: floor_row.iter().filter(|&&x| x > 0.0).count(),
+        floor_row: column(floor_row),
         anchor_rows: anchor_row.iter().filter(|&&x| x > 0.0).count(),
         reference_rows: reference_row.iter().filter(|&&x| x > 0.0).count(),
         reference_row: column(reference_row),
@@ -787,8 +1060,8 @@ fn loss(
     b: Batch,
     hyper: &WholeHyper,
     anchor_weight: f32,
-) -> (Tensor<1>, [f64; 4], [usize; 2]) {
-    let counts = [b.anchor_rows, b.reference_rows];
+) -> (Tensor<1>, [f64; 5], [usize; 3]) {
+    let counts = [b.anchor_rows, b.reference_rows, b.floor_rows];
     let o = net.forward_all(b.features);
     let log_p = log_softmax(o.policy + b.mask, 1);
     let taken_log_p = (log_p.clone() * b.taken.clone()).sum_dim(1);
@@ -797,6 +1070,10 @@ fn loss(
     let clipped = ratio.clone().clamp(1.0 - hyper.clip, 1.0 + hyper.clip) * b.advantage;
     let surrogate = unclipped.min_pair(clipped).mean().neg();
     let entropy = (log_p.clone().exp() * log_p.clone()).sum_dim(1).neg();
+    let floor = ((entropy.clone().neg() + hyper.declaration_entropy_floor).clamp_min(0.0)
+        * b.floor_row)
+        .sum()
+        / b.floor_rows.max(1) as f32;
     let entropy_bonus = (entropy * b.entropy_weight).mean();
     let anchor_ce = (b.anchor * log_p.clone()).sum_dim(1).neg() * b.anchor_row;
     let cross = (b.reference * log_p).sum_dim(1).neg();
@@ -818,15 +1095,71 @@ fn loss(
         out_of_range,
         scalar(anchor_ce.clone().sum()),
         scalar(kl.sum()),
+        scalar(floor.clone()),
     ];
     let total = surrogate
         + value * hyper.value_weight
         + score * hyper.score_weight
         + win * hyper.win_weight
         - entropy_bonus
+        + floor * hyper.declaration_floor_weight
         + anchor_ce.mean() * anchor_weight
         + (cross * b.reference_row).mean() * hyper.reference_weight;
     (total, stats, counts)
+}
+
+/// Contract group of a Hand/pick-up or declaration decision for the
+/// per-contract advantage normalisation: 0 pick up, 1 Hand, 2 Null, 3
+/// Ouvert, 4 any other game; `None` for the other decisions.
+fn contract_group(s: &WholeStep) -> Option<usize> {
+    match (s.kind, s.action) {
+        (KIND_SKAT, Action::Hand) => Some(1),
+        (KIND_SKAT, _) => Some(0),
+        (KIND_ANSAGE, Action::Announce(a)) if a.ouvert => Some(3),
+        (KIND_ANSAGE, Action::Announce(a)) if a.game == GameType::Null => Some(2),
+        (KIND_ANSAGE, _) => Some(4),
+        _ => None,
+    }
+}
+
+/// Groups smaller than this use the statistics of the whole iteration.
+const MIN_GROUP: usize = 4;
+
+/// Normalises `raw` advantages over the iteration; with `per_contract` the
+/// Hand/pick-up and declaration decisions are normalised within their
+/// contract group instead (small groups fall back to the whole iteration).
+fn normalise(steps: &[WholeStep], raw: &[f32], per_contract: bool) -> Vec<f32> {
+    fn moments(v: impl Iterator<Item = f32> + Clone) -> (usize, f32, f32) {
+        let n = v.clone().count();
+        let nf = n.max(1) as f32;
+        let mean = v.clone().sum::<f32>() / nf;
+        let std = (v.map(|a| (a - mean).powi(2)).sum::<f32>() / nf).sqrt();
+        (n, mean, std)
+    }
+    let (_, mean, std) = moments(raw.iter().copied());
+    let mut groups = [(0usize, 0.0f32, 0.0f32); 5];
+    if per_contract {
+        for (g, slot) in groups.iter_mut().enumerate() {
+            *slot = moments(
+                steps
+                    .iter()
+                    .zip(raw)
+                    .filter(|(s, _)| contract_group(s) == Some(g))
+                    .map(|(_, &a)| a),
+            );
+        }
+    }
+    steps
+        .iter()
+        .zip(raw)
+        .map(|(s, &a)| {
+            let (m, sd) = match contract_group(s).map(|g| groups[g]) {
+                Some((n, m, sd)) if per_contract && n >= MIN_GROUP => (m, sd),
+                _ => (mean, std),
+            };
+            (a - m) / (sd + 1e-6)
+        })
+        .collect()
 }
 
 /// One PPO update over `steps`. Advantages: reward minus the acting value,
@@ -843,10 +1176,7 @@ fn update(
         .iter()
         .map(|s| (s.reward - s.value) / VALUE_SCALE)
         .collect();
-    let n = raw.len().max(1) as f32;
-    let mean = raw.iter().sum::<f32>() / n;
-    let std = (raw.iter().map(|a| (a - mean).powi(2)).sum::<f32>() / n).sqrt();
-    let advantages: Vec<f32> = raw.iter().map(|a| (a - mean) / (std + 1e-6)).collect();
+    let advantages = normalise(steps, &raw, hyper.contract_norm);
     let anchor_weight = hyper.anchor_at(iteration);
     let mut stats = UpdateStats::default();
     if steps.is_empty() {
@@ -865,7 +1195,11 @@ fn update(
         for chunk in order.chunks(hyper.batch.max(1)) {
             let rows: Vec<&WholeStep> = chunk.iter().map(|&i| &steps[i]).collect();
             let adv: Vec<f32> = chunk.iter().map(|&i| advantages[i]).collect();
-            let (total, [policy, clipped, anchor_ce, kl], [anchor_rows, kl_rows]) = loss(
+            let (
+                total,
+                [policy, clipped, anchor_ce, kl, floor],
+                [anchor_rows, kl_rows, floor_rows],
+            ) = loss(
                 &net,
                 batch(&rows, &adv, hyper, device),
                 hyper,
@@ -877,6 +1211,8 @@ fn update(
             stats.anchor_rows += anchor_rows;
             stats.kl += kl;
             stats.kl_rows += kl_rows;
+            stats.floor += floor;
+            stats.floor_batches += usize::from(floor_rows > 0);
             stats.steps += 1;
             let grads = GradientsParams::from_grads(total.backward(), &net);
             net = optim.step(hyper.learning_rate, net, grads);
@@ -968,18 +1304,7 @@ fn summarise(
                 if g.declarer.is_some_and(|d| d.index() == seat) {
                     log.declarer_seats += 1;
                     log.declarer_points += i64::from(g.points[seat]);
-                    if let Some(c) = g.contract {
-                        contracts.declared += 1;
-                        match c.game {
-                            GameType::Farbe(_) => contracts.farbe += 1,
-                            GameType::Grand => contracts.grand += 1,
-                            GameType::Null => contracts.null += 1,
-                        }
-                        contracts.hand += usize::from(c.hand);
-                        contracts.ouvert += usize::from(c.ouvert);
-                        contracts.announced += usize::from(c.schneider || c.schwarz);
-                        contracts.won += usize::from(g.declarer_won);
-                    }
+                    count_contract(&mut contracts, g);
                 }
             } else {
                 log.opponent_seats += 1;
@@ -1023,6 +1348,8 @@ fn summarise(
         bid_decisions,
         passes,
         contracts,
+        sparse_games: games.iter().filter(|g| g.sparse).count(),
+        gauntlet: None,
         kontra_decisions,
         kontra_said,
         kinds: stats,
@@ -1036,6 +1363,7 @@ fn summarise(
             .sqrt(),
         anchor_ce: 0.0,
         reference_kl: 0.0,
+        floor_penalty: 0.0,
         clipped: 0.0,
         play_seconds: 0.0,
         update_seconds: 0.0,
@@ -1173,8 +1501,20 @@ pub fn run(
         log.clipped = stats.clipped / per;
         log.anchor_ce = stats.anchor_ce / stats.anchor_rows.max(1) as f64;
         log.reference_kl = stats.kl / stats.kl_rows.max(1) as f64;
+        log.floor_penalty = stats.floor / stats.floor_batches.max(1) as f64;
         log.play_seconds = play_seconds;
         log.update_seconds = updated_at.elapsed().as_secs_f64();
+        if hyper.gauntlet_every > 0
+            && hyper.gauntlet_games > 0
+            && (iteration + 1).is_multiple_of(hyper.gauntlet_every)
+        {
+            let frozen = Models {
+                learner: load_model(&whole_model_file(net.valid(), &header)?)?,
+                reference: reference.clone(),
+                snapshots: Vec::new(),
+            };
+            log.gauntlet = Some(gauntlet(hyper, &frozen, &limits)?);
+        }
         state.logs.push(log);
 
         // Each iteration's files go into their own directory; `state.json`,
@@ -1209,4 +1549,83 @@ pub fn run(
         state,
         stop,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skat_core::Announcement;
+
+    fn step(kind: usize, action: Action) -> WholeStep {
+        WholeStep {
+            seat: Seat::ALL[0],
+            kind,
+            action,
+            features: Vec::new(),
+            legal: Vec::new(),
+            taken: 0,
+            log_prob: 0.0,
+            entropy: 0.0,
+            value: 0.0,
+            reference: Vec::new(),
+            anchor: None,
+            reward: 0.0,
+            won: false,
+        }
+    }
+
+    #[test]
+    fn contract_groups_are_normalised_apart_and_small_groups_fall_back() {
+        let null = Action::Announce(Announcement::plain(GameType::Null));
+        let grand = Action::Announce(Announcement::plain(GameType::Grand));
+        let mut steps = Vec::new();
+        let mut raw = Vec::new();
+        // Many Grand declarations with high advantages, four Null ones low.
+        for i in 0..8 {
+            steps.push(step(KIND_ANSAGE, grand));
+            raw.push(2.0 + i as f32 * 0.1);
+        }
+        for i in 0..4 {
+            steps.push(step(KIND_ANSAGE, null));
+            raw.push(-3.0 + i as f32 * 0.1);
+        }
+        steps.push(step(KIND_CARD, Action::Pass));
+        raw.push(0.5);
+        let global = normalise(&steps, &raw, false);
+        let grouped = normalise(&steps, &raw, true);
+        // Globally every Null decision looks bad; per group it is judged
+        // against the other Null decisions.
+        assert!(global[8..12].iter().all(|&a| a < -0.5));
+        let mean_null = grouped[8..12].iter().sum::<f32>() / 4.0;
+        assert!(mean_null.abs() < 1e-4, "{mean_null}");
+        assert!(grouped[8] < 0.0 && grouped[11] > 0.0);
+        // Rows outside the two kinds keep the iteration's statistics.
+        assert_eq!(global[12], grouped[12]);
+        // A group of fewer than MIN_GROUP rows uses the iteration's.
+        let few = normalise(&steps[7..11], &raw[7..11], true);
+        let all = normalise(&steps[7..11], &raw[7..11], false);
+        assert_eq!(few, all);
+    }
+
+    #[test]
+    fn hand_kinds_match_the_hand_but_not_the_other_way() {
+        use skat_core::Card;
+        let low = CardSet::from_bits(
+            [0u8, 1, 2, 3, 8, 9, 10, 16, 17, 24]
+                .iter()
+                .fold(0, |b, &i| b | 1 << i),
+        );
+        assert!(Sparse::Null.suits(low) && Sparse::Ouvert.suits(low));
+        assert!(!Sparse::Hand.suits(low));
+        let strong: CardSet = [
+            Card::bube(Suit::Kreuz),
+            Card::bube(Suit::Pik),
+            Card::bube(Suit::Herz),
+            Card::new(Suit::Kreuz, Rank::Ass),
+            Card::new(Suit::Pik, Rank::Ass),
+        ]
+        .into_iter()
+        .collect();
+        assert!(Sparse::Hand.suits(strong) && !Sparse::Null.suits(strong));
+    }
 }
