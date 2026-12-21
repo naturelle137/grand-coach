@@ -31,6 +31,8 @@
 //! cargo run --locked --release -p nn-train -- evaluate MODEL DATA_DIR...
 //! cargo run --locked --release -p nn-train -- whole OUT_DIR [--start MODEL] [--games N]
 //!     [--anchor-weight X] [--pool easy=W,...] [--minutes N] [--cpus N] [--workers N]
+//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]]
+//!     [--gauntlet-every K [--gauntlet-games N]]
 //! cargo run --locked --release -p nn-train -- rl OUT_DIR [--start MODEL]
 //!     [--games N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W]
 //!     [--mixed KIND+KIND=W,...] [--seed N]
@@ -1099,6 +1101,12 @@ fn whole(args: &[String]) {
     let start_path = text_flag(args, "--start", "assets/models/card-play.gcnn");
     let start = std::fs::read(start_path).unwrap_or_else(|e| panic!("{start_path}: {e}"));
     let d = WholeHyper::default();
+    let floor = flag(
+        args,
+        "--declaration-entropy-floor",
+        d.declaration_entropy_floor,
+    );
+    let gauntlet_every = flag(args, "--gauntlet-every", d.gauntlet_every);
     let hyper = WholeHyper {
         games: flag(args, "--games", d.games),
         batch: flag(args, "--batch", d.batch),
@@ -1120,6 +1128,28 @@ fn whole(args: &[String]) {
                 .unwrap_or_else(|e| panic!("--pool: {e}")),
             None => d.pool,
         },
+        sparse_share: flag(args, "--sparse-share", d.sparse_share),
+        contract_norm: args.iter().any(|a| a == "--contract-norm"),
+        declaration_entropy_floor: floor,
+        declaration_floor_weight: flag(
+            args,
+            "--declaration-floor-weight",
+            if floor > 0.0 {
+                1.0
+            } else {
+                d.declaration_floor_weight
+            },
+        ),
+        gauntlet_every,
+        gauntlet_games: flag(
+            args,
+            "--gauntlet-games",
+            if gauntlet_every > 0 {
+                12
+            } else {
+                d.gauntlet_games
+            },
+        ),
         seed: flag(args, "--seed", d.seed),
     };
     let all = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
@@ -1162,6 +1192,21 @@ fn whole(args: &[String]) {
                 .iter()
                 .map(|k| format!("{} {:.2}", k.kind, k.entropy))
                 .collect();
+            if let Some(g) = &log.gauntlet {
+                println!(
+                    "gauntlet {:5}: vs Strong {:+.1} points per seat-game ({} games, Strong {:+.1}), \
+                     declared {} (null {}, hand {}, ouvert {}, won {})",
+                    log.iteration,
+                    g.mean_points,
+                    g.games,
+                    g.opponent_mean_points,
+                    g.contracts.declared,
+                    g.contracts.null,
+                    g.contracts.hand,
+                    g.contracts.ouvert,
+                    g.contracts.won
+                );
+            }
             println!(
                 "iteration {:5}: {} decisions, {} thrown in, points {:+.1}, pass {:.0} % of {} \
                  bids, declared {} (suit {}, grand {}, null {:.0} %, hand {:.0} %, ouvert {:.0} %, \
@@ -1598,6 +1643,8 @@ fn main() {
                  [--entropy-weight X] [--preplay-entropy-weight X] [--anchor-weight X] \
                  [--anchor-decay N] [--reference-weight X] [--snapshot-every N] \
                  [--pool-snapshots N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W] [--seed N] \
+                 [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X] \
+                 [--declaration-floor-weight X] [--gauntlet-every K] [--gauntlet-games N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
             eprintln!(
