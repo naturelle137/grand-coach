@@ -2724,9 +2724,13 @@ func _fit() -> void:
 	var width := size.x - 16 if compact else size.x - 16 - coach_width - side_width - 2 * 4
 	var cards: Array = %Hand.get_children()
 	var count := maxi(cards.size(), 1)
-	var natural := 64.0 if compact else 80.0
+	var natural := MIN_CARD if size.x < 700 else (64.0 if compact else 80.0)
 	_size_cards(cards, clampf(floorf((width - (count - 1) * 4) / count), MIN_CARD, natural))
-	_place_trick(%Trick, 48.0 if compact else 72.0)
+	# Keep the trick visible while the centre details scroll on small screens.
+	if %Trick.get_parent() != %Centre:
+		%Trick.reparent(%Centre, false)
+		%Centre.move_child(%Trick, 1)
+	_place_trick(%Trick, 46.0 if size.x < 700 else (48.0 if compact else 72.0))
 	_size_cards(%LastTrick.get_children(), 48.0 if compact else 72.0)
 	var skat := %HandArea.get_node_or_null("OwnSkat")
 	if skat != null:
@@ -2782,7 +2786,7 @@ func _fill_trick(box: Control, played: Array, face: Callable) -> void:
 		box.add_child(node)
 
 func _place_trick(box: Control, width: float) -> void:
-	box.custom_minimum_size = TRICK_SIZE * width
+	box.custom_minimum_size = (TRICK_SIZE * width).ceil()
 	var slots: Array = box.get_children().filter(func(n): return not n.is_queued_for_deletion())
 	_size_cards(slots.filter(func(n): return not n is Panel), width)
 	for node in slots:
