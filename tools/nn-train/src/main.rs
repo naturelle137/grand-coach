@@ -29,6 +29,8 @@
 //!     [--hand-declaration-weight X] [--null-weight X] [--hand-null-weight X] [--kontra-weight X] [--re-weight X] [--hand-announcement-weight X] [--hand-kontra-weight X] [--null-kontra-weight X]
 //!     [--queue LxH,LxH... [--workers once:cpu,last:vulkan:discrete]]
 //! cargo run --locked --release -p nn-train -- evaluate MODEL DATA_DIR...
+//! cargo run --locked --release -p nn-train -- whole OUT_DIR [--start MODEL] [--games N]
+//!     [--anchor-weight X] [--pool easy=W,...] [--minutes N] [--cpus N] [--workers N]
 //! cargo run --locked --release -p nn-train -- rl OUT_DIR [--start MODEL]
 //!     [--games N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W]
 //!     [--mixed KIND+KIND=W,...] [--seed N]
@@ -1075,6 +1077,144 @@ fn rl(args: &[String]) {
     );
 }
 
+/// Manifest of a whole-game run, written as `whole.json`.
+#[derive(serde::Serialize)]
+struct WholeManifest<'a> {
+    recipe: &'a nn_train::whole::WholeRecipe,
+    trainer_commit: String,
+    logs: &'a [nn_train::whole::WholeLog],
+    snapshots: &'a [nn_train::whole::WholeSnapshot],
+    stop: nn_train::rl::RlStop,
+    model_bytes: usize,
+    model_sha256: String,
+}
+
+fn whole(args: &[String]) {
+    use nn_train::rl::{RlLimits, parse_pool};
+    use nn_train::whole::{WholeHyper, recipe, run};
+    use std::num::NonZeroUsize;
+
+    let out =
+        std::path::PathBuf::from(args.first().expect("whole OUT_DIR [--start MODEL] [flags]"));
+    let start_path = text_flag(args, "--start", "assets/models/card-play.gcnn");
+    let start = std::fs::read(start_path).unwrap_or_else(|e| panic!("{start_path}: {e}"));
+    let d = WholeHyper::default();
+    let hyper = WholeHyper {
+        games: flag(args, "--games", d.games),
+        batch: flag(args, "--batch", d.batch),
+        passes: flag(args, "--passes", d.passes),
+        learning_rate: flag(args, "--lr", d.learning_rate),
+        clip: flag(args, "--clip", d.clip),
+        value_weight: flag(args, "--value-weight", d.value_weight),
+        score_weight: flag(args, "--score-weight", d.score_weight),
+        win_weight: flag(args, "--win-weight", d.win_weight),
+        entropy_weight: flag(args, "--entropy-weight", d.entropy_weight),
+        preplay_entropy_weight: flag(args, "--preplay-entropy-weight", d.preplay_entropy_weight),
+        anchor_weight: flag(args, "--anchor-weight", d.anchor_weight),
+        anchor_decay: flag(args, "--anchor-decay", d.anchor_decay),
+        reference_weight: flag(args, "--reference-weight", d.reference_weight),
+        snapshot_every: flag(args, "--snapshot-every", d.snapshot_every),
+        pool_snapshots: flag(args, "--pool-snapshots", d.pool_snapshots),
+        pool: match args.iter().position(|a| a == "--pool") {
+            Some(i) => parse_pool(args.get(i + 1).expect("--pool needs a value"))
+                .unwrap_or_else(|e| panic!("--pool: {e}")),
+            None => d.pool,
+        },
+        seed: flag(args, "--seed", d.seed),
+    };
+    let all = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let cpus = NonZeroUsize::new(flag(args, "--cpus", all)).expect("--cpus > 0");
+    let limits = RlLimits {
+        wall_time: std::time::Duration::from_secs_f64(flag(args, "--minutes", 30.0) * 60.0),
+        iterations: flag(args, "--iterations", usize::MAX),
+        cpus,
+        workers: NonZeroUsize::new(flag(args, "--workers", cpus.get())).expect("--workers > 0"),
+    };
+    let recipe = recipe(&start, hyper).expect("start model");
+    let commit = engine_commit();
+    let stop_file = out.join("STOP");
+    std::fs::create_dir_all(&out).expect("create OUT_DIR");
+    let _ = std::fs::remove_file(&stop_file);
+    println!("recipe: {recipe:?}");
+    println!(
+        "budget: {} CPUs, {} parallel games x {} analysis threads; stop with `touch {}`",
+        limits.cpus,
+        limits.workers,
+        (limits.cpus.get() / limits.workers).max(1),
+        stop_file.display()
+    );
+    let result = run(
+        &out,
+        &recipe,
+        &start,
+        &Device::flex().autodiff(),
+        limits,
+        |log| {
+            let pool: Vec<String> = log
+                .pool
+                .iter()
+                .map(|(k, l)| format!("{} {:+.1} ({})", k.name(), l.difference(), l.games))
+                .collect();
+            let c = &log.contracts;
+            let share = |n: usize| 100.0 * n as f64 / c.declared.max(1) as f64;
+            let entropy: Vec<String> = log
+                .kinds
+                .iter()
+                .map(|k| format!("{} {:.2}", k.kind, k.entropy))
+                .collect();
+            println!(
+                "iteration {:5}: {} decisions, {} thrown in, points {:+.1}, pass {:.0} % of {} \
+                 bids, declared {} (suit {}, grand {}, null {:.0} %, hand {:.0} %, ouvert {:.0} %, \
+                 won {}), kontra {}/{}, vs pool [{}], entropy [{}], value RMSE {:.1}, \
+                 anchor CE {:.3}, KL(ref) {:.4}, clipped {:.1} %, play {:.0} s, update {:.0} s",
+                log.iteration,
+                log.decisions,
+                log.thrown_in,
+                log.mean_points,
+                100.0 * log.pass_rate(),
+                log.bid_decisions,
+                c.declared,
+                c.farbe,
+                c.grand,
+                share(c.null),
+                share(c.hand),
+                share(c.ouvert),
+                c.won,
+                log.kontra_said,
+                log.kontra_decisions,
+                pool.join(", "),
+                entropy.join(", "),
+                log.value_rmse,
+                log.anchor_ce,
+                log.reference_kl,
+                100.0 * log.clipped,
+                log.play_seconds,
+                log.update_seconds
+            );
+            !stop_file.exists()
+        },
+    )
+    .expect("whole-game run");
+    let manifest = WholeManifest {
+        recipe: &recipe,
+        trainer_commit: commit,
+        logs: &result.state.logs,
+        snapshots: &result.state.snapshots,
+        stop: result.stop,
+        model_bytes: result.model.len(),
+        model_sha256: nn_train::train::hex_hash(&result.model),
+    };
+    let mut json = serde_json::to_vec_pretty(&manifest).expect("manifest");
+    json.push(b'\n');
+    std::fs::write(out.join("whole.json"), json).expect("write whole.json");
+    println!(
+        "stopped ({:?}) after {} iterations; wrote {} and whole.json",
+        result.stop,
+        result.state.logs.len(),
+        out.join("model.gcnn").display()
+    );
+}
+
 fn probe(args: &[String]) {
     use nn_train::probe::{ProbeConfig, probe};
     use nn_train::selfplay::Split;
@@ -1267,6 +1407,7 @@ fn main() {
         Some("train") => train(&args[1..]),
         Some("evaluate") => evaluate(&args[1..]),
         Some("rl") => rl(&args[1..]),
+        Some("whole") => whole(&args[1..]),
         Some("probe") => probe(&args[1..]),
         Some("verify") => {
             let dir = args.get(1).expect("verify DIR");
@@ -1449,6 +1590,14 @@ fn main() {
                  [--entropy-weight X] [--reference-weight X] [--snapshot-every N] \
                  [--pool-snapshots N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W] \
                  [--mixed KIND+KIND=W,...] [--seed N] \
+                 [--minutes N] [--iterations N] [--cpus N] [--workers N]"
+            );
+            eprintln!(
+                "       nn-train whole OUT_DIR [--start MODEL] [--games N] [--batch N] [--passes N] \
+                 [--lr X] [--clip X] [--value-weight X] [--score-weight X] [--win-weight X] \
+                 [--entropy-weight X] [--preplay-entropy-weight X] [--anchor-weight X] \
+                 [--anchor-decay N] [--reference-weight X] [--snapshot-every N] \
+                 [--pool-snapshots N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W] [--seed N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
             eprintln!(

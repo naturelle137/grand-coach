@@ -466,7 +466,7 @@ pub fn recipe(start: &[u8], hyper: RlHyper) -> io::Result<RlRecipe> {
     })
 }
 
-fn load_model(bytes: &[u8]) -> io::Result<Arc<NeuralModel>> {
+pub(crate) fn load_model(bytes: &[u8]) -> io::Result<Arc<NeuralModel>> {
     NeuralModel::load(bytes, &sha256(bytes))
         .map(Arc::new)
         .map_err(|e| io::Error::other(format!("{e:?}")))
@@ -479,7 +479,7 @@ struct Models {
     snapshots: Vec<Arc<NeuralModel>>,
 }
 
-fn rules_of_thumb(seed: u64) -> Opponent {
+pub(crate) fn rules_of_thumb(seed: u64) -> Opponent {
     Opponent {
         profile: Level::Easy.profile(),
         seed,
@@ -796,7 +796,7 @@ fn step_batch(steps: &[&Step], advantages: &[f32], device: &Device) -> StepBatch
     }
 }
 
-fn scalar(t: Tensor<1>) -> f64 {
+pub(crate) fn scalar(t: Tensor<1>) -> f64 {
     f64::from(t.into_scalar::<f32>())
 }
 
@@ -945,7 +945,7 @@ fn write_state(dir: &Path, state: &RlState) -> io::Result<()> {
     write_atomic(&dir.join("state.json"), &bytes)
 }
 
-fn read_verified(path: &Path, expected: &str) -> io::Result<Vec<u8>> {
+pub(crate) fn read_verified(path: &Path, expected: &str) -> io::Result<Vec<u8>> {
     let bytes = fs::read(path)?;
     if hex(&sha256(&bytes)) != expected {
         return Err(io::Error::other(format!(
