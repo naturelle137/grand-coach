@@ -1546,7 +1546,7 @@ godot-live-response-range-other = Differs from the exact count over every fittin
 godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
 godot-live-hand-value-start = Work out Spitzen and game value
 godot-live-hand-value-title = Live question at Reizen: Spitzen and game value
-godot-live-hand-value-intro = A deliberately chosen question about your own ten cards. It does not bid for you and recommends neither a bid nor a game.
+godot-live-hand-value-intro = A deliberately chosen practice question about your own ten cards: you count the Spitzen and the game value yourself. For a bid limit, game and Hand, use “Bidding advice for my hand”.
 godot-live-hand-value-select = Choose a Farbspiel or Grand.
 godot-live-hand-value-question = { $game }: do you play with or without how many Spitzen, and what is the lowest game value?
 godot-live-hand-value-note = Only your own cards count. The unbroken run from the highest Trumpf counts; after a gap no later Bube counts. The game value is base value × (Spitzen + 1), without Hand, Schneider, Schwarz or Ouvert.
@@ -1598,6 +1598,35 @@ godot-compare-partner-lead-no = Your partner did not take the trick.
 
 godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
+
+godot-bidding-advice-start = Bidding advice for my hand
+godot-bidding-advice-computing = Working out the advice from trial deals with a random Skat and random opposing cards …
+godot-bidding-advice-unavailable = The bidding advice could not be worked out. Ask again.
+godot-bidding-advice-title = Bidding advice for your ten cards
+godot-bidding-advice-headline = { $hand ->
+    [yes] Bid up to { $limit } and play { $game } Hand.
+   *[no] Bid up to { $limit } and play { $game }; pick up the Skat.
+  }
+godot-bidding-advice-cards = You have { $mit ->
+    [yes] with
+   *[no] without
+  } { $count } Spitzen and { $trumpf } Trumpf.
+godot-bidding-advice-cards-null = In Null neither Spitzen nor Trumpf count; what matters is whether you can play every suit low enough.
+godot-bidding-advice-losers = Losers: { $cards }.
+godot-bidding-advice-no-losers = You have no loser in the side suits.
+godot-bidding-advice-losers-null = Dangerous for you: { $cards }. They can force you to take a trick.
+godot-bidding-advice-no-losers-null = None of your cards forces you to take a trick in any suit.
+godot-bidding-advice-reason-hand-enough = Hand, because the Skat adds little: in the trial deals you win Hand in { $hand } % and with the Skat in { $pickup } %.
+godot-bidding-advice-reason-hand-better = Hand, because Hand wins { $hand } % of the trial deals, with the Skat only { $pickup } %.
+godot-bidding-advice-reason-pickup-gap = Not Hand: the Skat often fills the gap in { $suit }. With the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
+godot-bidding-advice-reason-pickup-helps = Not Hand: with the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
+godot-bidding-advice-weak = The hand is weak: even this choice wins only { $win } % of the trial deals. Hold back and pass early.
+godot-bidding-advice-close = This is close: { $other } wins { $other_win } % of the trial deals, your suggestion { $win } %. The estimate does not separate them reliably.
+godot-bidding-advice-counting = Plain counting of Trumpf, Jacks and Aces sees this differently. The trial deals include the possible Skat and the opposing cards and count for more here.
+godot-bidding-advice-basis = The Skat is unknown. Basis: { $samples } trial distributions of the unknown cards, from your own cards and the bidding so far only.
+godot-bidding-advice-partial = Not every planned trial distribution finished; the figures are less certain.
+godot-bidding-advice-mode-hand = Hand
+godot-bidding-advice-mode-pickup = with the Skat
 
 coach-card-unclear = Trick { $trick }: It is unclear whether another card was better than { $chosen }.
 coach-card-better = Trick { $trick }: After { $chosen }, the model prefers { $best }. { $reason }

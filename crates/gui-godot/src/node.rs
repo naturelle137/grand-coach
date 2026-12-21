@@ -569,6 +569,23 @@ impl SkatApp {
         self.adapter.as_mut().is_some_and(Adapter::start_coach)
     }
 
+    /// Starts the bidding-advice analysis asked for at a Reizen decision.
+    #[func]
+    fn start_bidding_advice(&mut self) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(Adapter::start_bidding_advice)
+    }
+
+    /// Collects a finished bidding-advice analysis: `true` if the view changed,
+    /// `false` if nothing did; an error is reported like the other polls.
+    #[func]
+    fn poll_bidding_advice(&mut self) -> bool {
+        self.adapter
+            .as_mut()
+            .is_some_and(|a| a.poll_bidding_advice().unwrap_or(false))
+    }
+
     /// Starts the analysis of a played own decision (note, debriefing) on its
     /// own worker thread.
     #[func]

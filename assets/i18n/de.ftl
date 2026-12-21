@@ -1546,7 +1546,7 @@ godot-live-response-range-other = Weicht von der exakten Anzahl über alle passe
 godot-learning-trumpf-range = Live-Frage nach der Trumpf-Spanne vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
 godot-live-hand-value-start = Spitzen und Spielwert bestimmen
 godot-live-hand-value-title = Live-Frage beim Reizen: Spitzen und Spielwert
-godot-live-hand-value-intro = Bewusst gewählte Frage zu deinen eigenen zehn Karten. Sie reizt nicht für dich und empfiehlt weder Gebot noch Spiel.
+godot-live-hand-value-intro = Bewusst gewählte Übungsfrage zu deinen eigenen zehn Karten: Spitzen und Spielwert zählst du selbst. Reizgrenze, Spiel und Hand bekommst du über „Reizempfehlung für meine Hand“.
 godot-live-hand-value-select = Wähle ein Farbspiel oder Grand.
 godot-live-hand-value-question = { $game }: Spielst du mit oder ohne wie viele Spitzen, und wie hoch ist der niedrigste Spielwert?
 godot-live-hand-value-note = Gezählt werden nur deine eigenen Karten. Eine ununterbrochene Reihe ab der höchsten Trumpfkarte zählt; nach einer Lücke zählt kein Bube mehr. Der Spielwert ist Grundwert × (Spitzen + 1), ohne Hand, Schneider, Schwarz oder Ouvert.
@@ -1598,6 +1598,35 @@ godot-compare-partner-lead-no = Dein Partner hat den Stich nicht genommen.
 
 godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
+
+godot-bidding-advice-start = Reizempfehlung für meine Hand
+godot-bidding-advice-computing = Die Reizempfehlung wird aus Probespielen mit zufälligem Skat und zufälligen Gegnerkarten berechnet …
+godot-bidding-advice-unavailable = Die Reizempfehlung konnte nicht berechnet werden. Frage erneut an.
+godot-bidding-advice-title = Reizempfehlung für deine zehn Karten
+godot-bidding-advice-headline = { $hand ->
+    [yes] Reize bis { $limit } und spiele { $game } Hand.
+   *[no] Reize bis { $limit } und spiele { $game }; nimm den Skat auf.
+  }
+godot-bidding-advice-cards = Du hast { $mit ->
+    [yes] mit
+   *[no] ohne
+  } { $count } Spitzen und { $trumpf } Trumpf.
+godot-bidding-advice-cards-null = Im Null zählen weder Spitzen noch Trumpf; entscheidend ist, ob du jede Farbe tief genug abspielen kannst.
+godot-bidding-advice-losers = Verlierer: { $cards }.
+godot-bidding-advice-no-losers = Du hast keinen Verlierer in den Nebenfarben.
+godot-bidding-advice-losers-null = Gefährlich werden dir { $cards }: Sie können dich zu einem Stich zwingen.
+godot-bidding-advice-no-losers-null = Keine deiner Karten zwingt dich in allen Farben zu einem Stich.
+godot-bidding-advice-reason-hand-enough = Hand, denn der Skat bringt dir kaum etwas: In den Probespielen gewinnst du Hand in { $hand } % und mit Skat in { $pickup } %.
+godot-bidding-advice-reason-hand-better = Hand, denn Hand gewinnt in { $hand } % der Probespiele, mit Skat nur in { $pickup } %.
+godot-bidding-advice-reason-pickup-gap = Nicht Hand: Der Skat füllt oft die Lücke in { $suit }. Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
+godot-bidding-advice-reason-pickup-helps = Nicht Hand: Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
+godot-bidding-advice-weak = Die Hand ist schwach: Auch diese Wahl gewinnt nur in { $win } % der Probespiele. Halte dich eher zurück und passe früh.
+godot-bidding-advice-close = Das ist knapp: { $other } gewinnt in { $other_win } % der Probespiele, dein Vorschlag in { $win } %. Die Schätzung trennt beide nicht sicher.
+godot-bidding-advice-counting = Das reine Abzählen von Trumpf, Buben und Assen sieht das anders. Die Probespiele ziehen den möglichen Skat und die Gegnerkarten mit ein und zählen hier mehr.
+godot-bidding-advice-basis = Der Skat ist unbekannt. Grundlage: { $samples } Probeverteilungen der unbekannten Karten, nur aus deinen Karten und dem bisherigen Reizen.
+godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
+godot-bidding-advice-mode-hand = Hand
+godot-bidding-advice-mode-pickup = mit Skat
 
 coach-card-unclear = Stich { $trick }: Bei { $chosen } ist nicht klar, ob eine andere Karte besser war.
 coach-card-better = Stich { $trick }: Nach { $chosen } wäre { $best } im Modell besser. { $reason }
