@@ -30,8 +30,8 @@
 //! - [`PlayPlan::GiveLow`]: the table card wins and this is the legal card
 //!   that gives away the fewest Augen.
 //!
-//! Any other card has no plan: the analysis prefers it, but no reliable
-//! reason is available and none is invented.
+//! Otherwise the visible trade-off is that another legal card is retained;
+//! this does not assert that keeping it wins a later trick.
 
 use skat_core::{Action, Card, CardSet, GameType, Phase, PlayerView, Rank, Seat};
 
@@ -61,6 +61,8 @@ pub enum PlayPlan {
     GiveLow,
     /// The partner currently wins: keep the Augen of the own cards.
     KeepAugen,
+    /// Retain another legal card for a later trick.
+    KeepCard,
 }
 
 /// The cards of the permitted view that support a card.
@@ -83,6 +85,8 @@ pub struct PlayFacts {
     pub sure: bool,
     /// The own Zehn kept back ([`PlayPlan::GuardTen`]).
     pub ten: Option<Card>,
+    /// Another legal card retained in the hand when this card is played.
+    pub kept_card: Option<Card>,
 }
 
 /// `true` at a declarer's own first lead of a Farbspiel with a real choice
@@ -165,6 +169,7 @@ pub fn facts(view: &PlayerView, card: Card) -> Option<PlayFacts> {
         table_card: None,
         sure: false,
         ten: None,
+        kept_card: None,
     };
     let mut plan = |p: PlayPlan, sure: bool, table: Option<Card>| {
         facts.plan = Some(p);
@@ -197,6 +202,14 @@ pub fn facts(view: &PlayerView, card: Card) -> Option<PlayFacts> {
                     ),
                 }
             }
+        }
+        if facts.plan.is_none() {
+            facts.plan = Some(PlayPlan::KeepCard);
+            facts.kept_card = legal
+                .iter()
+                .copied()
+                .filter(|c| *c != card)
+                .max_by_key(|c| c.augen());
         }
         return Some(facts);
     };
@@ -237,6 +250,14 @@ pub fn facts(view: &PlayerView, card: Card) -> Option<PlayFacts> {
         } else {
             plan(PlayPlan::GiveLow, last, Some(best));
         }
+    }
+    if facts.plan.is_none() {
+        facts.plan = Some(PlayPlan::KeepCard);
+        facts.kept_card = legal
+            .iter()
+            .copied()
+            .filter(|c| *c != card)
+            .max_by_key(|c| c.augen());
     }
     Some(facts)
 }

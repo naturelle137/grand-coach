@@ -604,11 +604,13 @@ baseline and focused questions and their derivations.
 `skat_analysis::play` holds the exact permitted-view facts behind the requested
 card recommendation at any Farbspiel or Grand card-play decision (D-81,
 [coach contract](coach.md#requested-card-recommendation-720-744)). The card
-comes from `analyze`; `play::facts` only says which definition-level plan it
+normally comes from `analyze`; `play::facts` only says which definition-level plan it
 fits (draw Trumpf, cash a master, lead through/toward the partner, feed,
 take cheaply, keep the Zehn, give/keep the fewest Augen), with the Trumpf split
-(`TrumpfSets`), the table card and the suit cards still outside. Any other card
-has no plan. Nothing infers a hidden holding.
+(`TrumpfSets`), the table card and the suit cards still outside. Otherwise it
+names another legal card retained for later without claiming a future outcome.
+When analysis has no ranking, the coach prefers a detected plan or suggests a
+low-Augen card and labels the suggestion uncertain. Nothing infers a hidden holding.
 
 ## Null opening lead (#176)
 

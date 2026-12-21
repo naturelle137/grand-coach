@@ -3269,6 +3269,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-play-give-low", {"card": card, "table": table}))
 	elif plan == "KeepAugen":
 		lines.append(texts.tr_key("coach-play-keep-augen", {"card": card, "table": table}))
+	elif plan == "KeepCard":
+		lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
 	elif plan == "CashMaster":
 		var suit := suit_of
 		lines.append(texts.tr_key("coach-lead-plan-cash", {"card": card, "suit": suit}))
@@ -3287,6 +3289,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(cards)}))
 		"Provisional":
 			lines.append(texts.tr_key("coach-lead-provisional"))
+		"Unranked":
+			lines.append(texts.tr_key("coach-play-unranked"))
 	if r["known"]:
 		lines.append(texts.tr_key("coach-lead-known"))
 	return lines

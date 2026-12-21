@@ -330,8 +330,10 @@ played; every legal card stays clickable and `SkipAdvice` puts the answer away.
 The coach level must not be off. Null is not covered.
 
 - **Card:** the best option of the ordinary shared analysis
-  (`skat_coach::advise`, never the Easy rule); in God Mode the analysis knows
-  every card (`known`), but the text cites only the own cards.
+  (`skat_coach::advise`, never the Easy rule). If no option was evaluated,
+  a detected visible-card plan suggests a card; otherwise a low-Augen legal
+  card is suggested, explicitly without an analysis ranking. In God Mode the
+  analysis knows every card (`known`), but the text cites only permitted cards.
 - **Plan and reason** (`skat_analysis::play`, plain data in
   `skat_coach::play::PlayRecommendation`), each verified from the permitted
   view only: *draw Trumpf* (declarer leads Trumpf while some are missing; own,
@@ -345,12 +347,12 @@ The coach level must not be off. Null is not covered.
   trick cheaply* (cheapest legal card beating the table card; sure only when
   last); *keep the Zehn* (Ass of the suit still outside the own hand);
   *give the fewest Augen* to a lost trick, or *keep Augen* while the partner
-  wins. No tactical mechanism beyond these definitions is claimed.
-- **Honesty:** a card without a verifiable plan is named with the statement that
-  no reliable reason exists (in the seeded test about a quarter of positions).
-  The text calls the result an estimate over possible deals; equivalent cards
-  are listed (`Close`), an exhausted budget is `Provisional`, and cards the
-  analysis cannot rank give `Undecided` (no card). The panel shows one block;
+  wins. If none applies, name a legal card retained for later as a concrete
+  trade-off, without claiming that it will win a trick. No tactical mechanism
+  beyond these definitions is claimed.
+- **Honesty:** the text calls the result an estimate over possible deals;
+  equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
+  and an unranked suggestion is explicitly uncertain. The panel shows one block;
   no bot level or tie-break text.
 - **Scope:** Null and the staged hints are unchanged. At the declarer's
   Farbspiel opening lead `Command::StartGuided` is refused

@@ -52,7 +52,7 @@ fn plan(game: &Game, suit: Suit, rank: Rank) -> Option<PlayPlan> {
 }
 
 #[test]
-fn trumpf_and_side_masters_have_a_plan_everything_else_none() {
+fn trumpf_and_side_masters_have_a_plan_other_cards_name_a_retained_card() {
     let hand = set(&[
         (Kreuz, Bube),
         (Herz, Ass),
@@ -72,10 +72,19 @@ fn trumpf_and_side_masters_have_a_plan_everything_else_none() {
     // The Zehn is a master only because the own Ass cannot be beaten.
     assert_eq!(plan(&g, Karo, Zehn), Some(PlayPlan::CashMaster));
     assert_eq!(plan(&g, Pik, Ass), Some(PlayPlan::CashMaster));
-    assert_eq!(plan(&g, Pik, Neun), None);
-    assert_eq!(plan(&g, Kreuz, Zehn), None, "the Kreuz Ass is outside");
-    assert_eq!(plan(&g, Karo, Acht), None);
+    assert_eq!(plan(&g, Pik, Neun), Some(PlayPlan::KeepCard));
+    assert_eq!(
+        plan(&g, Kreuz, Zehn),
+        Some(PlayPlan::KeepCard),
+        "the Kreuz Ass is outside"
+    );
+    assert_eq!(plan(&g, Karo, Acht), Some(PlayPlan::KeepCard));
     let view = g.view(Seat::Vorhand);
+    let fallback = facts(&view, Card::new(Pik, Neun)).unwrap();
+    let kept = fallback.kept_card.unwrap();
+    assert_ne!(kept, Card::new(Pik, Neun));
+    assert!(view.legal_actions.contains(&Action::Play(kept)));
+    assert_eq!(kept.augen(), 11);
     let f = facts(&view, Card::new(Karo, Ass)).unwrap();
     assert_eq!(
         f.suit_outside,
@@ -106,8 +115,8 @@ fn a_zehn_without_the_own_ass_is_no_master() {
         (Karo, Dame),
     ]);
     let g = game(hand);
-    assert_eq!(plan(&g, Karo, Zehn), None);
-    assert_eq!(plan(&g, Pik, Zehn), None);
+    assert_eq!(plan(&g, Karo, Zehn), Some(PlayPlan::KeepCard));
+    assert_eq!(plan(&g, Pik, Zehn), Some(PlayPlan::KeepCard));
 }
 
 #[test]

@@ -1366,6 +1366,7 @@ func lead_recommendation_flow(lang: String) -> void:
 	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
 	assert(not lead_button.visible)
 	var shown = view["coach"]["lead"]["Ready"]
+	assert(shown is Dictionary, "a requested card must be named")
 	if shown is Dictionary:
 		var rec: Dictionary = shown["Recommended"]
 		assert(view["legal_actions"].any(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) == int(rec["card"])))
@@ -1373,12 +1374,9 @@ func lead_recommendation_flow(lang: String) -> void:
 		if rec["plan"] == "DrawTrumpf":
 			assert(advice.text.contains(table._card_list(rec["missing_trumpf"])))
 			assert(advice.text.contains(table._card_list(rec["own_trumpf"])))
-		elif rec["plan"] == null:
-			assert(advice.text.contains(texts.tr_key("coach-lead-no-reason", {"card": table._card(int(rec["card"]))})))
+		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		assert(advice.text.contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
 			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
-	else:
-		assert(advice.text.contains(texts.tr_key("coach-lead-undecided")))
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	var enabled = table.get_node("%Hand").get_children().filter(
@@ -1450,12 +1448,21 @@ func play_recommendation_flow(lang: String) -> void:
 	await process_frame
 	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
 	var shown = view["coach"]["lead"]["Ready"]
+	var rendered := ""
+	assert(shown is Dictionary, "a requested card must be named")
 	if shown is Dictionary:
 		var rec: Dictionary = shown["Recommended"]
 		assert(advice.text.contains(texts.tr_key("coach-play-title", {"card": table._card(int(rec["card"]))})))
-		assert(rec["plan"] != null or advice.text.contains(texts.tr_key("coach-lead-no-reason", {"card": table._card(int(rec["card"]))})))
-	else:
-		assert(advice.text.contains(texts.tr_key("coach-lead-undecided")))
+		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
+		# Exercise the fallback wording on this actual view in both languages.
+		var kept = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) != int(rec["card"]))[0]["Play"]
+		var fallback = rec.duplicate(true)
+		fallback["plan"] = "KeepCard"
+		fallback["kept_card"] = kept
+		fallback["confidence"] = "Unranked"
+		rendered = " ".join(table._lead_lines(view, {"Ready": {"Recommended": fallback}}))
+		assert(rendered.contains(table._card(int(rec["card"]))) and rendered.contains(table._card(int(kept))))
+		assert(rendered.contains(texts.tr_key("coach-play-unranked")))
 	assert(view["hand"] == hand_before)
 	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
 		root.size = Vector2i(1280, 800)
@@ -1463,6 +1470,11 @@ func play_recommendation_flow(lang: String) -> void:
 		await process_frame
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-recommendation-%s.png" % lang)) == OK)
+		# Show the same position with the unranked, retained-card trade-off.
+		await process_frame
+		advice.text = rendered
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-unranked-%s.png" % lang)) == OK)
 	table.queue_free()
 
 # The permitted view without the coach panel, which an open question withholds.

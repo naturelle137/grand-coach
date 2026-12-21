@@ -191,7 +191,7 @@ fn an_exhausted_budget_is_provisional_and_an_unfinished_one_is_not_advice() {
 }
 
 #[test]
-fn unranked_cards_are_not_recommended() {
+fn unranked_cards_get_a_fact_based_uncertain_suggestion() {
     let (_, game) = seeded_positions(1).remove(0);
     let view = game.view(Seat::Vorhand);
     let mut e = advise(&view, BUDGET, 7, None).unwrap();
@@ -199,5 +199,10 @@ fn unranked_cards_are_not_recommended() {
         o.estimate = None;
     }
     e.verdict = skat_coach::Verdict::Unknown;
-    assert_eq!(recommend(&view, &e), Some(PlayAdvice::Undecided));
+    let Some(PlayAdvice::Recommended(r)) = recommend(&view, &e) else {
+        panic!("unranked suggestion")
+    };
+    assert_eq!(r.confidence, PlayConfidence::Unranked);
+    assert!(view.legal_actions.contains(&Action::Play(r.card)));
+    assert!(r.plan.is_some());
 }

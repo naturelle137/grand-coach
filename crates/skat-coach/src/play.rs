@@ -6,8 +6,8 @@
 //! The card is the best option of the shared analysis ([`Explanation`]), not
 //! a bot rule. The plan and the cited cards come from
 //! [`skat_analysis::play`] and only name cards of the permitted view; where a
-//! missing Trumpf lies is never inferred. A card without a verifiable plan is
-//! still named (the analysis prefers it) but carries no reason. The structure
+//! missing Trumpf lies is never inferred. Where the analysis cannot rank,
+//! a fact-based suggestion is explicitly marked uncertain. The structure
 //! holds no text; frontends translate it (`assets/i18n/`).
 
 use skat_analysis::play::{self, PlayFacts};
@@ -28,6 +28,8 @@ pub enum PlayConfidence {
     Close,
     /// The work budget ran out: estimates over the finished distributions.
     Provisional,
+    /// No analysis estimate was available; the suggestion rests on visible facts.
+    Unranked,
 }
 
 /// A recommended card with the cards that support it.
@@ -60,6 +62,8 @@ pub struct PlayRecommendation {
     pub sure: bool,
     /// The own Zehn kept back by [`PlayPlan::GuardTen`].
     pub ten: Option<Card>,
+    /// A legal card retained for later, when the plan cites one.
+    pub kept_card: Option<Card>,
     /// Every card was seen in the analysis (God Mode); the cited cards are
     /// still only the permitted view.
     pub known: bool,
@@ -89,12 +93,37 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
     {
         return None;
     }
-    let ranked = explanation.best().filter(|o| o.estimate.is_some());
-    let (Some(best), false) = (ranked, explanation.verdict == Verdict::Unknown) else {
-        return Some(PlayAdvice::Undecided);
-    };
-    let Action::Play(card) = best.action else {
-        return Some(PlayAdvice::Undecided);
+    let ranked = explanation
+        .best()
+        .filter(|o| o.estimate.is_some() && explanation.verdict != Verdict::Unknown);
+    let card = if let Some(best) = ranked {
+        let Action::Play(card) = best.action else {
+            return Some(PlayAdvice::Undecided);
+        };
+        card
+    } else {
+        // Prefer a concrete detected plan to the general retention trade-off.
+        let cards = view.legal_actions.iter().filter_map(|a| match a {
+            Action::Play(c) => Some(*c),
+            _ => None,
+        });
+        let mut fallback = None;
+        let mut detected = None;
+        for c in cards {
+            if let Some(f) = play::facts(view, c) {
+                if fallback.is_none_or(|old: Card| c.augen() < old.augen()) {
+                    fallback = Some(c);
+                }
+                if f.plan != Some(PlayPlan::KeepCard) {
+                    detected = Some(c);
+                    break;
+                }
+            }
+        }
+        let Some(card) = detected.or(fallback) else {
+            return Some(PlayAdvice::Undecided);
+        };
+        card
     };
     let Some(PlayFacts {
         plan,
@@ -103,6 +132,7 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         table_card,
         sure,
         ten,
+        kept_card,
         ..
     }) = play::facts(view, card)
     else {
@@ -116,6 +146,7 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         cards
     };
     let confidence = match (explanation.status, explanation.verdict) {
+        (_, Verdict::Unknown) => PlayConfidence::Unranked,
         (Status::BudgetExhausted, _) => PlayConfidence::Provisional,
         (_, Verdict::Close { .. }) => PlayConfidence::Close,
         _ => PlayConfidence::Clear,
@@ -146,6 +177,7 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         table_card,
         sure,
         ten,
+        kept_card,
         known: explanation.basis.known,
     })))
 }

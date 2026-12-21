@@ -4,7 +4,7 @@
 //! (#744): about 40 seeded positions over all seats, roles and both game
 //! families. Each answer names a legal card; every stated reason is
 //! re-checked against the cards of the permitted view only, and an unranked
-//! position is stated as undecided, never as a mistake.
+//! position is stated as uncertain, never as a mistake.
 
 use std::collections::BTreeSet;
 
@@ -134,7 +134,12 @@ fn check_reason(view: &PlayerView, r: &PlayRecommendation) {
             assert!(view.declarer != Some(view.seat));
             assert!(!game.beats(r.card, t, table.led().unwrap()));
         }
-        None => {}
+        Some(PlayPlan::KeepCard) => {
+            let kept = r.kept_card.expect("retained card");
+            assert_ne!(kept, r.card);
+            assert!(view.legal_actions.contains(&Action::Play(kept)));
+        }
+        None => panic!("missing card-tied reason for {:?}", r.card),
     }
 }
 
@@ -182,12 +187,12 @@ fn forty_positions_over_all_seats_and_roles_name_a_card_and_a_reason() {
         }
     }
     assert!(cases.len() >= 40, "only {} positions", cases.len());
-    let (mut with_reason, mut undecided, mut roles) = (0, 0, BTreeSet::new());
+    let (mut with_reason, mut roles) = (0, BTreeSet::new());
     let mut plans = BTreeSet::new();
     for (seed, view) in &cases {
         roles.insert((view.declarer == Some(view.seat), view.seat.index()));
         match recommendation(view, *seed).expect("requestable") {
-            PlayAdvice::Undecided => undecided += 1,
+            PlayAdvice::Undecided => panic!("no card for seed {seed}"),
             PlayAdvice::Recommended(r) => {
                 check_reason(view, &r);
                 let f = facts(view, r.card).unwrap();
@@ -201,17 +206,27 @@ fn forty_positions_over_all_seats_and_roles_name_a_card_and_a_reason() {
                 }
             }
         }
+        let mut unranked = advise(view, BUDGET, *seed, None).expect("analysis");
+        unranked.verdict = skat_coach::Verdict::Unknown;
+        for option in &mut unranked.options {
+            option.estimate = None;
+        }
+        let Some(PlayAdvice::Recommended(r)) = recommend(view, &unranked) else {
+            panic!("no unranked suggestion for seed {seed}");
+        };
+        assert_eq!(r.confidence, PlayConfidence::Unranked);
+        check_reason(view, &r);
     }
     // Declarer and defender at every seat.
     assert!(roles.len() >= 5, "{roles:?}");
     assert!(plans.len() >= 4, "{plans:?}");
     assert!(
-        with_reason * 10 >= cases.len() * 7,
-        "{with_reason} of {} with a reason ({undecided} undecided)",
+        with_reason == cases.len(),
+        "{with_reason} of {} with a reason",
         cases.len()
     );
     eprintln!(
-        "{} cases, {with_reason} with reason, {undecided} undecided, {plans:?}",
+        "{} cases, {with_reason} with reason, {plans:?}",
         cases.len()
     );
 }
