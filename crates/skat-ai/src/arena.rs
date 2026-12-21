@@ -12,7 +12,9 @@
 
 use skat_core::{Call, Game, GameType, KontraLevel, RuleConfig, Seat, Suit};
 
-use crate::{Opponent, Player, Profile};
+use std::time::{Duration, Instant};
+
+use crate::{Cancel, Opponent, Player, Profile};
 
 /// Plays one deal to the end; `players` are indexed by seat. Every action
 /// comes from the deciding seat's own view and goes through the engine.
@@ -149,6 +151,75 @@ impl Tally {
         }
     }
 
+    /// Number of values in [`Tally::to_fields`].
+    pub const FIELDS: usize = 24;
+
+    /// Every counter in declaration order (the contract bins in place), for
+    /// lossless storage of partial results; see [`Tally::from_fields`].
+    pub fn to_fields(&self) -> [i64; Tally::FIELDS] {
+        let mut out = [0; Tally::FIELDS];
+        let head = [
+            i64::from(self.seat_games),
+            self.points,
+            i64::from(self.declarer_games),
+            i64::from(self.declarer_won),
+            self.declarer_points,
+            i64::from(self.defender_games),
+            i64::from(self.defender_won),
+            self.defender_points,
+            i64::from(self.bids),
+            i64::from(self.holds),
+            i64::from(self.passes),
+        ];
+        let tail = [
+            self.hand,
+            self.schneider_announced,
+            self.schwarz_announced,
+            self.ouvert,
+            self.kontra_said,
+            self.kontra_faced,
+            self.re_said,
+        ];
+        let all = head
+            .into_iter()
+            .chain(self.contracts.map(i64::from))
+            .chain(tail.map(i64::from));
+        for (slot, value) in out.iter_mut().zip(all) {
+            *slot = value;
+        }
+        out
+    }
+
+    /// Inverse of [`Tally::to_fields`]; `None` if a count is out of range.
+    pub fn from_fields(f: &[i64; Tally::FIELDS]) -> Option<Tally> {
+        let u = |i: usize| u32::try_from(f[i]).ok();
+        let mut contracts = [0; 6];
+        for (k, slot) in contracts.iter_mut().enumerate() {
+            *slot = u(11 + k)?;
+        }
+        Some(Tally {
+            seat_games: u(0)?,
+            points: f[1],
+            declarer_games: u(2)?,
+            declarer_won: u(3)?,
+            declarer_points: f[4],
+            defender_games: u(5)?,
+            defender_won: u(6)?,
+            defender_points: f[7],
+            bids: u(8)?,
+            holds: u(9)?,
+            passes: u(10)?,
+            contracts,
+            hand: u(17)?,
+            schneider_announced: u(18)?,
+            schwarz_announced: u(19)?,
+            ouvert: u(20)?,
+            kontra_said: u(21)?,
+            kontra_faced: u(22)?,
+            re_said: u(23)?,
+        })
+    }
+
     /// Adds another tally.
     pub fn merge(&mut self, other: &Tally) {
         self.seat_games += other.seat_games;
@@ -239,6 +310,21 @@ pub fn compare_with<A: Player, B: Player>(
     a: impl Fn(usize, Seat) -> A,
     b: impl Fn(usize, Seat) -> B,
 ) -> DealComparison {
+    compare_within(deal_seed, rules, a, b, None).expect("no time limit")
+}
+
+/// [`compare_with`] under a wall-clock `limit` for the whole deal (all six
+/// games). `None` if a player was still deciding or a game still running
+/// when the limit passed: a decision made after the cancel signal may be a
+/// degraded one, so the deal has no outcome and nothing is imputed.
+pub fn compare_within<A: Player, B: Player>(
+    deal_seed: u64,
+    rules: RuleConfig,
+    a: impl Fn(usize, Seat) -> A,
+    b: impl Fn(usize, Seat) -> B,
+    limit: Option<Duration>,
+) -> Option<DealComparison> {
+    let cancel = limit.map(|l| Cancel::with_deadline(Instant::now() + l));
     let mut out = DealComparison::default();
     for (g, seating) in SEATINGS.iter().enumerate() {
         let players: [Box<dyn Player>; 3] = Seat::ALL.map(|seat| -> Box<dyn Player> {
@@ -248,7 +334,8 @@ pub fn compare_with<A: Player, B: Player>(
                 Box::new(b(g, seat))
             }
         });
-        let game = play_with(deal_seed, rules, [&*players[0], &*players[1], &*players[2]]);
+        let players = [&*players[0], &*players[1], &*players[2]];
+        let game = play_cancellable(deal_seed, rules, players, cancel.as_ref())?;
         let result = game.result();
         out.thrown_in += u32::from(result.is_none());
         for seat in Seat::ALL {
@@ -260,7 +347,28 @@ pub fn compare_with<A: Player, B: Player>(
             tally.add(seat, &game);
         }
     }
-    out
+    Some(out)
+}
+
+fn play_cancellable(
+    deal_seed: u64,
+    rules: RuleConfig,
+    players: [&dyn Player; 3],
+    cancel: Option<&Cancel>,
+) -> Option<Game> {
+    let mut game = Game::new(deal_seed, rules);
+    while let Some(seat) = game.current_seat() {
+        let view = game.view(seat);
+        let decision = players[seat.index()]
+            .decide(&view, cancel)
+            .expect("an opponent always finds an action");
+        if cancel.is_some_and(Cancel::is_cancelled) {
+            return None;
+        }
+        game.apply(decision.action)
+            .expect("an opponent only chooses legal actions");
+    }
+    Some(game)
 }
 
 /// Mean, standard error and a 95 % confidence interval of per-deal values
@@ -307,6 +415,38 @@ impl Interval {
 mod tests {
     use super::*;
     use crate::Level;
+
+    #[test]
+    fn tally_fields_round_trip() {
+        let easy = Level::Easy.profile();
+        let rules = RuleConfig { kontra_re: true };
+        let mut total = Tally::default();
+        for deal in 0..10 {
+            total.merge(&compare(deal, rules, easy, easy, |g, s| (g * 3 + s.index()) as u64).a);
+        }
+        assert!(total.seat_games > 0 && total.declarer_games > 0);
+        let fields = total.to_fields();
+        assert_eq!(Tally::from_fields(&fields), Some(total));
+        let mut bad = fields;
+        bad[0] = -1;
+        assert_eq!(Tally::from_fields(&bad), None);
+    }
+
+    #[test]
+    fn an_expired_limit_gives_no_outcome() {
+        let easy = Level::Easy.profile();
+        let rules = RuleConfig { kontra_re: true };
+        let make = |g: usize, s: Seat| Opponent {
+            profile: easy,
+            seed: (g * 3 + s.index()) as u64,
+        };
+        let done = compare_within(1, rules, make, make, Some(Duration::from_secs(3600)));
+        assert_eq!(done, Some(compare_with(1, rules, make, make)));
+        assert_eq!(
+            compare_within(1, rules, make, make, Some(Duration::ZERO)),
+            None
+        );
+    }
 
     #[test]
     fn seatings_are_balanced() {

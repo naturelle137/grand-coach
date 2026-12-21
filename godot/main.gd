@@ -203,6 +203,7 @@ func _ready() -> void:
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
 	%DialogueEntry/HandValue.pressed.connect(_act.bind("StartLiveHandValue"))
+	%DialogueEntry/BidAdvice.pressed.connect(_act.bind("RequestBiddingAdvice"))
 	%DialogueEntry/Discard.pressed.connect(_act.bind("StartLiveDiscard"))
 	%DialogueEntry/Augen.pressed.connect(_act.bind("StartLiveAugen"))
 	%DialogueEntry/Safety.pressed.connect(_act.bind("StartLiveTrickSafety"))
@@ -2089,7 +2090,9 @@ func _coerce_rookie() -> void:
 	for i in range(2):
 		if levels[i] == "Rookie":
 			levels[i] = "Easy"
-			%Opponents.get_child(i).select(LEVELS.find("Easy"))
+			var selector: OptionButton = %Opponents.get_child(i)
+			if selector.item_count > LEVELS.find("Easy"):
+				selector.select(LEVELS.find("Easy"))
 			_save_setting("game", "level_%d" % i, "Easy")
 
 func _level_changed(index: int, player: int) -> void:
@@ -2166,6 +2169,9 @@ func _process(_delta: float) -> void:
 	else:
 		app.start_coach()
 		app.start_review()
+	if app.poll_bidding_advice():
+		_show()
+	app.start_bidding_advice()
 	var events := app.poll_opponent()
 	if events != "":
 		if not _report_error(events):
@@ -2429,9 +2435,12 @@ func _portrait(key: String) -> Texture2D:
 	return portraits[key]
 
 func _show_cast() -> void:
-	var box: HBoxContainer = %Cast
+	var box: HFlowContainer = %Cast
 	_clear(box)
 	for seat in [1, 2]:
+		# Picture and name stay together when the row wraps.
+		var pair := HBoxContainer.new()
+		box.add_child(pair)
 		var picture := TextureRect.new()
 		picture.texture = _portrait(cast_keys[seat])
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -2439,10 +2448,10 @@ func _show_cast() -> void:
 		# Keep the figure square when the row beside it grows taller.
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		box.add_child(picture)
+		pair.add_child(picture)
 		var name_label := Label.new()
 		name_label.text = _player(seat)
-		box.add_child(name_label)
+		pair.add_child(name_label)
 
 func _call_text(call: Variant) -> String:
 	if call is String:
@@ -2726,6 +2735,15 @@ func _fit() -> void:
 	var count := maxi(cards.size(), 1)
 	var natural := MIN_CARD if size.x < 700 else (64.0 if compact else 80.0)
 	_size_cards(cards, clampf(floorf((width - (count - 1) * 4) / count), MIN_CARD, natural))
+	# At the smallest logical width the text alternatives for playing cards
+	# otherwise occupy several rows below the window. Their physical font is
+	# still at least 15 px at the offered 150% display scale.
+	for button in %Actions.get_children():
+		if button is Button:
+			if size.x < 700:
+				button.add_theme_font_size_override("font_size", 10)
+			else:
+				button.remove_theme_font_size_override("font_size")
 	# Keep the trick visible while the centre details scroll on small screens.
 	if %Trick.get_parent() != %Centre:
 		%Trick.reparent(%Centre, false)
@@ -2736,7 +2754,7 @@ func _fit() -> void:
 	if skat != null:
 		skat.alignment = FlowContainer.ALIGNMENT_CENTER
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
-	for picture in %Cast.get_children():
+	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
 			picture.custom_minimum_size = Vector2.ONE * (40 if compact else 56)
 	_wrap(%CoachItems)
@@ -3013,6 +3031,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	var lines := _advice_lines(view, coach["advice"])
 	%CoachAdvice.text = "\n".join(lines)
 	%CoachAdvice.visible = not lines.is_empty()
+	var bidding := _bidding_advice_lines(view)
+	%BiddingAdvice.text = "\n".join(bidding)
+	%BiddingAdvice.visible = not bidding.is_empty()
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
 	if last is Dictionary and coach["settings"]["level"] != "Off":
@@ -3022,10 +3043,77 @@ func _show_coach_text(view: Dictionary) -> void:
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
 			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
-	note_lines.append_array(_debriefing_lines(coach["debriefing"]))
+	var card_reviews: Array = coach.get("card_reviews", [])
+	var debrief_lines := _debriefing_lines(coach["debriefing"])
+	if not card_reviews.is_empty():
+		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
+	note_lines.append_array(debrief_lines)
+	note_lines.append_array(_card_review_lines(card_reviews))
+	if coach.get("discard_review") is Dictionary:
+		note_lines.append(texts.tr_key("coach-discard-review"))
+		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
+
+# Bidding advice (#731, D-80): bid limit, game, Hand or pickup, the named
+# losers and one reason, worded from the plain data of the permitted analysis.
+func _bidding_advice_lines(view: Dictionary) -> Array[String]:
+	var advice = view.get("bidding_advice", "None")
+	var lines: Array[String] = []
+	if advice is String:
+		if advice == "Computing":
+			lines.append(texts.tr_key("godot-bidding-advice-computing"))
+		return lines
+	if advice.has("Unavailable"):
+		lines.append(texts.tr_key("godot-bidding-advice-unavailable"))
+		return lines
+	var a: Dictionary = advice["Ready"]
+	var is_null: bool = str(a["game"]) == "Null"
+	lines.append(texts.tr_key("godot-bidding-advice-title"))
+	lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
+	if is_null:
+		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
+	else:
+		lines.append(texts.tr_key("godot-bidding-advice-cards", {"mit": "yes" if a["spitzen"]["mit"] else "no",
+			"count": int(a["spitzen"]["count"]), "trumpf": int(a["trumpf"])}))
+	var losers: Array = []
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			losers.append(i)
+	var suffix := "-null" if is_null else ""
+	if losers.is_empty():
+		lines.append(texts.tr_key("godot-bidding-advice-no-losers" + suffix))
+	else:
+		lines.append(texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers)}))
+	var win := int(a["win_percent"])
+	var other = a["other_mode_percent"]
+	var other_win: int = win if other == null else int(other)
+	var hand_win: int = win if a["hand"] else other_win
+	var pickup_win: int = other_win if a["hand"] else win
+	var reason = a["reason"]
+	if reason is Dictionary:
+		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": texts.tr_key("suit-" + str(reason["PickupGap"]).to_lower()),
+			"hand": hand_win, "pickup": pickup_win}))
+	else:
+		lines.append(texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
+			"HandBetter": "godot-bidding-advice-reason-hand-better",
+			"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)], {"hand": hand_win, "pickup": pickup_win}))
+	if a["weak"]:
+		lines.append(texts.tr_key("godot-bidding-advice-weak", {"win": win}))
+	if a["close"] is Dictionary:
+		var close: Dictionary = a["close"]
+		var other_name := _game_name(close["game"])
+		other_name += " " + texts.tr_key("godot-bidding-advice-mode-hand" if close["hand"] else "godot-bidding-advice-mode-pickup")
+		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": other_name,
+			"other_win": int(close["win_percent"]), "win": win}))
+	if a["counting_differs"]:
+		lines.append(texts.tr_key("godot-bidding-advice-counting"))
+	lines.append(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])}))
+	if a["partial"]:
+		lines.append(texts.tr_key("godot-bidding-advice-partial"))
+	return lines
 
 # One button per mapped debriefing decision, rebuilt only when they change.
 func _debriefing_practice(debriefing: Variant) -> void:
@@ -3059,6 +3147,9 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	var hints: Dictionary = advice[state]
 	var lines: Array[String] = [texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · "
 		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())]
+	if hints.get("discard_advice") is Dictionary:
+		lines.append_array(_discard_advice_lines(hints["discard_advice"]))
+		return lines
 	lines.append(_objective_line(hints["role"], hints["objective"]))
 	if state == "Provisional":
 		lines.append(texts.tr_key("coach-provisional"))
@@ -3103,6 +3194,38 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
+
+func _discard_advice_lines(advice: Dictionary) -> Array[String]:
+	var best: Dictionary = advice["best"]
+	var lines: Array[String] = [texts.tr_key("coach-discard-recommend", {"cards": _mask_cards(int(best["cards"])), "game": _discard_game(best)})]
+	var reasons: Array = best["reasons"]
+	if not reasons.is_empty():
+		var reason: Dictionary = reasons[0]
+		var kind: String = reason.keys()[0]
+		var data: Dictionary = reason[kind]
+		match kind:
+			"Void":
+				lines.append(texts.tr_key("coach-discard-void", {"suit": texts.tr_key("suit-" + str(data["suit"]).to_lower())}))
+			"SecuredPoints":
+				lines.append(texts.tr_key("coach-discard-points", {"points": int(data["points"])}))
+			"GuardedTen":
+				lines.append(texts.tr_key("coach-discard-guard", {"ten": _card(int(data["ten"])), "guard": _card(int(data["guard"]))}))
+			"LooseTen":
+				lines.append(texts.tr_key("coach-discard-loose-ten", {"ten": _card(int(data["ten"]))}))
+			"KeptTrumps":
+				lines.append(texts.tr_key("coach-discard-trumps", {"count": int(data["count"])}))
+			"NullHigher":
+				lines.append(texts.tr_key("coach-discard-null", {"card": _card(int(data["card"])), "lower": _card(int(data["lower"]))}))
+	else:
+		lines.append(texts.tr_key("coach-discard-no-reason"))
+	if advice["alternative"] is Dictionary:
+		var other: Dictionary = advice["alternative"]
+		lines.append(texts.tr_key("coach-discard-close", {"cards": _mask_cards(int(other["cards"])), "game": _discard_game(other)}))
+	lines.append(texts.tr_key("coach-discard-model", {"count": int(advice["samples"])}))
+	return lines
+
+func _discard_game(candidate: Dictionary) -> String:
+	return texts.tr_key("game-null-ouvert") if candidate.get("ouvert", false) else _game_name(candidate["game"])
 
 func _objective_line(role: String, objective: Variant) -> String:
 	var defender := role == "Defender"
@@ -3220,6 +3343,48 @@ func _debriefing_lines(debriefing: Variant) -> Array[String]:
 		var moment: Dictionary = entry["moment"]
 		var review: Dictionary = moment["review"]
 		lines.append("• %s: %s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)])
+	return lines
+
+# Comparisons use only the historical permitted view. Reasons describe
+# patterns in hypothetical lines, never the actual hidden hands.
+func _card_review_lines(reviews: Array) -> Array[String]:
+	var lines: Array[String] = []
+	# Prioritize actionable comparisons; limit the text to three decisions.
+	var ordered: Array = []
+	for entry in reviews:
+		if entry["result"] is Dictionary:
+			ordered.append(entry)
+	for entry in reviews:
+		if entry["result"] is String:
+			ordered.append(entry)
+	for entry in ordered.slice(0, 3):
+		var context: Dictionary = entry["context"]
+		var result = entry["result"]
+		var trick := int(context["tricks"].size()) + 1
+		var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
+		if result is String:
+			lines.append(texts.tr_key("coach-card-unclear", {"trick": trick, "chosen": chosen}))
+			continue
+		if not result is Dictionary or not result.has("Better"):
+			continue
+		var better: Dictionary = result["Better"]
+		var reason = better["reason"]
+		var detail := texts.tr_key("coach-card-reason-unknown")
+		if reason is String:
+			var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
+				"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
+			if keys.has(reason):
+				detail = texts.tr_key(keys[reason])
+		elif reason is Dictionary:
+			if reason.has("GuardTen"):
+				detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+			elif reason.has("SaveAce"):
+				detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+			elif reason.has("CountPoints"):
+				detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+					"needed": int(reason["CountPoints"]["needed"])})
+		lines.append(texts.tr_key("coach-card-better", {"trick": trick, "chosen": chosen,
+			"best": _card(int(better["card"])), "reason": detail}))
 	return lines
 
 # The model's judgement of the chosen option, unrated when there is none.
@@ -3368,6 +3533,8 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 		and not view["contract"]["ouvert"] and view["current_trick"].size() == 2
 	%DialogueEntry/HandValue.text = texts.tr_key("godot-live-hand-value-start")
 	%DialogueEntry/HandValue.visible = view["phase"] == "Reizen"
+	%DialogueEntry/BidAdvice.text = texts.tr_key("godot-bidding-advice-start")
+	%DialogueEntry/BidAdvice.visible = view["phase"] == "Reizen"
 	%DialogueEntry/Discard.text = texts.tr_key("godot-live-discard-start")
 	%DialogueEntry/Discard.visible = view["phase"] == "Druecken"
 	%DialogueEntry/Augen.text = texts.tr_key("godot-augen-start")

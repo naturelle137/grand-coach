@@ -1,5 +1,14 @@
 # Live coach
 
+After Skat pickup, a deliberate request can show a discard pair and game.
+The shared analysis evaluates every legal pair and pickup announcement on
+the same sampled hidden distributions, using the baseline players' own views.
+It names an exact card fact, not a proven cause of the estimated difference.
+Candidates within five Seeger-Fabian points are presented as close. A weaker
+pair is revisited in the debrief when its best sampled game is more than five
+points below the best pair and game. This is a model comparison, not a
+guarantee; the legacy pair-only double-dummy search does not supply it.
+
 The coach translates shared analysis into structured observations, hints and
 reviews. The GUI renders Fluent text in the player's language. The coach
 evaluates each human decision from the view available when it was made.
@@ -36,6 +45,42 @@ winning are separate quantities. The post-move bidding lesson explicitly labels
 its minimum commitment as belonging to the position before the decision;
 a higher jump commits to its actual bid, not that historical minimum.
 The lesson reuses the original shared analysis without another evaluation.
+
+## Bidding advice (D-80)
+
+At an own Reizen decision the player can ask **Bidding advice for my hand**.
+The coach names the bid limit, the game, Hand or pickup, the named losers and
+one reason tied to the cards (for example the suit gap the Skat fills), for
+the ten own cards only. Everything comes from
+`skat-analysis::hand_plan` (sampled Skats and sampled card play, thresholds in
+[D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards)); the coach
+only labels it (`skat_coach::bidding::advise`). It runs in the background
+(`BiddingAdviceJob`), needs no coach level, sees the permitted view also in
+God Mode, never bids and is shown with the sample count. A close call and a
+weak hand are said as such; where plain card counting points elsewhere the
+text says so without naming any opponent level. A new decision drops it.
+
+## Card debrief (#724)
+
+After the game, card decisions use the frozen permitted view and the same
+seeded distributions as the shared option analysis. A complete comparison
+names a better card only for a gap of at least 10 utility points, above two
+combined standard errors, and at least 20 effective sampled worlds (or exact
+enumeration). Equivalent choices are not mistakes; incomplete or ambiguous
+comparisons say the answer is unclear. The model's double-dummy continuation
+is conditional, not a forecast of the actual deal.
+
+For a clear gap, a separately bounded search traces both cards in each sampled
+world. It compares the first trick with a different winner or Augen and checks
+patterns for drawing or saving Trumpf, feeding the partner, guarding a ten,
+cutting or saving a side ace, and reaching 61 or 90. A pattern needs 75% of
+the total evidence weight; sampled results additionally need at least 20
+effective worlds and a 95% Wilson lower bound above 50%. It is described as a
+model pattern. Equal-valued continuations can differ: the deterministic line
+is one witness, not a unique prediction. If the bounded trace fails or no
+pattern meets the threshold, the coach names no tactical cause. Only the
+player's own cards and public information can be cited; hidden cards are not
+identified as known. The trace budget is capped at 200,000 nodes per world.
 
 ## Counting aid and quiz (D-64)
 
@@ -240,14 +285,15 @@ support technical behaviour; learner UAT and retention remain unmeasured.
 - **Warning**: only with a complete analysis and a weak chosen action;
   independent of lessons and focus.
 
-## No telling ahead (D-49)
+## Requested advice (D-49)
 
 A request first reveals the goal, facts and inferences. The second stage
 shows legal options in neutral order and a qualitative hint. With figures
 explicitly enabled, a further request reveals estimates for every option.
 This can disclose the model's preference (D-60). Outside the deliberately entered
-guided dialogue below, earlier stages keep
-option-specific judgements for the review after the player acts.
+guided dialogue below and requested discard advice, earlier stages keep
+option-specific judgements for the review after the player acts. Automatic
+hints never expose the discard recommendation.
 
 ## Guided Farbspiel dialogue (#131)
 
@@ -501,8 +547,8 @@ Reconstructing the display from the final deal would leak later information.
 - God Mode (D-62): `coach_job` also carries the real deal
   (`CoachJob::sees_all_cards`; queued reviews keep the deal of their
   decision) and runs `skat_coach::advise_known`. Stages, notes, warnings,
-  debriefing and no telling ahead are unchanged; the basis names the
-  known deal.
+  debriefing and request rules are unchanged; the basis names the known
+  deal. Discard advice separately samples only the declarer's view.
 - Open display (D-68): the table shows every card, but `coach_job` keeps
   only the human's view (`CoachBasis::OwnView`), exactly as at a closed
   table; the frontend labels this basis. No new lesson or claim.

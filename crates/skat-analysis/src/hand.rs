@@ -67,10 +67,10 @@ pub fn power(game: GameType, card: Card) -> i32 {
         .count() as i32
 }
 
-/// Number of suits in which the declarer of a Null game could be forced to
-/// take a trick: a suit is safe if its k-th lowest card (from 0) is at most
-/// the 2k-th card in Null order 7, 8, 9, 10, J, Q, K, A.
-pub fn null_risks(cards: CardSet) -> usize {
+/// Cards of a Null declarer that could be forced to take a trick: in each
+/// suit the k-th lowest card (from 0) is safe if it is at most the 2k-th
+/// card in Null order 7, 8, 9, 10, J, Q, K, A; every other card is named.
+pub fn null_risk_cards(cards: CardSet) -> CardSet {
     const NULL_RANKS: [Rank; 8] = [
         Rank::Sieben,
         Rank::Acht,
@@ -81,16 +81,29 @@ pub fn null_risks(cards: CardSet) -> usize {
         Rank::Koenig,
         Rank::Ass,
     ];
+    let mut risky = CardSet::EMPTY;
+    for suit in Suit::ALL {
+        let mut positions: Vec<(usize, Card)> = (cards & suit.cards())
+            .iter()
+            .map(|c| (NULL_RANKS.iter().position(|&r| r == c.rank()).unwrap(), c))
+            .collect();
+        positions.sort_unstable_by_key(|&(p, _)| p);
+        for (k, &(p, card)) in positions.iter().enumerate() {
+            if p > 2 * k {
+                risky.insert(card);
+            }
+        }
+    }
+    risky
+}
+
+/// Number of suits in which the declarer of a Null game could be forced to
+/// take a trick (see [`null_risk_cards`]).
+pub fn null_risks(cards: CardSet) -> usize {
+    let risky = null_risk_cards(cards);
     Suit::ALL
         .iter()
-        .filter(|&&suit| {
-            let mut positions: Vec<usize> = (cards & suit.cards())
-                .iter()
-                .map(|c| NULL_RANKS.iter().position(|&r| r == c.rank()).unwrap())
-                .collect();
-            positions.sort_unstable();
-            positions.iter().enumerate().any(|(k, &p)| p > 2 * k)
-        })
+        .filter(|&&suit| !(risky & suit.cards()).is_empty())
         .count()
 }
 

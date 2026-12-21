@@ -76,7 +76,19 @@ table at 960 × 640 [German](screenshots/issue-706/de-table-960x640.png),
 closed settings panel and the whole own hand and every action inside the window
 without scrolling at 1600 × 1000, 1280 × 820, 1152 × 648, 960 × 640 and
 1280 × 820 at 150 %, and 960 × 640 at 125 % and 150 %, from bidding through
-card play, in German and English (Godot 4.5.1). Rendered captures (Xvfb, llvmpipe, checked by eye):
+card play, in German and English (Godot 4.5.1). The seat column (#712) stacks the two opponent portraits with their names
+(a picture stays with its name when the row wraps) above one wrapping line per
+seat, and the centre never scrolls sideways: `check_in_viewport` asserts no
+horizontal scroll range at every size, whole opponent names and, at
+1152 × 648 and 100 %, one line per seat in German and English. Captures:
+1152 × 648 bidding [German](screenshots/issue-712/de-1152x648-bidding.png),
+[English](screenshots/issue-712/en-1152x648-bidding.png); 960 × 640 at 150 %
+bidding [German](screenshots/issue-712/de-960x640-150-bidding.png),
+[English](screenshots/issue-712/en-960x640-150-bidding.png) and card play
+[German](screenshots/issue-712/de-960x640-150-play.png),
+[English](screenshots/issue-712/en-960x640-150-play.png).
+
+Rendered captures (Xvfb, llvmpipe, checked by eye):
 1600 × 1000 [German](screenshots/issue-705/de-1600x1000.png),
 [English](screenshots/issue-705/en-1600x1000.png); 960 × 640
 [German](screenshots/issue-705/de-960x640.png),

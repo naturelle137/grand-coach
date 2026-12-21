@@ -630,7 +630,7 @@ fn outcome_utility(defender: bool, outcome: &Outcome) -> f64 {
 /// Distributions of the seat's information set: all of them if there are
 /// at most `samples`, else `samples` drawn with `seed`; and whether they
 /// were enumerated.
-fn own_worlds(hidden: &HiddenCards, samples: usize, seed: u64) -> (Vec<World>, bool) {
+pub(crate) fn own_worlds(hidden: &HiddenCards, samples: usize, seed: u64) -> (Vec<World>, bool) {
     match hidden.enumerate(samples) {
         Some(all) => (all, true),
         None => {
@@ -878,7 +878,7 @@ impl Table {
 /// Runs `f` for every item on all cores, or on the threads allowed by
 /// [`crate::with_max_threads`]; results in item order, so the outcome does
 /// not depend on scheduling or the thread count.
-fn run_parallel<I: Sync, T: Send>(items: &[I], f: impl Fn(&I) -> T + Sync) -> Vec<T> {
+pub(crate) fn run_parallel<I: Sync, T: Send>(items: &[I], f: impl Fn(&I) -> T + Sync) -> Vec<T> {
     let threads = crate::budget::max_threads().min(items.len());
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<T>>> = Mutex::new((0..items.len()).map(|_| None).collect());
@@ -1292,14 +1292,18 @@ fn cached(
 /// Solvers and solved positions of one distribution (fresh per
 /// distribution, so node counts do not depend on evaluation order).
 #[derive(Default)]
-struct Solvers {
+pub(crate) struct Solvers {
     experimental: bool,
     solvers: Vec<((GameType, Seat), Solver)>,
     solved: Vec<(Position, DdValue)>,
 }
 
 impl Solvers {
-    fn solve(&mut self, pos: &Position, meter: &mut Meter) -> Result<DdValue, Interrupted> {
+    pub(crate) fn solve(
+        &mut self,
+        pos: &Position,
+        meter: &mut Meter,
+    ) -> Result<DdValue, Interrupted> {
         if let Some((_, value)) = self.solved.iter().find(|(p, _)| p == pos) {
             return Ok(*value);
         }
