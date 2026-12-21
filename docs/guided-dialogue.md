@@ -1,5 +1,9 @@
 # Guided card play, Reizen, Skataufnahme, Drücken, Ansage and Kontra/Re pilot (#131, #148, #151, #153, #155, #157, #159, #161, #163, #165, #169, #171, #176, #178, #185)
 
+The legacy bot-rule dialogue is hidden in ordinary play. Developers may opt in
+with the Godot user argument `--developer-guided`. The following describes that
+developer-only path; it is not the learner's coach recommendation.
+
 This first slice implements deliberate entry, orientation, checking the next
 seat, a candidate attempt, the actual Easy rule answer, real observation and
 return to free play. #131 is closed. This slice claims no other contracts,
