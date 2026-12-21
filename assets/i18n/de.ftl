@@ -1611,6 +1611,23 @@ godot-compare-partner-lead-no = Dein Partner hat den Stich nicht genommen.
 godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 
+# Requested recommendation at the declarer's Farbspiel opening lead (#720)
+button-coach-lead = Karte empfehlen
+coach-lead-title = Empfehlung: Spiele { $card } aus.
+coach-lead-plan-draw = Plan: erst Trumpf spielen. Trumpf auf deiner Hand: { $own }. Nicht auf deiner Hand: { $missing }.
+coach-lead-draw-defenders = Diese Trümpfe liegen nicht in deinem Skat; sie sind also bei den Gegnern. Wer welchen hat, sagen die Karten nicht.
+coach-lead-draw-skat = Sie sind bei den Gegnern oder im Skat; die Karten zeigen nicht, wo.
+coach-lead-discarded = Gedrückte Trümpfe: { $cards }.
+coach-lead-plan-cash = Plan: { $card } abziehen. Außerhalb deiner Hand schlägt keine Karte der Farbe { $suit } sie.
+coach-lead-cash-outside = Noch draußen in { $suit }: { $cards }.
+coach-lead-cash-trump = Ein Gegner ohne { $suit } kann sie trotzdem abstechen.
+coach-lead-no-reason = Die Analyse bewertet { $card } am besten. Aus den sichtbaren Karten kann ich dafür keinen verlässlichen Grund nennen und erfinde keinen.
+coach-lead-clear = Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis: { $card } schnitt besser ab als jede andere Karte.
+coach-lead-close = Das ist eine Schätzung, kein Beweis. Ungefähr gleich gut sind: { $cards }.
+coach-lead-provisional = Vorläufig: Das Rechenbudget reichte nicht für alle Verteilungen. Nimm die Karte als Hinweis, nicht als Ergebnis.
+coach-lead-known = Gottmodus: Die Analyse kannte alle Karten. Der Grund nennt nur deine eigenen Karten.
+coach-lead-undecided = Die Analyse kann diese Karten nicht verlässlich ordnen. Der Coach nennt deshalb keine.
+
 godot-bidding-advice-start = Reizempfehlung für meine Hand
 godot-bidding-advice-computing = Die Reizempfehlung wird aus Probespielen mit zufälligem Skat und zufälligen Gegnerkarten berechnet …
 godot-bidding-advice-unavailable = Die Reizempfehlung konnte nicht berechnet werden. Frage erneut an.
