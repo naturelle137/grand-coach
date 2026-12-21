@@ -327,3 +327,16 @@ percentages:
 
 The learner text never names a hidden card. The existing Spitzen/game-value
 question stays a practice question; its intro now points to the advice.
+
+Declaration advice (#741) continues this plan at the Ansage
+(`Command::RequestDeclarationAdvice`, same job, same view slot):
+`skat-analysis::declaration_plan::declare` plays every legal announcement of
+the declarer's view (the known discard, or the sampled Skat in a Hand game)
+over sampled opposing hands with the same double-dummy engine and settles it
+against the bid by the ISkO scoring of `skat-core`. It reports win chance,
+game value range, the share of distributions in which the value stays below
+the bid (overbid risk; Null has a fixed value and is never overbid), and
+Schneider/Schwarz/Ouvert only where the rules allow them (Hand games). The
+same close/weak thresholds and the same `standing_and_losers` as the bidding
+advice apply, so both name the same losers for the same cards; the
+whole-game engine (#723) replaces the sampled play behind `declare` too.
