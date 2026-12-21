@@ -11,6 +11,7 @@ func run() -> void:
 	OS.set_environment("GRAND_COACH_DATA", base)
 	OS.set_environment("GRAND_COACH_SEED", "1")
 	localization()
+	await deck_suit_flow()
 	await settings_persistence()
 	await layout_flow()
 	await accessibility_flow()
@@ -59,6 +60,27 @@ func run() -> void:
 		await play_series(lang)
 	print("Godot interaction: German and English bidding, cards, dialogues, next game and finished series")
 	quit(0)
+
+# Exercise suit interpolation through the actual coach, card and game paths.
+func deck_suit_flow() -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://deck-suit-test.cfg"
+	root.add_child(table)
+	assert(table.texts.load_language("de"))
+	for deck_index in range(3):
+		table._deck_changed(deck_index)
+		var names := ["Eichel", "Laub", "Herz", "Schellen"] if deck_index == 0 else ["Kreuz", "Pik", "Herz", "Karo"]
+		for index in range(4):
+			var suit: String = names[index]
+			var card: String = table._card(index * 8)
+			var game: String = table._game_name({"Farbe": ["Kreuz", "Pik", "Herz", "Karo"][index]})
+			var message: String = table.texts.tr_key("godot-live-null-exposure-question", {"suit": table._suit_name(index), "card": card})
+			assert(table._suit_name(index) == suit and card.contains(suit) and game == suit and message.contains(suit))
+			var void_lines: Array[String] = table._discard_advice_lines({"best": {"cards": 3, "game": {"Farbe": "Kreuz"}, "reasons": [{"Void": {"suit": ["Kreuz", "Pik", "Herz", "Karo"][index]}}]}, "alternative": null, "samples": 1})
+			assert(void_lines.size() > 1 and void_lines[1].contains(suit))
+	table.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://deck-suit-test.cfg"))
 
 func accessibility_flow() -> void:
 	for lang in ["de", "en"]:
@@ -1431,6 +1453,14 @@ func null_exposure_flow(lang: String) -> void:
 	assert(int(abstich["id"]["card"]) == first and abstich["null_exposure"] == null and abstich["response"] == null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-null-exposure-question", {"suit": table._suit_name(first / 8), "card": table._card(first)})))
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-null-exposure-note")))
+	if lang == "de" and OS.has_environment("GODOT_SUIT_SCREENSHOTS"):
+		for deck_index in [0, 1]:
+			table._deck_changed(deck_index)
+			await process_frame
+			await process_frame
+			var displayed: String = dialogue.get_node("Text").text
+			assert(displayed.contains(table._suit_name(first / 8)))
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_SUIT_SCREENSHOTS").path_join(table.deck + ".png")) == OK)
 	press(table, texts.tr_key("godot-live-null-exposure-possible"))
 	abstich = JSON.parse_string(table.app.live_abstich())
 	abstich = await live_step(table, dialogue, "-null-exposure-step-" + lang, "OwnHand")
@@ -3154,7 +3184,7 @@ func play_series(lang: String) -> void:
 		assert(table._label("Pass", 18, false) == table.texts.tr_key("button-pass"))
 		var announcement := {"game": {"Farbe": "Kreuz"}, "schneider": true, "schwarz": false, "ouvert": false}
 		var label: String = table._label({"Announce": announcement}, 18, true)
-		assert(table.texts.tr_key("suit-kreuz") in label and table.texts.tr_key("contract-hand") in label)
+		assert(table._suit_name(0) in label and table.texts.tr_key("contract-hand") in label)
 		assert(table.texts.tr_key("contract-schneider") in label)
 		assert(table._trick([]) == "")
 		assert(table._trick([{"player": 1, "card": 0}]) == "%s: %s" % [table.texts.tr_key("player-left"), table._card(0)])
@@ -4130,7 +4160,7 @@ func learning_flow(lang: String) -> void:
 			var exposure: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(exposure["given"] == "Absent" and exposure["given"] == exposure["expected"] and focus["feedback"]["NullExposure"]["exposure"] == "Absent")
 			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-null-exposure-limit")))
-			assert(text.text.contains(table.texts.tr_key("godot-focus-why-null-exposure-absent", {"suit": table.texts.tr_key("suit-karo"), "lowest": table._card(int(focus["feedback"]["NullExposure"]["lowest"]))})))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-null-exposure-absent", {"suit": table._suit_name(3), "lowest": table._card(int(focus["feedback"]["NullExposure"]["lowest"]))})))
 			assert(not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 		if family == "NullOvertaking":
 			var overtake: Dictionary = focus["entry"]["action"]["Answer"]
@@ -4149,7 +4179,7 @@ func learning_flow(lang: String) -> void:
 			assert(not text.text.contains(table.texts.tr_key("godot-focus-partner-lead-absent")))
 		if family == "Druecken":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-druecken-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
-			assert(text.text.contains(table.texts.tr_key("suit-karo")) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table._suit_name(3)) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 		if family == "GameValue":
 			# #688: the question names its two contracts; announced Schneider alone (45) is not compared.
 			assert(text.text.contains({"de": "Hand ohne Ansage und Hand Ouvert", "en": "Hand with nothing announced, and Hand Ouvert"}[lang]))
@@ -4387,7 +4417,7 @@ func reveal_dialogue(table: Node, field: String, rule: String, caveats: Array, l
 		texts.load_language(other)
 		table._show()
 		for key in caveats:
-			assert(text.text.contains(texts.tr_key(key)), key)
+			assert(text.text.contains(texts.tr_key(key, {"highest": table._suit_name(0)})), key)
 		assert(not text.text.contains("guided-") and not text.text.contains("coach-"), text.text)
 		assert(dialogue_buttons(table).back().text == texts.tr_key("guided-return"))
 	assert(JSON.parse_string(table.app.view())["legal_actions"] == legal)
