@@ -1017,3 +1017,99 @@ fn hints_name_no_preferred_action_or_plan() {
         );
     }
 }
+
+#[test]
+fn post_play_card_comparison_refuses_incomplete_or_noisy_evidence() {
+    use skat_coach::{CardDebrief, card_debrief};
+    let view = after_voids();
+    let mut analysis = analyze(&view, SMALL, 3, None).unwrap();
+    let n = analysis.options.len();
+    for (i, option) in analysis.options.iter_mut().enumerate() {
+        let estimate = option.estimate.as_mut().unwrap();
+        estimate.expected_score = (n - 1 - i) as f64 * 100.0;
+        estimate.score_std_error = 0.0;
+    }
+    analysis.effort.enumerated = true;
+    analysis.status = Status::Complete;
+    let mut e = explain(&view, &analysis).unwrap();
+    let action = e.options.last().unwrap().action;
+    let best = match e.best().unwrap().action {
+        Action::Play(card) => card,
+        _ => panic!("card"),
+    };
+    assert_eq!(
+        card_debrief(&e, action, None),
+        Some(CardDebrief::Better {
+            card: best,
+            reason: None
+        })
+    );
+    e.status = Status::BudgetExhausted;
+    assert_eq!(card_debrief(&e, action, None), Some(CardDebrief::Unclear));
+    e.status = Status::Complete;
+    e.basis.enumerated = false;
+    e.basis.effective_samples = 19.0;
+    assert_eq!(card_debrief(&e, action, None), Some(CardDebrief::Unclear));
+    e.basis.effective_samples = 24.0;
+    e.basis.known = true;
+    assert_eq!(card_debrief(&e, action, None), Some(CardDebrief::Unclear));
+}
+
+#[test]
+fn seeded_weak_card_plays_get_a_card_or_an_explicit_unclear_result() {
+    use skat_coach::{CardDebrief, card_debrief};
+    // Real legal replays across game families and roles. The normal bounded
+    // analysis identifies weak plays; the post-play result must cite an own,
+    // legal alternative or explicitly refuse to judge it.
+    let mut counts = [[0usize; 2]; 3];
+    for (family, game_type) in [GameType::Farbe(Suit::Herz), GameType::Grand, GameType::Null]
+        .into_iter()
+        .enumerate()
+    {
+        for seed in 0..600 {
+            if counts[family].iter().all(|&n| n >= 4) {
+                break;
+            }
+            let mut game = Game::new(seed, RuleConfig::default());
+            while let Some(seat) = game.current_seat() {
+                let view = game.view(seat);
+                if view.phase == skat_core::Phase::Spiel && view.tricks.len() >= 6 {
+                    let role = usize::from(view.declarer != Some(seat));
+                    if counts[family][role] < 4 && view.legal_actions.len() > 1 {
+                        let analysis = analyze(&view, SMALL, seed + 1000, None).unwrap();
+                        let explanation = explain(&view, &analysis).unwrap();
+                        for option in &explanation.options {
+                            if option.judgement != Judgement::Weak {
+                                continue;
+                            }
+                            match card_debrief(&explanation, option.action, None) {
+                                Some(CardDebrief::Unclear) => {}
+                                Some(CardDebrief::Better { card, .. }) => {
+                                    assert!(view.hand.contains(card));
+                                    assert!(view.legal_actions.contains(&Action::Play(card)));
+                                }
+                                other => panic!("weak card lacks an honest result: {other:?}"),
+                            }
+                            counts[family][role] += 1;
+                            break;
+                        }
+                    }
+                }
+                let action = match view.phase {
+                    skat_core::Phase::Reizen if view.bid == 0 => Action::Bid(18),
+                    skat_core::Phase::Reizen => Action::Pass,
+                    skat_core::Phase::Ansage => Action::Announce(Announcement::plain(game_type)),
+                    _ => view.legal_actions[0],
+                };
+                game.apply(action).unwrap();
+            }
+        }
+    }
+    assert!(
+        counts
+            .iter()
+            .all(|roles| roles.iter().all(|&count| count >= 4)),
+        "{counts:?}"
+    );
+    assert!(counts.iter().flatten().sum::<usize>() >= 20);
+}
