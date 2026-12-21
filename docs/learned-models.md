@@ -438,6 +438,57 @@ default learned model; v1 remains the fallback comparison. Raw outputs:
 Tiny corruption and missing-file fixtures run with the existing Phase 2
 unittest discovery command in [AGENTS.md](../AGENTS.md).
 
+## Whole-game self-play (#723, part of #717)
+
+`nn-train whole` trains one network that decides **every** decision of its
+seats from its own `PlayerView`: bidding, Hand or pick-up, discard,
+declaration (game type, Hand, Schneider, Schwarz, Ouvert), Kontra/Re and the
+cards. The single policy head already holds one slice of logits per phase
+(`skat-nn` actions); the legal-action mask selects the phase, so one trunk
+serves all phases and the exported file is an ordinary `Phases::ALL` model.
+PPO as in [self-play refinement](#self-play-refinement); the reward of every
+decision of a seat is the seat's final Seeger-Fabian points (0 if thrown
+in), and the value head carries the credit from the cards back to the bid
+(advantage = reward − value). Kontra/Re are learned from this reward alone,
+never imitated from a search teacher ([no-go](#learned-kontrare)).
+
+Start and anti-collapse guards, all flags of `whole`:
+
+- **Start**: the shipped card-play net (`--start`). Its pre-play heads are
+  untrained, so the **anchor** (`--anchor-weight`, optional linear
+  `--anchor-decay` in iterations) pulls Reizen, Hand/pick-up, Drücken and
+  Ansage towards the rules of thumb; Kontra/Re is never anchored.
+  `--reference-weight` keeps card play near the start net.
+- **Entropy bonus**: `--entropy-weight` (cards, Kontra/Re) and
+  `--preplay-entropy-weight`.
+- **Pool** (`--pool easy=W,medium=W,strong=W,ref=W,snap=W`): Classic levels,
+  the start net (pre-play by rules of thumb like the app's Neural level) and
+  snapshots of the learner, which decide every phase at temperature 1.
+- Seats rotate over all six seatings (learner alone or as a pair).
+
+Every iteration logs: bid/pass rate, the contracts the learner declared
+(suit, Grand, Null, Hand, Ouvert, announced Schneider/Schwarz, won),
+Kontra/Re said per opportunity, mean points per seat-game and against each
+pool kind, policy entropy per decision kind (`reizen`, `skat`, `druecken`,
+`ansage`, `spiel`, `kontra`), value RMSE, anchor cross-entropy and KL to the
+start net. Runs resume after a kill from `OUT/checkpoint` and are identical
+to uninterrupted runs, independent of `--workers`. After every iteration
+`OUT/model.gcnn` is written; it loads in the arena as
+`nn:OUT/model.gcnn+ak` (the `+ak` lets the model, not the rules of thumb,
+decide Kontra/Re). Export is refused at 10,000,000 bytes or more (D-63); the
+4×384 file is 5.6 MB.
+
+Bounded smoke run (about 25 minutes, 8 threads; data outside git):
+
+```sh
+cargo run --locked --release -p nn-train -- whole ../grand-coach-data/selfplay/whole-smoke-01 \
+  --games 60 --minutes 25 --cpus 8 --workers 8 --pool easy=2,medium=2,ref=1,snap=3 \
+  --snapshot-every 5 --seed 723
+```
+
+The smoke run only shows that the loop runs, logs and resumes; it makes no
+strength claim. Long runs and the strength ladder follow in #716 and #717.
+
 ## Target measurement record
 
 Use the exact release archive and its extracted installation on the machine
