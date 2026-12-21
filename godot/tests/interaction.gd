@@ -160,7 +160,7 @@ func keyboard_reachability_flow() -> void:
 # D-72 table layout: coach left, table centre, side sections right; below
 # 1200 px the hand area spans the window. The own hand and every legal action
 # are on screen without scrolling at the listed window sizes and scales.
-const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5]]
+const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5]]
 const SETTINGS := ["Scale", "Language", "Deck", "KontraRe", "OpenDisplay", "CountingAid", "Quiz", "CoachLevel", "CoachWarnings", "ShowFigures",
 	"CoachFocus", "DebriefModel", "Retrieval", "RetrievalLevel", "SeriesKind", "SeriesGames", "ShowSeed", "Seed", "Mode", "Engine", "Opponents"]
 
@@ -189,8 +189,10 @@ func layout_flow() -> void:
 			var phase := str(view["phase"])
 			if not seen.has(phase) or phase == "Spiel" and int(view["tricks_played"]) in [1, 5]:
 				seen[phase] = true
-				for entry in LAYOUT_SIZES:
-					await check_in_viewport(table, view, entry, "%s %s %s" % [lang, phase, entry])
+				for deck_index in range(3 if phase == "Spiel" else 1):
+					table._deck_changed(deck_index)
+					for entry in LAYOUT_SIZES:
+						await check_in_viewport(table, view, entry, "%s %s deck %s %s" % [lang, phase, deck_index, entry])
 			table._act({"Act": series_action(view)})
 		for phase in ["Reizen", "SkatAufnahme", "Druecken", "Ansage", "Spiel"]:
 			assert(seen.has(phase), "layout not checked in %s: %s" % [phase, seen.keys()])
@@ -259,12 +261,10 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	if str(view["phase"]) == "Spiel":
 		var trick: Control = table.get_node("%Trick")
 		var shown := trick.get_global_rect()
-		var region: Rect2 = table.get_node("%Centre/CentreScroll").get_global_rect()
+		var region: Rect2 = table.get_node("%Centre").get_global_rect()
 		assert(trick.is_visible_in_tree(), context)
-		# At 150 % the centre is lower than its content and scrolls (clipped).
-		if entry[2] == 1.0:
-			assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
-			assert(not shown.intersects(area.get_global_rect()), context)
+		assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
+		assert(not shown.intersects(area.get_global_rect()), context)
 		check_trick(table, trick, view["current_trick"], {})
 	var cards: Array = table.get_node("%Hand").get_children()
 	assert(cards.size() == view["hand"].size(), context)
