@@ -2225,6 +2225,14 @@ func _face(index: int) -> Texture2D:
 			faces[index] = ImageTexture.create_from_image(image)
 	return faces[index]
 
+func _back() -> Texture2D:
+	if not faces.has("back"):
+		var image := Image.new()
+		faces["back"] = null
+		if image.load_svg_from_string(FileAccess.get_file_as_string(_asset("cards/back.svg")), 0.4) == OK:
+			faces["back"] = ImageTexture.create_from_image(image)
+	return faces["back"]
+
 # Exported builds bundle assets/ in the pack as raw `.svgraw` copies (Godot
 # would import `.svg` and drop the source); a checkout reads the repository copy.
 func _asset(relative: String) -> String:
@@ -2497,14 +2505,53 @@ func _show_table_info(view: Dictionary) -> void:
 		%LastTrickWinner.text = texts.tr_key("trick-winner", {"player": _player(int(last["winner"])), "augen": int(last["augen"])})
 	else:
 		%LastTrickWinner.text = "–"
-	var seats: Array[String] = []
+	_show_seats(view)
+
+# Seat rows (#726): name, role, cards and tricks, last call, and one card back
+# per remaining card of each opponent (faces when the view carries open cards).
+func _show_seats(view: Dictionary) -> void:
+	var rows: VBoxContainer = %SeatRows
+	_clear(rows)
+	var declarer: Variant = view["declarer"]
 	for info in view["players"]:
-		var line := "%s: %s" % [_player(int(info["player"])), texts.tr_key("label-cards-tricks", {"cards": int(info["cards"]), "tricks": int(info["tricks"])})]
+		var player := int(info["player"])
+		var row := VBoxContainer.new()
+		row.name = "Seat%d" % player
+		rows.add_child(row)
+		var line := "%s: %s" % [_player(player), texts.tr_key("label-cards-tricks", {"cards": int(info["cards"]), "tricks": int(info["tricks"])})]
+		if declarer != null:
+			line += " · " + texts.tr_key("role-declarer" if int(declarer) == player else "role-defender")
 		var call := _call_text(info["last_call"])
 		if call != "":
 			line += " · " + call
-		seats.append(line)
-	%SeatInfo.text = "\n".join(seats)
+		var label := Label.new()
+		label.name = "Line"
+		label.text = line
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(label)
+		if player == 0:
+			continue
+		var open: Variant = null
+		if view["open_cards"] != null:
+			open = view["open_cards"]["hands"][player]
+		elif view["declarer_cards"] != null and declarer != null and int(declarer) == player:
+			open = view["declarer_cards"]
+		var strip := HBoxContainer.new()
+		strip.name = "Cards"
+		strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		strip.set_meta("open", open != null)
+		var count: int = open.size() if open != null else int(info["cards"])
+		for i in range(count):
+			var picture := TextureRect.new()
+			picture.name = "Card%d" % int(open[i]) if open != null else "Back%d" % i
+			picture.texture = _face(int(open[i])) if open != null else _back()
+			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			if open != null:
+				picture.tooltip_text = _card(int(open[i]))
+				picture.accessibility_name = picture.tooltip_text
+			strip.add_child(picture)
+		row.add_child(strip)
 
 func _show_sheet(view: Dictionary) -> void:
 	_update_cast(view)
@@ -2632,17 +2679,6 @@ func _show() -> void:
 	%Quiz.tooltip_text = texts.tr_key("setting-quiz-description")
 	for j in range(ENGINES.size()):
 		%Engine.set_item_text(j, texts.tr_key(ENGINE_KEYS[j]))
-	var hand: Array[String] = []
-	for card in view["hand"]:
-		hand.append(_card(int(card)))
-	%Table.text = "%d · %s\n%s\n%s: %s" % [
-		view["game_number"], texts.tr_key("phase-" + str(view["phase"]).to_lower()),
-		", ".join(hand), texts.tr_key("trick-current"), _trick(view["current_trick"])]
-	if view["own_skat"] is Array:
-		var skat_cards: Array[String] = []
-		for card in view["own_skat"]:
-			skat_cards.append(_card(int(card)))
-		%Table.text += "\n%s %s" % [texts.tr_key("label-own-skat"), ", ".join(skat_cards)]
 	_show_sheet(view)
 	%EndSeries.text = texts.tr_key("menu-end-series")
 	%EndSeries.visible = view["can_end_series"] == true
@@ -2654,6 +2690,7 @@ func _show() -> void:
 	holding = _show_dialogue(view, holding) or holding
 	%OpenCards.text = _open_cards(view["open_cards"])
 	%OpenCards.visible = view["open_cards"] != null
+	_show_header(view)
 	_clear(%Hand)
 	for card in view["hand"]:
 		var node := _card_node(int(card), _card(int(card)))
@@ -2682,10 +2719,12 @@ func _show() -> void:
 			if action is Dictionary and (action.has("Discard") or action.has("Announce")):
 				continue
 			if action is Dictionary and action.has("Play"):
+				# A card is played by selecting it; no text button (#726).
 				var card := %Hand.get_node_or_null("Card%d" % int(action["Play"]))
 				if card != null:
 					card.disabled = false
 					card.pressed.connect(_act.bind({"Act": action}))
+				continue
 			_add_button(_label(action, int(view["bid"]), view["hand_game"]), {"Act": action})
 		if view["can_next_game"]:
 			_add_button(texts.tr_key("button-next-game"), "NextGame")
@@ -2698,8 +2737,83 @@ func _show() -> void:
 			if not replacement is BaseButton or not replacement.disabled:
 				replacement.grab_focus.call_deferred()
 
+	_mark_legal(view, holding)
 	%Status.visible = %Status.text != ""
 	_fit()
+
+# Contract header (#726): during play the game with its announcements, the
+# declarer, the bid and "Stich n/10"; during bidding the current bid and who
+# holds or says it.
+func _show_header(view: Dictionary) -> void:
+	var parts: Array[String] = []
+	var phase := str(view["phase"])
+	if phase == "Reizen":
+		parts.append(texts.tr_key("phase-reizen"))
+		var last: Variant = null
+		for entry in view["bidding"]:
+			if not (entry[1] is String):
+				last = entry
+		if last == null:
+			parts.append(texts.tr_key("header-no-bid"))
+		else:
+			parts.append(texts.tr_key("status-bid", {"value": int(view["bid"])}))
+			parts.append("%s: %s" % [_player(int(last[0])), _call_text(last[1])])
+		if view["acting"] != null:
+			parts.append(texts.tr_key("status-turn", {"player": _player(int(view["acting"]))}))
+	else:
+		if view["contract"] is Dictionary:
+			var contract: Dictionary = view["contract"]
+			parts.append(" · ".join(_contract_parts(contract["game"], contract["hand"] == true, contract)))
+		else:
+			parts.append(texts.tr_key("phase-" + phase.to_lower()))
+		if view["declarer"] != null:
+			parts.append(texts.tr_key("status-declarer", {"player": _player(int(view["declarer"]))}))
+			parts.append(texts.tr_key("status-bid", {"value": int(view["bid"])}))
+		if phase == "Spiel":
+			parts.append(texts.tr_key("header-trick", {"number": mini(int(view["tricks_played"]) + 1, 10)}))
+	%ContractHeader.text = " · ".join(parts)
+
+# Legal own cards are highlighted by a frame, illegal ones dimmed, while the
+# human has to play a card; the accessibility text carries the state.
+func _mark_legal(view: Dictionary, holding: bool) -> void:
+	var legal := {}
+	var playing := false
+	for action in view["legal_actions"]:
+		if action is Dictionary and action.has("Play"):
+			legal[int(action["Play"])] = true
+			playing = true
+	playing = playing and not holding and not view["opponent_to_move"]
+	for node in %Hand.get_children():
+		if not node is TextureButton:
+			continue
+		var card := int(node.name.trim_prefix("Card"))
+		var old := node.get_node_or_null("LegalFrame")
+		if old != null:
+			node.remove_child(old)
+			old.queue_free()
+		node.modulate = Color.WHITE
+		node.set_meta("legal", "")
+		var label := _card(card)
+		if playing:
+			var ok := legal.has(card)
+			node.set_meta("legal", "legal" if ok else "illegal")
+			label += ", " + texts.tr_key("card-legal" if ok else "card-illegal")
+			if ok:
+				var frame := Panel.new()
+				frame.name = "LegalFrame"
+				var style := StyleBoxFlat.new()
+				style.bg_color = Color(0, 0, 0, 0)
+				style.border_color = Color(1.0, 0.8, 0.2)
+				style.set_border_width_all(3)
+				style.set_corner_radius_all(6)
+				frame.add_theme_stylebox_override("panel", style)
+				frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+				node.add_child(frame)
+			else:
+				node.modulate = Color(1, 1, 1, 0.4)
+		node.accessibility_name = label
+		node.tooltip_text = label
 
 # D-72 layout. Settings replace the table while open, so nothing behind them
 # takes focus or clicks.
@@ -2757,7 +2871,14 @@ func _fit() -> void:
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
 	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
-			picture.custom_minimum_size = Vector2.ONE * (40 if compact else 56)
+			picture.custom_minimum_size = Vector2.ONE * (32 if size.x < 700 else (40 if compact else 56))
+	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else 18)
+	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
+		var open: bool = strip.get_meta("open")
+		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.7 if size.x < 700 else 1.0)
+		for picture in strip.get_children():
+			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
+		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
 	_wrap(%CoachItems)
 
 # Long coach texts and answers wrap inside the fixed column width. Rows
@@ -2916,18 +3037,12 @@ func _discard_refresh(discards: Dictionary) -> void:
 func _open_cards(open: Variant) -> String:
 	if not open is Dictionary:
 		return ""
-	# God Mode is labelled apart from the open display.
-	var lines: Array[String] = [texts.tr_key("mode-god" if mode == "GodMode" else "label-open-cards")]
-	for i in range(3):
-		var names: Array[String] = []
-		for card in open["hands"][i]:
-			names.append(_card(int(card)))
-		lines.append("%s: %s" % [texts.tr_key(["player-human", "player-left", "player-right"][i]), ", ".join(names)])
+	# God Mode is labelled apart from the open display. The cards themselves
+	# are faces in the seat rows and the own hand; only the Skat is listed.
 	var skat: Array[String] = []
 	for card in open["skat"]:
 		skat.append(_card(int(card)))
-	lines.append("Skat: %s" % ", ".join(skat))
-	return "\n".join(lines)
+	return "%s\nSkat: %s" % [texts.tr_key("mode-god" if mode == "GodMode" else "label-open-cards"), ", ".join(skat)]
 
 func _add_button(label: String, command: Variant) -> void:
 	var button := Button.new()

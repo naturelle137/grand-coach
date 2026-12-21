@@ -1667,3 +1667,12 @@ coach-card-cut = In vielen Modellverläufen stichst du damit die Fehlfarbe.
 coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $card } erhalten.
 coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
 coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
+
+## Table header, seat roles and card state (#726)
+
+header-no-bid = Noch kein Gebot
+header-trick = Stich { $number }/10
+role-declarer = Alleinspieler
+role-defender = Gegenspieler
+card-legal = spielbar
+card-illegal = nicht spielbar

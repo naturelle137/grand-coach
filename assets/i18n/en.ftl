@@ -1667,3 +1667,12 @@ coach-card-cut = In many model lines it trumps the side suit.
 coach-card-guard = In many model lines it keeps the guard for your { $card }.
 coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
 coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.
+
+## Table header, seat roles and card state (#726)
+
+header-no-bid = No bid yet
+header-trick = Trick { $number }/10
+role-declarer = Declarer
+role-defender = Defender
+card-legal = playable
+card-illegal = not playable
