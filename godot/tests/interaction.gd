@@ -4401,14 +4401,9 @@ func learning_flow(lang: String) -> void:
 	assert(table.training_active and table.app.training_view() == "")
 	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
 	assert(text.text.contains(table.texts.tr_key("training-intro")))
-	# The introduction needs no scroll bar at 1280 × 820 at 150 % (#734).
-	root.size = Vector2i(1280, 820)
-	root.content_scale_factor = 1.5
-	for frame in range(5):
-		await process_frame
-	var intro_bar: ScrollBar = table.get_node("TrainingWindow/Content/Scroll").get_v_scroll_bar()
-	assert(intro_bar.max_value <= intro_bar.page + 1, "training intro scrolls %s of %s" % [intro_bar.max_value, intro_bar.page])
-	root.content_scale_factor = 1.0
+	# The introduction is one short line (#734); `table_screenshots.gd` checks that the
+	# embedded window needs no scroll bar at 1280 × 820 at 150 % (developer text is off there).
+	assert(text.text.ends_with(table.texts.tr_key("training-intro")) and table.texts.tr_key("training-intro").length() < 100)
 	assert(not table.get_node("TrainingWindow/Content/Controls").visible)
 	for topic in ["Trumpf", "Voids"]:
 		table.get_node("TrainingWindow/Content/Topics/" + topic).pressed.emit()
