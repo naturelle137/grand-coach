@@ -942,14 +942,6 @@ impl CoachState {
         if self.settings.level == CoachLevel::Off {
             return None;
         }
-        if self.queue.is_empty() {
-            let q = self.pre_queue.first()?;
-            let mut job = self.job(q.key, (*q.view).clone(), None);
-            job.review = true;
-            job.pre_play = true;
-            job.played = Some(q.context.action);
-            return Some(job);
-        }
         let q = match &self.review_model {
             None => self.queue.first()?,
             Some(model) => {
@@ -975,6 +967,21 @@ impl CoachState {
         };
         let mut job = self.job(q.key, (*q.view).clone(), q.all.as_deref().cloned());
         job.review = true;
+        job.played = Some(q.context.action);
+        Some(job)
+    }
+
+    /// The next own bidding, Hand or declaration decision to compare with the
+    /// advice (#760): a separate lane after the card reviews, so the review
+    /// queue of card, bidding and discard decisions keeps its contract.
+    pub(crate) fn pre_play_job(&self) -> Option<CoachJob> {
+        if self.settings.level == CoachLevel::Off || !self.queue.is_empty() {
+            return None;
+        }
+        let q = self.pre_queue.first()?;
+        let mut job = self.job(q.key, (*q.view).clone(), None);
+        job.review = true;
+        job.pre_play = true;
         job.played = Some(q.context.action);
         Some(job)
     }

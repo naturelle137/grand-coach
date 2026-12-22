@@ -55,7 +55,12 @@ fn finish(s: &mut Session) {
         };
         s.execute(Command::Act(action)).unwrap();
     }
-    while let Some(job) = s.coach_job() {
+    drain(s);
+}
+
+/// Finishes the card reviews, then the pre-play comparisons.
+fn drain(s: &mut Session) {
+    while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
         s.finish_coach(job.run(None)).unwrap();
     }
 }
@@ -334,7 +339,7 @@ fn bid_decision(over: bool) {
         // The oracle result is never submitted: the ordinary review queue
         // makes the comparison on its own, at the oracle's budget.
         s.execute(Command::Act(chosen)).unwrap();
-        while let Some(job) = s.coach_review_job() {
+        while let Some(job) = s.coach_review_job().or_else(|| s.coach_pre_play_job()) {
             s.finish_coach(job.run(None)).unwrap();
         }
         s.set_coach_budget(LATE);
@@ -446,7 +451,7 @@ fn advised_pre_play_choices_list_nothing() {
         };
         s.execute(Command::Act(action)).unwrap();
     }
-    while let Some(job) = s.coach_job() {
+    while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
         s.finish_coach(job.run(None)).unwrap();
     }
     assert!(

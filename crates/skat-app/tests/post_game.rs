@@ -82,7 +82,7 @@ fn play(s: &mut Session, inject: bool) -> Vec<(usize, f64)> {
         }
         s.execute(Command::Act(action)).unwrap();
     }
-    while let Some(job) = s.coach_job() {
+    while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
         s.finish_coach(job.run(None)).unwrap();
     }
     injected
@@ -241,7 +241,7 @@ fn a_clear_discard_is_ranked_and_links_to_its_recording_position() {
         }
         s.execute(Command::Act(view.legal_actions[0])).unwrap();
     }
-    while let Some(job) = s.coach_job() {
+    while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
         s.finish_coach(job.run(None)).unwrap();
     }
     let review = s.view().coach.post_game.expect("completed review");
@@ -329,7 +329,7 @@ fn a_clear_bid_is_ranked_and_links_to_its_recording_position() {
                 .unwrap_or(view.legal_actions[0]);
             s.execute(Command::Act(action)).unwrap();
         }
-        while let Some(job) = s.coach_job() {
+        while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
             s.finish_coach(job.run(None)).unwrap();
         }
         let review = s.view().coach.post_game.expect("completed review");
