@@ -3941,12 +3941,10 @@ func _post_game_links(post_game: Variant) -> void:
 		var link := Button.new()
 		link.name = "PostGameLink%d" % rank
 		if item.get("advice") is Dictionary:
-			var detector: String = item["detector"]
-			var link_key := "coach-post-game-pre-declaration-link"
-			if detector.begins_with("bid-"):
-				link_key = "coach-post-game-bid-link"
-			elif detector.begins_with("hand-"):
-				link_key = "coach-post-game-pre-hand-link"
+			var link_key: String = {"bid-over-limit": "coach-post-game-bid-link", "bid-passed-playable": "coach-post-game-bid-link",
+				"hand-missed": "coach-post-game-pre-hand-link", "hand-unneeded": "coach-post-game-pre-hand-link",
+				"declaration-game": "coach-post-game-pre-declaration-link",
+				"declaration-announcement": "coach-post-game-pre-declaration-link"}[str(item["detector"])]
 			link.text = texts.tr_key(link_key, {"rank": rank})
 		elif item.get("alternative") != null:
 			link.text = texts.tr_key("coach-post-game-bid-link", {"rank": rank})
