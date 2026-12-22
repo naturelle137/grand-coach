@@ -160,6 +160,8 @@ button-re = Re
 button-kein-re = Kein Re
 hint-play = Du bist dran: Spiel eine Karte.
 button-next-game = Nächstes Spiel
+coach-page-previous = Zurück
+coach-page-next = Weiter
 
 ## Tricks
 

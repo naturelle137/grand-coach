@@ -207,6 +207,12 @@ func _ready() -> void:
 	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
+	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
+		var label: Label = pair[0]
+		var controls: HBoxContainer = pair[1]
+		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
+		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
+		label.resized.connect(_update_advice_pages.bind(label, controls))
 	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
@@ -3308,10 +3314,10 @@ func _show_coach_text(view: Dictionary) -> void:
 	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible
 	var lines := _advice_lines(view, coach["advice"])
 	lines.append_array(_lead_lines(view, lead))
-	%CoachAdvice.text = "\n".join(lines)
+	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
 	%CoachAdvice.visible = not lines.is_empty()
 	var bidding := _bidding_advice_lines(view)
-	%BiddingAdvice.text = "\n".join(bidding)
+	_set_advice_text(%BiddingAdvice, %BiddingAdvicePages, "\n".join(bidding))
 	%BiddingAdvice.visible = not bidding.is_empty()
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
@@ -3340,6 +3346,29 @@ func _show_coach_text(view: Dictionary) -> void:
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
+
+# Keep every line of requested advice available without making the table
+# column scroll. Label wraps at the real column width, including after resize.
+func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> void:
+	if label.text != value:
+		label.text = value
+		label.lines_skipped = 0
+	_update_advice_pages.call_deferred(label, controls)
+
+func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
+	var count := label.get_line_count()
+	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
+	controls.visible = label.visible and count > label.max_lines_visible
+	var previous: Button = controls.get_node("Previous")
+	var next: Button = controls.get_node("Next")
+	previous.text = texts.tr_key("coach-page-previous")
+	next.text = texts.tr_key("coach-page-next")
+	previous.disabled = label.lines_skipped == 0
+	next.disabled = label.lines_skipped + label.max_lines_visible >= count
+
+func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
+	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
+	_update_advice_pages(label, controls)
 
 func _dismiss_post_game() -> void:
 	post_game_dismissed = true

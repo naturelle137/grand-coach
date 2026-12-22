@@ -169,12 +169,36 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
+max_lines_visible = 3
+
+[node name="CoachAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachAdvicePages"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachAdvicePages"]
+layout_mode = 2
 
 [node name="BiddingAdvice" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
+max_lines_visible = 3
+
+[node name="BiddingAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/BiddingAdvicePages"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/BiddingAdvicePages"]
+layout_mode = 2
 
 [node name="CoachNote" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true

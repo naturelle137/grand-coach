@@ -160,6 +160,8 @@ button-re = Re
 button-kein-re = No Re
 hint-play = Your turn: play a card.
 button-next-game = Next game
+coach-page-previous = Previous
+coach-page-next = Next
 
 ## Tricks
 

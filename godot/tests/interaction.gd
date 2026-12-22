@@ -367,6 +367,23 @@ func check_settings_panel(table: Node) -> void:
 	table.get_node("%SettingsClose").pressed.emit()
 	assert(not panel.visible)
 
+func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, context: String) -> void:
+	await process_frame
+	var count := label.get_line_count()
+	assert(label.visible and count > label.max_lines_visible and controls.visible, context + " pagination missing")
+	var next: Button = controls.get_node("Next")
+	var previous: Button = controls.get_node("Previous")
+	assert(previous.disabled, context)
+	var last := 0
+	while not next.disabled:
+		next.pressed.emit()
+		assert(label.lines_skipped == last + label.max_lines_visible, context)
+		last = label.lines_skipped
+	assert(last < count and last + label.max_lines_visible >= count, context)
+	while not previous.disabled:
+		previous.pressed.emit()
+	assert(label.lines_skipped == 0, context)
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -399,9 +416,8 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	# The coach column holds its texts without a scroll bar (#734).
 	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
 	var coach_bar := coach_scroll.get_v_scroll_bar()
-	# Requested advice is long by design and may scroll; 960 × 640 above scale 1.0 is below the supported window.
-	var advice_shown: bool = table.get_node("%CoachAdvice").visible or table.get_node("%BiddingAdvice").visible
-	assert(advice_shown or (entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
+	# 960 × 640 above scale 1.0 is below the supported window.
+	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
 	# Seat column: one line per seat, each opponent's name whole beside the portrait.
 	var seat_rows: Control = table.get_node("%SeatRows")
 	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
@@ -2705,6 +2721,9 @@ func bidding_advice_flow(lang: String) -> void:
 	# No bot level, bot rule or hidden card in the learner text.
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
+	for entry_size in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry_size, "bidding advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "bidding %s %s" % [lang, entry_size])
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
@@ -2788,6 +2807,10 @@ func declaration_advice_flow(lang: String) -> void:
 		assert(not text.contains(banned), banned)
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "declaration advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "declaration %s %s" % [lang, entry_size])
+		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await scroll_to(shown)
@@ -2944,6 +2967,10 @@ func live_discard_flow(lang: String) -> void:
 	assert(coach_text.contains(table._discard_game(suggestion)))
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "discard advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, table.get_node("%CoachAdvice"), table.get_node("%CoachAdvicePages"), "discard %s %s" % [lang, entry_size])
+		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-discard.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await scroll_to(table.get_node("%CoachAdvice"))
