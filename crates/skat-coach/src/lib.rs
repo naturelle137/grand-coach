@@ -451,6 +451,8 @@ pub struct Basis {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Explanation {
+    /// Exact contrast between legal cards, from shared analysis.
+    pub card_contrast: Option<skat_analysis::prompt::CardContrast>,
     /// Sampled discard and game advice, only for the pickup decision.
     #[cfg_attr(
         feature = "serde",
@@ -792,6 +794,8 @@ pub struct OptionFigures {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Hints {
+    /// An exact contrast shown with the situation, if no lesson applies.
+    pub card_contrast: Option<skat_analysis::prompt::CardContrast>,
     /// Explicitly requested Null card advice, if available.
     #[cfg_attr(
         feature = "serde",
@@ -840,9 +844,9 @@ pub struct Hints {
     pub lesson: Option<LessonContent>,
     /// The concept of that lesson.
     pub concept: Option<Concept>,
-    /// From [`Stage::Situation`] on: ask the player to check every option
-    /// against what they know. The question is the same for every option
-    /// and every ranking (D-49), so it implies no preferred action.
+    /// From [`Stage::Situation`] on, ask the generic comparison question
+    /// only when no supported lesson supplies a specific question. It is
+    /// independent of the ranking (D-49).
     pub compare_question: bool,
 }
 
@@ -889,6 +893,9 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
             .collect()
     });
     Hints {
+        card_contrast: (stage >= Stage::Situation && shown.is_none())
+            .then_some(e.card_contrast)
+            .flatten(),
         null_advice: None,
         null_unclear: false,
         discard_advice: e.discard_advice.clone(),
@@ -906,7 +913,7 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
         teaching: shown.map_or(Teaching::Fallback, |t| t.teaching.clone()),
         lesson: shown.map(|t| t.content.clone()),
         concept: shown.map(|t| t.concept),
-        compare_question: stage >= Stage::Situation,
+        compare_question: stage >= Stage::Situation && shown.is_none() && e.card_contrast.is_none(),
     }
 }
 
@@ -1361,6 +1368,7 @@ pub fn explain(view: &PlayerView, analysis: &Analysis) -> Option<Explanation> {
             .iter()
             .any(|o| o.judgement == Judgement::Weak && natural(view, o.action));
     Some(Explanation {
+        card_contrast: skat_analysis::prompt::card_contrast(view),
         discard_advice: None,
         seat: view.seat,
         decision,

@@ -46,6 +46,7 @@ pub mod partner_trumpf;
 pub mod play;
 pub mod policy;
 pub mod preplay;
+pub mod prompt;
 pub mod public_reading;
 pub mod sampling;
 pub mod standing;

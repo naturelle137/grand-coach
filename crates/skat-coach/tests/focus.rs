@@ -103,6 +103,68 @@ fn explained(view: &PlayerView) -> (Analysis, Explanation) {
 }
 
 #[test]
+fn card_contrast_uses_public_trick_and_legal_cards() {
+    use skat_analysis::prompt::{CardContrast, card_contrast};
+    // VH leads CA in Grand. MH is void in Kreuz and holds CJ and side
+    // cards: CJ takes CA, any side card leaves CA ahead; HH still follows.
+    let deal = Deal::new(
+        [
+            cards("SJ HJ DJ CA CT CK CQ C9 C8 S7"),
+            cards("CJ SA ST SK SQ S9 S8 HA HT HK"),
+            cards("HQ H9 H8 H7 DA DT DK DQ D9 D8"),
+        ],
+        cards("C7 D7"),
+    )
+    .unwrap();
+    let mut game = Game::from_deal(deal, RuleConfig::default());
+    for action in [
+        Action::Bid(18),
+        Action::Hold,
+        Action::Pass,
+        Action::Pass,
+        Action::Hand,
+        Action::Announce(Announcement::plain(GameType::Grand)),
+    ] {
+        game.apply(action).unwrap();
+    }
+    let lead = game.view(game.current_seat().unwrap());
+    match card_contrast(&lead).unwrap() {
+        CardContrast::Points {
+            more,
+            less,
+            difference,
+        } => {
+            assert_eq!(more, c("CA"));
+            assert_eq!(difference, 11);
+            assert_eq!(less.augen(), 0);
+            assert!(lead.legal_actions.contains(&Action::Play(less)));
+        }
+        other => panic!("{other:?}"),
+    }
+    game.apply(Action::Play(c("CA"))).unwrap();
+    let view = game.view(game.current_seat().unwrap());
+    match card_contrast(&view).unwrap() {
+        CardContrast::Trick {
+            winning,
+            losing,
+            current,
+            last,
+        } => {
+            assert_eq!((winning, current, last), (c("CJ"), c("CA"), false));
+            assert!(view.legal_actions.contains(&Action::Play(losing)));
+            assert_ne!(losing, winning);
+            assert_ne!(losing.rank(), Rank::Bube);
+        }
+        other => panic!("{other:?}"),
+    }
+    let mut forced = view.clone();
+    forced.legal_actions = vec![Action::Play(c("CJ"))];
+    assert_eq!(card_contrast(&forced), None);
+    forced.current_seat = None;
+    assert_eq!(card_contrast(&forced), None);
+}
+
+#[test]
 fn concepts_are_the_catalogue_lessons() {
     let keys: Vec<String> = catalogue().iter().map(|l| l.id.key.to_string()).collect();
     for concept in Concept::ALL {
@@ -208,7 +270,10 @@ fn assert_no_tell(view: &PlayerView, analysis: &Analysis) -> Teaching {
         for stage in [Stage::Considerations, Stage::Situation] {
             let (hx, hy) = (hints_for(&x, stage, focus), hints_for(&y, stage, focus));
             assert_eq!(hx, hy, "{focus:?} {stage:?}");
-            assert_eq!(hx.compare_question, stage == Stage::Situation);
+            assert_eq!(
+                hx.compare_question,
+                stage == Stage::Situation && hx.lesson.is_none() && hx.card_contrast.is_none()
+            );
             assert!(hx.figures.is_none(), "no estimate before stage 3");
             assert_eq!(hx.situation.is_some(), stage == Stage::Situation);
             if let Some(s) = &hx.situation {
