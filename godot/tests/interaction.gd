@@ -333,8 +333,10 @@ func developer_text_flow() -> void:
 func check_regions(table: Node) -> void:
 	for name in ["CoachHelp", "CoachAdvice", "CoachNote", "DialogueEntry", "Dialogue", "QuizBox", "CoachBox", "Aid"]:
 		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
-	for name in ["GameStatus", "ContractHeader", "Cast", "SeatRows", "Trick"]:
+	for name in ["GameStatus", "ContractHeader", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
+	for name in ["Cast", "SeatRows"]:
+		assert(table.get_node("%Seats").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Hand", "Actions", "Status", "EndSeries"]:
 		assert(table.get_node("%HandArea").is_ancestor_of(table.get_node("%" + name)), name)
 	assert(table.get_node("%LastTrickSection").is_ancestor_of(table.get_node("%LastTrick")))
@@ -413,13 +415,24 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	# The centre needs no sideways scrolling (#712).
 	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	var centre_bar := centre_scroll.get_v_scroll_bar()
+	assert((entry[0] == 960 and entry[2] > 1.0) or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
 	# The coach column holds its texts without a scroll bar (#734).
 	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
 	var coach_bar := coach_scroll.get_v_scroll_bar()
 	# 960 × 640 above scale 1.0 is below the supported window.
 	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
+	var side_bar: VScrollBar = table.get_node("%SideColumn").get_v_scroll_bar()
+	assert((entry[0] == 960 and entry[2] > 1.0) or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
 	# Seat column: one line per seat, each opponent's name whole beside the portrait.
 	var seat_rows: Control = table.get_node("%SeatRows")
+	if seat_rows.is_visible_in_tree() and not (entry[0] == 960 and entry[2] > 1.0):
+		var seat_region: Rect2 = side if table.get_node("%SideColumn").is_ancestor_of(seat_rows) else centre
+		assert(seat_region.encloses(seat_rows.get_global_rect()), context + " seat rows outside column")
+		for row in seat_rows.get_children():
+			var line: Label = row.get_node("Line")
+			assert(line.get_theme_font_size("font_size") * entry[2] >= 15, context + " seat font too small")
+			assert(seat_region.encloses(line.get_global_rect()), context + " seat line outside column")
 	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
 		assert(seat_rows.get_child_count() == view["players"].size(), context)
 		for row in seat_rows.get_children():
@@ -3564,6 +3577,8 @@ func play_series(lang: String) -> void:
 		if view["last_trick"] != null:
 			saw_last_trick = true
 		if not saw_augen and int(view["tricks_played"]) > 0:
+			table.get_node("%AugenSection").folded = false
+			await process_frame
 			var button: Button = table.get_node("%AugenReveal")
 			var label: Label = table.get_node("%Augen")
 			button.grab_focus()
@@ -3679,6 +3694,7 @@ func play_series(lang: String) -> void:
 			if OS.has_environment("GODOT_SHEET_SCREENSHOTS"):
 				table.texts.load_language(lang)
 				table._show()
+				table.get_node("%SheetSection").folded = false
 				await process_frame
 				await scroll_to(table.get_node("%Sheet"))
 				await process_frame

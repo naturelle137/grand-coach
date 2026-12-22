@@ -2999,9 +2999,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _fit() -> void:
 	var compact := size.x < COMPACT_WIDTH
 	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else 340.0
-	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
+	var side_width := (260.0 if size.x < 900 else clampf(size.x * 0.22, 180, 250)) if compact else 320.0
 	%CoachColumn.custom_minimum_size.x = coach_width
 	%SideColumn.custom_minimum_size.x = side_width
+	# At the smallest supported logical window, the trick leaves little height
+	# for the seats in the centre. Use the side column's unused space instead.
+	var seats_home: Node = %SideItems if size.x < 900 else %CentreItems
+	if %Seats.get_parent() != seats_home:
+		%Seats.reparent(seats_home, false)
+		seats_home.move_child(%Seats, 0 if seats_home == %SideItems else 3)
 	var home: Node = $Layout if compact else %Centre
 	if %HandArea.get_parent() != home:
 		var focused := get_viewport().gui_get_focus_owner()
@@ -3036,11 +3042,17 @@ func _fit() -> void:
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
 	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
-			picture.custom_minimum_size = Vector2.ONE * (32 if size.x < 700 else (40 if compact else 56))
+			picture.custom_minimum_size = Vector2.ONE * (24 if size.x < 900 else (40 if compact else 56))
 	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else 18)
+	for row in %SeatRows.get_children():
+		var line: Label = row.get_node("Line")
+		if size.x < 900:
+			line.add_theme_font_size_override("font_size", maxi(12, ceili(15.0 / get_window().content_scale_factor)))
+		else:
+			line.remove_theme_font_size_override("font_size")
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
 		var open: bool = strip.get_meta("open")
-		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.7 if size.x < 700 else 1.0)
+		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.6 if size.x < 900 else 1.0)
 		for picture in strip.get_children():
 			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
 		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
