@@ -27,6 +27,8 @@ var assistance := "VisibleAid"
 var series_free := false
 var series_games := 3
 var show_seed := false
+# Legacy bot-rule dialogue is available only in explicitly opted-in developer runs.
+var developer_guided := false
 var seed_value := 1
 # Empty: the history file shared with the egui frontend (skat_app::data_dir).
 # A history already kept in user:// by an earlier Godot build stays in use
@@ -84,6 +86,7 @@ const TRICK_SIZE := Vector2(2.5, 2.55)
 const SEATS := ["Vorhand", "Mittelhand", "Hinterhand"]
 
 func _ready() -> void:
+	developer_guided = "--developer-guided" in OS.get_cmdline_user_args()
 	var language := "en" if OS.get_locale_language() == "en" else "de"
 	var settings := ConfigFile.new()
 	if settings.load(settings_path) == OK:
@@ -3446,6 +3449,15 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(_situation_line(situation["situation"]))
 		if situation["important"] and hints["status"] == "Complete":
 			lines.append(texts.tr_key("coach-important"))
+		var contrast = hints.get("card_contrast")
+		if contrast is Dictionary and contrast.has("Trick"):
+			var trick: Dictionary = contrast["Trick"]
+			lines.append(texts.tr_key("coach-contrast-trick-last" if trick["last"] else "coach-contrast-trick", {
+				"winning": _card(int(trick["winning"])), "losing": _card(int(trick["losing"])), "current": _card(int(trick["current"]))}))
+		elif contrast is Dictionary and contrast.has("Points"):
+			var points: Dictionary = contrast["Points"]
+			lines.append(texts.tr_key("coach-contrast-points", {"more": _card(int(points["more"])),
+				"less": _card(int(points["less"])), "difference": int(points["difference"])}))
 		if hints["compare_question"]:
 			lines.append(texts.tr_key("coach-question-compare"))
 		if hints.get("figures") is Array and view["coach"]["settings"]["show_figures"]:
@@ -3808,8 +3820,8 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	%DialogueEntry.visible = entry
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
 	# The declarer's Farbspiel opening lead has the requested recommendation
-	# instead of the bot-rule dialogue (#720).
-	%DialogueEntry/Guided.visible = not view["coach"].get("opening_lead", false)
+	# instead of the developer-only bot-rule dialogue (#720, #725).
+	%DialogueEntry/Guided.visible = developer_guided and not view["coach"].get("opening_lead", false)
 	var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
 		and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
 	var asks_lead: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2
