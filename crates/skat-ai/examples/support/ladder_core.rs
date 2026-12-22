@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 use std::fmt::Write as _;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -74,6 +75,8 @@ pub struct Plan {
     pub overrides: Vec<(String, String, usize)>,
     pub chunk: usize,
     pub threads: usize,
+    /// Restricts the ladder to these pairs (either order); empty = every pair.
+    pub only_pairs: Vec<(String, String)>,
     /// Wall-clock limit of one deal (six games).
     pub limit: Option<Duration>,
 }
@@ -91,6 +94,14 @@ impl Plan {
         let n = self.engines.len();
         (0..n)
             .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+            .filter(|&(i, j)| {
+                let (a, b) = (&self.engines[i].name, &self.engines[j].name);
+                self.only_pairs.is_empty()
+                    || self
+                        .only_pairs
+                        .iter()
+                        .any(|(x, y)| (x == a && y == b) || (x == b && y == a))
+            })
             .collect()
     }
 
@@ -115,7 +126,7 @@ impl Plan {
     /// Everything that changes results; the number of deals does not.
     pub fn fingerprint(&self) -> String {
         let mut s = format!(
-            "ladder-run 1\nsuite={}\nrules=kontra_re\nchunk={}\n",
+            "ladder-run 2\nsuite={}\nrules=kontra_re\nchunk={}\n",
             self.suite, self.chunk
         );
         for e in &self.engines {
@@ -129,7 +140,31 @@ impl Plan {
         (0..count).map(|_| rng.next_u64()).collect()
     }
 
+    /// Analysis workers each concurrent deal may use: the cores shared
+    /// evenly over the deal threads. Without this limit every deal thread
+    /// starts an analysis on all cores and `threads` × cores workers fight
+    /// over the machine, which stretched the wall time of a heavy deal until
+    /// it hit the per-deal limit (the #758 timeouts). Results do not depend
+    /// on the worker count.
+    fn analysis_threads(&self) -> NonZeroUsize {
+        let cores = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        NonZeroUsize::new((cores / self.threads.max(1)).max(1)).expect("at least one")
+    }
+
+    /// Plays one deal; a deal over the limit is retried once, as a stuck
+    /// first attempt may only have lost the race for cores. `None` after
+    /// the second timeout (reported with its seed).
     fn play_deal(
+        &self,
+        i: usize,
+        j: usize,
+        d: usize,
+        seed: u64,
+    ) -> Option<skat_ai::arena::DealComparison> {
+        (0..2).find_map(|_| self.play_deal_once(i, j, d, seed))
+    }
+
+    fn play_deal_once(
         &self,
         i: usize,
         j: usize,
@@ -139,13 +174,15 @@ impl Plan {
         let key = self.key();
         let ai =
             |g: usize, s: Seat| mix(mix(mix(AI_KEY ^ key, d as u64), g as u64), s.index() as u64);
-        compare_within(
-            seed,
-            RULES,
-            |g, s| self.engines[i].side.seat(ai(g, s)),
-            |g, s| self.engines[j].side.seat(ai(g, s)),
-            self.limit,
-        )
+        skat_analysis::with_max_threads(self.analysis_threads(), || {
+            compare_within(
+                seed,
+                RULES,
+                |g, s| self.engines[i].side.seat(ai(g, s)),
+                |g, s| self.engines[j].side.seat(ai(g, s)),
+                self.limit,
+            )
+        })
     }
 }
 
@@ -163,7 +200,7 @@ fn chunk_path(out: &Path, pair: &str, start: usize) -> PathBuf {
 }
 
 fn encode(pair: &str, start: usize, len: usize, records: &[DealRecord]) -> String {
-    let mut s = format!("ladder-chunk 1\t{pair}\t{start}\t{len}\n");
+    let mut s = format!("ladder-chunk 2\t{pair}\t{start}\t{len}\n");
     for r in records {
         match &r.outcome {
             None => {
@@ -187,7 +224,7 @@ fn encode(pair: &str, start: usize, len: usize, records: &[DealRecord]) -> Strin
 
 fn decode(text: &str, pair: &str, start: usize, len: usize) -> Option<Vec<DealRecord>> {
     let mut lines = text.lines();
-    if lines.next()? != format!("ladder-chunk 1\t{pair}\t{start}\t{len}") {
+    if lines.next()? != format!("ladder-chunk 2\t{pair}\t{start}\t{len}") {
         return None;
     }
     let mut out = Vec::new();
@@ -508,6 +545,24 @@ fn iv(i: &Interval) -> Value {
     json!({"n": i.n, "mean": i.mean, "std_error": i.std_error, "low": i.low(), "high": i.high()})
 }
 
+/// The "Kontra and Re" figures of one engine's pooled tally.
+pub fn kontra_row(engine: &str, t: &Tally) -> Value {
+    let rate = |part: u32, all: u32| (all > 0).then(|| f64::from(part) / f64::from(all));
+    json!({
+        "engine": engine,
+        "kontra_said": t.kontra_said,
+        "defender_games": t.defender_games,
+        "kontra_rate_per_defender_game": rate(t.kontra_said, t.defender_games),
+        "kontra_faced": t.kontra_faced,
+        "declarer_won_after_kontra": t.kontra_declarer_won,
+        "declarer_win_rate_after_kontra": rate(t.kontra_declarer_won, t.kontra_faced),
+        "re_said": t.re_said,
+        "re_rate": rate(t.re_said, t.kontra_faced),
+        "mean_swing_with_kontra": (t.kontra_faced > 0)
+            .then(|| t.kontra_declarer_swing as f64 / f64::from(t.kontra_faced)),
+    })
+}
+
 /// Markdown and JSON report of every complete chunk found in `out`.
 pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
     let data = load(plan, out);
@@ -625,7 +680,7 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
             unranked.join(", ")
         );
     }
-    md.push_str("\n## Pairs\n\nDifference = A minus B in points per seat-game, mean of per-deal differences. Deals done include timed-out deals, which have no outcome and are excluded from the statistics.\n\n| A | B | Deals done / declared | Timeouts | Status | A − B [95 %] |\n|---|---|---|---|---|---|\n");
+    md.push_str("\n## Pairs\n\nDifference = A minus B in points per seat-game, mean of per-deal differences. Deals done include timed-out deals (retried once), which have no outcome and are excluded from the statistics; they are listed with their seeds below.\n\n| A | B | Deals done / declared | Timeouts | Status | A − B [95 %] |\n|---|---|---|---|---|---|\n");
     md.push_str(&pair_rows);
     if missing.is_empty() {
         md.push_str("\nMissing pairs: none.\n");
@@ -688,16 +743,60 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
             "thrown_in_games": thrown[e]}),
         );
     }
-    let timeouts: usize = data
+    md.push_str("\n## Kontra and Re\n\nPooled over all pairs of the engine. Kontra rate = Kontra said per defender game; Kontra faced = declarer games in which a defender said Kontra; declarer win rate and swing (mean absolute points) over the declarer games that faced Kontra; Re rate = Re said per Kontra faced.\n\n| Engine | Kontra said | Defender games | Kontra rate | Kontra faced | Declarer won after Kontra | Re said | Re rate | Swing of games with Kontra |\n|---|---|---|---|---|---|---|---|---|\n");
+    let mut kontra_json = Vec::new();
+    for (e, t) in tallies
         .iter()
-        .map(|p| p.records.iter().filter(|r| r.outcome.is_none()).count())
-        .sum();
+        .enumerate()
+        .filter(|(e, _)| !per_engine[*e].is_empty())
+    {
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            plan.engines[e].name,
+            t.kontra_said,
+            t.defender_games,
+            pct(t.kontra_said, t.defender_games),
+            t.kontra_faced,
+            pct(t.kontra_declarer_won, t.kontra_faced),
+            t.re_said,
+            pct(t.re_said, t.kontra_faced),
+            if t.kontra_faced == 0 {
+                "–".to_string()
+            } else {
+                format!(
+                    "{:.1}",
+                    t.kontra_declarer_swing as f64 / f64::from(t.kontra_faced)
+                )
+            },
+        );
+        kontra_json.push(kontra_row(&plan.engines[e].name, t));
+    }
+    let mut timed_out = Vec::new();
+    let seeds = plan.deal_seeds(data.iter().map(|p| p.declared).max().unwrap_or(0));
+    for p in &data {
+        for r in p.records.iter().filter(|r| r.outcome.is_none()) {
+            timed_out.push((plan.pair_name(p.i, p.j), r.deal, seeds[r.deal]));
+        }
+    }
+    let timeouts = timed_out.len();
     let _ = writeln!(md, "\nTimed-out deals in total: {timeouts}.");
+    if !timed_out.is_empty() {
+        md.push_str("\nEach was retried once and timed out again; excluded from the statistics.\n\n| Pair | Deal | Seed |\n|---|---|---|\n");
+        for (pair, deal, seed) in &timed_out {
+            let _ = writeln!(md, "| {pair} | {deal} | {seed} |");
+        }
+    }
+    let timed_out_json: Vec<Value> = timed_out
+        .iter()
+        .map(|(pair, deal, seed)| json!({"pair": pair, "deal": deal, "seed": seed}))
+        .collect();
     let json = json!({
         "suite": plan.suite, "complete": !incomplete, "timeouts": timeouts,
         "missing_pairs": missing, "ranking": rank_json, "unranked": unranked,
         "pairs": pair_json, "engines": engine_json,
-        "tally_field_order": "seat_games, points, declarer_games, declarer_won, declarer_points, defender_games, defender_won, defender_points, bids, holds, passes, contracts[kreuz,pik,herz,karo,grand,null], hand, schneider_announced, schwarz_announced, ouvert, kontra_said, kontra_faced, re_said",
+        "kontra_re": kontra_json, "timed_out_deals": timed_out_json,
+        "tally_field_order": "seat_games, points, declarer_games, declarer_won, declarer_points, defender_games, defender_won, defender_points, bids, holds, passes, contracts[kreuz,pik,herz,karo,grand,null], hand, schneider_announced, schwarz_announced, ouvert, kontra_said, kontra_faced, re_said, kontra_declarer_won, kontra_declarer_swing",
     });
     (md, json)
 }
