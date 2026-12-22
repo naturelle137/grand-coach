@@ -132,7 +132,7 @@ use the clear-gap reliability rules above. Selection lives in `skat-app`
 (`PostGameReview`). Each listed item is stored once per game (recording
 fingerprint) in the learning history (format 34, `post_game`) as a labelled
 moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
-`guard-ten`, `cut`, `save-ace`, `count-points`, the `null-*` and `discard-*`
+`guard-ten`, `cut`, `save-ace`, `count-points`, `lead-through`, `short-way`, `lead-into`, the `null-*` and `discard-*`
 pattern ids, `bidding-gap`, or a gap id without a supported pattern) and
 cost in tenths of a point.
 

@@ -112,6 +112,9 @@ impl Reason {
             Reason::Cut => "cut",
             Reason::SaveAce { .. } => "save-ace",
             Reason::CountPoints { .. } => "count-points",
+            Reason::LeadThrough { .. } => "lead-through",
+            Reason::ShortWay { .. } => "short-way",
+            Reason::LeadInto { .. } => "lead-into",
         }
     }
 }
