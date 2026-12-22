@@ -894,6 +894,17 @@ impl Session {
         self.coach.review_job()
     }
 
+    /// The next comparison of an own bidding, Hand or declaration decision
+    /// with the advice (#760), due once the card reviews are finished. Run it
+    /// like a review job and pass the result to [`Session::finish_coach`]; the
+    /// post-game review is complete only after all of them.
+    pub fn coach_pre_play_job(&self) -> Option<CoachJob> {
+        if self.guided.as_ref().is_some_and(|g| g.permitted_dialogue()) {
+            return None;
+        }
+        self.coach.pre_play_job()
+    }
+
     /// The weaker card plays of the finished reviews with a better card named
     /// by the debrief, for the learning history (#743). Empty while the coach
     /// is off, in God Mode and for plays whose debrief was unclear.

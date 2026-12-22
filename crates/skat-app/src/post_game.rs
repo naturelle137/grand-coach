@@ -32,10 +32,14 @@ pub struct PostGameItem {
     pub better: Option<Card>,
     /// Better discard and game, for a discard decision.
     pub discard: Option<DiscardCandidate>,
-    /// Better legal action and comparison reason for a bidding decision.
+    /// Better legal action: a bid or pass, Hand or pickup, or announcement.
     pub alternative: Option<Action>,
     /// Sampled outcome contrast for the bidding choice.
     pub bid_reason: Option<skat_coach::Reason>,
+    /// The bidding or declaration advice behind a pre-play item (#760): game,
+    /// bid limit or announcement, losers and standing cards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advice: Option<crate::PrePlayAdvice>,
     /// The supported model pattern, if any.
     pub reason: Option<Reason>,
     /// Id of the detector behind the item.
@@ -187,6 +191,7 @@ mod tests {
             discard: None,
             alternative: None,
             bid_reason: None,
+            advice: None,
             reason: None,
             detector: DETECTOR_GAP.to_owned(),
             cost,

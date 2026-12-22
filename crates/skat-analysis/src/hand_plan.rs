@@ -190,6 +190,12 @@ impl HandPlan {
         all
     }
 
+    /// The best game of one mode and its estimate (ties: candidate order);
+    /// `None` if the mode was not evaluated.
+    pub fn best_in_mode(&self, hand: bool) -> Option<(GameType, ModeEstimate)> {
+        self.ranked().into_iter().find(|(_, m)| m.hand == hand)
+    }
+
     /// The best option and how clear it is; `None` if nothing finished.
     pub fn recommendation(&self) -> Option<Recommendation> {
         let ranked = self.ranked();
@@ -268,7 +274,13 @@ pub fn evaluate(
     seed: u64,
     cancel: Option<&Cancel>,
 ) -> Result<HandPlan, PlanError> {
-    if view.phase != Phase::Reizen || view.declarer.is_some() {
+    // The pickup-or-Hand decision of the declarer is judged on the same ten
+    // cards (#760); the bidding is over, the Skat still unseen.
+    let bidding = view.phase == Phase::Reizen && view.declarer.is_none();
+    let skat_decision = view.phase == Phase::SkatAufnahme
+        && view.declarer == Some(view.seat)
+        && view.hand.len() == 10;
+    if !bidding && !skat_decision {
         return Err(PlanError::NotBidding);
     }
     let hidden = HiddenCards::from_view(view).map_err(PlanError::Inconsistent)?;

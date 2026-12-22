@@ -1232,7 +1232,11 @@ impl Adapter {
         if self.review_in_flight {
             return false;
         }
-        let Some(job) = self.session.coach_review_job() else {
+        let Some(job) = self
+            .session
+            .coach_review_job()
+            .or_else(|| self.session.coach_pre_play_job())
+        else {
             return false;
         };
         self.review_in_flight = true;

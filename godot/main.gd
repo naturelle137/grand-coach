@@ -3831,6 +3831,9 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 		rank += 1
 		var context: Dictionary = item["context"]
 		var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
+		if item.get("advice") is Dictionary:
+			lines.append_array(_pre_play_item_lines(rank, item, item["advice"]))
+			continue
 		if item.get("alternative") != null:
 			var other := _label(item["alternative"], int(context["bid"]), context["hand_game"])
 			lines.append(texts.tr_key("coach-post-game-bid-item", {"rank": rank, "chosen": chosen, "best": other, "cost": "%.1f" % float(item["cost"])}))
@@ -3849,6 +3852,35 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 			continue
 		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
 			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"])}))
+	return lines
+
+# A clear bidding, Hand or declaration gap (#760): the chosen and the better
+# bid limit, Hand decision or announcement, then the reason and the losers
+# the advice of the hand names while bidding and declaring.
+func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Array[String]:
+	var context: Dictionary = item["context"]
+	var params := {"rank": rank, "chosen": _label(context["action"], int(context["bid"]), context["hand_game"]),
+		"cost": "%.1f" % float(item["cost"])}
+	var detector: String = item["detector"]
+	var lines: Array[String] = []
+	if advice.has("Bidding"):
+		var a: Dictionary = advice["Bidding"]
+		params["game"] = _game_name(a["game"])
+		params["limit"] = int(a["limit"])
+		var key := "coach-post-game-pre-" + detector
+		if detector == "bid-over-limit":
+			# The bid value reached, not the button label.
+			params["chosen"] = int(context["action"]["Bid"]) if context["action"] is Dictionary else int(context["bid"])
+			if int(a["limit"]) == 0:
+				key += "-none"
+		lines.append(texts.tr_key(key, params))
+		lines.append_array(_bidding_advice_lines({"bidding_advice": {"Ready": a}, "phase": "Reizen"}).slice(3, 5))
+	else:
+		var a: Dictionary = advice["Declaration"]
+		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
+		params["best"] = _announcement_name(item["alternative"]["Announce"], a["hand"])
+		lines.append(texts.tr_key("coach-post-game-pre-" + detector, params))
+		lines.append_array(_declaration_advice_lines(a).slice(2, 4))
 	return lines
 
 func _post_game_trick(item: Dictionary) -> int:
@@ -3908,7 +3940,13 @@ func _post_game_links(post_game: Variant) -> void:
 		rank += 1
 		var link := Button.new()
 		link.name = "PostGameLink%d" % rank
-		if item.get("alternative") != null:
+		if item.get("advice") is Dictionary:
+			var link_key: String = {"bid-over-limit": "coach-post-game-bid-link", "bid-passed-playable": "coach-post-game-bid-link",
+				"hand-missed": "coach-post-game-pre-hand-link", "hand-unneeded": "coach-post-game-pre-hand-link",
+				"declaration-game": "coach-post-game-pre-declaration-link",
+				"declaration-announcement": "coach-post-game-pre-declaration-link"}[str(item["detector"])]
+			link.text = texts.tr_key(link_key, {"rank": rank})
+		elif item.get("alternative") != null:
 			link.text = texts.tr_key("coach-post-game-bid-link", {"rank": rank})
 		elif item.get("discard") is Dictionary:
 			link.text = texts.tr_key("coach-post-game-discard-link", {"rank": rank})
