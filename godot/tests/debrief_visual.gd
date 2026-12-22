@@ -9,6 +9,8 @@ func run() -> void:
 	OS.set_environment("GRAND_COACH_SEED", "1")
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://debrief-visual.cfg"
+	table.learning_path = "user://debrief-visual-history.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(table.learning_path))
 	root.add_child(table)
 	var selector: OptionButton = table.get_node("%CoachLevel")
 	selector.select(1)
