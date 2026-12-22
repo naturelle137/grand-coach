@@ -547,7 +547,80 @@ declaration: the learner chose Null once (no Ouvert), with mean Null policy
 mass 0.0041 versus 0.4087 for the sampled choice. Forced Null won 56/200;
 Strong won 101/200 from the same prepared hands. These measurements expose
 both declaration collapse and weak Null play, but do not establish a single
-cause or a fix. The acceptance of #753 remains open.
+cause or a fix.
+
+**Where Null is lost (#753).** In the run-02 model (curriculum recipe, copied
+at iteration 1,055) 300 Null-risk deals (`Sparse::NullRisk`, see below) with
+the opponents passing gave: the learner bid in 72 % of them, but at the
+declaration the rules of thumb choose Null in only 8 % (the pick-up and
+discard change the hand), so the learner met few declarations a Null reward
+could train. Two separate causes remain: (1) the declaration head put 0.4 %
+on Null, and with free bidding Null deals are rare in the pool, so PPO never
+saw Null; (2) Null card play is weak: from the same prepared hands the
+learner wins a forced Null 22–28 % of the time (sampled or greedy), Classic
+Strong about 50 %. The two do not move together: a model that declares Null
+44 % of the time on suitable hands still wins about a quarter of them.
+
+**Null flags (#753), all off by default** (old recipes stay valid):
+
+- `--null-deal-share X`: a share X of the games is dealt so that a learner
+  seat holds a hand the rules of thumb play Null with (`Sparse::NullRisk`: at
+  most one risky suit, `skat_analysis::hand::null_risks`); it is drawn before
+  `--sparse-share`.
+- `--null-free-bid`: in those deals the opponents pass at the bidding, so the
+  learner reaches the declaration.
+- `--null-anchor W`: cross-entropy weight, not decaying with the anchor, towards the plain
+  Null declaration on declaration rows where the declarer's ten cards have at
+  most one risky suit (the rules of thumb's own Null threshold).
+- `--null-card-anchor W`: the same towards Classic Strong's card (from the
+  learner's own view) on every card row of a Null game.
+- `--null-plan`: in the Null deals the declaration is fixed to Null where the
+  Null anchor applies. Planned rows are logged (`null_planned`), keep their
+  anchor and get no PPO advantage.
+- `--null-card-epochs N`, `--null-warm-games G`, `--null-card-lr-scale X`:
+  N extra supervised epochs per iteration over the Null card rows alone, fed
+  by G extra warm-up games (Null deals, free bid, planned Null) that are
+  neither logged nor in the PPO update.
+
+`whole.json` logs `contracts.null_won` (Null games, Ouvert included, won),
+`null_teacher_rows` and `null_planned`. `null-diagnose` also reports the
+forced Null played greedily.
+
+**Pilots.** Copies of the live run-02 checkpoint (iteration 1,055; weights,
+optimizer, snapshots, hash-verified; only the recipe changed in the copy),
+run-02's flags plus the ones below, 20 iterations, `--cpus 4` at idle
+priority. Last 10 iterations; the run-02 reference is its 50 iterations
+before the copy (Null 0.7–0.8 % of declarations, pass rate 38–41 %, Strong
+gauntlet mean 28–31 points, 4–5 gauntlets of 12 deals each, so about ±5
+noise).
+
+| Pilot flags (besides `--null-deal-share 0.25 --null-free-bid`) | Null + Ouvert share | Null won | Pass rate | Strong gauntlet |
+| --- | --- | --- | --- | --- |
+| `--null-anchor 0.3 --null-card-anchor 3` | 8.6 % (120/1392) | 22.5 % | 37.5 % (ref. 38.4) | 32.6 (ref. 27.9) |
+| `--null-anchor 0.06 --null-card-anchor 3` | 4.2 % (58/1385) | 25.9 % | 37.3 % (ref. 40.5) | 30.9 (ref. 31.1) |
+| `--null-anchor 0.03 --null-card-anchor 3` | 2.5 % (34/1369) | 44.1 % (15/34) | 38.4 % (ref. 39.8) | 32.1 (ref. 28.2) |
+| `--null-anchor 0.3 --null-card-anchor 1 --null-plan --null-card-epochs 20 --null-warm-games 200`, share 0.1 | 9.6 % (117/1225; 81 planned) | 28.2 % | 42.1 % (ref. 37.9) | 22.3 (ref. 30.6) |
+
+Result: the declaration collapse is fixed (Null 0.7 % to 4–9 % of the
+learner's declarations, all sampled by the learner except where `--null-plan`
+is named) without a loss in pass rate or in the Strong gauntlet at this noise
+level. The **Null win rate stays below 50 %** (22–28 % at 4 % share or more;
+the 44 % row is 15 games and its share misses 3 %): the Null card play does
+not learn from 20 iterations, with the Strong card anchor, with supervised
+epochs on 200 warm-up games per iteration, or with a 5-fold learning rate
+for them. Planned declarations and warm-up games give more Null games, not
+better ones. The remaining work is Null card play itself, for example a
+Strong-labelled Null position set trained with `nn-train train` before the
+whole-game run; the next long run must not start from these flags alone.
+`null-diagnose` on the 200 suitable deals (seed 753, at most one risky suit):
+the live run-02 model (iteration about 1,055, copied) already declares Null in
+23.5 % of them (forced Null won 22.0 %, greedy 24 %), the `--null-anchor 0.06`
+pilot model in 34.5 % (forced Null won 25.0 %, greedy 21.5 %; Strong 55.5 %).
+The 0.4 % of iteration 269 had partly healed on its own in the long run, but
+Null stayed at 0.7 % of ordinary declarations because those hands are rare and
+the Null card play loses.
+Averages of Seeger-Fabian points fell by about 5 per seat-game in the pilots
+(Null losses cost points); the gauntlet does not show it.
 
 ## Target measurement record
 

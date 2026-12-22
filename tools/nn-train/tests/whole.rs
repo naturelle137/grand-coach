@@ -14,11 +14,11 @@ use nn_train::rl::{PoolKind, RlLimits, RlStop, parse_pool};
 use nn_train::selfplay::RULES;
 use nn_train::whole::{
     KINDS, MAX_MODEL_BYTES, SPARSE_TRIES, Sparse, WholeHyper, WholeLog, decision_kind, play_one,
-    recipe, run, sparse_deal, update_model,
+    play_warm, recipe, run, sparse_deal, update_model,
 };
 use skat_ai::arena::play_with;
 use skat_ai::{Level, NeuralOpponent, Opponent, Player, Profile};
-use skat_core::{Game, Seat};
+use skat_core::{Action, Game, GameType, Phase, Seat};
 use skat_nn::{NeuralModel, Phases, fixture_model, sha256};
 
 fn learner() -> Vec<u8> {
@@ -395,9 +395,199 @@ fn old_recipes_without_the_curriculum_fields_still_parse_as_off() {
         "declaration_floor_weight",
         "gauntlet_every",
         "gauntlet_games",
+        "null_anchor",
+        "null_card_anchor",
+        "null_deal_share",
+        "null_free_bid",
+        "null_plan",
+        "null_card_epochs",
+        "null_warm_games",
+        "null_card_lr_scale",
     ] {
         old.remove(k);
     }
     let parsed: WholeHyper = serde_json::from_value(old.into()).expect("old recipe");
     assert_eq!(parsed, hyper());
+}
+
+fn null_curriculum() -> WholeHyper {
+    WholeHyper {
+        null_deal_share: 1.0,
+        null_free_bid: true,
+        null_plan: true,
+        null_anchor: 1.0,
+        null_card_anchor: 1.0,
+        ..hyper()
+    }
+}
+
+#[test]
+fn null_risk_deals_hold_a_hand_the_rules_of_thumb_play_null_with() {
+    let (mut yes, mut no) = (0, 0);
+    for seed in 0..300 {
+        let hand = Game::new(seed, RULES).view(Seat::Vorhand).hand;
+        let risks = skat_analysis::hand::null_risks(hand);
+        assert_eq!(Sparse::NullRisk.suits(hand), risks <= 1, "seed {seed}");
+        if risks <= 1 {
+            yes += 1;
+        } else {
+            no += 1;
+        }
+    }
+    assert!(yes > 0 && no > 0, "{yes} {no}");
+}
+
+#[test]
+fn the_null_curriculum_frees_the_bid_plans_the_declaration_and_marks_the_teacher_rows() {
+    let (mut planned, mut card_rows) = (0, 0);
+    for g in 0..40 {
+        let played = play_one(&null_curriculum(), &learner(), &reference(), 0, g).expect("game");
+        let mut game = Game::new(played.deal_seed, RULES);
+        for &action in &played.actions {
+            let seat = game.current_seat().expect("seat");
+            let view = game.view(seat);
+            if view.phase == Phase::Reizen && !played.learner[seat.index()] && played.sparse {
+                assert_eq!(action, Action::Pass, "opponents pass in a Null deal");
+            }
+            game.apply(action).expect("legal");
+        }
+        for s in &played.steps {
+            if s.planned {
+                planned += 1;
+                assert_eq!(s.kind, 3, "only declarations are planned");
+                assert!(matches!(s.action, Action::Announce(a)
+                    if a.game == GameType::Null && !a.ouvert));
+                assert_eq!(s.anchor, Some(s.taken));
+                assert_eq!(s.null_weight, 1.0);
+            }
+            if s.kind == 4 && s.null_weight > 0.0 {
+                card_rows += 1;
+                assert!(s.anchor.is_some());
+            }
+        }
+    }
+    assert!(planned > 0 && card_rows > 0, "{planned} {card_rows}");
+    // Off by default: no planned row, no Null weight, ordinary bidding.
+    for g in 0..12 {
+        let played = play_one(&hyper(), &learner(), &reference(), 0, g).expect("game");
+        assert!(
+            played
+                .steps
+                .iter()
+                .all(|s| !s.planned && s.null_weight == 0.0)
+        );
+    }
+}
+
+/// A model that has only the surrogate to learn from.
+fn surrogate_only() -> WholeHyper {
+    WholeHyper {
+        value_weight: 0.0,
+        score_weight: 0.0,
+        win_weight: 0.0,
+        entropy_weight: 0.0,
+        preplay_entropy_weight: 0.0,
+        anchor_weight: 0.0,
+        reference_weight: 0.0,
+        ..hyper()
+    }
+}
+
+#[test]
+fn a_planned_row_gets_no_policy_gradient_but_a_sampled_one_does() {
+    let played = (0..40)
+        .map(|g| play_one(&null_curriculum(), &learner(), &reference(), 0, g).expect("game"))
+        .find(|p| p.steps.iter().any(|s| s.planned))
+        .expect("a planned declaration");
+    let mut a = played
+        .steps
+        .iter()
+        .find(|s| s.planned)
+        .expect("row")
+        .clone();
+    let mut b = played.steps[0].clone();
+    for s in [&mut a, &mut b] {
+        s.null_weight = 0.0;
+        s.anchor = None;
+    }
+    assert_ne!(a.features, b.features);
+    a.reward = 30.0;
+    b.reward = -30.0;
+    let update = |planned: bool| {
+        let rows: Vec<_> = [&a, &b]
+            .into_iter()
+            .map(|s| {
+                let mut s = s.clone();
+                s.planned = planned;
+                s
+            })
+            .collect();
+        update_model(
+            &learner(),
+            &rows,
+            &surrogate_only(),
+            0,
+            &Device::flex().autodiff(),
+        )
+        .expect("update")
+    };
+    assert_eq!(
+        update(true),
+        learner(),
+        "a planned row only trains by its anchor"
+    );
+    assert_ne!(
+        update(false),
+        learner(),
+        "a sampled row trains by its advantage"
+    );
+}
+
+#[test]
+fn the_null_card_epochs_raise_the_probability_of_strongs_card_in_null_games() {
+    let rows: Vec<_> = (0..40)
+        .flat_map(|g| {
+            play_warm(&null_curriculum(), &learner(), &reference(), 0, g)
+                .expect("game")
+                .steps
+        })
+        .filter(|s| s.kind == 4 && s.null_weight > 0.0)
+        .collect();
+    assert!(rows.len() > 5, "{} Null card rows", rows.len());
+    let teacher_probability = |model: &[u8]| {
+        let model = NeuralModel::load(model, &sha256(model)).expect("loads");
+        rows.iter()
+            .map(|s| {
+                let logits = model.forward_all(s.features.clone()).logits;
+                let legal: Vec<usize> = s.legal.iter().map(|&a| usize::from(a)).collect();
+                let p = skat_nn::masked_softmax(&logits, &legal).expect("policy");
+                f64::from(p[s.anchor.expect("teacher")])
+            })
+            .sum::<f64>()
+            / rows.len() as f64
+    };
+    let before = teacher_probability(&learner());
+    let teach = WholeHyper {
+        null_card_epochs: 30,
+        ..surrogate_only()
+    };
+    let after = teacher_probability(
+        &update_model(&learner(), &rows, &teach, 0, &Device::flex().autodiff()).expect("update"),
+    );
+    assert!(after > before + 0.05, "{before} -> {after}");
+    let without = update_model(
+        &learner(),
+        &rows,
+        &WholeHyper {
+            null_card_epochs: 0,
+            ..teach
+        },
+        0,
+        &Device::flex().autodiff(),
+    )
+    .expect("update");
+    assert!(
+        teacher_probability(&without) < after,
+        "the epochs, not the surrogate, move the policy"
+    );
 }
