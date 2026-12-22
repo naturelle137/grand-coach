@@ -311,7 +311,7 @@ support technical behaviour; learner UAT and retention remain unmeasured.
 A request first reveals the goal, facts and inferences. The second stage
 shows legal options in neutral order and a qualitative hint. With figures
 explicitly enabled, a further request reveals estimates for every option.
-This can disclose the model's preference (D-60). Outside the deliberately entered
+This can disclose the model's preference (D-60). Outside the developer-only
 guided dialogue below, requested Null card advice and requested discard advice, earlier stages keep
 option-specific judgements for the review after the player acts. Automatic
 hints never expose these recommendations. For an explicit Null request, a
@@ -319,6 +319,15 @@ complete permitted-view comparison with a clear best card, 20 effective
 worlds or exact enumeration can name the card. A supported paired pattern or
 a visible card can explain it; if no reason or reliable card is available,
 the coach says so. All legal cards remain playable.
+
+At the situation stage a supported lesson supplies its own question. Otherwise,
+the shared analysis may contrast two legal cards using the current public trick:
+one currently overtakes and one does not, or they add different Augen. The
+coach names the cards and, where a player still follows, makes clear the trick
+is not settled. This does not rank the cards, predict an unseen hand or teach
+an Augen comparison in Null. When no such contrast exists, the generic
+comparison question remains available. The 20-seed application measurement
+and bilingual Godot text trace run in `scripts/godot-headless.sh`.
 
 ## Requested card recommendation (#720, #744)
 
@@ -366,6 +375,10 @@ The coach level must not be off. Null is not covered.
   `play_recommendation_flow`, German and English). No learner evidence.
 
 ## Guided Farbspiel dialogue (#131)
+
+This legacy bot-rule dialogue is only available to developers who start Godot
+with `-- --developer-guided`. Ordinary play instead offers the requested
+recommendations and debrief; the following describes the developer-only path.
 
 **Think through this decision together** deliberately enters one decision's
 orientation, check, candidate attempt, worked rule answer and actual observation.

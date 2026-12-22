@@ -10,6 +10,12 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(base)
 	OS.set_environment("GRAND_COACH_DATA", base)
 	OS.set_environment("GRAND_COACH_SEED", "1")
+	if OS.has_environment("GODOT_725_ONLY"):
+		for lang in ["de", "en"]:
+			await lead_recommendation_flow(lang)
+		print("Coach recommendation captures: German and English")
+		quit(0)
+		return
 	localization()
 	await deck_suit_flow()
 	await settings_persistence()
@@ -1415,7 +1421,7 @@ func null_declarer_decision(table: Node, before: int) -> Variant:
 func lead_recommendation_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://interaction-lead.cfg"
-	table.learning_path = "user://interaction-lead-history.json"
+	table.learning_path = "user://interaction-lead-history-" + lang + ".json"
 	root.add_child(table)
 	assert(table.texts.load_language(lang))
 	var texts = table.texts
@@ -1580,6 +1586,7 @@ func play_recommendation_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-unranked-%s.png" % lang)) == OK)
 	table.queue_free()
+	await process_frame
 
 # The permitted view without the coach panel, which an open question withholds.
 func played_state(table: Node) -> Dictionary:
@@ -2715,7 +2722,13 @@ func hand_value_flow(lang: String) -> void:
 	assert(view["phase"] == "Reizen")
 	table._show()
 	var start: Button = entry.get_node("HandValue")
-	assert(entry.visible and start.visible and entry.get_node("Guided").visible)
+	assert(entry.visible and start.visible and not entry.get_node("Guided").visible)
+	table.developer_guided = true
+	table._show()
+	assert(entry.get_node("Guided").visible)
+	table.developer_guided = false
+	table._show()
+	assert(not entry.get_node("Guided").visible)
 	assert(start.text == texts.tr_key("godot-live-hand-value-start"))
 	start.pressed.emit()
 	var asked = JSON.parse_string(table.app.live_abstich())
@@ -2833,7 +2846,7 @@ func live_discard_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
 	var start: Button = entry.get_node("Discard")
-	assert(entry.visible and start.visible and entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
+	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
 	assert(start.text == texts.tr_key("godot-live-discard-start"))
 	start.pressed.emit()
 	var asked = JSON.parse_string(table.app.live_abstich())
@@ -3184,6 +3197,15 @@ func coach_text_flow(lang: String) -> void:
 			t.tr_key("coach-situation-several", {"count": 2}), t.tr_key("coach-important"),
 			t.tr_key("coach-question-compare"), "• " + table._card(0), "• " + table._card(9)]:
 		assert(text.contains(expected), expected)
+	hints["compare_question"] = false
+	hints["lesson"] = null
+	hints["card_contrast"] = {"Trick": {"winning": 0, "losing": 9, "current": 8, "last": false}}
+	var contrast_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(contrast_text.contains(t.tr_key("coach-contrast-trick", {"winning": table._card(0), "losing": table._card(9), "current": table._card(8)})))
+	assert(not contrast_text.contains(t.tr_key("coach-question-compare")))
+	hints["card_contrast"] = {"Points": {"more": 0, "less": 9, "difference": 11}}
+	contrast_text = "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(contrast_text.contains(t.tr_key("coach-contrast-points", {"more": table._card(0), "less": table._card(9), "difference": 11})))
 	hints["stage"] = "Figures"
 	hints["figures"] = [{"action": {"Play": 0}, "estimate": {"win_chance": 0.5, "expected_score": 1.0, "score_std_error": 2.0, "expected_game_points": 3.0}}, {"action": {"Play": 9}, "estimate": null}]
 	hints["basis"] = {"known": false, "enumerated": false}

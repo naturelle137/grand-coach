@@ -110,3 +110,34 @@ fn every_registered_family_has_german_and_english_text() {
         assert!(en.contains(key), "no English text {key}");
     }
 }
+
+#[test]
+fn learner_coach_fluent_messages_do_not_teach_bot_rules() {
+    for language in ["de.ftl", "en.ftl"] {
+        let text = fs::read_to_string(root().join("assets/i18n").join(language)).unwrap();
+        let mut coach_message = false;
+        let mut checked = 0;
+        for line in text.lines() {
+            if let Some((id, _)) = line.split_once(" = ") {
+                coach_message = id.starts_with("coach-") || id.starts_with("replay-coach-");
+                checked += usize::from(coach_message);
+            } else if !line.starts_with(' ') {
+                coach_message = false;
+            }
+            if coach_message {
+                let lower = line.to_lowercase();
+                for forbidden in [
+                    "easy",
+                    "tie-break",
+                    "tie break",
+                    "legal order",
+                    "erlaubten reihenfolge",
+                    "exakter gleichstand",
+                ] {
+                    assert!(!lower.contains(forbidden), "{language}: {line}");
+                }
+            }
+        }
+        assert!(checked > 100, "coach messages not scanned");
+    }
+}
