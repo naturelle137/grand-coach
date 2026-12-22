@@ -894,6 +894,13 @@ impl Session {
         self.coach.review_job()
     }
 
+    /// The weaker card plays of the finished reviews with a better card named
+    /// by the debrief, for the learning history (#743). Empty while the coach
+    /// is off, in God Mode and for plays whose debrief was unclear.
+    pub fn coach_mistakes(&self) -> Vec<crate::StoredMistake> {
+        self.coach.mistakes()
+    }
+
     /// The finished coach analysis of the human's current decision, with
     /// the full ranking. For tools and tests only: frontends show the
     /// [`crate::CoachView`], which never names the best option before the
@@ -1257,7 +1264,7 @@ impl Session {
                 }
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
-                if skat_coach::lead::is_opening_lead(&view) {
+                if skat_coach::play::is_opening_lead(&view) {
                     return Err(AppError::GuidedUnavailable);
                 }
                 self.guided = Some(crate::guided::GuidedState::new(
@@ -1320,7 +1327,7 @@ impl Session {
                     return Err(AppError::CoachOff);
                 }
                 let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
-                if !skat_coach::lead::is_opening_lead(&view) {
+                if !skat_coach::play::is_requestable(&view) {
                     return Err(AppError::NoLeadRecommendation);
                 }
                 if self.coach.result(key).is_some_and(|r| r.is_unavailable()) {

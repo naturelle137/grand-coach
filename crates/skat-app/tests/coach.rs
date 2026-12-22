@@ -90,6 +90,116 @@ fn run_coach(session: &mut Session) -> Vec<AppEvent> {
     }
 }
 
+/// Exercise the same requested situation hints the frontend renders, through
+/// complete seeded games. Count every multi-choice decision, including missing
+/// or unavailable advice as fallback rather than silently dropping it.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn generic_prompt_rate_over_twenty_full_games() {
+    let mut total = 0usize;
+    let mut fallback = 0usize;
+    let mut by_phase = std::collections::BTreeMap::new();
+    let mut rendered_inputs = Vec::new();
+    for seed in 0..20 {
+        let mut s = Session::new(SessionConfig {
+            seed,
+            series: SeriesLength::Fixed(1),
+            kontra_re: false,
+            opponents: Opponents::Levels([Level::Easy; 2]),
+            ..SessionConfig::default()
+        });
+        s.set_coach_budget(TINY);
+        set(&mut s, CoachLevel::OnRequest, false);
+        let mut played = false;
+        for _ in 0..200 {
+            s.run_opponents();
+            let view = s.view();
+            if view.acting.is_none() {
+                assert!(
+                    played && view.result.is_some(),
+                    "seed {seed}: game did not finish: phase {:?}, tricks {}, result {:?}",
+                    view.phase,
+                    view.tricks_played,
+                    view.result
+                );
+                break;
+            }
+            if view.opponent_to_move {
+                continue;
+            }
+            if view.phase == Phase::Spiel {
+                played = true;
+            }
+            if view.legal_actions.len() > 1 {
+                total += 1;
+                s.execute(Command::RequestAdvice).unwrap();
+                run_coach(&mut s);
+                s.execute(Command::RequestAdvice).unwrap();
+                let is_fallback = match &s.view().coach.advice {
+                    Advice::Ready(h) | Advice::Provisional(h) => {
+                        h.compare_question
+                            && h.discard_advice.is_none()
+                            && h.null_advice.is_none()
+                            && !h.null_unclear
+                    }
+                    _ => true,
+                };
+                let shown = s.view();
+                rendered_inputs
+                    .push(serde_json::json!({"view": shown, "advice": shown.coach.advice}));
+                let counts = by_phase
+                    .entry(format!("{:?}", view.phase))
+                    .or_insert((0usize, 0usize));
+                counts.1 += 1;
+                if is_fallback {
+                    fallback += 1;
+                    counts.0 += 1;
+                }
+            }
+            // Mix declarer and defender decisions, Hand and pickup, and game
+            // announcements. Cap bidding so repeated calls cannot dominate.
+            let action = if view.phase == Phase::Reizen && view.bid >= 24 {
+                view.legal_actions
+                    .iter()
+                    .find(|a| matches!(a, Action::Pass))
+                    .copied()
+            } else if view.phase == Phase::SkatAufnahme && seed % 2 == 1 {
+                view.legal_actions
+                    .iter()
+                    .find(|a| matches!(a, Action::TakeSkat))
+                    .copied()
+            } else if view.phase == Phase::Ansage {
+                view.legal_actions
+                    .get(seed as usize % view.legal_actions.len())
+                    .copied()
+            } else {
+                view.legal_actions
+                    .iter()
+                    .find(|a| !matches!(a, Action::Pass))
+                    .copied()
+            }
+            .unwrap_or(view.legal_actions[0]);
+            s.execute(Command::Act(action)).unwrap();
+        }
+        assert!(
+            played && s.view().result.is_some(),
+            "seed {seed}: unfinished"
+        );
+    }
+    println!(
+        "generic fallback: {fallback}/{total} ({:.2}%)",
+        100.0 * fallback as f64 / total as f64
+    );
+    println!("by phase: {by_phase:?}");
+    if let Some(path) = std::env::var_os("GRAND_COACH_PROMPT_TRACE") {
+        std::fs::write(path, serde_json::to_vec(&rendered_inputs).unwrap()).unwrap();
+    }
+    assert!(
+        total > 0 && fallback * 10 < total,
+        "generic fallback must be below 10%"
+    );
+}
+
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn requested_discard_advice_and_weaker_pair_reach_the_debrief() {
@@ -905,6 +1015,23 @@ fn debriefing_shows_teachable_moments_after_the_game() {
             _ => panic!("card reviews only"),
         })
     ));
+    // Every card comparison naming a better card is kept as a drillable
+    // moment with the view it was played from (#743), in game order.
+    let better: Vec<_> = cards
+        .iter()
+        .filter_map(|entry| match (entry.result, entry.context.action) {
+            (skat_app::coach_model::CardDebrief::Better { card, .. }, Action::Play(chosen)) => {
+                Some((chosen, card))
+            }
+            _ => None,
+        })
+        .collect();
+    let stored: Vec<_> = s
+        .coach_mistakes()
+        .into_iter()
+        .map(|m| (m.chosen, m.better))
+        .collect();
+    assert_eq!(stored, better);
     // Zero to three moments, each with a supported lesson of its own
     // concept, never forced, in game order.
     assert!(moments.len() <= 3);

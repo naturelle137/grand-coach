@@ -235,6 +235,9 @@ coach-concept-remaining-trumpf = Wo die Trümpfe sind
 coach-concept-trumpf-vulnerability = Kann ein volles Blatt abgestochen werden?
 coach-concept-partner-overtake = Kann der Partner übernehmen?
 coach-question-compare = Prüfe jede Möglichkeit an dem, was du sicher weißt: Was ändert sie für dich und für die anderen?
+coach-contrast-trick = { $winning } übernimmt derzeit { $current }; { $losing } lässt die Karte vorn. Ein Spieler folgt noch. Was bedeutet das für deinen Plan?
+coach-contrast-trick-last = { $winning } übernimmt { $current }; { $losing } lässt die Karte gewinnen. Welche Seite braucht diesen Stich?
+coach-contrast-points = { $more } legt { $difference } Augen mehr in diesen Stich als { $less }. Wer könnte den Stich bekommen und welche Karte möchtest du behalten?
 coach-status-no-lesson = Zu dieser Entscheidung hat der Coach keine geprüfte Lektion. Hinweise gibt es auf Nachfrage.
 button-coach-skip = Ausblenden
 coach-moment-focus = dein Schwerpunkt
@@ -1614,19 +1617,34 @@ godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Them
 # Requested recommendation at the declarer's Farbspiel opening lead (#720)
 button-coach-lead = Karte empfehlen
 coach-lead-title = Empfehlung: Spiele { $card } aus.
+coach-play-title = Empfehlung: Spiele { $card }.
 coach-lead-plan-draw = Plan: erst Trumpf spielen. Trumpf auf deiner Hand: { $own }. Nicht auf deiner Hand: { $missing }.
 coach-lead-draw-defenders = Diese Trümpfe liegen nicht in deinem Skat; sie sind also bei den Gegnern. Wer welchen hat, sagen die Karten nicht.
 coach-lead-draw-skat = Sie sind bei den Gegnern oder im Skat; die Karten zeigen nicht, wo.
 coach-lead-discarded = Gedrückte Trümpfe: { $cards }.
 coach-lead-plan-cash = Plan: { $card } abziehen. Außerhalb deiner Hand schlägt keine Karte der Farbe { $suit } sie.
 coach-lead-cash-outside = Noch draußen in { $suit }: { $cards }.
-coach-lead-cash-trump = Ein Gegner ohne { $suit } kann sie trotzdem abstechen.
+coach-lead-cash-trump = Ein Spieler ohne { $suit } kann sie trotzdem abstechen.
 coach-lead-no-reason = Die Analyse bewertet { $card } am besten. Aus den sichtbaren Karten kann ich dafür keinen verlässlichen Grund nennen und erfinde keinen.
+coach-play-keep-card = Mit { $card } behältst du { $kept } für einen späteren Stich. Ob sie dann hilft, ist offen.
+coach-play-unranked = Unsicher: Die Analyse konnte die Karten nicht bewerten. Der Vorschlag beruht auf den sichtbaren Karten.
 coach-lead-clear = Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis: { $card } schnitt besser ab als jede andere Karte.
 coach-lead-close = Das ist eine Schätzung, kein Beweis. Ungefähr gleich gut sind: { $cards }.
 coach-lead-provisional = Vorläufig: Das Rechenbudget reichte nicht für alle Verteilungen. Nimm die Karte als Hinweis, nicht als Ergebnis.
 coach-lead-known = Gottmodus: Die Analyse kannte alle Karten. Der Grund nennt nur deine eigenen Karten.
 coach-lead-undecided = Die Analyse kann diese Karten nicht verlässlich ordnen. Der Coach nennt deshalb keine.
+coach-lead-through = Plan: { $suit } durchspielen. Der Alleinspieler sitzt direkt hinter dir und muss vor deinem Partner bedienen.
+coach-lead-to-partner = Plan: { $suit } zum Partner spielen. Dein Partner spielt direkt nach dir, der Alleinspieler zuletzt.
+coach-lead-partner-sure = Dein Partner nimmt den Stich in jeder möglichen Verteilung der verdeckten Karten.
+coach-play-feed = Plan: schmieren. Dein Partner liegt mit { $table } vorn; { $card } bringt die meisten Augen, ohne ihn zu überstechen.
+coach-play-feed-sure = Du spielst zuletzt: der Stich gehört deinem Partner.
+coach-play-feed-open = Es spielt noch jemand nach dir; { $table } kann noch überstochen werden.
+coach-play-take = Plan: den Stich mit { $card } nehmen. Es ist die billigste Karte, die { $table } schlägt.
+coach-play-take-sure = Du spielst zuletzt: der Stich gehört dir.
+coach-play-take-open = Es spielt noch jemand nach dir; { $card } kann noch überstochen werden.
+coach-play-guard = Plan: { $ten } zu Hause halten. Das Ass der Farbe { $suit } ist noch draußen (noch draußen: { $cards }); { $card } riskiert die Zehn nicht.
+coach-play-give-low = Plan: { $table } gewinnt den Stich. { $card } gibt dabei am wenigsten Augen ab.
+coach-play-keep-augen = Plan: dein Partner liegt mit { $table } vorn. { $card } gibt keine unnötigen Augen her.
 
 godot-bidding-advice-start = Reizempfehlung für meine Hand
 godot-bidding-advice-computing = Die Reizempfehlung wird aus Probespielen mit zufälligem Skat und zufälligen Gegnerkarten berechnet …
@@ -1695,6 +1713,27 @@ coach-card-cut = In vielen Modellverläufen stichst du damit die Fehlfarbe.
 coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $card } erhalten.
 coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
 coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
+
+## Table header, seat roles and card state (#726)
+
+header-no-bid = Noch kein Gebot
+header-trick = Stich { $number }/10
+role-declarer = Alleinspieler
+role-defender = Gegenspieler
+card-legal = spielbar
+card-illegal = nicht spielbar
+
+
+mistakes-entry = Meine Fehler ({ $count })
+mistakes-none = Noch keine eigenen Stellungen. Nach einer Partie mit eingeschaltetem Coach und fertiger Nachbesprechung erscheinen hier Karten, für die eine bessere Karte gefunden wurde.
+mistakes-intro = Meine Fehler: Spiele Stellungen aus deinen eigenen Partien nach, in denen die Nachbesprechung eine bessere Karte als die gespielte fand. Zuerst wird nach einer Karte gefragt; danach folgen die bessere Karte und der Grund.
+mistakes-banner = Meine Fehler – Stellung { $number } von { $count }
+mistakes-question = Welche Karte spielst du hier? Wähle eine der erlaubten Karten unten.
+mistakes-skipped = Du hast die Antwort ohne Kartenwahl aufgedeckt.
+mistakes-correct = Du hast { $given } gewählt, die Karte, die die Nachbesprechung bevorzugte.
+mistakes-other = Du hast { $given } gewählt. Die Nachbesprechung bevorzugte { $better }.
+mistakes-original = In der Partie hast du { $chosen } gespielt; das Modell bevorzugt { $better } dagegen.
+mistakes-limits = Gezählt wird nur, was du hier geantwortet hast. Es ist ein Modellvergleich mit der damals gespielten Karte, kein Beweis, dass keine andere Karte gleich gut ist.
 coach-card-null-guard = In vielen Modellverläufen behältst du damit die { $guard } als Deckung für deine { $high }.
 coach-card-null-shed = In vielen Modellverläufen wirst du die höhere Karte los und behältst die { $low }.
 coach-card-null-partner = In vielen Modellverläufen gewinnt dein Partner diesen Stich und der Alleinspieler später einen Stich.

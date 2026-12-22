@@ -93,3 +93,16 @@ if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR' "$work/question.log" ||
     echo "Godot replay question test failed (exit $status)" >&2
     exit 1
 fi
+
+# Exercise 20 complete seeded sessions through the Godot formatter in both
+# languages; the Rust test also asserts the generic prompt rate.
+export GRAND_COACH_PROMPT_TRACE="$work/coach-trace.json"
+cargo test --locked -p skat-app --test coach generic_prompt_rate_over_twenty_full_games -- --ignored --nocapture
+status=0
+timeout 120 "$godot" --headless --path godot --script res://tests/coach_text_trace.gd >"$work/coach-trace.log" 2>&1 || status=$?
+cat "$work/coach-trace.log"
+if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/coach-trace.log" ||
+    ! grep -q '^Coach text trace: .* decisions in German and English' "$work/coach-trace.log"; then
+    echo "Godot coach text trace failed (exit $status)" >&2
+    exit 1
+fi

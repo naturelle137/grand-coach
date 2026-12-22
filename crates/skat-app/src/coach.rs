@@ -412,7 +412,7 @@ pub enum LeadState {
     /// Requested, still being computed.
     Computing,
     /// The coach's answer, from the shared analysis.
-    Ready(Box<skat_coach::lead::LeadAdvice>),
+    Ready(Box<skat_coach::play::PlayAdvice>),
     /// The analysis was cancelled or failed; ask again.
     Unavailable(Unavailable),
 }
@@ -514,11 +514,15 @@ pub struct CoachView {
     /// Advice is shown and can be put away with
     /// [`crate::Command::SkipAdvice`] until the next decision.
     pub skippable: bool,
-    /// The declarer's Farbspiel opening lead with a choice of cards: the
-    /// card recommendation can be requested ([`crate::Command::RequestLead`]).
-    /// The guided dialogue is not offered there (#720).
+    /// Any own card-play decision of a Farbspiel or Grand with a choice of
+    /// cards: the card recommendation can be requested
+    /// ([`crate::Command::RequestLead`], #720, #744).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lead_available: bool,
+    /// The declarer's Farbspiel opening lead: the guided dialogue is not
+    /// offered there, the recommendation replaces it (#720).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opening_lead: bool,
     /// The requested opening-lead recommendation.
     #[serde(default, skip_serializing_if = "LeadState::is_none")]
     pub lead: LeadState,
@@ -551,6 +555,7 @@ impl CoachView {
             settings,
             help_available: false,
             lead_available: false,
+            opening_lead: false,
             lead: LeadState::None,
             skippable: false,
             next_stage: None,
@@ -582,6 +587,9 @@ pub(crate) struct Reviewed {
     pub(crate) review: MoveReview,
     pub(crate) context: Box<DecisionContext>,
     pub(crate) card_debrief: Option<CardDebrief>,
+    /// The permitted view of a card decision, kept only for the own-mistake
+    /// drill (#743).
+    pub(crate) view: Option<Box<PlayerView>>,
 }
 
 /// Coach state of a session.
@@ -788,7 +796,7 @@ impl CoachState {
         }
         match self.result(key).map(|r| r.outcome.clone()) {
             Some(Ok(e)) => {
-                if let Some((note, lesson)) = self.store_review(key, &e, context, None) {
+                if let Some((note, lesson)) = self.store_review(key, &e, context, None, None) {
                     last.note = Some(note);
                     last.lesson = lesson;
                 }
@@ -814,6 +822,7 @@ impl CoachState {
         e: &Explanation,
         context: Box<DecisionContext>,
         card_debrief: Option<CardDebrief>,
+        view: Option<Box<PlayerView>>,
     ) -> Option<(Note, Option<LessonContent>)> {
         let r = review(e, context.action)?;
         let lesson = r.lesson_for(self.settings.focus).map(|t| t.content.clone());
@@ -823,6 +832,7 @@ impl CoachState {
             review: r,
             context,
             card_debrief,
+            view,
         });
         Some(out)
     }
@@ -902,7 +912,7 @@ impl CoachState {
             }
             Ok(e) => {
                 let q = self.queue.remove(i);
-                self.store_review(q.key, e, q.context, result.card_debrief)
+                self.store_review(q.key, e, q.context, result.card_debrief, Some(q.view))
                     .unwrap_or((Note::Uncertain, None))
             }
         };
@@ -913,6 +923,30 @@ impl CoachState {
             last.lesson = lesson;
         }
         true
+    }
+
+    /// The weaker card plays of this game the debrief found a better card for,
+    /// each with the permitted view it was played from (#743), in game order.
+    pub(crate) fn mistakes(&self) -> Vec<crate::StoredMistake> {
+        let mut found: Vec<(usize, crate::StoredMistake)> = self
+            .reviews
+            .iter()
+            .filter_map(|r| {
+                let Some(CardDebrief::Better { card, reason }) = r.card_debrief else {
+                    return None;
+                };
+                let Action::Play(chosen) = r.context.action else {
+                    return None;
+                };
+                let view = r.view.as_deref()?;
+                Some((
+                    r.key.actions,
+                    crate::StoredMistake::new(view, chosen, card, reason)?,
+                ))
+            })
+            .collect();
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, m)| m).collect()
     }
 
     /// The debriefing of a finished game.
@@ -1002,6 +1036,7 @@ impl CoachState {
             advice: Advice::None,
             pending: None,
             lead_available: false,
+            opening_lead: false,
             lead: LeadState::None,
             last_move: self
                 .last_move
@@ -1079,7 +1114,8 @@ impl CoachState {
             }
         }
         view.help_available = on;
-        view.lead_available = on && skat_coach::lead::is_opening_lead(player);
+        view.lead_available = on && skat_coach::play::is_requestable(player);
+        view.opening_lead = skat_coach::play::is_opening_lead(player);
         if view.lead_available && self.lead_requested == Some(key) {
             let outcome = result.or_else(|| {
                 self.preview
@@ -1089,7 +1125,7 @@ impl CoachState {
             view.lead = match outcome.map(|r| &r.outcome) {
                 None => LeadState::Computing,
                 Some(Err(reason)) => LeadState::Unavailable(*reason),
-                Some(Ok(e)) => match skat_coach::lead::recommend(player, e) {
+                Some(Ok(e)) => match skat_coach::play::recommend(player, e) {
                     Some(advice) => LeadState::Ready(Box::new(advice)),
                     None => LeadState::Computing,
                 },
