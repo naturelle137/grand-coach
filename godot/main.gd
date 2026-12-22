@@ -407,6 +407,8 @@ func _training_show() -> void:
 	window.get_node("Content/Close").text = texts.tr_key("training-return")
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
+	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
+	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
 	var choosing := not focus_active and not mistakes_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
@@ -420,7 +422,7 @@ func _training_show() -> void:
 	mistakes_entry.visible = choosing and not validating and not failed
 	mistakes_entry.text = texts.tr_key("mistakes-entry", {"count": own})
 	mistakes_entry.disabled = own == 0
-	mistakes_entry.tooltip_text = texts.tr_key("mistakes-none") if own == 0 else ""
+	mistakes_entry.tooltip_text = texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")
 	window.get_node("Content/ValidationChooser").visible = validating
 	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
 	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
@@ -464,9 +466,9 @@ func _training_show() -> void:
 	controls.visible = view is Dictionary
 	var text := window.get_node("Content/Scroll/Text")
 	if not view is Dictionary:
-		var intro: Array[String] = [texts.tr_key("training-intro"), texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"),
-			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")]
-		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + intro)
+		# One short line; the topic notes and the mistakes explanation sit in
+		# tooltips so the intro never needs a scroll bar (#734).
+		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + [texts.tr_key("training-intro")])
 		return
 	var settled = view["feedback"] != null
 	controls.get_node("Answer").disabled = settled
@@ -3999,6 +4001,10 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	var entry: bool = not view["opponent_to_move"] and not holding \
 		and not view["legal_actions"].is_empty() and guided == null and abstich == null
 	%DialogueEntry.visible = entry
+	# The questions sit in a folded group so the coach column keeps its message
+	# and advice in view without a scroll bar (#734).
+	%EntryFold.visible = entry
+	%EntryFold.title = texts.tr_key("coach-questions")
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
 	# The declarer's Farbspiel opening lead has the requested recommendation
 	# instead of the developer-only bot-rule dialogue (#720, #725).

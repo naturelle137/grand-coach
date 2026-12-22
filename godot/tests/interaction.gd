@@ -396,6 +396,12 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	# The centre needs no sideways scrolling (#712).
 	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	# The coach column holds its texts without a scroll bar (#734).
+	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
+	var coach_bar := coach_scroll.get_v_scroll_bar()
+	# Requested advice is long by design and may scroll; 960 × 640 above scale 1.0 is below the supported window.
+	var advice_shown: bool = table.get_node("%CoachAdvice").visible or table.get_node("%BiddingAdvice").visible
+	assert(advice_shown or (entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
 	# Seat column: one line per seat, each opponent's name whole beside the portrait.
 	var seat_rows: Control = table.get_node("%SeatRows")
 	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
@@ -602,7 +608,7 @@ func mistakes_flow(lang: String) -> void:
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
 	assert(entry.visible and entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 0}))
-	assert(text.text.contains(tr.tr_key("mistakes-none")))
+	assert(entry.tooltip_text.contains(tr.tr_key("mistakes-none")) and not text.text.contains(tr.tr_key("mistakes-none")))
 	assert(table.app.mistake_count() == 0)
 	table.queue_free()
 	await process_frame
@@ -2945,7 +2951,7 @@ func live_discard_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
 	var start: Button = entry.get_node("Discard")
-	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
+	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible, str([entry.visible, start.visible, entry.get_node("Guided").visible, entry.get_node("HandValue").visible]))
 	assert(start.text == texts.tr_key("godot-live-discard-start"))
 	start.pressed.emit()
 	var asked = JSON.parse_string(table.app.live_abstich())
@@ -4369,6 +4375,14 @@ func learning_flow(lang: String) -> void:
 	assert(table.training_active and table.app.training_view() == "")
 	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
 	assert(text.text.contains(table.texts.tr_key("training-intro")))
+	# The introduction needs no scroll bar at 1280 × 820 at 150 % (#734).
+	root.size = Vector2i(1280, 820)
+	root.content_scale_factor = 1.5
+	for frame in range(5):
+		await process_frame
+	var intro_bar: ScrollBar = table.get_node("TrainingWindow/Content/Scroll").get_v_scroll_bar()
+	assert(intro_bar.max_value <= intro_bar.page + 1, "training intro scrolls %s of %s" % [intro_bar.max_value, intro_bar.page])
+	root.content_scale_factor = 1.0
 	assert(not table.get_node("TrainingWindow/Content/Controls").visible)
 	for topic in ["Trumpf", "Voids"]:
 		table.get_node("TrainingWindow/Content/Topics/" + topic).pressed.emit()

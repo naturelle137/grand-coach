@@ -87,7 +87,13 @@ card play, in German and English (Godot 4.5.1). The seat column (#712) stacks th
 (a picture stays with its name when the row wraps) above one wrapping line per
 seat, and the centre never scrolls sideways: `check_in_viewport` asserts no
 horizontal scroll range at every size, whole opponent names and, at
-1152 × 648 and 100 %, one line per seat in German and English. Captures:
+1152 × 648 and 100 %, one line per seat in German and English. The coach column (#734)
+keeps its message and buttons without a vertical scroll bar at every listed
+size except 960 × 640 above 100 % and states that show requested advice text,
+which may scroll; the coach questions sit in a folded "Questions from the coach"
+group. The training introduction is one line (topic notes and the mistakes
+explanation are tooltips) and the counting-training window needs no scroll bar
+at 1280 × 820 at 150 %. Captures:
 1152 × 648 bidding [German](screenshots/issue-712/de-1152x648-bidding.png),
 [English](screenshots/issue-712/en-1152x648-bidding.png); 960 × 640 at 150 %
 bidding [German](screenshots/issue-712/de-960x640-150-bidding.png),

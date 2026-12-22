@@ -199,70 +199,78 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="DialogueEntry" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="EntryFold" type="FoldableContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+folded = true
 
-[node name="Guided" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Body" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold"]
 layout_mode = 2
 
-[node name="Abstich" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="DialogueEntry" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body"]
+unique_name_in_owner = true
 layout_mode = 2
 
-[node name="HandValue" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Guided" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+layout_mode = 2
+
+[node name="Abstich" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+layout_mode = 2
+
+[node name="HandValue" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="BidAdvice" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="BidAdvice" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Discard" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Discard" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Augen" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Augen" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Safety" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Safety" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="AugenTarget" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="AugenTarget" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="TrumpfRange" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="TrumpfRange" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Standing" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Standing" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="PartnerLead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="PartnerLead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="NullExposure" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="NullExposure" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="PublicReading" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="PublicReading" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="FollowSuit" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="FollowSuit" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="TrickNews" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="TrickNews" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Trumpf" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Trumpf" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
