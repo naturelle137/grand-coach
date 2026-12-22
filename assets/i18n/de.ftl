@@ -15,7 +15,7 @@ deck-french4 = Französisch, vierfarbig (Turnierbild)
 deck-french2 = Französisch, zweifarbig
 deck-german = Deutsches Blatt (Altenburger Bild)
 setting-developer = Entwickleroptionen
-setting-show-seed = Seed anzeigen
+setting-developer-description = Zeigt Forschungs- und Entwicklerdetails: Startwerte, Erzeugerversionen, Validierungswerkzeuge und die erklärenden Hinweise, was Üben beweist und was nicht. Standardmäßig aus.
 
 ## New series
 
@@ -1186,6 +1186,7 @@ godot-focus-news-note = Gefragt ist nur dieser Befund. Die Frage empfiehlt keine
 godot-focus-fresh-offer = Frische Stellung in anderer Trumpffarbe
 godot-focus-fresh-note = Freiwillig: Eine neue Stellung aus einem frischen Spiel mit einer Trumpffarbe, die diese Übung nicht benutzt hat. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 godot-focus-fresh-position = Frische Stellung (Startwert { $seed }, Erzeugerfassung { $number }). Sie zählt weder als Katalog-Begegnung noch als unbekannter geänderter Fall.
+godot-focus-fresh-position-learner = Frische Stellung.
 godot-focus-fresh-none = Es wurde keine passende frische Stellung gefunden. Das Spiel und die Katalogübung bleiben unverändert.
 godot-focus-why-news-none = Der Stich hat nichts Neues bewiesen: keine neue Fehlfarbe, und keine Trumpfspanne hat sich über den dort gespielten Trumpf hinaus verschoben.
 godot-focus-why-news-void = { $seat } hat { $class } nicht bedient: Diese Hand hat davon nichts mehr.
@@ -1748,3 +1749,10 @@ coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher }
 coach-null-recommend = Spiel { $card }; die Modellrechnung bevorzugt diese Karte.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
 coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
+training-group-Hand = Blatt und Spielwert
+training-group-Trumpf = Trumpf
+training-group-Reading = Gegner lesen
+training-group-Defence = Verteidigung und Ausspiel
+training-group-Null = Null
+training-group-Augen = Augen
+training-group-More = Weitere

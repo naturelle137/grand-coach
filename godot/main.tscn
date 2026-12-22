@@ -527,7 +527,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="ShowSeed" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
+[node name="Developer" type="CheckBox" parent="Settings/Margin/Box/SettingsScroll/SettingsItems"]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -737,7 +737,7 @@ layout_mode = 2
 [node name="ChooseTopic" type="Button" parent="TrainingWindow/Content"]
 layout_mode = 2
 
-[node name="Families" type="HFlowContainer" parent="TrainingWindow/Content"]
+[node name="Families" type="VBoxContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 
 [node name="FocusControls" type="HFlowContainer" parent="TrainingWindow/Content"]
