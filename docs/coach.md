@@ -110,6 +110,32 @@ pattern meets the threshold, the coach names no tactical cause. Only the
 player's own cards and public information can be cited; hidden cards are not
 identified as known. The trace budget is capped at 200,000 nodes per world.
 
+## Post-game review (#735)
+
+When a game is over, the coach is on and all queued reviews have finished,
+the debriefing adds the one to three own card, bidding or discard decisions
+with the largest sampled cost. Only clear gaps are candidates; they are
+ranked by expected loss in the seat's utility points (game points, a defender
+counts half), ties in game order. Each item names the chosen and better
+action, the cost, a supported reason (or says the reason is unclear) and a
+link that opens the finished game as a recording at that
+decision with its historical comment selected (D-67/D-69, no file written).
+It also shows how many reliably compared decisions had a clear gap; without
+one it says "no clear mistake", or that no reliable comparison is available
+when none completed. The review can be closed. Counts and costs are sampled
+model figures, no claim about mastery. Bidding uses the existing continuation
+model and discloses its fixed-limit assumption. Discard comparisons rank
+pair and game on shared sampled worlds; the deferred review uses at least 256
+worlds and requires an effective sample size of 20, a gap of at least 10
+points and a gap above two paired standard errors. Card and bidding comparisons
+use the clear-gap reliability rules above. Selection lives in `skat-app`
+(`PostGameReview`). Each listed item is stored once per game (recording
+fingerprint) in the learning history (format 34, `post_game`) as a labelled
+moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
+`guard-ten`, `cut`, `save-ace`, `count-points`, `lead-through`, `short-way`, `lead-into`, the `null-*` and `discard-*`
+pattern ids, `bidding-gap`, or a gap id without a supported pattern) and
+cost in tenths of a point.
+
 ## Counting aid and quiz (D-64)
 
 Two independent settings, both off by default and separate from the coach

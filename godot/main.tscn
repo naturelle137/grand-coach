@@ -187,6 +187,16 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
+[node name="PostGameDismiss" type="Button" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="PostGameLinks" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="QuizFeedback" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
