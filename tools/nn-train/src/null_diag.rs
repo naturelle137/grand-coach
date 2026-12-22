@@ -63,6 +63,8 @@ pub struct NullDiagnosis {
     pub forced_games: usize,
     /// Of them won.
     pub forced_won: usize,
+    /// Forced-Null games the learner played greedily (most probable card).
+    pub greedy_won: usize,
     /// Learner's mean Seeger-Fabian points as the forced Null declarer.
     pub forced_points: f64,
     /// Forced-Null games Classic Strong played.
@@ -102,6 +104,7 @@ fn finish(
     mut game: Game,
     seat: Seat,
     model: Option<&NeuralModel>,
+    greedy: bool,
     rng: &mut SplitMix,
     seed: u64,
 ) -> io::Result<(bool, f64)> {
@@ -112,6 +115,21 @@ fn finish(
     while let Some(s) = game.current_seat() {
         let view = game.view(s);
         let action = match model {
+            Some(m) if s == seat && greedy => {
+                let indices: Vec<usize> = view
+                    .legal_actions
+                    .iter()
+                    .filter_map(|&a| skat_nn::action_index(a))
+                    .collect();
+                let probs =
+                    skat_nn::masked_softmax(&m.forward_all(m.features(&view)).logits, &indices)
+                        .ok_or_else(|| io::Error::other("non-finite policy"))?;
+                let best = probs
+                    .iter()
+                    .enumerate()
+                    .fold(0, |b, (i, &p)| if p > probs[b] { i } else { b });
+                view.legal_actions[best]
+            }
             Some(m) if s == seat => whole_step(&view, m, None, false, rng.unit())?.action,
             _ => {
                 strong
@@ -251,7 +269,7 @@ pub fn diagnose(
         let mut free = game.clone();
         free.apply(step.action)
             .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
-        let (won, points) = finish(free, seat, Some(model), &mut rng, mix(key, 3))?;
+        let (won, points) = finish(free, seat, Some(model), false, &mut rng, mix(key, 3))?;
         out.free_won += usize::from(won);
         out.free_points += points;
         // Forced plain Null, played by the learner and by Strong.
@@ -266,11 +284,27 @@ pub fn diagnose(
         forced
             .apply(null)
             .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
-        let (won, points) = finish(forced.clone(), seat, Some(model), &mut rng, mix(key, 4))?;
+        let (won, points) = finish(
+            forced.clone(),
+            seat,
+            Some(model),
+            false,
+            &mut rng,
+            mix(key, 4),
+        )?;
         out.forced_games += 1;
         out.forced_won += usize::from(won);
         out.forced_points += points;
-        let (won, points) = finish(forced, seat, None, &mut rng, mix(key, 5))?;
+        let (won, _) = finish(
+            forced.clone(),
+            seat,
+            Some(model),
+            true,
+            &mut rng,
+            mix(key, 4),
+        )?;
+        out.greedy_won += usize::from(won);
+        let (won, points) = finish(forced, seat, None, false, &mut rng, mix(key, 5))?;
         out.strong_games += 1;
         out.strong_won += usize::from(won);
         out.strong_points += points;
