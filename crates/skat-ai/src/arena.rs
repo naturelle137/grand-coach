@@ -110,6 +110,11 @@ pub struct Tally {
     pub kontra_faced: u32,
     /// Declarer games in which this seat answered Kontra with Re.
     pub re_said: u32,
+    /// Declarer games won by this seat after a defender said Kontra.
+    pub kontra_declarer_won: u32,
+    /// Sum of the absolute Seeger-Fabian points of this seat's declarer
+    /// games with Kontra (the size of the swing, win or loss).
+    pub kontra_declarer_swing: i64,
 }
 
 impl Tally {
@@ -143,6 +148,10 @@ impl Tally {
             self.declarer_points += points;
             self.kontra_faced += u32::from(game.kontra_by().is_some());
             self.re_said += u32::from(game.kontra() == KontraLevel::Re);
+            if game.kontra_by().is_some() {
+                self.kontra_declarer_won += u32::from(result.won);
+                self.kontra_declarer_swing += points.abs();
+            }
         } else {
             self.kontra_said += u32::from(game.kontra_by() == Some(seat));
             self.defender_games += 1;
@@ -152,7 +161,7 @@ impl Tally {
     }
 
     /// Number of values in [`Tally::to_fields`].
-    pub const FIELDS: usize = 24;
+    pub const FIELDS: usize = 26;
 
     /// Every counter in declaration order (the contract bins in place), for
     /// lossless storage of partial results; see [`Tally::from_fields`].
@@ -183,7 +192,11 @@ impl Tally {
         let all = head
             .into_iter()
             .chain(self.contracts.map(i64::from))
-            .chain(tail.map(i64::from));
+            .chain(tail.map(i64::from))
+            .chain([
+                i64::from(self.kontra_declarer_won),
+                self.kontra_declarer_swing,
+            ]);
         for (slot, value) in out.iter_mut().zip(all) {
             *slot = value;
         }
@@ -217,6 +230,8 @@ impl Tally {
             kontra_said: u(21)?,
             kontra_faced: u(22)?,
             re_said: u(23)?,
+            kontra_declarer_won: u(24)?,
+            kontra_declarer_swing: f[25],
         })
     }
 
@@ -243,6 +258,8 @@ impl Tally {
         self.kontra_said += other.kontra_said;
         self.kontra_faced += other.kontra_faced;
         self.re_said += other.re_said;
+        self.kontra_declarer_won += other.kontra_declarer_won;
+        self.kontra_declarer_swing += other.kontra_declarer_swing;
     }
 
     /// Reizen actions: denominator for bid, hold and pass action rates.
@@ -567,6 +584,20 @@ mod tests {
                     (t.kontra_said, t.kontra_faced, t.re_said),
                     (said, faced, re)
                 );
+                let result = game.result().unwrap();
+                let (won, swing) = if seat == declarer {
+                    (
+                        u32::from(result.won),
+                        i64::from(result.seeger_fabian()[seat.index()]).abs(),
+                    )
+                } else {
+                    (0, 0)
+                };
+                assert_eq!(
+                    (t.kontra_declarer_won, t.kontra_declarer_swing),
+                    (won, swing)
+                );
+                assert!(seat != declarer || swing > 0);
             }
         }
     }

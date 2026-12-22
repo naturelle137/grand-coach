@@ -21,7 +21,8 @@
 //! `calibrate`, e.g. `nn:PATH@strong`, `hybrid:PATH`, `s6t4`);
 //! the Classic levels `rookie easy medium strong goldfish` always play (drop
 //! them with `--no-classic`);
-//! `--model PATH` adds `neural=nn:PATH@strong`, `neural-strong=nn-strong:PATH`
+//! `--only-pair A,B` (repeatable) restricts the run to those pairs (a rerun
+//! of a few pairs into its own `--run`); `--model PATH` adds `neural=nn:PATH@strong`, `neural-strong=nn-strong:PATH`
 //! and `hybrid=hybrid:PATH`; `--deals N` (pairs of non-search engines, also
 //! required to run), `--search-deals M` (pairs with a search engine, default
 //! N), `--pair-deals A,B=K` (per pair, repeatable); `--chunk K` deals per
@@ -56,6 +57,7 @@ fn main() {
     let (mut deals, mut search_deals, mut pilot_deals) = (None::<usize>, None::<usize>, 4usize);
     let (mut chunk, mut threads, mut limit) = (10usize, 4usize, 300u64);
     let (mut specs, mut overrides) = (Vec::<String>::new(), Vec::new());
+    let mut only_pairs = Vec::<(String, String)>::new();
     let (mut no_pilot, mut no_classic, mut max_chunks) = (false, false, None::<usize>);
     let mut i = 0;
     while i < args.len() {
@@ -103,6 +105,12 @@ fn main() {
                     .unwrap_or_else(|_| fail("--pair-deals: number expected"));
                 overrides.push((a.to_string(), b.to_string(), n));
             }
+            "--only-pair" => {
+                let (a, b) = value
+                    .split_once(',')
+                    .unwrap_or_else(|| fail("--only-pair A,B"));
+                only_pairs.push((a.to_string(), b.to_string()));
+            }
             "--chunk" => chunk = num().max(1),
             "--threads" => threads = num().max(1),
             "--limit-secs" => limit = num() as u64,
@@ -130,6 +138,11 @@ fn main() {
             fail(&format!("duplicate engine name {n}"));
         }
     }
+    for (a, b) in &only_pairs {
+        if !names.contains(&a.as_str()) || !names.contains(&b.as_str()) {
+            fail(&format!("--only-pair names an unknown engine: {a},{b}"));
+        }
+    }
     for (a, b, _) in &overrides {
         if !names.contains(&a.as_str()) || !names.contains(&b.as_str()) {
             fail(&format!("--pair-deals names an unknown engine: {a},{b}"));
@@ -148,6 +161,7 @@ fn main() {
         overrides,
         chunk,
         threads,
+        only_pairs,
         limit: (limit > 0).then(|| Duration::from_secs(limit)),
     };
     let out = out.unwrap_or_else(|| PathBuf::from(format!("../grand-coach-data/ladder/{run}")));

@@ -32,6 +32,7 @@ fn plan(engines: &[&str], threads: usize) -> Plan {
         overrides: vec![("easy".into(), "easyb".into(), 2)],
         chunk: 1,
         threads,
+        only_pairs: vec![],
         limit: None,
     }
 }
@@ -110,6 +111,15 @@ fn timeouts_are_counted_not_dropped() {
     assert_eq!(json["timeouts"], 3);
     assert!(json["ranking"].as_array().unwrap().is_empty());
     assert!(md.contains("| 3 / 3 | 3 |"));
+    // each is listed with its seed
+    let listed = json["timed_out_deals"].as_array().unwrap();
+    assert_eq!(listed.len(), 3);
+    assert!(
+        listed
+            .iter()
+            .all(|t| t["pair"] == "rookie--easy" && t["seed"].is_u64())
+    );
+    assert!(md.contains("| Pair | Deal | Seed |"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -119,4 +129,50 @@ fn search_engines_use_the_reduced_deals() {
     assert_eq!(p.pair_deals(0, 1), 2);
     let q = plan(&["easy", "easyb=easy"], 1);
     assert_eq!(q.pair_deals(0, 1), 2);
+}
+
+#[test]
+fn kontra_re_row_of_a_constructed_tally() {
+    let t = skat_ai::arena::Tally {
+        defender_games: 40,
+        kontra_said: 10,
+        kontra_faced: 8,
+        kontra_declarer_won: 6,
+        kontra_declarer_swing: 640,
+        re_said: 2,
+        ..Default::default()
+    };
+    let row = ladder_core::kontra_row("x", &t);
+    assert_eq!(row["kontra_said"], 10);
+    assert_eq!(row["kontra_rate_per_defender_game"], 0.25);
+    assert_eq!(row["declarer_win_rate_after_kontra"], 0.75);
+    assert_eq!(row["re_rate"], 0.25);
+    assert_eq!(row["mean_swing_with_kontra"], 80.0);
+    let none = ladder_core::kontra_row("y", &skat_ai::arena::Tally::default());
+    assert!(none["re_rate"].is_null() && none["mean_swing_with_kontra"].is_null());
+}
+
+#[test]
+fn report_has_a_kontra_and_re_table_per_engine() {
+    let d = dir("kontra");
+    let p = plan(&["rookie", "easy"], 2);
+    ladder_core::init_run(&p, &d).unwrap();
+    ladder_core::run(&p, &d, None, false);
+    let (md, json) = ladder_core::report(&p, &d);
+    assert!(md.contains("## Kontra and Re"));
+    let rows = json["kontra_re"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .all(|r| r["kontra_said"].is_u64() && r.get("re_rate").is_some())
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn only_pair_restricts_the_ladder() {
+    let mut p = plan(&["rookie", "easy", "easyb=easy"], 1);
+    assert_eq!(p.pairs().len(), 3);
+    p.only_pairs = vec![("easyb".into(), "rookie".into())];
+    assert_eq!(p.pairs(), vec![(0, 2)]);
 }

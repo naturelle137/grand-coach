@@ -1636,6 +1636,9 @@ coach-lead-undecided = Die Analyse kann diese Karten nicht verlässlich ordnen. 
 coach-lead-through = Plan: { $suit } durchspielen. Der Alleinspieler sitzt direkt hinter dir und muss vor deinem Partner bedienen.
 coach-lead-to-partner = Plan: { $suit } zum Partner spielen. Dein Partner spielt direkt nach dir, der Alleinspieler zuletzt.
 coach-lead-partner-sure = Dein Partner nimmt den Stich in jeder möglichen Verteilung der verdeckten Karten.
+coach-lead-top-unseen = Dein Partner kann hinter dem Alleinspieler mit { $top } übernehmen, falls er sie hat; sie ist noch nicht gefallen.
+coach-lead-top-unseen-short = Dein Partner kann direkt nach dir mit { $top } übernehmen, falls er sie hat; sie ist noch nicht gefallen.
+coach-lead-fork = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen, und der Alleinspieler spielt direkt hinter dir.
 coach-play-feed = Plan: schmieren. Dein Partner liegt mit { $table } vorn; { $card } bringt die meisten Augen, ohne ihn zu überstechen.
 coach-play-feed-sure = Du spielst zuletzt: der Stich gehört deinem Partner.
 coach-play-feed-open = Es spielt noch jemand nach dir; { $table } kann noch überstochen werden.
@@ -1724,6 +1727,9 @@ coach-card-cut = In vielen Modellverläufen stichst du damit die Fehlfarbe.
 coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $card } erhalten.
 coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
 coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
+coach-card-lead-through = Spiel { $card } durch den Alleinspieler (langer Weg): Er spielt in der Mitte, dein Partner dahinter kann mit { $top } übernehmen, falls er sie hat. In vielen Modellverläufen nimmt dein Partner den Stich.
+coach-card-short-way = Spiel { $card } auf dem kurzen Weg zum Partner: Er spielt direkt nach dir und kann mit { $top } übernehmen, falls er sie hat, der Alleinspieler spielt zuletzt. In vielen Modellverläufen nimmt dein Partner den Stich.
+coach-card-lead-into = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen und der Alleinspieler spielt direkt hinter deiner { $card }. In vielen Modellverläufen nimmt er den Stich.
 
 ## Table header, seat roles and card state (#726)
 

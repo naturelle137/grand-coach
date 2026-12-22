@@ -92,7 +92,14 @@ is conditional, not a forecast of the actual deal.
 For a clear gap, a separately bounded search traces both cards in each sampled
 world. It compares the first trick with a different winner or Augen and checks
 patterns for drawing or saving Trumpf, feeding the partner, guarding a ten,
-cutting or saving a side ace, and reaching 61 or 90. Null and Null Ouvert
+cutting or saving a side ace, and reaching 61 or 90. For a defender's lead
+three seat-position patterns (#759) fire only if the first trick diverges and
+the alternative gains for the defenders: *lead through* the declarer (he plays
+second, the partner wins behind him, "langer Weg"), the *short way* to a partner
+playing directly behind, and *lead into the fork* (the chosen suit's Ass and
+Zehn are both unseen, the declarer plays directly behind and wins with one of
+them in the world). They name the lead and the highest unseen card of its suit,
+or the unseen Ass and Zehn, never where those cards lie. Null and Null Ouvert
 also check staying under a public card, keeping a low guard, shedding a high
 card, playing under a partner and leading a provably short suit. A pattern needs 75% of
 the total evidence weight; sampled results additionally need at least 20
@@ -376,7 +383,10 @@ The coach level must not be off. Null is not covered.
   (no card of its suit outside the hand beats it; another player void in the
   suit can still trump it); defender leads *through* the declarer (declarer
   sits directly behind) or *toward the partner* (partner directly behind, with
-  "takes it in every distribution" only if `partner_takes` is `Certain`);
+  "takes it in every distribution" only if `partner_takes` is `Certain`); both
+  cite the highest unseen card of the suit (`top_unseen`, "if they hold it") and
+  a lead through the declarer also warns of a side suit whose Ass and Zehn are
+  both unseen (`fork`, "nicht in die Gabel", #759);
   *feed the partner* (partner's card currently wins, the card is the most
   valuable one that does not overtake; sure only when playing last); *take the
   trick cheaply* (cheapest legal card beating the table card; sure only when

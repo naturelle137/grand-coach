@@ -534,6 +534,21 @@ seat-game at the end), as expected this early. No strength claim.
 The smoke run only shows that the loop runs, logs and resumes; it makes no
 strength claim. Long runs and the strength ladder follow in #716 and #717.
 
+**Null diagnosis.** `nn-train null-diagnose MODEL --deals 200 --seed 753
+--max-risks 1` samples low hands with at most one unsafe suit. It forces the
+learner to win bidding, lets it choose Hand and discard, and compares its
+sampled declaration with a forced Null against Strong defenders. It also
+plays that forced Null with Strong as declarer. The report includes the
+number of suitable deals actually found; this is a targeted diagnostic, not
+an estimate of contract frequency in ordinary play.
+
+For a copied `whole-run-02` iteration 269 model, all 200 deals reached the
+declaration: the learner chose Null once (no Ouvert), with mean Null policy
+mass 0.0041 versus 0.4087 for the sampled choice. Forced Null won 56/200;
+Strong won 101/200 from the same prepared hands. These measurements expose
+both declaration collapse and weak Null play, but do not establish a single
+cause or a fix. The acceptance of #753 remains open.
+
 ## Target measurement record
 
 Use the exact release archive and its extracted installation on the machine

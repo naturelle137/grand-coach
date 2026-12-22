@@ -41,6 +41,33 @@ pub enum Reason {
         /// Maximum possible cards in that suit in the declarer's hand.
         count: u8,
     },
+    /// A defender's lead goes through the declarer (second to play) to the
+    /// partner behind him ("langer Weg"). Both cards are of the permitted
+    /// view: the lead and the highest card of its suit still unseen.
+    LeadThrough {
+        /// The recommended lead.
+        card: Card,
+        /// Highest card of that suit neither in the own hand nor played.
+        top: Card,
+    },
+    /// A defender's lead gives the partner the trick directly behind him
+    /// ("kurzer Weg"): the declarer plays last.
+    ShortWay {
+        /// The recommended lead.
+        card: Card,
+        /// Highest card of that suit neither in the own hand nor played.
+        top: Card,
+    },
+    /// The chosen defender lead goes into the declarer's fork: Ass and Zehn
+    /// of the suit are unseen and the declarer plays directly behind.
+    LeadInto {
+        /// The lead that was played.
+        card: Card,
+        /// The unseen Ass of its suit.
+        ass: Card,
+        /// The unseen Zehn of its suit.
+        ten: Card,
+    },
     /// A Trumpf play gains the divergent trick.
     DrawTrump,
     /// Keeping a Trumpf instead gains the divergent trick.
@@ -116,6 +143,110 @@ pub struct PatternInput<'a> {
     pub chosen_line: &'a [CompletedTrick],
     /// Alternative hypothetical continuation.
     pub alternative_line: &'a [CompletedTrick],
+}
+
+/// The first differing trick when the alternative gains for the deciding side.
+fn improving_trick<'a>(
+    p: &'a PatternInput<'_>,
+) -> Option<(usize, &'a CompletedTrick, &'a CompletedTrick)> {
+    let ours = |winner: Seat| (winner == p.declarer) == (p.seat == p.declarer);
+    let gain = |t: &CompletedTrick| {
+        if ours(t.winner) {
+            i16::from(t.augen())
+        } else {
+            0
+        }
+    };
+    let (index, chosen, alternative) = p
+        .chosen_line
+        .iter()
+        .zip(p.alternative_line)
+        .enumerate()
+        .find(|(_, (a, b))| a.winner != b.winner || a.augen() != b.augen())
+        .map(|(i, (a, b))| (i, a, b))?;
+    (gain(alternative) > gain(chosen)
+        && p.alternative_line.iter().map(&gain).sum::<i16>()
+            > p.chosen_line.iter().map(&gain).sum::<i16>())
+    .then_some((index, chosen, alternative))
+}
+
+/// Highest of `unseen` in the follow class of `card`, by the game's order.
+pub(crate) fn top_unseen(game: GameType, card: Card, unseen: CardSet) -> Option<Card> {
+    let class = game.follow(card);
+    let led = card;
+    unseen
+        .into_iter()
+        .filter(|&c| game.follow(c) == class)
+        .fold(None, |best: Option<Card>, c| match best {
+            Some(b) if !game.beats(c, b, led) => Some(b),
+            _ => Some(c),
+        })
+}
+
+/// Seat-position patterns of a defender's lead (#759): through the declarer,
+/// the short way to the partner, into the declarer's fork. `unseen` holds the
+/// cards neither in the own hand nor played; only those and the own cards are
+/// ever named. The reason fires only if the paired lines diverge in the first
+/// trick and the alternative gains for the defenders.
+pub fn detect_lead_position(p: &PatternInput<'_>, unseen: CardSet) -> Option<Reason> {
+    if p.chosen == p.alternative
+        || !p.own.contains(p.chosen)
+        || !p.own.contains(p.alternative)
+        || p.game == GameType::Null
+        || p.seat == p.declarer
+        || p.led.is_some()
+    {
+        return None;
+    }
+    let (index, chosen, alternative) = improving_trick(p)?;
+    if index != 0 {
+        return None;
+    }
+    let partner = Seat::ALL
+        .into_iter()
+        .find(|&s| s != p.seat && s != p.declarer)?;
+    let declarer_second = Seat::from_index(p.seat.index() + 1) == p.declarer;
+    if !p.game.is_trump(p.chosen)
+        && declarer_second
+        && chosen.winner == p.declarer
+        && alternative.winner != p.declarer
+    {
+        let suit = p.game.follow(p.chosen);
+        let ass = Card::new(p.chosen.suit(), Rank::Ass);
+        let ten = Card::new(p.chosen.suit(), Rank::Zehn);
+        let side = |c: Card| !p.game.is_trump(c) && p.game.follow(c) == suit;
+        if side(ass)
+            && side(ten)
+            && unseen.contains(ass)
+            && unseen.contains(ten)
+            && chosen
+                .cards
+                .iter()
+                .enumerate()
+                .any(|(i, &c)| chosen.seat_of(i) == p.declarer && (c == ass || c == ten))
+        {
+            return Some(Reason::LeadInto {
+                card: p.chosen,
+                ass,
+                ten,
+            });
+        }
+    }
+    if p.game.is_trump(p.alternative) || alternative.winner != partner || chosen.winner == partner {
+        return None;
+    }
+    let top = top_unseen(p.game, p.alternative, unseen)?;
+    Some(if declarer_second {
+        Reason::LeadThrough {
+            card: p.alternative,
+            top,
+        }
+    } else {
+        Reason::ShortWay {
+            card: p.alternative,
+            top,
+        }
+    })
 }
 
 /// Returns a checkable pattern when the alternative gains the first differing
@@ -488,10 +619,11 @@ pub fn sampled_divergences(
             .flat_map(|t| t.cards)
             .chain(view.current_trick.cards.iter().flatten().copied())
             .collect();
+        let unseen = CardSet::ALL - view.hand - public_cards;
         let declarer_possible = view.declarer_cards.unwrap_or_else(|| {
             CardSet::ALL - view.hand - public_cards - view.own_skat.unwrap_or(CardSet::EMPTY)
         });
-        let pattern = detect_pattern(&PatternInput {
+        let input = PatternInput {
             game: contract.game,
             seat: view.seat,
             declarer,
@@ -503,8 +635,9 @@ pub fn sampled_divergences(
             known_points,
             chosen_line: &chosen_line,
             alternative_line: &alternative_line,
-        })
-        .filter(|reason| {
+        };
+        let pattern = detect_lead_position(&input, unseen).or_else(|| detect_pattern(&input));
+        let pattern = pattern.filter(|reason| {
             // In a Hand game the declarer does not know the Skat points;
             // an exact "points still needed" statement would be misleading.
             !matches!(reason, Reason::CountPoints { .. })

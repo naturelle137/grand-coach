@@ -3478,8 +3478,14 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-discarded", {"cards": _card_list(r["discarded_trumpf"])}))
 	elif plan == "LeadThrough":
 		lines.append(texts.tr_key("coach-lead-through", {"suit": suit_of}))
+		if r.get("top_unseen") != null:
+			lines.append(texts.tr_key("coach-lead-top-unseen", {"top": _card(int(r["top_unseen"]))}))
+		if r.get("fork") != null:
+			lines.append(texts.tr_key("coach-lead-fork", {"ass": _card(int(r["fork"][0])), "ten": _card(int(r["fork"][1]))}))
 	elif plan == "LeadToPartner":
 		lines.append(texts.tr_key("coach-lead-to-partner", {"suit": suit_of}))
+		if r.get("top_unseen") != null:
+			lines.append(texts.tr_key("coach-lead-top-unseen-short", {"top": _card(int(r["top_unseen"]))}))
 		if r["sure"]:
 			lines.append(texts.tr_key("coach-lead-partner-sure"))
 	elif plan == "FeedPartner":
@@ -3810,6 +3816,15 @@ func _card_reason(reason: Variant) -> String:
 			detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
 		elif reason.has("SaveAce"):
 			detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+		elif reason.has("LeadThrough"):
+			detail = texts.tr_key("coach-card-lead-through", {"card": _card(int(reason["LeadThrough"]["card"])),
+				"top": _card(int(reason["LeadThrough"]["top"]))})
+		elif reason.has("ShortWay"):
+			detail = texts.tr_key("coach-card-short-way", {"card": _card(int(reason["ShortWay"]["card"])),
+				"top": _card(int(reason["ShortWay"]["top"]))})
+		elif reason.has("LeadInto"):
+			detail = texts.tr_key("coach-card-lead-into", {"card": _card(int(reason["LeadInto"]["card"])),
+				"ass": _card(int(reason["LeadInto"]["ass"])), "ten": _card(int(reason["LeadInto"]["ten"]))})
 		elif reason.has("CountPoints"):
 			detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
 				"needed": int(reason["CountPoints"]["needed"])})
