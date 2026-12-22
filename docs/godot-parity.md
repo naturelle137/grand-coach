@@ -88,6 +88,29 @@ bidding [German](screenshots/issue-712/de-960x640-150-bidding.png),
 [German](screenshots/issue-712/de-960x640-150-play.png),
 [English](screenshots/issue-712/en-960x640-150-play.png).
 
+Contract header, seat roles and legal-card play (#726): a header above the
+centre shows, during play, the game with its Hand/Ouvert/Schneider/Schwarz
+announcements, the declarer, the bid and "Stich n/10"; during bidding the
+current bid and who holds or says it. Each seat row names the role
+(Alleinspieler/Gegenspieler) and shows one card back per remaining card of an
+opponent, faces with an open display, God Mode or an Ouvert declarer. Own cards
+are played by selecting them (click, Space or Enter): legal cards carry a frame,
+illegal ones are dimmed and disabled, and the accessibility name keeps the
+state ("spielbar"/"nicht spielbar"). The former card text list (`Table`) and the
+text buttons for playing cards are gone. `interaction.gd` `check_header` and
+`check_legal` (called from `check_table_info`) assert header, roles, backs,
+frame, dimming and accessibility names for every state of the seeded series in
+German and English; `layout_flow` keeps the no-scrolling sizes. Captures (Xvfb,
+llvmpipe, checked by eye): card play at 1600 × 1000
+[German](screenshots/issue-726/de-1600x1000-100-spiel.png),
+[English](screenshots/issue-726/en-1600x1000-100-spiel.png); bidding
+[German](screenshots/issue-726/de-1600x1000-100-reizen.png),
+[English](screenshots/issue-726/en-1600x1000-100-reizen.png); 1280 × 820 at
+150 % [German](screenshots/issue-726/de-1280x820-150-spiel.png),
+[English](screenshots/issue-726/en-1280x820-150-spiel.png); 960 × 640
+[German](screenshots/issue-726/de-960x640-100-spiel.png),
+[English](screenshots/issue-726/en-960x640-100-spiel.png).
+
 Rendered captures (Xvfb, llvmpipe, checked by eye):
 1600 × 1000 [German](screenshots/issue-705/de-1600x1000.png),
 [English](screenshots/issue-705/en-1600x1000.png); 960 × 640

@@ -1725,6 +1725,16 @@ coach-card-guard = In many model lines it keeps the guard for your { $card }.
 coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
 coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.
 
+## Table header, seat roles and card state (#726)
+
+header-no-bid = No bid yet
+header-trick = Trick { $number }/10
+role-declarer = Declarer
+role-defender = Defender
+card-legal = playable
+card-illegal = not playable
+
+
 mistakes-entry = My mistakes ({ $count })
 mistakes-none = No own positions yet. After a game with the coach on and a finished debriefing, cards for which a better card was found appear here.
 mistakes-intro = My mistakes: replay positions from your own games where the debriefing found a better card than the one you played. You are asked for a card first; the better card and the reason follow.
