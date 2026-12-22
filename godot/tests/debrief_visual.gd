@@ -35,7 +35,8 @@ func run() -> void:
 		if view["coach"]["debriefing"] is Dictionary and view["coach"]["debriefing"].has("Ready"):
 			break
 	assert(view["coach"]["debriefing"].has("Ready"), "card reviews did not finish")
-	assert(not view["coach"].get("card_reviews", []).is_empty(), "no real card review reached")
+	assert(view["coach"].get("post_game") is Dictionary, "no post-game review reached")
+	assert(int(view["coach"]["post_game"]["analysed"]) > 0, "no card decision compared")
 	# The comparison below is synthetic, so the visual result is deterministic;
 	# it is displayed over the actual finished game and its real containers.
 	table.set_process(false)
@@ -48,7 +49,9 @@ func run() -> void:
 			var context := {"tricks": [], "action": {"Play": 0}, "bid": 18, "hand_game": false}
 			view["coach"]["last_move"] = null
 			view["coach"]["debriefing"] = {"Ready": []}
-			view["coach"]["card_reviews"] = [{"context": context, "result": {"Better": {"card": 4, "reason": "DrawTrump"}}}]
+			view["coach"]["post_game"] = {"analysed": 9, "clear": 3, "items": [
+				{"actions": 11, "context": context, "better": 4, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.3},
+				{"actions": 17, "context": context, "better": 5, "reason": null, "detector": "card-gap", "cost": 14.1}]}
 			table._show_coach_text(view)
 			await process_frame
 			await process_frame
@@ -56,6 +59,8 @@ func run() -> void:
 			var column: ScrollContainer = table.get_node("%CoachColumn")
 			assert(note.visible and note.text.contains(table._card(0)) and note.text.contains(table._card(4)))
 			assert(note.text.contains(table.texts.tr_key("coach-card-draw")))
+			var links: Node = table.get_node("%PostGameLinks")
+			assert(links.visible and links.get_child_count() == 2 and links.get_child(0).size.x <= column.size.x + 1.0)
 			assert(not note.text.contains(table.texts.tr_key("coach-debriefing-none")))
 			assert(note.size.x <= column.size.x + 1.0, "card review overflows coach column")
 			assert(note.get_theme_font_size("font_size") >= 14, "card review font too small")
@@ -65,6 +70,21 @@ func run() -> void:
 			if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
 				var path := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("%s-%dx%d.png" % [lang, size.x, size.y])
 				assert(root.get_texture().get_image().save_png(path) == OK)
+	# Rendering is not needed after this: the exclusive recording window
+	# stops frame_post_draw, so the link is exercised last.
+	# The link: the finished game opens as a recording at an own decision.
+	assert(table.app.open_current_recording(0) == "")
+	var decisions: Array = JSON.parse_string(table.app.replay_coach())["coach"]["decisions"]
+	assert(not decisions.is_empty(), "the finished game has own decisions")
+	var prefix := int(decisions[decisions.size() / 2]["prefix"])
+	table._post_game_open(prefix)
+	await process_frame
+	await process_frame
+	assert(table.get_node("Replay").visible, "recording window opened")
+	var opened: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
+	assert(table.replay_active and table.replay_index == prefix)
+	assert(opened["selected"] != null and int(decisions[int(opened["selected"])]["prefix"]) == prefix, "link selects its decision")
+	table._replay_close()
 	table.queue_free()
 	await process_frame
 	print("Card debrief visual: real finished game, German and English at 1152x648 and 960x640")

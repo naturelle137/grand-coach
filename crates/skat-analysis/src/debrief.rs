@@ -44,6 +44,22 @@ pub enum Reason {
     },
 }
 
+impl Reason {
+    /// Stable id of the detector that found this pattern; stored with a
+    /// post-game moment in the learning history (#735).
+    pub const fn detector_id(&self) -> &'static str {
+        match self {
+            Reason::DrawTrump => "draw-trump",
+            Reason::SaveTrump => "save-trump",
+            Reason::FeedPartner => "feed-partner",
+            Reason::GuardTen { .. } => "guard-ten",
+            Reason::Cut => "cut",
+            Reason::SaveAce { .. } => "save-ace",
+            Reason::CountPoints { .. } => "count-points",
+        }
+    }
+}
+
 /// Inputs to the tactical pattern detector. The continuations are sampled
 /// worlds, not observations; use their frequency and uncertainty before
 /// presenting any reason. `own` and both alternatives come from the frozen

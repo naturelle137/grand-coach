@@ -3048,12 +3048,13 @@ func _show_coach_text(view: Dictionary) -> void:
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
 			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
-	var card_reviews: Array = coach.get("card_reviews", [])
+	var post_game = coach.get("post_game")
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
-	if not card_reviews.is_empty():
+	if post_game is Dictionary and not post_game["items"].is_empty():
 		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
-	note_lines.append_array(_card_review_lines(card_reviews))
+	note_lines.append_array(_post_game_lines(post_game))
+	_post_game_links(post_game)
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
@@ -3398,47 +3399,82 @@ func _debriefing_lines(debriefing: Variant) -> Array[String]:
 		lines.append("• %s: %s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)])
 	return lines
 
-# Comparisons use only the historical permitted view. Reasons describe
-# patterns in hypothetical lines, never the actual hidden hands.
-func _card_review_lines(reviews: Array) -> Array[String]:
+# Post-game review (#735): the costliest clear card gaps, ranked by the
+# session. Reasons describe patterns in hypothetical lines, never the hidden
+# hands; counts and costs are sampled model figures, no claim about mastery.
+func _post_game_lines(post_game: Variant) -> Array[String]:
 	var lines: Array[String] = []
-	# Prioritize actionable comparisons; limit the text to three decisions.
-	var ordered: Array = []
-	for entry in reviews:
-		if entry["result"] is Dictionary:
-			ordered.append(entry)
-	for entry in reviews:
-		if entry["result"] is String:
-			ordered.append(entry)
-	for entry in ordered.slice(0, 3):
-		var context: Dictionary = entry["context"]
-		var result = entry["result"]
-		var trick := int(context["tricks"].size()) + 1
+	if not post_game is Dictionary:
+		return lines
+	var items: Array = post_game["items"]
+	if items.is_empty():
+		if int(post_game["analysed"]) > 0:
+			lines.append(texts.tr_key("coach-post-game-none", {"analysed": int(post_game["analysed"])}))
+		return lines
+	lines.append(texts.tr_key("coach-post-game-title", {"shown": items.size(), "clear": int(post_game["clear"]), "analysed": int(post_game["analysed"])}))
+	var rank := 0
+	for item in items:
+		rank += 1
+		var context: Dictionary = item["context"]
 		var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
-		if result is String:
-			lines.append(texts.tr_key("coach-card-unclear", {"trick": trick, "chosen": chosen}))
-			continue
-		if not result is Dictionary or not result.has("Better"):
-			continue
-		var better: Dictionary = result["Better"]
-		var reason = better["reason"]
-		var detail := texts.tr_key("coach-card-reason-unknown")
-		if reason is String:
-			var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
-				"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
-			if keys.has(reason):
-				detail = texts.tr_key(keys[reason])
-		elif reason is Dictionary:
-			if reason.has("GuardTen"):
-				detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
-			elif reason.has("SaveAce"):
-				detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
-			elif reason.has("CountPoints"):
-				detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
-					"needed": int(reason["CountPoints"]["needed"])})
-		lines.append(texts.tr_key("coach-card-better", {"trick": trick, "chosen": chosen,
-			"best": _card(int(better["card"])), "reason": detail}))
+		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
+			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"])}))
 	return lines
+
+func _post_game_trick(item: Dictionary) -> int:
+	return int(item["context"]["tricks"].size()) + 1
+
+func _card_reason(reason: Variant) -> String:
+	if reason is String:
+		var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
+			"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
+		if keys.has(reason):
+			return texts.tr_key(keys[reason])
+	elif reason is Dictionary:
+		if reason.has("GuardTen"):
+			return texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+		if reason.has("SaveAce"):
+			return texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+		if reason.has("CountPoints"):
+			return texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+				"needed": int(reason["CountPoints"]["needed"])})
+	return texts.tr_key("coach-card-reason-unknown")
+
+# One link per listed decision: opens the finished game's recording at it.
+func _post_game_links(post_game: Variant) -> void:
+	var box := %PostGameLinks
+	var items: Array = post_game["items"] if post_game is Dictionary else []
+	var key := texts.language
+	for item in items:
+		key += "|%d" % int(item["actions"])
+	if box.has_meta("key") and box.get_meta("key") == key:
+		return
+	box.set_meta("key", key)
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	var rank := 0
+	for item in items:
+		rank += 1
+		var link := Button.new()
+		link.name = "PostGameLink%d" % rank
+		link.text = texts.tr_key("coach-post-game-link", {"rank": rank, "trick": _post_game_trick(item)})
+		link.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		link.pressed.connect(_post_game_open.bind(int(item["actions"])))
+		box.add_child(link)
+	box.visible = box.get_child_count() > 0
+
+func _post_game_open(actions: int) -> void:
+	var error: String = app.open_current_recording(actions)
+	if error != "":
+		$RecordingError.dialog_text = texts.tr_key("record-error-io")
+		$RecordingError.popup_centered.call_deferred()
+		return
+	replay_active = true
+	replay_index = actions
+	_replay_show()
+	_replay_coach_show()
+	$Replay.popup_centered.call_deferred()
 
 # The model's judgement of the chosen option, unrated when there is none.
 func _chosen_line(review: Dictionary) -> String:

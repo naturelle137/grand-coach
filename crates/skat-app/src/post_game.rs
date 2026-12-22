@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+//! The post-game teacher review (#735): after a completed game the one to
+//! three own card decisions with the largest sampled cost, each with the
+//! better card and the detector reason of the card debrief (#724). Nothing is
+//! analysed here; the items come from the card comparisons the live coach
+//! already finished. Counts and costs describe those sampled comparisons;
+//! they say nothing about mastery.
+
+use serde::{Deserialize, Serialize};
+use skat_analysis::debrief::Reason;
+use skat_core::Card;
+
+use crate::context::DecisionContext;
+
+/// Most decisions the review lists.
+pub const MAX_POST_GAME_ITEMS: usize = 3;
+
+/// Detector id of a clear gap without a supported tactical pattern.
+pub const DETECTOR_GAP: &str = "card-gap";
+
+/// One listed decision: what was played, the better card and why.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PostGameItem {
+    /// Actions applied before the decision: the position in the recording
+    /// the link opens.
+    pub actions: usize,
+    /// The table as the player saw it, with the chosen card.
+    pub context: DecisionContext,
+    /// The better card from the player's own hand.
+    pub better: Card,
+    /// The supported model pattern, if any.
+    pub reason: Option<Reason>,
+    /// Id of the detector behind the item.
+    pub detector: String,
+    /// Sampled expected loss of the played card against the better one, in
+    /// the seat's utility points (game points; a defender counts half).
+    pub cost: f64,
+}
+
+/// The review of one finished game.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PostGameReview {
+    /// Up to [`MAX_POST_GAME_ITEMS`] decisions, costliest first; empty when
+    /// there is no clear mistake.
+    pub items: Vec<PostGameItem>,
+    /// Own card decisions that were compared.
+    pub analysed: u32,
+    /// Compared decisions with a clear gap (listed or not).
+    pub clear: u32,
+}
+
+impl PostGameReview {
+    /// Ranks `clear` gaps by cost (ties in game order) and keeps the top ones.
+    pub(crate) fn select(mut clear: Vec<PostGameItem>, analysed: u32) -> PostGameReview {
+        let count = clear.len() as u32;
+        clear.sort_by(|a, b| b.cost.total_cmp(&a.cost).then(a.actions.cmp(&b.actions)));
+        clear.truncate(MAX_POST_GAME_ITEMS);
+        PostGameReview {
+            items: clear,
+            analysed,
+            clear: count,
+        }
+    }
+}
+
+/// One stored labelled moment of a finished game.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PostGameMoment {
+    /// Position in the game's recording.
+    pub actions: u32,
+    /// Detector id.
+    pub detector: String,
+    /// Sampled cost in tenths of a point (rounded).
+    pub cost_tenths: u32,
+}
+
+/// The labelled moments of one game, keyed by its recording fingerprint so
+/// storing the same game again changes nothing (#735).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PostGameRecord {
+    /// Fingerprint of the game's recording.
+    pub recording: u64,
+    /// The listed moments, costliest first.
+    pub moments: Vec<PostGameMoment>,
+}
+
+impl PostGameRecord {
+    pub(crate) fn of(recording: u64, review: &PostGameReview) -> Option<PostGameRecord> {
+        (!review.items.is_empty()).then(|| PostGameRecord {
+            recording,
+            moments: review
+                .items
+                .iter()
+                .map(|i| PostGameMoment {
+                    actions: i.actions as u32,
+                    detector: i.detector.clone(),
+                    cost_tenths: (i.cost * 10.0).round().max(0.0) as u32,
+                })
+                .collect(),
+        })
+    }
+}
+
+impl crate::LearningHistory {
+    /// The stored post-game moments in game order.
+    pub fn post_game_records(&self) -> &[PostGameRecord] {
+        &self.post_game
+    }
+
+    /// Stores one game's moments; idempotent per recording. Returns whether
+    /// anything changed.
+    pub fn record_post_game(
+        &mut self,
+        record: &PostGameRecord,
+    ) -> Result<bool, crate::LearningError> {
+        if record.moments.len() > MAX_POST_GAME_ITEMS {
+            return Err(crate::LearningError::InvalidProvenance);
+        }
+        if self
+            .post_game
+            .iter()
+            .any(|r| r.recording == record.recording)
+        {
+            return Ok(false);
+        }
+        if self.total_stored() + 1 > crate::MAX_LEARNING_EVENTS {
+            self.refused = true;
+            return Err(crate::LearningError::Full);
+        }
+        self.post_game.push(record.clone());
+        Ok(true)
+    }
+
+    pub(crate) fn validate_post_game(&self) -> Result<(), crate::LearningError> {
+        if self.total_stored() > crate::MAX_LEARNING_EVENTS {
+            return Err(crate::LearningError::TooLarge);
+        }
+        let mut seen = std::collections::HashSet::new();
+        for r in &self.post_game {
+            if r.moments.len() > MAX_POST_GAME_ITEMS || !seen.insert(r.recording) {
+                return Err(crate::LearningError::InvalidProvenance);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::PlayerId;
+    use skat_core::{Action, KontraLevel, Phase, Seat};
+
+    fn item(actions: usize, cost: f64) -> PostGameItem {
+        let card = Card::from_index(0).unwrap();
+        PostGameItem {
+            actions,
+            context: DecisionContext {
+                game_number: 1,
+                actions: actions as u32,
+                dealer: PlayerId::HUMAN,
+                seats: [Seat::Vorhand, Seat::Mittelhand, Seat::Hinterhand],
+                phase: Phase::Spiel,
+                hand: vec![card],
+                hand_sizes: [10; 3],
+                bidding: Vec::new(),
+                bid: 18,
+                declarer: None,
+                hand_game: None,
+                contract: None,
+                kontra: KontraLevel::None,
+                own_skat: None,
+                declarer_cards: None,
+                tricks: Vec::new(),
+                current_trick: Vec::new(),
+                action: Action::Play(card),
+            },
+            better: card,
+            reason: None,
+            detector: DETECTOR_GAP.to_owned(),
+            cost,
+        }
+    }
+
+    #[test]
+    fn keeps_the_three_costliest_and_orders_ties_by_game_order() {
+        let review = PostGameReview::select(
+            vec![item(9, 12.0), item(3, 30.0), item(5, 12.0), item(7, 20.0)],
+            7,
+        );
+        let order: Vec<_> = review.items.iter().map(|i| i.actions).collect();
+        assert_eq!(order, [3, 7, 5]);
+        assert_eq!((review.analysed, review.clear), (7, 4));
+        let none = PostGameReview::select(Vec::new(), 5);
+        assert!(none.items.is_empty() && none.clear == 0);
+        assert!(PostGameRecord::of(1, &none).is_none());
+    }
+
+    #[test]
+    fn moments_are_stored_once_per_game_with_their_detector() {
+        let review = PostGameReview::select(vec![item(3, 30.04), item(7, 20.0)], 4);
+        let record = PostGameRecord::of(42, &review).unwrap();
+        assert_eq!(record.moments[0].cost_tenths, 300);
+        assert_eq!(record.moments[1].detector, DETECTOR_GAP);
+        let mut history = crate::LearningHistory::new();
+        assert_eq!(history.record_post_game(&record), Ok(true));
+        assert_eq!(history.record_post_game(&record), Ok(false));
+        let json = serde_json::to_string(&history).unwrap();
+        let mut back: crate::LearningHistory = serde_json::from_str(&json).unwrap();
+        back.validate().unwrap();
+        assert_eq!(back.post_game_records(), history.post_game_records());
+    }
+}

@@ -430,6 +430,23 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Open the finished game as a recording at the decision before action
+    /// `actions` (post-game review link).
+    #[func]
+    fn open_current_recording(&mut self, actions: i64) -> GString {
+        let Some(adapter) = &mut self.adapter else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        let Ok(actions) = usize::try_from(actions) else {
+            return GString::from(r#"{"error":"InvalidReplayPosition"}"#);
+        };
+        adapter
+            .open_current_recording_at(actions)
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
     /// Historical permitted view at the requested action.
     #[func]
     fn replay(&self, index: i64) -> GString {

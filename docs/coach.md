@@ -82,6 +82,26 @@ pattern meets the threshold, the coach names no tactical cause. Only the
 player's own cards and public information can be cited; hidden cards are not
 identified as known. The trace budget is capped at 200,000 nodes per world.
 
+## Post-game review (#735)
+
+When a game is over, the coach is on and every own decision has been compared,
+the debriefing adds the one to three own card decisions with the largest
+sampled cost. Only clear gaps of the card debrief above are candidates; they
+are ranked by the played card's expected loss in the seat's utility points
+(game points, a defender counts half), ties in game order. Each item names the
+played and the better card, the cost, the detector reason (or says the reason
+is unclear) and a link that opens the finished game as a recording at that
+decision with its historical comment selected (D-67/D-69, no file written).
+It also shows how many compared card decisions had a clear gap; without one it
+says "no clear mistake". Counts and costs are sampled model figures, no claim
+about mastery. Selection lives in `skat-app` (`PostGameReview`); nothing is
+analysed again. Bidding and discard advice keep their own post-game notes and
+are not costed here. Each listed item is stored once per game (recording
+fingerprint) in the learning history (format 33, `post_game`) as a labelled
+moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
+`guard-ten`, `cut`, `save-ace`, `count-points`, or `card-gap` without a
+supported pattern) and cost in tenths of a point.
+
 ## Counting aid and quiz (D-64)
 
 Two independent settings, both off by default and separate from the coach

@@ -51,7 +51,9 @@
 //! format 30 adds fresh positions of the remaining-Trumpf and proven-void
 //! themes; format 31 adds the live discard kind of the learner's Drücken
 //! decision and format 32 fresh positions of the hand-structure and game-value
-//! themes (older files migrate unchanged); the next save writes version 32.
+//! themes; format 33 adds the labelled moments of the post-game review
+//! ([`crate::PostGameRecord`], #735); older files migrate unchanged and the
+//! next save writes version 33.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -71,7 +73,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 32;
+pub const LEARNING_FORMAT: u32 = 33;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -245,6 +247,8 @@ pub struct LearningHistory {
     pub(crate) live_abstich: Vec<crate::LiveAbstichEntry>,
     #[serde(default)]
     pub(crate) strategic: Vec<crate::StrategicReview>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) post_game: Vec<crate::PostGameRecord>,
     #[serde(default)]
     pub(crate) observations: Vec<crate::training::ObservationEntry>,
     #[serde(default)]
@@ -362,6 +366,7 @@ impl LearningHistory {
             format: LEARNING_FORMAT,
             live_abstich: Vec::new(),
             strategic: Vec::new(),
+            post_game: Vec::new(),
             observations: Vec::new(),
             live_observations: Vec::new(),
             live_keys: HashMap::new(),
@@ -448,6 +453,7 @@ impl LearningHistory {
             + self.fresh.len()
             + self.live_abstich.len()
             + self.strategic.len()
+            + self.post_game.len()
             + self.observations.len()
             + self.live_observations.len()
     }
@@ -459,6 +465,7 @@ impl LearningHistory {
         self.fresh.clear();
         self.live_abstich.clear();
         self.strategic.clear();
+        self.post_game.clear();
         self.observations.clear();
         self.live_observations.clear();
         self.live_keys.clear();
@@ -507,6 +514,9 @@ impl LearningHistory {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 8 && !self.observations.is_empty() {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 33 && !self.post_game.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 7 && !self.strategic.is_empty() {
@@ -586,6 +596,7 @@ impl LearningHistory {
         self.validate_fresh()?;
         self.validate_live_abstich()?;
         self.validate_strategic()?;
+        self.validate_post_game()?;
         self.validate_observations()?;
         self.validate_live_observations()?;
         self.keys = keys;

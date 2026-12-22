@@ -2224,6 +2224,46 @@ fn replay_work_can_be_cancelled_and_never_reaches_another_recording() {
 }
 
 #[test]
+fn post_game_link_opens_the_finished_game_at_its_own_decision() {
+    let mut adapter = Adapter::new(&json(&config(11))).unwrap();
+    // Nothing to open while the game runs.
+    assert_eq!(
+        adapter.open_current_recording_at(0),
+        Err(AdapterError::NoRecording)
+    );
+    loop {
+        let v = view(&adapter);
+        if v.can_next_game || v.series_finished {
+            break;
+        }
+        if v.opponent_to_move {
+            assert!(adapter.start_opponent());
+            finish_opponent(&mut adapter).unwrap();
+        } else if let Some(&action) = v.legal_actions.first() {
+            adapter
+                .execute_json(&command(Command::Act(action)))
+                .unwrap();
+        } else {
+            panic!("game stalled");
+        }
+    }
+    adapter.open_current_recording_at(0).unwrap();
+    let coach: serde_json::Value =
+        serde_json::from_str(&adapter.replay_coach_json().unwrap()).unwrap();
+    let decisions = coach["coach"]["decisions"].as_array().unwrap();
+    assert!(!decisions.is_empty());
+    let last = decisions.last().unwrap()["prefix"].as_u64().unwrap() as usize;
+    adapter.open_current_recording_at(last).unwrap();
+    let coach: serde_json::Value =
+        serde_json::from_str(&adapter.replay_coach_json().unwrap()).unwrap();
+    assert_eq!(
+        coach["coach"]["selected"].as_u64().unwrap() as usize,
+        decisions.len() - 1
+    );
+    assert!(adapter.replay_json(last).is_ok());
+}
+
+#[test]
 fn replay_coach_needs_an_opened_recording() {
     let mut adapter = Adapter::new(&json(&config(13))).unwrap();
     assert_eq!(adapter.replay_coach_json(), Err(AdapterError::NoRecording));

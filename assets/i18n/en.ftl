@@ -1657,8 +1657,10 @@ godot-bidding-advice-partial = Not every planned trial distribution finished; th
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
 
-coach-card-unclear = Trick { $trick }: It is unclear whether another card was better than { $chosen }.
-coach-card-better = Trick { $trick }: After { $chosen }, the model prefers { $best }. { $reason }
+coach-post-game-title = Post-game review, costliest card decisions first: { $clear } of { $analysed } compared card decisions show a clear gap in the model; the worst { $shown } are listed.
+coach-post-game-item = { $rank }. Trick { $trick }: you played { $chosen }; the model prefers { $best }, about { $cost } points more in sampled lines. { $reason }
+coach-post-game-none = No clear mistake in the { $analysed } card decisions compared.
+coach-post-game-link = { $rank }. Show in the recording (trick { $trick })
 coach-card-reason-unknown = The reason is not clear.
 coach-card-draw = In many model lines it draws trump and wins the trick.
 coach-card-save-trump = In many model lines it saves a trump for a later trick.

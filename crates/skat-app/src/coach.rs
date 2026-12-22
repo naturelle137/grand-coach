@@ -23,6 +23,8 @@ use skat_coach::{
 };
 use skat_core::{Action, OmniscientView, PlayerView};
 
+use crate::post_game::{DETECTOR_GAP, PostGameItem, PostGameReview};
+
 use crate::context::DecisionContext;
 
 /// How much the coach says on its own (D-08).
@@ -454,6 +456,12 @@ pub struct CardReview {
     pub context: DecisionContext,
     /// Comparison of the played card with the model's best option.
     pub result: CardDebrief,
+    /// Actions applied before the decision (its position in the recording).
+    #[serde(default)]
+    pub actions: usize,
+    /// Sampled expected loss of the played card in utility points.
+    #[serde(default)]
+    pub cost: f64,
 }
 
 /// The coach's part of the table view.
@@ -495,6 +503,10 @@ pub struct CoachView {
     /// Post-game card comparisons; absent while a game is in progress.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub card_reviews: Vec<CardReview>,
+    /// The costliest clear card mistakes of the finished game (#735); absent
+    /// while the game runs or while own decisions are still being compared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_game: Option<PostGameReview>,
 }
 
 impl CoachView {
@@ -515,6 +527,7 @@ impl CoachView {
             last_move: None,
             debriefing: None,
             card_reviews: Vec::new(),
+            post_game: None,
         }
     }
 }
@@ -881,6 +894,36 @@ impl CoachState {
         Debriefing::Ready(self.reviewed_moments())
     }
 
+    /// Whether the post-game review is complete: the coach is on and every
+    /// own decision of the finished game has been compared.
+    pub(crate) fn post_game_ready(&self) -> bool {
+        self.settings.level != CoachLevel::Off && self.queue.is_empty()
+    }
+
+    /// The costliest clear card gaps among the finished comparisons.
+    pub(crate) fn post_game(&self) -> PostGameReview {
+        let mut analysed = 0;
+        let mut clear = Vec::new();
+        for r in &self.reviews {
+            // A choice of the best card has no debrief but was compared.
+            if matches!(r.context.action, Action::Play(_)) && !r.review.forced {
+                analysed += 1;
+            }
+            let Some(CardDebrief::Better { card, reason }) = r.card_debrief else {
+                continue;
+            };
+            clear.push(PostGameItem {
+                actions: r.key.actions,
+                context: (*r.context).clone(),
+                better: card,
+                reason,
+                detector: reason.map_or(DETECTOR_GAP, |r| r.detector_id()).to_owned(),
+                cost: r.review.chosen.gap,
+            });
+        }
+        PostGameReview::select(clear, analysed)
+    }
+
     fn reviewed_moments(&self) -> Vec<DebriefingMoment> {
         let mut reviewed: Vec<&Reviewed> = self.reviews.iter().collect();
         reviewed.sort_by_key(|r| r.key.actions);
@@ -969,22 +1012,20 @@ impl CoachState {
                     .reviews
                     .iter()
                     .filter_map(|r| {
-                        r.card_debrief.map(|result| {
-                            (
-                                r.key.actions,
-                                CardReview {
-                                    context: (*r.context).clone(),
-                                    result,
-                                },
-                            )
+                        r.card_debrief.map(|result| CardReview {
+                            context: (*r.context).clone(),
+                            result,
+                            actions: r.key.actions,
+                            cost: r.review.chosen.gap,
                         })
                     })
                     .collect();
-                reviews.sort_by_key(|(index, _)| *index);
-                reviews.into_iter().map(|(_, review)| review).collect()
+                reviews.sort_by_key(|r| r.actions);
+                reviews
             } else {
                 Vec::new()
             },
+            post_game: (on && game_over && self.queue.is_empty()).then(|| self.post_game()),
         };
         let Some(key) = key else {
             return view;

@@ -890,6 +890,26 @@ impl Adapter {
     /// Opens and validates a recording before replacing the current replay.
     pub fn open_recording(&mut self, path: &std::path::Path) -> Result<(), AdapterError> {
         let recording = GameRecording::open_local(path).map_err(AdapterError::Recording)?;
+        self.open_replay(recording)
+    }
+
+    /// Opens the finished game just played as a recording, with the own
+    /// decision before action `actions` selected (the link of the post-game
+    /// review, #735). Nothing is written to a file.
+    pub fn open_current_recording_at(&mut self, actions: usize) -> Result<(), AdapterError> {
+        let recording = self
+            .session
+            .export_current_recording_privileged()
+            .filter(|r| r.end != RecordingEnd::InProgress)
+            .ok_or(AdapterError::NoRecording)?;
+        self.open_replay(recording)?;
+        let r = self.replaying()?;
+        let index = r.coach.decisions().iter().position(|d| d.prefix == actions);
+        r.coach.select(index);
+        Ok(())
+    }
+
+    fn open_replay(&mut self, recording: GameRecording) -> Result<(), AdapterError> {
         self.replay_stop();
         let coach = ReplayCoach::open(&recording, self.replay_budget)
             .map_err(|e| AdapterError::Recording(RecordingFileError::InvalidRecording(e)))?;
@@ -1111,6 +1131,7 @@ impl Adapter {
         match self.session.finish_opponent(done.mv) {
             Ok(events) => {
                 self.record_learning(&events);
+                self.record_post_game();
                 Ok(Some(
                     serde_json::to_string(&events).expect("plain data serialises"),
                 ))
@@ -1185,12 +1206,23 @@ impl Adapter {
         match self.session.finish_coach(done.result) {
             Ok(events) => {
                 self.record_learning(&events);
+                self.record_post_game();
                 Ok(Some(
                     serde_json::to_string(&events).expect("plain data serialises"),
                 ))
             }
             Err(AppError::StaleCoachResult) => Ok(None),
             Err(e) => Err(AdapterError::App(e)),
+        }
+    }
+
+    /// Stores the labelled moments of the finished game's post-game review
+    /// once (#735); the same game never adds a second entry.
+    fn record_post_game(&mut self) {
+        if let Some(record) = self.session.post_game_record()
+            && self.learning.history.record_post_game(&record) == Ok(true)
+        {
+            let _ = self.save_focus();
         }
     }
 

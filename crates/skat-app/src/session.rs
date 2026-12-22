@@ -1604,6 +1604,21 @@ impl Session {
             .then(|| self.recording.clone())
     }
 
+    /// The labelled moments of the finished game's post-game review (#735),
+    /// for the learning history; `None` while the game runs, the review is
+    /// incomplete, the coach is off, nothing is listed or in practice.
+    pub fn post_game_record(&self) -> Option<crate::PostGameRecord> {
+        if self.is_practice() || self.game.current_seat().is_some() || !self.coach.post_game_ready()
+        {
+            return None;
+        }
+        let recording = self.export_current_recording_privileged()?;
+        crate::PostGameRecord::of(
+            crate::strategic::recording_fingerprint(&recording),
+            &self.coach.post_game(),
+        )
+    }
+
     /// The finished practice attempt as a privileged in-memory recording, for
     /// [`crate::PracticeComparison`] only. `None` for a live session and
     /// while the attempt is unfinished; it is never stored or exported.

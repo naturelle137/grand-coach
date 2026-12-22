@@ -1657,8 +1657,10 @@ godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fer
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
 
-coach-card-unclear = Stich { $trick }: Bei { $chosen } ist nicht klar, ob eine andere Karte besser war.
-coach-card-better = Stich { $trick }: Nach { $chosen } wäre { $best } im Modell besser. { $reason }
+coach-post-game-title = Rückblick auf das Spiel, teuerste Kartenentscheidungen zuerst: { $clear } von { $analysed } verglichenen Kartenentscheidungen zeigen im Modell eine klare Lücke; die { $shown } teuersten stehen hier.
+coach-post-game-item = { $rank }. Stich { $trick }: Du hast { $chosen } gespielt; das Modell bevorzugt { $best }, in den Stichproben etwa { $cost } Punkte mehr. { $reason }
+coach-post-game-none = Kein klarer Fehler in den { $analysed } verglichenen Kartenentscheidungen.
+coach-post-game-link = { $rank }. In der Aufnahme zeigen (Stich { $trick })
 coach-card-reason-unknown = Der Grund ist nicht sicher erkennbar.
 coach-card-draw = In vielen Modellverläufen zieht sie Trumpf und gewinnt den Stich.
 coach-card-save-trump = In vielen Modellverläufen bleibt ein Trumpf für einen späteren Stich erhalten.
