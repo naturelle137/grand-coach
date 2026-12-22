@@ -3138,7 +3138,7 @@ func _show_coach_text(view: Dictionary) -> void:
 	help.get_node("Lead").text = texts.tr_key("button-coach-lead")
 	var kontra = coach.get("kontra", "None")
 	help.get_node("Kontra").visible = coach.get("kontra_available", false) and str(kontra) == "None"
-	help.get_node("Kontra").text = texts.tr_key("button-coach-re" if view["legal_actions"].has("Re") else "button-coach-kontra")
+	help.get_node("Kontra").text = texts.tr_key("button-coach-re" if view.get("legal_actions", []).has("Re") else "button-coach-kontra")
 	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible \
 		or help.get_node("Kontra").visible
 	var lines := _advice_lines(view, coach["advice"])
