@@ -48,6 +48,7 @@ pub use live_abstich::{
 };
 mod mechanism_responses;
 mod neural;
+mod post_game;
 mod practice_comparison;
 mod quiz;
 mod recording;
@@ -115,6 +116,9 @@ pub use mechanism_responses::{
 pub use neural::{
     NeuralIdentity, NeuralProvenance, neural_model, neural_model_available, pre_play_model,
     pre_play_model_available,
+};
+pub use post_game::{
+    DETECTOR_GAP, MAX_POST_GAME_ITEMS, PostGameItem, PostGameMoment, PostGameRecord, PostGameReview,
 };
 pub use practice_comparison::{ComparisonRow, PracticeComparison};
 pub use quiz::{

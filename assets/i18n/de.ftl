@@ -1680,6 +1680,17 @@ godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fer
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
 
+coach-post-game-title = Rückblick auf das Spiel, teuerste Entscheidungen zuerst: { $clear } von { $analysed } verglichenen Entscheidungen zeigen im Modell eine klare Lücke; die { $shown } teuersten stehen hier.
+coach-post-game-item = { $rank }. Stich { $trick }: Du hast { $chosen } gespielt; das Modell bevorzugt { $best }, in den Stichproben etwa { $cost } Punkte mehr. { $reason }
+coach-post-game-none = Kein klarer Fehler in den { $analysed } verglichenen Entscheidungen.
+coach-post-game-unavailable = Für dieses Spiel liegt kein verlässlicher Entscheidungsvergleich vor.
+coach-post-game-discard-item = { $rank }. Du hast { $chosen } gewählt; das Modell findet in den Stichproben etwa { $cost } Punkte mehr für die andere Wahl.
+coach-post-game-discard-link = { $rank }. Drücken in der Aufnahme zeigen
+coach-post-game-bid-item = { $rank }. Du hast { $chosen } gewählt; das Modell bevorzugt { $best }, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-bid-reason = Das Modell spielt das weitere Reizen mit einer festen Reizgrenze durch.
+coach-post-game-bid-link = { $rank }. Reizen in der Aufnahme zeigen
+coach-post-game-dismiss = Rückblick schließen
+coach-post-game-link = { $rank }. In der Aufnahme zeigen (Stich { $trick })
 godot-declaration-advice-start = Ansageempfehlung für mein Spiel
 godot-declaration-advice-computing = Die Ansage wird aus Probespielen mit zufälligen Gegnerkarten berechnet …
 godot-declaration-advice-unavailable = Die Ansageempfehlung konnte nicht berechnet werden. Frage erneut an.

@@ -1680,6 +1680,17 @@ godot-bidding-advice-partial = Not every planned trial distribution finished; th
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
 
+coach-post-game-title = Post-game review, costliest decisions first: { $clear } of { $analysed } compared decisions show a clear gap in the model; the worst { $shown } are listed.
+coach-post-game-item = { $rank }. Trick { $trick }: you played { $chosen }; the model prefers { $best }, about { $cost } points more in sampled lines. { $reason }
+coach-post-game-none = No clear mistake in the { $analysed } decisions compared.
+coach-post-game-unavailable = No reliable decision comparison is available for this game.
+coach-post-game-discard-item = { $rank }. You chose { $chosen }; the model finds about { $cost } more points for the other choice in sampled lines.
+coach-post-game-discard-link = { $rank }. Show discard in the recording
+coach-post-game-bid-item = { $rank }. You chose { $chosen }; the model prefers { $best }, about { $cost } points more in sampled lines.
+coach-post-game-bid-reason = The model continues bidding using a fixed bid limit.
+coach-post-game-bid-link = { $rank }. Show bidding in the recording
+coach-post-game-dismiss = Close review
+coach-post-game-link = { $rank }. Show in the recording (trick { $trick })
 godot-declaration-advice-start = Declaration advice for my game
 godot-declaration-advice-computing = Working out the declaration from trial deals with random opposing cards …
 godot-declaration-advice-unavailable = The declaration advice could not be worked out. Ask again.
