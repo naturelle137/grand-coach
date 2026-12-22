@@ -31,7 +31,7 @@
 //! cargo run --locked --release -p nn-train -- evaluate MODEL DATA_DIR...
 //! cargo run --locked --release -p nn-train -- whole OUT_DIR [--start MODEL] [--games N]
 //!     [--anchor-weight X] [--pool easy=W,...] [--minutes N] [--cpus N] [--workers N]
-//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]]
+//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X]
 //!     [--gauntlet-every K [--gauntlet-games N]]
 //! cargo run --locked --release -p nn-train -- rl OUT_DIR [--start MODEL]
 //!     [--games N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W]
@@ -1118,6 +1118,10 @@ fn null_diagnose(args: &[String]) {
         100.0 * d.forced_win_rate()
     );
     println!(
+        "Forced Null played greedily won {}/{}",
+        d.greedy_won, d.forced_games
+    );
+    println!(
         "Mean Null mass {:.4}; sampled choice {:.4}; best other {:.4}",
         d.mean_null_mass, d.mean_chosen_probability, d.mean_best_other_probability
     );
@@ -1172,6 +1176,14 @@ fn whole(args: &[String]) {
                 d.declaration_floor_weight
             },
         ),
+        null_anchor: flag(args, "--null-anchor", d.null_anchor),
+        null_card_anchor: flag(args, "--null-card-anchor", d.null_card_anchor),
+        null_deal_share: flag(args, "--null-deal-share", d.null_deal_share),
+        null_free_bid: args.iter().any(|a| a == "--null-free-bid"),
+        null_plan: args.iter().any(|a| a == "--null-plan"),
+        null_card_epochs: flag(args, "--null-card-epochs", d.null_card_epochs),
+        null_warm_games: flag(args, "--null-warm-games", d.null_warm_games),
+        null_card_lr_scale: flag(args, "--null-card-lr-scale", d.null_card_lr_scale),
         gauntlet_every,
         gauntlet_games: flag(
             args,
@@ -1677,7 +1689,7 @@ fn main() {
                  [--anchor-decay N] [--reference-weight X] [--snapshot-every N] \
                  [--pool-snapshots N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W] [--seed N] \
                  [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X] \
-                 [--declaration-floor-weight X] [--gauntlet-every K] [--gauntlet-games N] \
+                 [--declaration-floor-weight X] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--gauntlet-every K] [--gauntlet-games N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
             eprintln!("       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");
