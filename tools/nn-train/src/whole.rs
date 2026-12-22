@@ -92,6 +92,7 @@ const OPPONENT_KEY: u64 = 0x7768_6f70_706f;
 const SAMPLE_KEY: u64 = 0x7768_7361_6d70;
 const ORDER_KEY: u64 = 0x7768_6f72_6465;
 const MIXED_KEY: u64 = 0x7768_6d69_7865;
+const NULL_DEAL_KEY: u64 = 0x7768_6e64_6c73;
 const SPARSE_KEY: u64 = 0x7768_7370_7273;
 const GAUNTLET_KEY: u64 = 0x7768_6761_6e74;
 
@@ -104,6 +105,10 @@ pub const SPARSE_TRIES: usize = 4096;
 pub enum Sparse {
     /// A hand of low cards for a Null game.
     Null,
+    /// A hand the rules of thumb themselves play Null with: at most one suit
+    /// in which the declarer could be forced to take a trick. Dealt by
+    /// `--null-deal-share`, not part of the [`Sparse::ALL`] cycle.
+    NullRisk,
     /// A strong hand worth playing Hand (without the Skat).
     Hand,
     /// A hand so lopsided that an open game can pay (a very low hand or four
@@ -136,6 +141,7 @@ impl Sparse {
         match self {
             // Mean of a random hand is 35.
             Sparse::Null => low <= 22,
+            Sparse::NullRisk => skat_analysis::hand::null_risks(hand) <= 1,
             Sparse::Hand => {
                 (jacks >= 3 && aces >= 2) || (jacks >= 2 && jacks + longest >= 8 && aces >= 2)
             }
@@ -242,6 +248,46 @@ pub struct WholeHyper {
     /// Weight of that penalty (mean over the affected rows).
     #[serde(default)]
     pub declaration_floor_weight: f32,
+    /// Absolute weight of a cross-entropy towards the plain Null declaration
+    /// where the declarer's ten cards could carry it (at most one risky
+    /// suit); it does not decay with the anchor. 0 is off.
+    #[serde(default)]
+    pub null_anchor: f32,
+    /// Absolute weight of a cross-entropy towards Classic Strong's card in
+    /// the learner's own Null games (from the learner's view). 0 is off.
+    #[serde(default)]
+    pub null_card_anchor: f32,
+    /// Share of games (0 to 1) dealt so that a learner seat holds a hand the
+    /// rules of thumb play Null with ([`Sparse::NullRisk`]); drawn before
+    /// the sparse-contract curriculum. 0 is off.
+    #[serde(default)]
+    pub null_deal_share: f32,
+    /// In those Null deals the opponents pass at the bidding, so the learner
+    /// meets the declaration it would otherwise rarely reach.
+    #[serde(default)]
+    pub null_free_bid: bool,
+    /// In those Null deals the declaration is fixed to Null where
+    /// [`null_choice`] finds one (a planned action: trained by the Null anchor, not
+    /// by the PPO surrogate), so the Null card play gets enough games.
+    #[serde(default)]
+    pub null_plan: bool,
+    /// Extra supervised epochs per iteration over the Null-game card rows
+    /// alone (cross-entropy to Classic Strong's card). Null rows are a few
+    /// per cent of an iteration, too few Adam steps for the PPO passes to
+    /// teach the card play. 0 is off.
+    #[serde(default)]
+    pub null_card_epochs: usize,
+    /// Extra Null warm-up games per iteration: Null-risk deals, opponents
+    /// pass, Null declared by plan. Only their Null card rows are used (the
+    /// supervised epochs above); they are not logged and not part of the
+    /// PPO update, so the iteration's statistics stay those of the ordinary
+    /// games. 0 is off.
+    #[serde(default)]
+    pub null_warm_games: usize,
+    /// Learning-rate factor of the supervised Null card epochs (0 counts as
+    /// 1).
+    #[serde(default)]
+    pub null_card_lr_scale: f64,
     /// A gauntlet against Strong runs every this many iterations (0: never).
     /// It is logged only, never trained on.
     #[serde(default)]
@@ -276,6 +322,14 @@ impl Default for WholeHyper {
             contract_norm: false,
             declaration_entropy_floor: 0.0,
             declaration_floor_weight: 0.0,
+            null_anchor: 0.0,
+            null_card_anchor: 0.0,
+            null_deal_share: 0.0,
+            null_free_bid: false,
+            null_plan: false,
+            null_card_epochs: 0,
+            null_warm_games: 0,
+            null_card_lr_scale: 0.0,
             gauntlet_every: 0,
             gauntlet_games: 0,
             seed: 0,
@@ -337,6 +391,11 @@ pub struct WholeStep {
     pub reference: Vec<f32>,
     /// Position in `legal` of the rules of thumb's choice (pre-play only).
     pub anchor: Option<usize>,
+    /// The action was fixed by the curriculum, not sampled from the policy.
+    pub planned: bool,
+    /// Absolute weight of the extra Null anchor on this row (0: none); a row
+    /// with it is anchored by this weight alone, not the decaying anchor.
+    pub null_weight: f32,
     /// The seat's final Seeger-Fabian points (0 if thrown in): the reward.
     pub reward: f32,
     /// Whether the seat's party won (false if thrown in).
@@ -393,6 +452,9 @@ pub struct ContractMix {
     pub announced: usize,
     /// Games the learner won.
     pub won: usize,
+    /// Of the Null games (Ouvert included), those the learner won.
+    #[serde(default)]
+    pub null_won: usize,
 }
 
 /// A gauntlet of the current learner against Classic Strong, played on the
@@ -452,6 +514,12 @@ pub struct WholeLog {
     pub kontra_decisions: usize,
     /// Of them, Kontra or Re said.
     pub kontra_said: usize,
+    /// Declaration decisions where the rules of thumb choose Null.
+    #[serde(default)]
+    pub null_teacher_rows: usize,
+    /// Of them, fixed to Null by `--null-plan` instead of sampled.
+    #[serde(default)]
+    pub null_planned: usize,
     /// Decisions and entropy per kind, in [`KINDS`] order.
     pub kinds: Vec<KindStats>,
     /// Games dealt by the sparse-contract curriculum (a filtered deal found).
@@ -626,6 +694,20 @@ pub fn whole_step(
     anchor: bool,
     u: f32,
 ) -> io::Result<WholeStep> {
+    whole_step_forced(view, learner, reference, anchor, u, None)
+}
+
+/// [`whole_step`] with the action fixed to `forced` (if it is legal): the
+/// step records the learner's own probability of it and is marked
+/// `planned`, so the PPO update does not treat it as a sampled choice.
+pub fn whole_step_forced(
+    view: &PlayerView,
+    learner: &NeuralModel,
+    reference: Option<&NeuralModel>,
+    anchor: bool,
+    u: f32,
+    forced: Option<Action>,
+) -> io::Result<WholeStep> {
     let indices: Vec<usize> = view
         .legal_actions
         .iter()
@@ -664,6 +746,10 @@ pub fn whole_step(
             break;
         }
     }
+    let planned = forced.and_then(|f| view.legal_actions.iter().position(|&l| l == f));
+    if let Some(i) = planned {
+        taken = i;
+    }
     let entropy = -probs
         .iter()
         .filter(|&&p| p > 0.0)
@@ -681,9 +767,57 @@ pub fn whole_step(
         value: out.value,
         reference,
         anchor,
+        planned: planned.is_some(),
+        null_weight: 0.0,
         reward: 0.0,
         won: false,
     })
+}
+
+/// Position in `view.legal_actions` of the plain Null declaration if the
+/// declarer's ten cards could carry it (at most one risky suit, the rules of
+/// thumb's own Null threshold), else `None`.
+fn null_choice(view: &PlayerView) -> Option<usize> {
+    if skat_analysis::hand::null_risks(view.hand) > 1 {
+        return None;
+    }
+    view.legal_actions
+        .iter()
+        .position(|a| matches!(a, Action::Announce(x) if x.game == GameType::Null && !x.ouvert))
+}
+
+/// The extra Null anchor of one learner decision (see
+/// [`WholeHyper::null_anchor`]): a declaration where [`null_choice`] finds a
+/// Null, or a card of a Null game (teacher: Classic Strong).
+/// Marks the teacher's choice in `anchor` (a row weighted by the Null anchor
+/// only) and returns the weight, 0 if the row is not one.
+fn null_teacher_weight(
+    view: &PlayerView,
+    kind: usize,
+    null_anchor: f32,
+    null_card_anchor: f32,
+    strong_seed: u64,
+    anchor: &mut Option<usize>,
+) -> f32 {
+    if kind == KIND_ANSAGE && null_anchor > 0.0 {
+        if let Some(i) = null_choice(view) {
+            *anchor = Some(i);
+            return null_anchor;
+        }
+    } else if kind == KIND_CARD
+        && null_card_anchor > 0.0
+        && view.contract.is_some_and(|c| c.game == GameType::Null)
+        && let Some(i) = (Opponent {
+            profile: Level::Strong.profile(),
+            seed: strong_seed,
+        })
+        .decide(view, None)
+        .and_then(|d| view.legal_actions.iter().position(|&l| l == d.action))
+    {
+        *anchor = Some(i);
+        return null_card_anchor;
+    }
+    0.0
 }
 
 /// How one game is set up: who sits where and which streams drive it.
@@ -698,6 +832,12 @@ struct Table {
     sample_key: u64,
     anchored: bool,
     referenced: bool,
+    null_anchor: f32,
+    null_card_anchor: f32,
+    /// The opponents pass at the bidding.
+    free_bid: bool,
+    /// The Null declaration is planned where the rules of thumb choose it.
+    plan: bool,
 }
 
 /// Plays game `game` of iteration `iteration` (from 0) of a run with
@@ -708,9 +848,30 @@ fn play_game(
     iteration: usize,
     game: usize,
 ) -> io::Result<WholePlayed> {
+    play_game_as(hyper, models, iteration, game, false)
+}
+
+/// [`play_game`]; a `warm` game is a Null warm-up game: a Null-risk deal,
+/// the opponents pass, the declaration is planned (see
+/// [`WholeHyper::null_warm_games`]).
+fn play_game_as(
+    hyper: &WholeHyper,
+    models: &Models,
+    iteration: usize,
+    game: usize,
+    warm: bool,
+) -> io::Result<WholePlayed> {
     let key = |k: u64| mix(mix(mix(hyper.seed ^ k, iteration as u64), game as u64), 0);
     let learner = learner_seats(game);
-    let (deal_seed, sparse) = if hyper.sparse_share > 0.0
+    let mut free_bid = false;
+    let unit = |k: u64| (key(k) >> 11) as f64 / (1u64 << 53) as f64;
+    let (deal_seed, sparse) = if warm
+        || (hyper.null_deal_share > 0.0 && unit(NULL_DEAL_KEY) <= f64::from(hyper.null_deal_share))
+    {
+        let (seed, found) = sparse_deal(key(DEAL_KEY), learner, Sparse::NullRisk);
+        free_bid = found && (warm || hyper.null_free_bid);
+        (seed, found)
+    } else if hyper.sparse_share > 0.0
         && (key(SPARSE_KEY) >> 11) as f64 / (1u64 << 53) as f64 <= f64::from(hyper.sparse_share)
     {
         let kind = Sparse::ALL[(key(SPARSE_KEY) % Sparse::ALL.len() as u64) as usize];
@@ -731,6 +892,10 @@ fn play_game(
             sample_key: key(SAMPLE_KEY),
             anchored: hyper.anchor_at(iteration) > 0.0,
             referenced: hyper.reference_weight > 0.0,
+            null_anchor: hyper.null_anchor,
+            null_card_anchor: hyper.null_card_anchor,
+            free_bid,
+            plan: free_bid && (warm || hyper.null_plan),
         },
     )
 }
@@ -752,6 +917,10 @@ fn play_gauntlet_game(hyper: &WholeHyper, models: &Models, game: usize) -> io::R
             sample_key: key(SAMPLE_KEY),
             anchored: false,
             referenced: false,
+            null_anchor: 0.0,
+            null_card_anchor: 0.0,
+            free_bid: false,
+            plan: false,
         },
     )
 }
@@ -768,6 +937,10 @@ fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
         sample_key,
         anchored,
         referenced,
+        null_anchor,
+        null_card_anchor,
+        free_bid,
+        plan,
     } = t;
     let opponents = seat_kinds([kind, kind], learner, flip);
     let seed_of = |seat: Seat| mix(opponent_key, seat.index() as u64);
@@ -784,17 +957,31 @@ fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
         let action = match &players[seat.index()] {
             None => {
                 let u = rngs[seat.index()].unit();
-                let step = whole_step(
+                let forced = (plan && view.phase == Phase::Ansage)
+                    .then(|| null_choice(&view).map(|i| view.legal_actions[i]))
+                    .flatten();
+                let step = whole_step_forced(
                     &view,
                     &models.learner,
                     referenced.then_some(&*models.reference),
                     anchored,
                     u,
+                    forced,
                 )?;
+                let mut step = step;
+                step.null_weight = null_teacher_weight(
+                    &view,
+                    step.kind,
+                    null_anchor,
+                    null_card_anchor,
+                    mix(opponent_key, 99),
+                    &mut step.anchor,
+                );
                 let action = step.action;
                 steps.push(step);
                 action
             }
+            Some(_) if free_bid && view.phase == Phase::Reizen => Action::Pass,
             Some(player) => {
                 player
                     .decide(&view, None)
@@ -891,6 +1078,7 @@ fn count_contract(contracts: &mut ContractMix, g: &WholePlayed) {
         contracts.ouvert += usize::from(c.ouvert);
         contracts.announced += usize::from(c.schneider || c.schwarz);
         contracts.won += usize::from(g.declarer_won);
+        contracts.null_won += usize::from(c.game == GameType::Null && g.declarer_won);
     }
 }
 
@@ -952,6 +1140,26 @@ pub fn play_one(
     play_game(hyper, &models, iteration, game)
 }
 
+/// [`play_one`] for a Null warm-up game (see [`WholeHyper::null_warm_games`]).
+///
+/// # Errors
+///
+/// If a model is unusable or the game cannot be played.
+pub fn play_warm(
+    hyper: &WholeHyper,
+    learner: &[u8],
+    reference: &[u8],
+    iteration: usize,
+    game: usize,
+) -> io::Result<WholePlayed> {
+    let models = Models {
+        learner: load_model(learner)?,
+        reference: load_model(reference)?,
+        snapshots: Vec::new(),
+    };
+    play_game_as(hyper, &models, iteration, game, true)
+}
+
 /// Statistics of an update.
 #[derive(Default)]
 struct UpdateStats {
@@ -978,6 +1186,7 @@ struct Batch {
     anchor: Tensor<2>,
     /// 1 for rows with an anchor, else 0.
     anchor_row: Tensor<2>,
+    null_row: Tensor<2>,
     entropy_weight: Tensor<2>,
     /// 1 for Hand/pick-up and declaration rows, else 0.
     floor_row: Tensor<2>,
@@ -1001,6 +1210,7 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
     let mut reference_entropy = vec![0.0f32; n];
     let mut reference_row = vec![0.0f32; n];
     let mut anchor_row = vec![0.0f32; n];
+    let mut null_row = vec![0.0f32; n];
     let mut entropy_weight = Vec::with_capacity(n);
     let mut floor_row = vec![0.0f32; n];
     for (b, s) in steps.iter().enumerate() {
@@ -1021,7 +1231,11 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
             reference_entropy[b] = h;
         }
         if let Some(position) = s.anchor {
-            anchor_row[b] = 1.0;
+            if s.null_weight > 0.0 {
+                null_row[b] = s.null_weight;
+            } else {
+                anchor_row[b] = 1.0;
+            }
             anchor[b * ACTIONS + s.legal[position] as usize] = 1.0;
         }
         floor_row[b] = f32::from(u8::from(s.kind == KIND_SKAT || s.kind == KIND_ANSAGE));
@@ -1045,6 +1259,7 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
         reference_row: column(reference_row),
         anchor: tensor(anchor, [n, ACTIONS], device),
         anchor_row: column(anchor_row),
+        null_row: column(null_row),
         entropy_weight: column(entropy_weight),
         log_prob: column(steps.iter().map(|s| s.log_prob).collect()),
         advantage: column(advantages.to_vec()),
@@ -1075,7 +1290,9 @@ fn loss(
         .sum()
         / b.floor_rows.max(1) as f32;
     let entropy_bonus = (entropy * b.entropy_weight).mean();
-    let anchor_ce = (b.anchor * log_p.clone()).sum_dim(1).neg() * b.anchor_row;
+    let row_ce = (b.anchor * log_p.clone()).sum_dim(1).neg();
+    let null_ce = row_ce.clone() * b.null_row;
+    let anchor_ce = row_ce * b.anchor_row;
     let cross = (b.reference * log_p).sum_dim(1).neg();
     let kl = (cross.clone() - b.reference_entropy) * b.reference_row.clone();
     let value = ((o.value - b.reward.clone()) / VALUE_SCALE)
@@ -1104,6 +1321,7 @@ fn loss(
         - entropy_bonus
         + floor * hyper.declaration_floor_weight
         + anchor_ce.mean() * anchor_weight
+        + null_ce.mean()
         + (cross * b.reference_row).mean() * hyper.reference_weight;
     (total, stats, counts)
 }
@@ -1168,6 +1386,7 @@ fn update(
     mut net: PolicyValueNet,
     optim: &mut ModuleOptimizer,
     steps: &[WholeStep],
+    warm: &[WholeStep],
     hyper: &WholeHyper,
     iteration: usize,
     device: &Device,
@@ -1176,7 +1395,12 @@ fn update(
         .iter()
         .map(|s| (s.reward - s.value) / VALUE_SCALE)
         .collect();
-    let advantages = normalise(steps, &raw, hyper.contract_norm);
+    let mut advantages = normalise(steps, &raw, hyper.contract_norm);
+    for (a, s) in advantages.iter_mut().zip(steps) {
+        if s.planned {
+            *a = 0.0;
+        }
+    }
     let anchor_weight = hyper.anchor_at(iteration);
     let mut stats = UpdateStats::default();
     if steps.is_empty() {
@@ -1218,6 +1442,38 @@ fn update(
             net = optim.step(hyper.learning_rate, net, grads);
         }
     }
+    let null_rows: Vec<&WholeStep> = steps
+        .iter()
+        .chain(warm)
+        .filter(|s| s.kind == KIND_CARD && s.null_weight > 0.0 && s.anchor.is_some())
+        .collect();
+    for epoch in 0..hyper.null_card_epochs {
+        if null_rows.is_empty() {
+            break;
+        }
+        let mut rng = SplitMix(mix(
+            mix(hyper.seed ^ ORDER_KEY ^ NULL_DEAL_KEY, iteration as u64),
+            epoch as u64,
+        ));
+        let mut order: Vec<usize> = (0..null_rows.len()).collect();
+        for i in (1..order.len()).rev() {
+            let j = (rng.next() % (i as u64 + 1)) as usize;
+            order.swap(i, j);
+        }
+        for chunk in order.chunks(hyper.batch.max(1)) {
+            let rows: Vec<&WholeStep> = chunk.iter().map(|&i| null_rows[i]).collect();
+            let b = batch(&rows, &vec![0.0; rows.len()], hyper, device);
+            let log_p = log_softmax(net.forward_all(b.features).policy + b.mask, 1);
+            let ce = (b.anchor * log_p).sum_dim(1).neg().mean();
+            let grads = GradientsParams::from_grads(ce.backward(), &net);
+            let scale = if hyper.null_card_lr_scale > 0.0 {
+                hyper.null_card_lr_scale
+            } else {
+                1.0
+            };
+            net = optim.step(hyper.learning_rate * scale, net, grads);
+        }
+    }
     (net, stats)
 }
 
@@ -1250,6 +1506,7 @@ pub fn update_model(
         load_net(model, device)?,
         &mut optim,
         steps,
+        &[],
         hyper,
         iteration,
         device,
@@ -1352,6 +1609,11 @@ fn summarise(
         gauntlet: None,
         kontra_decisions,
         kontra_said,
+        null_planned: steps.iter().filter(|s| s.planned).count(),
+        null_teacher_rows: steps
+            .iter()
+            .filter(|s| s.kind == KIND_ANSAGE && s.null_weight > 0.0)
+            .count(),
         kinds: stats,
         anchor_weight: hyper.anchor_at(iteration),
         policy_loss: 0.0,
@@ -1494,7 +1756,18 @@ pub fn run(
         let steps: Vec<WholeStep> = games.iter().flat_map(|g| g.steps.clone()).collect();
         let mut log = summarise(iteration, hyper, &games, &steps);
         let updated_at = Instant::now();
-        let (next, stats) = update(net, &mut optim, &steps, hyper, iteration, device);
+        let warm: Vec<WholeStep> = if hyper.null_warm_games > 0 {
+            play_many(hyper.null_warm_games, &limits, |g| {
+                play_game_as(hyper, &models, iteration, hyper.games + g, true)
+            })?
+            .into_iter()
+            .flat_map(|g| g.steps)
+            .filter(|s| s.kind == KIND_CARD && s.null_weight > 0.0)
+            .collect()
+        } else {
+            Vec::new()
+        };
+        let (next, stats) = update(net, &mut optim, &steps, &warm, hyper, iteration, device);
         net = next;
         let per = stats.steps.max(1) as f64;
         log.policy_loss = stats.policy / per;
@@ -1569,6 +1842,8 @@ mod tests {
             value: 0.0,
             reference: Vec::new(),
             anchor: None,
+            planned: false,
+            null_weight: 0.0,
             reward: 0.0,
             won: false,
         }
