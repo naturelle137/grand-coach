@@ -55,12 +55,22 @@ grep -q "PackedStringArray(\"${VERSION%.*}\")" godot/project.godot || {
 work=$(mktemp -d)
 export XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
 gdpid=
+# Own session per Godot call where setsid exists (Linux); Git Bash on Windows has none, so run without it.
+session=()
+if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]] && command -v setsid >/dev/null 2>&1; then
+    session=(setsid)
+fi
 cleanup() {
     trap - EXIT
     # Own session per Godot call: kill that whole group (timeout alone does not reach it).
     if [ -n "$gdpid" ]; then
-        kill -TERM -- "-$gdpid" 2>/dev/null && sleep 2
-        kill -KILL -- "-$gdpid" 2>/dev/null || true
+        if [ ${#session[@]} -gt 0 ]; then
+            kill -TERM -- "-$gdpid" 2>/dev/null && sleep 2
+            kill -KILL -- "-$gdpid" 2>/dev/null || true
+        else
+            kill -TERM "$gdpid" 2>/dev/null && sleep 2
+            kill -KILL "$gdpid" 2>/dev/null || true
+        fi
     fi
     rm -rf "$work"
 }
@@ -71,7 +81,7 @@ trap 'exit 130' INT TERM HUP
 gd() {
     local limit=$1
     shift
-    setsid timeout --kill-after=10 "$limit" "$godot" "$@" &
+    "${session[@]}" timeout --kill-after=10 "$limit" "$godot" "$@" &
     gdpid=$!
     local rc=0
     wait "$gdpid" || rc=$?
@@ -127,8 +137,9 @@ if [ -z "$godot" ]; then
     chmod +x "$godot"
 fi
 gd 60 --version >"$work/version.txt" 2>&1 || true
-if [[ $(cat "$work/version.txt") != "${VERSION/-/.}"* ]]; then
+if [[ $(tr -d '\r' <"$work/version.txt") != "${VERSION/-/.}"* ]]; then
     echo "Godot version does not match $VERSION" >&2
+    cat "$work/version.txt" >&2
     exit 1
 fi
 fetch "$TEMPLATES_ARCHIVE" "$TEMPLATES_SHA512"
