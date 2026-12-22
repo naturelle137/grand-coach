@@ -239,7 +239,7 @@ func layout_flow() -> void:
 func check_regions(table: Node) -> void:
 	for name in ["CoachHelp", "CoachAdvice", "CoachNote", "DialogueEntry", "Dialogue", "QuizBox", "CoachBox", "Aid"]:
 		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
-	for name in ["GameStatus", "Cast", "SeatInfo", "Trick"]:
+	for name in ["GameStatus", "ContractHeader", "Cast", "SeatRows", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Hand", "Actions", "Status", "EndSeries"]:
 		assert(table.get_node("%HandArea").is_ancestor_of(table.get_node("%" + name)), name)
@@ -303,10 +303,13 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
 	# Seat column: one line per seat, each opponent's name whole beside the portrait.
-	var seat_info: Label = table.get_node("%SeatInfo")
-	if seat_info.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
-		assert(seat_info.get_line_count() == view["players"].size(), "%s: seat lines %d: %s" % [context, seat_info.get_line_count(), seat_info.text])
-		assert(seat_info.size.x >= 200, context + " seat column too narrow")
+	var seat_rows: Control = table.get_node("%SeatRows")
+	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
+		assert(seat_rows.get_child_count() == view["players"].size(), context)
+		for row in seat_rows.get_children():
+			var line: Label = row.get_node("Line")
+			assert(line.get_line_count() == 1 and line.size.x >= line.get_minimum_size().x - 1, "%s: seat line %s lines %d size %s" % [context, line.text, line.get_line_count(), line.size])
+		assert(seat_rows.size.x >= 200, context + " seat column too narrow")
 	for pair in table.get_node("%Cast").get_children():
 		var name_label: Label = pair.get_child(1)
 		assert(name_label.get_line_count() == 1 and name_label.size.x >= name_label.get_minimum_size().x - 1, "%s: name %s wraps" % [context, name_label.text])
@@ -314,7 +317,7 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var cards: Array = table.get_node("%Hand").get_children()
 	assert(cards.size() == view["hand"].size(), context)
 	var actions: Array = table.get_node("%Actions").get_children()
-	assert(not actions.is_empty() or table.get_node("%CoachBox").visible or table.get_node("%QuizBox").visible, context)
+	assert(not actions.is_empty() or cards.any(func(card): return not card.disabled) or table.get_node("%CoachBox").visible or table.get_node("%QuizBox").visible, context)
 	for control in cards + actions:
 		var bounds: Rect2 = control.get_global_rect()
 		assert(control.is_visible_in_tree() and bounds.size.x >= 20 and bounds.size.y >= 20, context)
@@ -794,7 +797,7 @@ func settings_persistence() -> void:
 			assert(table.get_node("%OpenDisplay").text == table.texts.tr_key("option-open-display"))
 			if enabled:
 				assert(open_cards.text.begins_with(table.texts.tr_key("label-open-cards")))
-				assert(open_cards.text.count("\n") == 4)
+				assert(open_cards.text.count("\n") == 1)
 		table.queue_free()
 		await process_frame
 	for index in range(4):
@@ -3483,7 +3486,7 @@ func play_series(lang: String) -> void:
 		assert(table.get_node("%Deck").accessibility_name == table.texts.tr_key("setting-deck"))
 		for i in range(table.DECKS.size()):
 			assert(table.get_node("%Deck").get_item_text(i) == table.texts.tr_key("deck-" + table.DECKS[i]))
-		assert(table.texts.tr_key("trick-current") in table.get_node("%Table").text)
+		assert(table.get_node("%ContractHeader").text != "")
 	var saw_augen := false
 	var saw_last_trick := false
 	var saw_seats := {}
@@ -3549,7 +3552,7 @@ func play_series(lang: String) -> void:
 			saw_augen = true
 			continue
 		if not captured and OS.has_environment("GODOT_SCREENSHOT") and not view["current_trick"].is_empty():
-			assert(table._trick(view["current_trick"]) in table.get_node("%Table").text)
+			assert(not table.get_node("%Trick").get_children().is_empty())
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT"))
 			captured = true
 		var hand_nodes = table.get_node("%Hand").get_children().filter(
@@ -3605,14 +3608,14 @@ func play_series(lang: String) -> void:
 			func(button): return not button.is_queued_for_deletion())
 		var announces = actions.filter(func(a): return a is Dictionary and a.has("Announce"))
 		var picker_rows := 3 if not announces.is_empty() else 0
-		assert(buttons.size() == actions.size() - announces.size() + picker_rows + int(view["can_next_game"]))
+		assert(buttons.size() == actions.size() - plays.size() - announces.size() + picker_rows + int(view["can_next_game"]))
 		if not announces.is_empty():
 			announce(table, view, announces)
 			saw_announce = true
 			continue
 		if view["own_skat"] is Array:
 			saw_skat = true
-			assert(table.texts.tr_key("label-own-skat") in table.get_node("%Table").text)
+			assert(table.get_node("%HandArea/OwnSkat").get_child_count() == 2)
 		if view["series_finished"]:
 			await check_recording(table, lang)
 			check_sheet(table, view)
@@ -3636,16 +3639,24 @@ func play_series(lang: String) -> void:
 				buttons.back().pressed.emit()
 				continue
 			break
-		var selected := actions.size() - 1
+		# Cards are played by their own node; every other action has one button.
+		var others := actions.filter(func(a): return not (a is Dictionary and a.has("Play")))
+		var selected := others.size() - 1
+		var card_node: Node = null
 		for i in range(actions.size()):
 			var action = actions[i]
-			if action is Dictionary and (action.has("Bid") or action.has("Play")):
+			if action is Dictionary and action.has("Play"):
+				card_node = table.get_node("%Hand").get_node("Card%d" % int(action["Play"]))
+				saw_play = true
+		for i in range(others.size()):
+			if others[i] is Dictionary and others[i].has("Bid"):
 				selected = i
-				if action.has("Bid"):
-					saw_bid = true
-				if action.has("Play"):
-					saw_play = true
-		buttons[selected].pressed.emit()
+				saw_bid = true
+		if card_node != null:
+			card_node.pressed.emit()
+		else:
+			assert(selected >= 0, str(actions))
+			buttons[selected].pressed.emit()
 	push_error("Interaction did not reach bidding and card play")
 	quit(1)
 
@@ -3722,12 +3733,84 @@ func check_table_info(table: Node, view: Dictionary) -> void:
 			assert(int(last_cards[i].name.trim_prefix("Card")) == int(last["cards"][i]["card"]))
 			assert(last_cards[i].texture_normal == table._face(int(last["cards"][i]["card"])))
 		assert(winner == t.tr_key("trick-winner", {"player": table._player(int(last["winner"])), "augen": int(last["augen"])}))
-	var seats: PackedStringArray = table.get_node("%SeatInfo").text.split("\n")
+	var seats: Array = table.get_node("%SeatRows").get_children()
 	assert(seats.size() == 3)
 	for info in view["players"]:
-		var line: String = seats[int(info["player"])]
-		assert(line.begins_with(table._player(int(info["player"]))))
+		var player := int(info["player"])
+		var line: String = seats[player].get_node("Line").text
+		assert(line.begins_with(table._player(player)))
 		assert(t.tr_key("label-cards-tricks", {"cards": int(info["cards"]), "tricks": int(info["tricks"])}) in line)
+		# Role of the seat and one card back per remaining card of an opponent
+		# (faces when the view shows open cards).
+		if view["declarer"] != null:
+			assert(t.tr_key("role-declarer" if int(view["declarer"]) == player else "role-defender") in line)
+		else:
+			assert(not t.tr_key("role-declarer") in line and not t.tr_key("role-defender") in line)
+		var strip = seats[player].get_node_or_null("Cards")
+		assert((strip != null) == (player != 0))
+		if strip != null:
+			assert(strip.get_child_count() == int(info["cards"]), "%s: %d cards shown" % [line, strip.get_child_count()])
+			var open: bool = view["open_cards"] != null or (view["declarer_cards"] != null and view["declarer"] != null and int(view["declarer"]) == player)
+			for picture in strip.get_children():
+				assert(picture.name.begins_with("Card" if open else "Back"))
+				assert(picture.texture != null and (open or picture.texture == table._back()))
+	check_header(table, view)
+	check_legal(table, view)
+
+# Contract header: game, declarer, bid and trick number during play; the
+# current bid and its caller during bidding.
+func check_header(table: Node, view: Dictionary) -> void:
+	var t = table.texts
+	var header: String = table.get_node("%ContractHeader").text
+	var phase := str(view["phase"])
+	if phase == "Reizen":
+		assert(t.tr_key("phase-reizen") in header)
+		var called := false
+		for entry in view["bidding"]:
+			if not entry[1] is String:
+				called = true
+		if called:
+			assert(t.tr_key("status-bid", {"value": int(view["bid"])}) in header)
+		else:
+			assert(t.tr_key("header-no-bid") in header)
+		return
+	if view["contract"] is Dictionary:
+		var c: Dictionary = view["contract"]
+		assert(" · ".join(table._contract_parts(c["game"], c["hand"] == true, c)) in header)
+		for modifier in ["schneider", "schwarz", "ouvert"]:
+			assert((t.tr_key("contract-" + modifier) in header) == c[modifier])
+		assert((t.tr_key("contract-hand") in header) == (c["hand"] == true))
+	if view["declarer"] != null:
+		assert(t.tr_key("status-declarer", {"player": table._player(int(view["declarer"]))}) in header)
+		assert(t.tr_key("status-bid", {"value": int(view["bid"])}) in header)
+	assert((t.tr_key("header-trick", {"number": int(view["tricks_played"]) + 1}) in header) == (phase == "Spiel"))
+
+# Legal own cards are highlighted, illegal ones dimmed and disabled; the
+# accessibility text keeps the state; no text button repeats a card.
+func check_legal(table: Node, view: Dictionary) -> void:
+	var t = table.texts
+	var plays := {}
+	for action in view["legal_actions"]:
+		if action is Dictionary and action.has("Play"):
+			plays[int(action["Play"])] = true
+	for node in table.get_node("%Hand").get_children():
+		if node.is_queued_for_deletion():
+			continue
+		var card := int(node.name.trim_prefix("Card"))
+		var frame = node.get_node_or_null("LegalFrame")
+		var state: String = node.get_meta("legal", "")
+		if state == "":
+			assert(frame == null and node.modulate == Color.WHITE)
+			assert(node.accessibility_name == table._card(card))
+			continue
+		assert(state == ("legal" if plays.has(card) else "illegal"))
+		assert((frame != null) == plays.has(card) and node.disabled == not plays.has(card))
+		assert(plays.has(card) or node.modulate.a < 1.0)
+		assert(node.accessibility_name == "%s, %s" % [table._card(card), t.tr_key("card-legal" if plays.has(card) else "card-illegal")])
+	for button in table.get_node("%Actions").get_children():
+		if button is Button and not button.is_queued_for_deletion():
+			for card in range(32):
+				assert(button.text != table._card(card), "text button repeats a card: " + button.text)
 
 # Free play: the human ends the series between games from the table.
 func table_parity_flow(lang: String) -> void:
@@ -4852,7 +4935,7 @@ func kontra_actions_flow(lang: String) -> void:
 				if wanted in actions:
 					var button = buttons.filter(func(b): return b is Button and b.text == table.texts.tr_key(keys[wanted]))[0]
 					if OS.has_environment("GODOT_KONTRA_SCREENSHOTS"):
-						await scroll_to(table.get_node("%Table"))
+						await scroll_to(table.get_node("%Trick"))
 						await process_frame
 						await RenderingServer.frame_post_draw
 						assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_KONTRA_SCREENSHOTS").path_join(wanted.to_lower() + "-" + lang + ".png")) == OK)

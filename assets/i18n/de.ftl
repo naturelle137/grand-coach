@@ -1739,6 +1739,16 @@ coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $c
 coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
 coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
 
+## Table header, seat roles and card state (#726)
+
+header-no-bid = Noch kein Gebot
+header-trick = Stich { $number }/10
+role-declarer = Alleinspieler
+role-defender = Gegenspieler
+card-legal = spielbar
+card-illegal = nicht spielbar
+
+
 mistakes-entry = Meine Fehler ({ $count })
 mistakes-none = Noch keine eigenen Stellungen. Nach einer Partie mit eingeschaltetem Coach und fertiger Nachbesprechung erscheinen hier Karten, für die eine bessere Karte gefunden wurde.
 mistakes-intro = Meine Fehler: Spiele Stellungen aus deinen eigenen Partien nach, in denen die Nachbesprechung eine bessere Karte als die gespielte fand. Zuerst wird nach einer Karte gefragt; danach folgen die bessere Karte und der Grund.
