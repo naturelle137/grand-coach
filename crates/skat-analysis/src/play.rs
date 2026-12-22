@@ -18,6 +18,9 @@
 //!   side-suit lead; the declarer plays directly behind, or the partner does
 //!   and the declarer plays last (position only; `sure` if the partner takes
 //!   the trick in every admissible distribution, [`crate::partner_takes`]).
+//!   Both cite the highest card of the suit still unseen; a lead through the
+//!   declarer also warns of a side suit whose Ass and Zehn are both unseen
+//!   (`fork`, "nicht in die Gabel"). Neither claims where those cards are.
 //! - [`PlayPlan::FeedPartner`]: a defender's partner currently wins and the
 //!   card is the most valuable one that does not take the trick over
 //!   (`sure`: the own card is the last of the trick).
@@ -87,6 +90,12 @@ pub struct PlayFacts {
     pub ten: Option<Card>,
     /// Another legal card retained in the hand when this card is played.
     pub kept_card: Option<Card>,
+    /// Highest card of the led suit neither in the own hand nor played
+    /// (defender leads, [`PlayPlan::LeadThrough`] / [`PlayPlan::LeadToPartner`]).
+    pub top_unseen: Option<Card>,
+    /// Ass and Zehn of another suit with a legal lead, both unseen, while the
+    /// declarer plays directly behind ([`PlayPlan::LeadThrough`] only).
+    pub fork: Option<[Card; 2]>,
 }
 
 /// `true` at a declarer's own first lead of a Farbspiel with a real choice
@@ -170,6 +179,8 @@ pub fn facts(view: &PlayerView, card: Card) -> Option<PlayFacts> {
         sure: false,
         ten: None,
         kept_card: None,
+        top_unseen: None,
+        fork: None,
     };
     let mut plan = |p: PlayPlan, sure: bool, table: Option<Card>| {
         facts.plan = Some(p);
@@ -190,8 +201,22 @@ pub fn facts(view: &PlayerView, card: Card) -> Option<PlayFacts> {
         } else if guard {
             plan(PlayPlan::GuardTen, false, None);
         } else if partner.is_some() {
+            let unseen = knowledge.unseen();
+            facts.top_unseen = crate::debrief::top_unseen(game, card, unseen);
             if Seat::from_index(view.seat.index() + 1) == declarer {
                 plan(PlayPlan::LeadThrough, false, None);
+                facts.fork = legal.iter().find_map(|&c| {
+                    let (ass, ten) = (
+                        Card::new(c.suit(), Rank::Ass),
+                        Card::new(c.suit(), Rank::Zehn),
+                    );
+                    (!game.is_trump(c)
+                        && game.follow(c) != game.follow(card)
+                        && ![ass, ten].iter().any(|&k| game.is_trump(k))
+                        && unseen.contains(ass)
+                        && unseen.contains(ten))
+                    .then_some([ass, ten])
+                });
             } else {
                 match partner_takes(view, card) {
                     Some(PartnerTakes::Absent) => {}
