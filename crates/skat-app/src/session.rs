@@ -379,6 +379,9 @@ pub enum Command {
     /// Farbspiel with a choice of cards (#720). Only offered there
     /// ([`crate::CoachView::lead_available`]); the card is never played.
     RequestLead,
+    /// Ask for Kontra or Re advice at an own Kontra or Re decision (#754):
+    /// the call, the own cards that decide it and one reason. Never says it.
+    RequestKontraAdvice,
     /// Ask for the bid limit, game and Hand or pickup for the own ten
     /// cards at a Reizen decision (#731); not a game action.
     RequestBiddingAdvice,
@@ -446,6 +449,8 @@ pub enum AppError {
     GuidedUnavailable,
     /// No opening-lead recommendation is available at this decision.
     NoLeadRecommendation,
+    /// This is no Kontra or Re decision.
+    NoKontraDecision,
     /// The rule engine rejected the action.
     Rule(RuleError),
     /// It is an opponent's turn.
@@ -1219,6 +1224,7 @@ impl Session {
                 Command::Act(_)
                     | Command::RequestAdvice
                     | Command::RequestLead
+                    | Command::RequestKontraAdvice
                     | Command::RequestBiddingAdvice
                     | Command::RequestDeclarationAdvice
                     | Command::SkipAdvice
@@ -1336,6 +1342,21 @@ impl Session {
                 self.coach.lead_requested = Some(key);
                 Ok(Vec::new())
             }
+            Command::RequestKontraAdvice => {
+                let key = self.human_decision().ok_or(AppError::NoDecision)?;
+                if self.coach.settings.level == crate::CoachLevel::Off {
+                    return Err(AppError::CoachOff);
+                }
+                let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
+                if !skat_coach::kontra::is_requestable(&view) {
+                    return Err(AppError::NoKontraDecision);
+                }
+                if self.coach.result(key).is_some_and(|r| r.is_unavailable()) {
+                    self.coach.cache = None;
+                }
+                self.coach.kontra_requested = Some(key);
+                Ok(Vec::new())
+            }
             Command::RequestBiddingAdvice => {
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 if self.game.phase() != skat_core::Phase::Reizen {
@@ -1360,6 +1381,7 @@ impl Session {
                 self.coach.skipped = Some(key);
                 self.coach.requested = None;
                 self.coach.lead_requested = None;
+                self.coach.kontra_requested = None;
                 Ok(Vec::new())
             }
             Command::ProceedAnyway => {
