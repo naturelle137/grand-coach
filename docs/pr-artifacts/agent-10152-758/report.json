@@ -1,0 +1,406 @@
+{
+  "complete": true,
+  "engines": [
+    {
+      "engine": "medium",
+      "tally_fields": [
+        1800,
+        27861,
+        588,
+        425,
+        16701,
+        1176,
+        279,
+        11160,
+        2103,
+        1650,
+        1212,
+        177,
+        150,
+        105,
+        90,
+        66,
+        0,
+        3,
+        0,
+        0,
+        0,
+        54,
+        54,
+        6,
+        17,
+        9900
+      ],
+      "thrown_in_games": 24
+    },
+    {
+      "engine": "strong",
+      "tally_fields": [
+        3600,
+        72315,
+        1176,
+        910,
+        48475,
+        2352,
+        596,
+        23840,
+        4206,
+        3300,
+        2424,
+        354,
+        300,
+        210,
+        180,
+        132,
+        0,
+        6,
+        0,
+        0,
+        0,
+        108,
+        108,
+        18,
+        53,
+        18872
+      ],
+      "thrown_in_games": 48
+    },
+    {
+      "engine": "goldfish",
+      "tally_fields": [
+        3600,
+        42543,
+        1176,
+        797,
+        20063,
+        2352,
+        562,
+        22480,
+        4206,
+        3300,
+        2424,
+        354,
+        300,
+        210,
+        180,
+        132,
+        0,
+        6,
+        0,
+        0,
+        0,
+        108,
+        108,
+        19,
+        29,
+        20936
+      ],
+      "thrown_in_games": 48
+    },
+    {
+      "engine": "neural",
+      "tally_fields": [
+        1800,
+        41181,
+        588,
+        474,
+        27621,
+        1176,
+        339,
+        13560,
+        2103,
+        1650,
+        1212,
+        177,
+        150,
+        105,
+        90,
+        66,
+        0,
+        3,
+        0,
+        0,
+        0,
+        54,
+        54,
+        3,
+        21,
+        9700
+      ],
+      "thrown_in_games": 24
+    },
+    {
+      "engine": "hybrid",
+      "tally_fields": [
+        3600,
+        72913,
+        1176,
+        916,
+        49393,
+        2352,
+        588,
+        23520,
+        4206,
+        3300,
+        2424,
+        354,
+        300,
+        210,
+        180,
+        132,
+        0,
+        6,
+        0,
+        0,
+        0,
+        108,
+        108,
+        20,
+        50,
+        19432
+      ],
+      "thrown_in_games": 48
+    }
+  ],
+  "kontra_re": [
+    {
+      "declarer_win_rate_after_kontra": 0.3148148148148148,
+      "declarer_won_after_kontra": 17,
+      "defender_games": 1176,
+      "engine": "medium",
+      "kontra_faced": 54,
+      "kontra_rate_per_defender_game": 0.04591836734693878,
+      "kontra_said": 54,
+      "mean_swing_with_kontra": 183.33333333333334,
+      "re_rate": 0.1111111111111111,
+      "re_said": 6
+    },
+    {
+      "declarer_win_rate_after_kontra": 0.49074074074074076,
+      "declarer_won_after_kontra": 53,
+      "defender_games": 2352,
+      "engine": "strong",
+      "kontra_faced": 108,
+      "kontra_rate_per_defender_game": 0.04591836734693878,
+      "kontra_said": 108,
+      "mean_swing_with_kontra": 174.74074074074073,
+      "re_rate": 0.16666666666666666,
+      "re_said": 18
+    },
+    {
+      "declarer_win_rate_after_kontra": 0.26851851851851855,
+      "declarer_won_after_kontra": 29,
+      "defender_games": 2352,
+      "engine": "goldfish",
+      "kontra_faced": 108,
+      "kontra_rate_per_defender_game": 0.04591836734693878,
+      "kontra_said": 108,
+      "mean_swing_with_kontra": 193.85185185185185,
+      "re_rate": 0.17592592592592593,
+      "re_said": 19
+    },
+    {
+      "declarer_win_rate_after_kontra": 0.3888888888888889,
+      "declarer_won_after_kontra": 21,
+      "defender_games": 1176,
+      "engine": "neural",
+      "kontra_faced": 54,
+      "kontra_rate_per_defender_game": 0.04591836734693878,
+      "kontra_said": 54,
+      "mean_swing_with_kontra": 179.62962962962962,
+      "re_rate": 0.05555555555555555,
+      "re_said": 3
+    },
+    {
+      "declarer_win_rate_after_kontra": 0.46296296296296297,
+      "declarer_won_after_kontra": 50,
+      "defender_games": 2352,
+      "engine": "hybrid",
+      "kontra_faced": 108,
+      "kontra_rate_per_defender_game": 0.04591836734693878,
+      "kontra_said": 108,
+      "mean_swing_with_kontra": 179.92592592592592,
+      "re_rate": 0.18518518518518517,
+      "re_said": 20
+    }
+  ],
+  "missing_pairs": [],
+  "pairs": [
+    {
+      "a": "medium",
+      "b": "hybrid",
+      "deals_done": 200,
+      "declared_deals": 200,
+      "difference_a_minus_b": {
+        "high": -1.718460659277309,
+        "low": -8.579317118500471,
+        "mean": -5.14888888888889,
+        "n": 200,
+        "std_error": 1.7502184844957045
+      },
+      "games_per_deal": 6,
+      "points_a": {
+        "high": 19.069557976794314,
+        "low": 11.887108689872347,
+        "mean": 15.47833333333333,
+        "n": 200,
+        "std_error": 1.8322574711535629
+      },
+      "points_b": {
+        "high": 23.950214794902628,
+        "low": 17.304229649541796,
+        "mean": 20.627222222222212,
+        "n": 200,
+        "std_error": 1.6954043738165387
+      },
+      "status": "complete",
+      "timeouts": 0
+    },
+    {
+      "a": "strong",
+      "b": "goldfish",
+      "deals_done": 200,
+      "declared_deals": 200,
+      "difference_a_minus_b": {
+        "high": 12.932334062465397,
+        "low": 5.700999270867932,
+        "mean": 9.316666666666665,
+        "n": 200,
+        "std_error": 1.844728263162619
+      },
+      "games_per_deal": 6,
+      "points_a": {
+        "high": 24.960921829883077,
+        "low": 18.84463372567248,
+        "mean": 21.90277777777778,
+        "n": 200,
+        "std_error": 1.5602775776047437
+      },
+      "points_b": {
+        "high": 16.290788051700353,
+        "low": 8.88143417052188,
+        "mean": 12.586111111111117,
+        "n": 200,
+        "std_error": 1.8901412962189987
+      },
+      "status": "complete",
+      "timeouts": 0
+    },
+    {
+      "a": "strong",
+      "b": "hybrid",
+      "deals_done": 200,
+      "declared_deals": 200,
+      "difference_a_minus_b": {
+        "high": 0.7293526656840739,
+        "low": -3.94490822123963,
+        "mean": -1.607777777777778,
+        "n": 200,
+        "std_error": 1.1924134915621694
+      },
+      "games_per_deal": 6,
+      "points_a": {
+        "high": 21.484209241027045,
+        "low": 15.06023520341737,
+        "mean": 18.272222222222208,
+        "n": 200,
+        "std_error": 1.638768887145325
+      },
+      "points_b": {
+        "high": 23.128494368720958,
+        "low": 16.631505631279012,
+        "mean": 19.879999999999985,
+        "n": 200,
+        "std_error": 1.65739508608213
+      },
+      "status": "complete",
+      "timeouts": 0
+    },
+    {
+      "a": "goldfish",
+      "b": "neural",
+      "deals_done": 200,
+      "declared_deals": 200,
+      "difference_a_minus_b": {
+        "high": -8.369630527361254,
+        "low": -15.28925836152762,
+        "mean": -11.829444444444437,
+        "n": 200,
+        "std_error": 1.7652111821852976
+      },
+      "games_per_deal": 6,
+      "points_a": {
+        "high": 14.974322769930449,
+        "low": 7.1234550078473475,
+        "mean": 11.048888888888898,
+        "n": 200,
+        "std_error": 2.002772388286506
+      },
+      "points_b": {
+        "high": 25.9275612978677,
+        "low": 19.82910536879894,
+        "mean": 22.87833333333332,
+        "n": 200,
+        "std_error": 1.5557285533338687
+      },
+      "status": "complete",
+      "timeouts": 0
+    }
+  ],
+  "ranking": [
+    {
+      "engine": "neural",
+      "high": 25.9275612978677,
+      "low": 19.82910536879894,
+      "opponents": 1,
+      "points_per_seat_game": 22.87833333333332,
+      "rank": 1,
+      "std_error": 1.5557285533338687
+    },
+    {
+      "engine": "hybrid",
+      "high": 22.577131893334762,
+      "low": 17.930090328887434,
+      "opponents": 2,
+      "points_per_seat_game": 20.2536111111111,
+      "rank": 2,
+      "std_error": 1.1854697868488089
+    },
+    {
+      "engine": "strong",
+      "high": 22.304993272391016,
+      "low": 17.870006727608967,
+      "opponents": 2,
+      "points_per_seat_game": 20.08749999999999,
+      "rank": 3,
+      "std_error": 1.1313741185668484
+    },
+    {
+      "engine": "medium",
+      "high": 19.069557976794314,
+      "low": 11.887108689872347,
+      "opponents": 1,
+      "points_per_seat_game": 15.47833333333333,
+      "rank": 4,
+      "std_error": 1.8322574711535629
+    },
+    {
+      "engine": "goldfish",
+      "high": 14.516280390684038,
+      "low": 9.118719609315978,
+      "opponents": 2,
+      "points_per_seat_game": 11.817500000000008,
+      "rank": 5,
+      "std_error": 1.3769287707571578
+    }
+  ],
+  "suite": "validation",
+  "tally_field_order": "seat_games, points, declarer_games, declarer_won, declarer_points, defender_games, defender_won, defender_points, bids, holds, passes, contracts[kreuz,pik,herz,karo,grand,null], hand, schneider_announced, schwarz_announced, ouvert, kontra_said, kontra_faced, re_said, kontra_declarer_won, kontra_declarer_swing",
+  "timed_out_deals": [],
+  "timeouts": 0,
+  "unranked": [
+    "rookie",
+    "easy",
+    "neural-strong"
+  ]
+}

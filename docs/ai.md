@@ -284,14 +284,24 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   `../grand-coach-data/ladder/<run>`). A killed run restarts from the last
   complete chunk and gives identical results; `run.txt` (engines, model
   hashes, suite, chunk size) refuses a different engine set in the directory.
-- **Time limit**: `--limit-secs` per deal (six games, default 300). A deal
-  over the limit is stored as a timeout, counted in the report and excluded
-  from the statistics; no outcome is imputed.
+- **Time limit**: `--limit-secs` per deal (six games, default 300). Every
+  deal thread gets an equal share of the cores for its analyses (cores ÷
+  `--threads`, at least 1; results do not depend on the worker count), since
+  `threads` analyses on all cores each oversubscribed the machine and pushed
+  heavy search deals over the limit. A deal over the limit is retried once;
+  if it times out again it is stored as a timeout, listed in the report with
+  its pair, deal index and seed, and excluded from the statistics; no outcome
+  is imputed.
+- **Subset**: `--only-pair A,B` (repeatable) plays only those pairs, for a
+  rerun into its own `--run`.
 - **Report** (`report.md`, `report.json`): ranking by points per seat-game
   (equal weight per opponent, 95 % interval from the per-pair standard
   errors of paired deals), the pair table with differences and intervals,
   deals done versus declared, timeouts, missing and partial pairs, the
-  declarer/defender split, contract mix (Null, Grand, suit, Hand, Ouvert,
+  declarer/defender split, the Kontra and Re table per engine (Kontra said,
+  defender games and rate, Kontra faced, declarer win rate after Kontra, Re
+  said and rate, mean absolute point swing of declarer games with Kontra; the
+  same fields in `report.json` under `kontra_re`), contract mix (Null, Grand, suit, Hand, Ouvert,
   announced Schneider/Schwarz), passes and Einpassen. Rankings depend on the
   field of opponents; the pair table is the head-to-head evidence.
 
