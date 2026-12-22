@@ -4,7 +4,7 @@
 
 use skat_analysis::hand_plan::{PlanError, PlanStatus, evaluate, standing_and_losers};
 use skat_analysis::{Budget, Cancel};
-use skat_core::{Card, CardSet, Deal, Game, GameType, Phase, Rank, RuleConfig, Suit};
+use skat_core::{Action, Card, CardSet, Deal, Game, GameType, Phase, Rank, RuleConfig, Suit};
 
 const SMALL: Budget = Budget {
     samples: 3,
@@ -129,8 +129,31 @@ fn only_bidding_views_are_evaluated() {
         g.apply(pass).unwrap();
     }
     if let Some(seat) = g.current_seat() {
+        // The declarer's Hand-or-pickup decision rests on the same ten cards
+        // (#760); no later phase is evaluated.
+        let view = g.view(seat);
+        assert_eq!(view.phase, Phase::SkatAufnahme);
+        assert!(evaluate(&view, SMALL, 1, None).is_ok());
+        g.apply(Action::TakeSkat).unwrap();
         let view = g.view(seat);
         assert_eq!(evaluate(&view, SMALL, 1, None), Err(PlanError::NotBidding));
+    }
+}
+
+#[test]
+fn the_best_game_of_each_mode_is_named() {
+    let g = deal(5);
+    let view = g.view(g.current_seat().unwrap());
+    let plan = evaluate(&view, SMALL, 1, None).unwrap();
+    for hand in [false, true] {
+        let (game, best) = plan.best_in_mode(hand).unwrap();
+        assert!(best.hand == hand && plan.candidate(game).is_some());
+        assert!(
+            plan.ranked()
+                .iter()
+                .filter(|(_, m)| m.hand == hand)
+                .all(|(_, m)| m.expected_score <= best.expected_score)
+        );
     }
 }
 
