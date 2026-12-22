@@ -1636,6 +1636,9 @@ coach-lead-undecided = The analysis cannot rank these cards reliably, so the coa
 coach-lead-through = Plan: lead { $suit } through. The declarer sits directly behind you and must follow before your partner.
 coach-lead-to-partner = Plan: lead { $suit } toward your partner. Your partner plays directly after you, the declarer last.
 coach-lead-partner-sure = Your partner takes the trick in every possible distribution of the hidden cards.
+coach-lead-top-unseen = Your partner can take over behind the declarer with the { $top } if they hold it; it has not been played yet.
+coach-lead-top-unseen-short = Your partner can take over right after you with the { $top } if they hold it; it has not been played yet.
+coach-lead-fork = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet, and the declarer plays directly behind you.
 coach-play-feed = Plan: feed the trick. Your partner leads with { $table }; { $card } adds the most Augen without overtaking them.
 coach-play-feed-sure = You play last: the trick is your partner's.
 coach-play-feed-open = Someone still plays after you; { $table } can still be overtaken.
@@ -1713,6 +1716,9 @@ coach-card-cut = In many model lines it trumps the side suit.
 coach-card-guard = In many model lines it keeps the guard for your { $card }.
 coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
 coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.
+coach-card-lead-through = Lead { $card } through the declarer (long way): he plays in the middle, your partner behind him can take over with the { $top } if they hold it. In many model lines your partner takes the trick.
+coach-card-short-way = Lead { $card } the short way to your partner: they play right after you and can take over with the { $top } if they hold it, the declarer plays last. In many model lines your partner takes the trick.
+coach-card-lead-into = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet and the declarer plays directly behind your { $card }. In many model lines he takes the trick.
 
 ## Table header, seat roles and card state (#726)
 
