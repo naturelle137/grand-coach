@@ -1091,6 +1091,38 @@ struct WholeManifest<'a> {
     model_sha256: String,
 }
 
+/// Diagnose the whole-game model's Null declarations on suitable deals.
+fn null_diagnose(args: &[String]) {
+    let path = args
+        .first()
+        .expect("null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");
+    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let deals = flag(args, "--deals", 200);
+    assert!(deals > 0, "--deals must be positive");
+    let d = nn_train::null_diag::diagnose_file(
+        &bytes,
+        deals,
+        flag(args, "--seed", 753),
+        flag(args, "--max-risks", 1),
+    )
+    .expect("diagnosis");
+    println!("{d:#?}");
+    println!(
+        "Null declarations: {}/{} ({:.1} %), Ouvert {}; forced Null won {}/{} ({:.1} %)",
+        d.free_null,
+        d.declared,
+        100.0 * d.null_share(),
+        d.free_ouvert,
+        d.forced_won,
+        d.forced_games,
+        100.0 * d.forced_win_rate()
+    );
+    println!(
+        "Mean Null mass {:.4}; sampled choice {:.4}; best other {:.4}",
+        d.mean_null_mass, d.mean_chosen_probability, d.mean_best_other_probability
+    );
+}
+
 fn whole(args: &[String]) {
     use nn_train::rl::{RlLimits, parse_pool};
     use nn_train::whole::{WholeHyper, recipe, run};
@@ -1453,6 +1485,7 @@ fn main() {
         Some("evaluate") => evaluate(&args[1..]),
         Some("rl") => rl(&args[1..]),
         Some("whole") => whole(&args[1..]),
+        Some("null-diagnose") => null_diagnose(&args[1..]),
         Some("probe") => probe(&args[1..]),
         Some("verify") => {
             let dir = args.get(1).expect("verify DIR");
@@ -1647,6 +1680,7 @@ fn main() {
                  [--declaration-floor-weight X] [--gauntlet-every K] [--gauntlet-games N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
+            eprintln!("       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");
             eprintln!(
                 "       nn-train train OUT_DIR DATA_DIR... [--hidden N] [--batch N] [--lr X] \
                  [--epochs N] [--value-weight X] [--value-mix X] [--soft-weight X] \

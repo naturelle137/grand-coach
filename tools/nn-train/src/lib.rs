@@ -12,6 +12,7 @@
 
 pub mod cache;
 pub mod features;
+pub mod null_diag;
 pub mod probe;
 pub mod resident;
 pub mod rl;
