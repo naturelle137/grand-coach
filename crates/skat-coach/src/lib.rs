@@ -35,8 +35,9 @@
 //! carries sampled outcomes and exact card facts.
 
 pub mod bidding;
+pub mod declaration;
 pub mod guided;
-pub mod lead;
+pub mod play;
 
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
@@ -79,6 +80,9 @@ pub struct DiscardAdvice {
     pub alternative: Option<DiscardCandidate>,
     /// Highest game outcome for each pair, used after the choice.
     pub pairs: Vec<(skat_core::CardSet, f64)>,
+    /// Paired uncertainty for the best game of each pair, in the same order.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub pair_margins: Vec<(skat_core::CardSet, Option<f64>)>,
     /// Number of sampled hidden distributions.
     pub samples: u32,
 }
@@ -96,15 +100,18 @@ fn discard_advice(
         .filter(|c| best.mean - c.mean <= DISCARD_CLOSE_POINTS)
         .cloned();
     let mut pairs = Vec::new();
+    let mut pair_margins = Vec::new();
     for candidate in &ranked {
         if !pairs.iter().any(|(cards, _)| *cards == candidate.cards) {
             pairs.push((candidate.cards, candidate.mean));
+            pair_margins.push((candidate.cards, candidate.paired_margin));
         }
     }
     Some(DiscardAdvice {
         best,
         alternative,
         pairs,
+        pair_margins,
         samples: budget.samples,
     })
 }
@@ -449,6 +456,8 @@ pub struct Basis {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Explanation {
+    /// Exact contrast between legal cards, from shared analysis.
+    pub card_contrast: Option<skat_analysis::prompt::CardContrast>,
     /// Sampled discard and game advice, only for the pickup decision.
     #[cfg_attr(
         feature = "serde",
@@ -785,11 +794,25 @@ pub struct OptionFigures {
     pub estimate: Option<Estimate>,
 }
 
-/// What the coach shows before the move: the revealed stages only. It
-/// never ranks or labels the options (D-49).
+/// What the coach shows before the move. Automatic stages do not rank
+/// options; explicitly requested Null or discard advice can name a choice.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Hints {
+    /// An exact contrast shown with the situation, if no lesson applies.
+    pub card_contrast: Option<skat_analysis::prompt::CardContrast>,
+    /// Explicitly requested Null card advice, if available.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub null_advice: Option<NullAdvice>,
+    /// The requested Null comparison could not identify a reliable card.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "std::ops::Not::not")
+    )]
+    pub null_unclear: bool,
     /// Recommendation for an explicitly requested discard decision.
     #[cfg_attr(
         feature = "serde",
@@ -826,9 +849,9 @@ pub struct Hints {
     pub lesson: Option<LessonContent>,
     /// The concept of that lesson.
     pub concept: Option<Concept>,
-    /// From [`Stage::Situation`] on: ask the player to check every option
-    /// against what they know. The question is the same for every option
-    /// and every ranking (D-49), so it implies no preferred action.
+    /// From [`Stage::Situation`] on, ask the generic comparison question
+    /// only when no supported lesson supplies a specific question. It is
+    /// independent of the ranking (D-49).
     pub compare_question: bool,
 }
 
@@ -875,6 +898,11 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
             .collect()
     });
     Hints {
+        card_contrast: (stage >= Stage::Situation && shown.is_none())
+            .then_some(e.card_contrast)
+            .flatten(),
+        null_advice: None,
+        null_unclear: false,
         discard_advice: e.discard_advice.clone(),
         stage,
         decision: e.decision,
@@ -890,8 +918,68 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
         teaching: shown.map_or(Teaching::Fallback, |t| t.teaching.clone()),
         lesson: shown.map(|t| t.content.clone()),
         concept: shown.map(|t| t.concept),
-        compare_question: stage >= Stage::Situation,
+        compare_question: stage >= Stage::Situation && shown.is_none() && e.card_contrast.is_none(),
     }
+}
+
+/// A sampled Null recommendation and a fact visible at the decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct NullAdvice {
+    /// Recommended legal card.
+    pub card: Card,
+    /// A visible higher card already on the table, if the recommendation stays under it.
+    pub under: Option<Card>,
+    /// A supported pattern from paired model continuations, if available.
+    pub reason: Option<skat_analysis::debrief::Reason>,
+}
+
+/// Form requested advice only from a completed permitted-view comparison.
+pub fn null_advice(view: &PlayerView, e: &Explanation) -> Option<NullAdvice> {
+    if view.contract?.game != GameType::Null
+        || e.status != Status::Complete
+        || e.basis.known
+        || e.basis.finished != e.basis.planned
+        || (!e.basis.enumerated && e.basis.effective_samples < 20.0)
+        || e.verdict != Verdict::Clear
+    {
+        return None;
+    }
+    let Action::Play(card) = e.best()?.action else {
+        return None;
+    };
+    if !view.legal_actions.contains(&Action::Play(card)) {
+        return None;
+    }
+    let under = view
+        .current_trick
+        .led()
+        .filter(|_| view.declarer == Some(view.seat))
+        .and_then(|led| {
+            view.current_trick
+                .cards
+                .iter()
+                .flatten()
+                .copied()
+                .filter(|&seen| {
+                    seen.suit() == led.suit()
+                        && !GameType::Null.beats(card, seen, led)
+                        && card.suit() == led.suit()
+                        && card != seen
+                })
+                .reduce(|best, seen| {
+                    if GameType::Null.beats(seen, best, led) {
+                        seen
+                    } else {
+                        best
+                    }
+                })
+        });
+    Some(NullAdvice {
+        card,
+        under,
+        reason: None,
+    })
 }
 
 /// The short note on an own move right after it (D-49).
@@ -1285,6 +1373,7 @@ pub fn explain(view: &PlayerView, analysis: &Analysis) -> Option<Explanation> {
             .iter()
             .any(|o| o.judgement == Judgement::Weak && natural(view, o.action));
     Some(Explanation {
+        card_contrast: skat_analysis::prompt::card_contrast(view),
         discard_advice: None,
         seat: view.seat,
         decision,

@@ -47,11 +47,14 @@ func run() -> void:
 			root.size = size
 			root.content_scale_factor = 1.0
 			var context := {"tricks": [], "action": {"Play": 0}, "bid": 18, "hand_game": false}
+			var bidding := {"tricks": [], "action": "Hold", "bid": 18, "hand_game": false}
+			var discard := {"tricks": [], "action": {"Discard": 3}, "bid": 18, "hand_game": false}
 			view["coach"]["last_move"] = null
 			view["coach"]["debriefing"] = {"Ready": []}
 			view["coach"]["post_game"] = {"analysed": 9, "clear": 3, "items": [
-				{"actions": 11, "context": context, "better": 4, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.3},
-				{"actions": 17, "context": context, "better": 5, "reason": null, "detector": "card-gap", "cost": 14.1}]}
+				{"actions": 2, "context": bidding, "alternative": "Pass", "bid_reason": {"Points": {"this": -10.0, "other": 10.0}}, "cost": 30.0},
+				{"actions": 5, "context": discard, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 25.0},
+				{"actions": 11, "context": context, "better": 4, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.3}]}
 			table._show_coach_text(view)
 			await process_frame
 			await process_frame
@@ -60,18 +63,30 @@ func run() -> void:
 			assert(note.visible and note.text.contains(table._card(0)) and note.text.contains(table._card(4)))
 			assert(note.text.contains(table.texts.tr_key("coach-card-draw")))
 			var links: Node = table.get_node("%PostGameLinks")
-			assert(links.visible and links.get_child_count() == 2 and links.get_child(0).size.x <= column.size.x + 1.0)
+			assert(links.visible and links.get_child_count() == 3 and links.get_child(0).size.x <= column.size.x + 1.0)
+			assert(table.get_node("%PostGameDismiss").visible)
 			assert(not note.text.contains(table.texts.tr_key("coach-debriefing-none")))
 			assert(note.size.x <= column.size.x + 1.0, "card review overflows coach column")
 			assert(note.get_theme_font_size("font_size") >= 14, "card review font too small")
-			column.ensure_control_visible(note)
+			column.scroll_vertical = 0
 			await process_frame
 			await RenderingServer.frame_post_draw
 			if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
 				var path := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("%s-%dx%d.png" % [lang, size.x, size.y])
 				assert(root.get_texture().get_image().save_png(path) == OK)
+				column.ensure_control_visible(links.get_child(2))
+				await process_frame
+				await RenderingServer.frame_post_draw
+				var bottom_path := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("%s-%dx%d-bottom.png" % [lang, size.x, size.y])
+				assert(root.get_texture().get_image().save_png(bottom_path) == OK)
 	# Rendering is not needed after this: the exclusive recording window
 	# stops frame_post_draw, so the link is exercised last.
+	table._show()
+	assert(table.get_node("%PostGameDismiss").visible)
+	table.get_node("%PostGameDismiss").pressed.emit()
+	assert(not table.get_node("%PostGameDismiss").visible)
+	table._show()
+	assert(not table.get_node("%PostGameDismiss").visible, "dismissal survives a refresh")
 	# The link: the finished game opens as a recording at an own decision.
 	assert(table.app.open_current_recording(0) == "")
 	var decisions: Array = JSON.parse_string(table.app.replay_coach())["coach"]["decisions"]

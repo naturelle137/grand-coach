@@ -60,6 +60,25 @@ God Mode, never bids and is shown with the sample count. A close call and a
 weak hand are said as such; where plain card counting points elsewhere the
 text says so without naming any opponent level. A new decision drops it.
 
+## Declaration advice (#741)
+
+At an own Ansage decision the same button asks **Declaration advice for my
+game**. The coach names the game, whether to announce Schneider, Schwarz or
+Ouvert (only where the rules allow it), the game value range against the bid
+with the overbid risk, the named losers and one reason tied to the cards
+(Buben and standing Aces for Grand, Trumpf length for a suit, whether any card
+could be forced to take a trick for Null). The best other game is named with
+its value and win chance, as close when within 5 points. Everything comes from
+`skat-analysis::declaration_plan` (sampled opposing hands, double-dummy play,
+settled against the bid; [D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards));
+the coach only labels it (`skat_coach::declaration::advise`). The job, view
+slot and rules of the bidding advice apply: background, no coach level,
+permitted view also in God Mode, shown with the sample count, never announces.
+Losers use the same function as the bidding advice, so both read as one plan
+on the same cards. `cargo run --release -p skat-coach --example declaration_agreement`
+prints the agreement with a 4x larger reference run and with plain counting;
+disagreements are listed ([report](pr-artifacts/agent-10059/declaration-agreement.md)).
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same
@@ -73,7 +92,9 @@ is conditional, not a forecast of the actual deal.
 For a clear gap, a separately bounded search traces both cards in each sampled
 world. It compares the first trick with a different winner or Augen and checks
 patterns for drawing or saving Trumpf, feeding the partner, guarding a ten,
-cutting or saving a side ace, and reaching 61 or 90. A pattern needs 75% of
+cutting or saving a side ace, and reaching 61 or 90. Null and Null Ouvert
+also check staying under a public card, keeping a low guard, shedding a high
+card, playing under a partner and leading a provably short suit. A pattern needs 75% of
 the total evidence weight; sampled results additionally need at least 20
 effective worlds and a 95% Wilson lower bound above 50%. It is described as a
 model pattern. Equal-valued continuations can differ: the deterministic line
@@ -84,23 +105,29 @@ identified as known. The trace budget is capped at 200,000 nodes per world.
 
 ## Post-game review (#735)
 
-When a game is over, the coach is on and every own decision has been compared,
-the debriefing adds the one to three own card decisions with the largest
-sampled cost. Only clear gaps of the card debrief above are candidates; they
-are ranked by the played card's expected loss in the seat's utility points
-(game points, a defender counts half), ties in game order. Each item names the
-played and the better card, the cost, the detector reason (or says the reason
-is unclear) and a link that opens the finished game as a recording at that
+When a game is over, the coach is on and all queued reviews have finished,
+the debriefing adds the one to three own card, bidding or discard decisions
+with the largest sampled cost. Only clear gaps are candidates; they are
+ranked by expected loss in the seat's utility points (game points, a defender
+counts half), ties in game order. Each item names the chosen and better
+action, the cost, a supported reason (or says the reason is unclear) and a
+link that opens the finished game as a recording at that
 decision with its historical comment selected (D-67/D-69, no file written).
-It also shows how many compared card decisions had a clear gap; without one it
-says "no clear mistake". Counts and costs are sampled model figures, no claim
-about mastery. Selection lives in `skat-app` (`PostGameReview`); nothing is
-analysed again. Bidding and discard advice keep their own post-game notes and
-are not costed here. Each listed item is stored once per game (recording
-fingerprint) in the learning history (format 33, `post_game`) as a labelled
+It also shows how many reliably compared decisions had a clear gap; without
+one it says "no clear mistake", or that no reliable comparison is available
+when none completed. The review can be closed. Counts and costs are sampled
+model figures, no claim about mastery. Bidding uses the existing continuation
+model and discloses its fixed-limit assumption. Discard comparisons rank
+pair and game on shared sampled worlds; the deferred review uses at least 256
+worlds and requires an effective sample size of 20, a gap of at least 10
+points and a gap above two paired standard errors. Card and bidding comparisons
+use the clear-gap reliability rules above. Selection lives in `skat-app`
+(`PostGameReview`). Each listed item is stored once per game (recording
+fingerprint) in the learning history (format 34, `post_game`) as a labelled
 moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
-`guard-ten`, `cut`, `save-ace`, `count-points`, or `card-gap` without a
-supported pattern) and cost in tenths of a point.
+`guard-ten`, `cut`, `save-ace`, `count-points`, the `null-*` and `discard-*`
+pattern ids, `bidding-gap`, or a gap id without a supported pattern) and
+cost in tenths of a point.
 
 ## Counting aid and quiz (D-64)
 
@@ -310,45 +337,74 @@ support technical behaviour; learner UAT and retention remain unmeasured.
 A request first reveals the goal, facts and inferences. The second stage
 shows legal options in neutral order and a qualitative hint. With figures
 explicitly enabled, a further request reveals estimates for every option.
-This can disclose the model's preference (D-60). Outside the deliberately entered
-guided dialogue below and requested discard advice, earlier stages keep
+This can disclose the model's preference (D-60). Outside the developer-only
+guided dialogue below, requested Null card advice and requested discard advice, earlier stages keep
 option-specific judgements for the review after the player acts. Automatic
-hints never expose the discard recommendation.
+hints never expose these recommendations. For an explicit Null request, a
+complete permitted-view comparison with a clear best card, 20 effective
+worlds or exact enumeration can name the card. A supported paired pattern or
+a visible card can explain it; if no reason or reliable card is available,
+the coach says so. All legal cards remain playable.
 
-## Requested opening-lead recommendation (#720)
+At the situation stage a supported lesson supplies its own question. Otherwise,
+the shared analysis may contrast two legal cards using the current public trick:
+one currently overtakes and one does not, or they add different Augen. The
+coach names the cards and, where a player still follows, makes clear the trick
+is not settled. This does not rank the cards, predict an unseen hand or teach
+an Augen comparison in Null. When no such contrast exists, the generic
+comparison question remains available. The 20-seed application measurement
+and bilingual Godot text trace run in `scripts/godot-headless.sh`.
 
-Where the declarer of a Farbspiel makes the first lead with at least two legal
-cards, **Recommend a card** (`Command::RequestLead`) asks the coach for a
-concrete card (D-81, the explicit exception to D-49). Nothing is shown unasked
-and the card is never played; every legal card stays clickable and
-`SkipAdvice` puts the answer away. The coach level must not be off.
+## Requested card recommendation (#720, #744)
+
+At every own card-play decision of a Farbspiel or Grand (Ouvert included) with
+at least two legal cards, for the declarer and for a defender, **Recommend a
+card** (`Command::RequestLead`) asks the coach for a concrete card (D-81, the
+explicit exception to D-49). Nothing is shown unasked and the card is never
+played; every legal card stays clickable and `SkipAdvice` puts the answer away.
+The coach level must not be off. Null is not covered.
 
 - **Card:** the best option of the ordinary shared analysis
-  (`skat_coach::advise`, never the Easy rule); in God Mode the analysis knows
-  every card (`known`), but the text cites only the own cards.
-- **Plan and reason** (`skat_analysis::lead`, plain data in
-  `skat_coach::lead::LeadRecommendation`): *lead Trumpf first* when the card is
-  Trumpf and Trumpf are missing from the hand, citing the own Trumpf, the
-  missing ones and, after a pickup, the discarded ones. The missing Trumpf are
-  with the defenders (own Skat known) or with the defenders or in the Skat
-  (Hand); which defender holds which is never inferred. *Cash the card* when no
-  card of its suit outside the hand beats it (an Ass, or a Zehn behind the own
-  Ass), noting that a defender void in the suit can still trump it. No tactical
-  mechanism beyond these definitions is claimed.
-- **Honesty:** a card without a verifiable plan is named with the statement that
-  no reliable reason exists. The text calls the result an estimate over
-  possible deals; equivalent cards are listed (`Close`), an exhausted budget is
-  `Provisional`, and cards the analysis cannot rank give `Undecided` (no card).
-- **Scope:** defenders, Grand, Null, later leads, and the staged hints are
-  unchanged. At this lead `Command::StartGuided` is refused
-  (`AppError::GuidedUnavailable`) and the Godot window hides its button.
-- **Evidence:** `skat-coach` `tests/lead_recommendation.rs` (seeded positions
-  with differing hands, plan checked against the permitted view, forced and
-  unranked cases, hidden-defender-card substitution), `skat-app`
-  `tests/lead.rs` and the guided tests, and `godot/tests/interaction.gd`
-  (`lead_recommendation_flow`, German and English). No learner evidence.
+  (`skat_coach::advise`, never the Easy rule). If no option was evaluated,
+  a detected visible-card plan suggests a card; otherwise a low-Augen legal
+  card is suggested, explicitly without an analysis ranking. In God Mode the
+  analysis knows every card (`known`), but the text cites only permitted cards.
+- **Plan and reason** (`skat_analysis::play`, plain data in
+  `skat_coach::play::PlayRecommendation`), each verified from the permitted
+  view only: *draw Trumpf* (declarer leads Trumpf while some are missing; own,
+  missing and discarded Trumpf cited, holders never inferred); *cash the card*
+  (no card of its suit outside the hand beats it; another player void in the
+  suit can still trump it); defender leads *through* the declarer (declarer
+  sits directly behind) or *toward the partner* (partner directly behind, with
+  "takes it in every distribution" only if `partner_takes` is `Certain`);
+  *feed the partner* (partner's card currently wins, the card is the most
+  valuable one that does not overtake; sure only when playing last); *take the
+  trick cheaply* (cheapest legal card beating the table card; sure only when
+  last); *keep the Zehn* (Ass of the suit still outside the own hand);
+  *give the fewest Augen* to a lost trick, or *keep Augen* while the partner
+  wins. If none applies, name a legal card retained for later as a concrete
+  trade-off, without claiming that it will win a trick. No tactical mechanism
+  beyond these definitions is claimed.
+- **Honesty:** the text calls the result an estimate over possible deals;
+  equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
+  and an unranked suggestion is explicitly uncertain. The panel shows one block;
+  no bot level or tie-break text.
+- **Scope:** Null and the staged hints are unchanged. At the declarer's
+  Farbspiel opening lead `Command::StartGuided` is refused
+  (`AppError::GuidedUnavailable`, `CoachView::opening_lead`) and the Godot
+  window hides its button; elsewhere the guided dialogue coexists.
+- **Evidence:** `skat-coach` `tests/play_positions.rs` (40 seeded positions over
+  all seats, roles, Farbspiel/Grand and Ouvert, every reason re-checked on the
+  permitted view), `tests/play_recommendation.rs` (opening lead, privacy),
+  `skat-analysis` `tests/play_facts.rs`, `skat-app` `tests/lead.rs`, and
+  `godot/tests/interaction.gd` (`lead_recommendation_flow`,
+  `play_recommendation_flow`, German and English). No learner evidence.
 
 ## Guided Farbspiel dialogue (#131)
+
+This legacy bot-rule dialogue is only available to developers who start Godot
+with `-- --developer-guided`. Ordinary play instead offers the requested
+recommendations and debrief; the following describes the developer-only path.
 
 **Think through this decision together** deliberately enters one decision's
 orientation, check, candidate attempt, worked rule answer and actual observation.

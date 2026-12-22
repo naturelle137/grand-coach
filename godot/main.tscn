@@ -187,6 +187,11 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
+[node name="PostGameDismiss" type="Button" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="PostGameLinks" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
@@ -749,6 +754,9 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="ValidationEntry" type="Button" parent="TrainingWindow/Content"]
+layout_mode = 2
+
+[node name="MistakesEntry" type="Button" parent="TrainingWindow/Content"]
 layout_mode = 2
 
 [node name="ValidationChooser" type="HFlowContainer" parent="TrainingWindow/Content"]

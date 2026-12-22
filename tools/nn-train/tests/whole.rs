@@ -13,12 +13,12 @@ use burn::tensor::Device;
 use nn_train::rl::{PoolKind, RlLimits, RlStop, parse_pool};
 use nn_train::selfplay::RULES;
 use nn_train::whole::{
-    KINDS, MAX_MODEL_BYTES, WholeHyper, WholeLog, decision_kind, play_one, recipe, run,
-    update_model,
+    KINDS, MAX_MODEL_BYTES, SPARSE_TRIES, Sparse, WholeHyper, WholeLog, decision_kind, play_one,
+    recipe, run, sparse_deal, update_model,
 };
 use skat_ai::arena::play_with;
 use skat_ai::{Level, NeuralOpponent, Opponent, Player, Profile};
-use skat_core::Game;
+use skat_core::{Game, Seat};
 use skat_nn::{NeuralModel, Phases, fixture_model, sha256};
 
 fn learner() -> Vec<u8> {
@@ -242,4 +242,162 @@ fn an_update_changes_the_model_and_keeps_the_size_limit() {
     assert!(next.len() < MAX_MODEL_BYTES);
     let model = NeuralModel::load(&next, &sha256(&next)).expect("loads");
     assert_eq!(model.header().phases, Phases::ALL);
+}
+
+fn curriculum() -> WholeHyper {
+    WholeHyper {
+        sparse_share: 1.0,
+        contract_norm: true,
+        declaration_entropy_floor: 0.5,
+        declaration_floor_weight: 1.0,
+        gauntlet_every: 2,
+        gauntlet_games: 6,
+        ..hyper()
+    }
+}
+
+#[test]
+fn the_sparse_filter_deals_a_suiting_hand_to_a_learner_seat_and_is_off_by_default() {
+    for kind in Sparse::ALL {
+        let mut found = 0;
+        for seed in 0..8u64 {
+            for learner in [[true, false, false], [false, true, true]] {
+                let (deal, ok) = sparse_deal(seed, learner, kind);
+                assert_eq!(
+                    sparse_deal(seed, learner, kind),
+                    (deal, ok),
+                    "deterministic"
+                );
+                if ok {
+                    found += 1;
+                    let game = Game::new(deal, RULES);
+                    assert!(
+                        Seat::ALL
+                            .into_iter()
+                            .any(|s| learner[s.index()] && kind.suits(game.view(s).hand)),
+                        "{kind:?} seed {seed}"
+                    );
+                } else {
+                    assert_eq!(deal, seed, "falls back to the plain deal");
+                }
+            }
+        }
+        assert!(
+            found > 0,
+            "{kind:?} never found within {SPARSE_TRIES} tries"
+        );
+    }
+    // A random hand is rarely a Null hand: the filter really selects.
+    let plain = (0..200u64)
+        .filter(|&s| {
+            let g = Game::new(s, RULES);
+            Seat::ALL
+                .into_iter()
+                .any(|x| Sparse::Null.suits(g.view(x).hand))
+        })
+        .count();
+    assert!(plain < 100, "{plain} of 200 plain deals are Null hands");
+    // Off by default: no game is a curriculum game and the plain deals stay.
+    assert_eq!(WholeHyper::default().sparse_share, 0.0);
+    for g in 0..6 {
+        let off = play_one(&hyper(), &learner(), &reference(), 0, g).expect("game");
+        assert!(!off.sparse);
+        let on = play_one(&curriculum(), &learner(), &reference(), 0, g).expect("game");
+        assert!(on.sparse || on.deal_seed == off.deal_seed);
+    }
+    let any = (0..12)
+        .filter(|&g| {
+            play_one(&curriculum(), &learner(), &reference(), 0, g)
+                .expect("game")
+                .sparse
+        })
+        .count();
+    assert!(any > 0);
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn the_gauntlet_is_logged_every_k_iterations_on_the_same_deals_and_not_in_the_loss() {
+    let r = recipe(&reference(), curriculum()).expect("recipe");
+    let device = Device::flex().autodiff();
+    let out = scratch("gauntlet");
+    let run4 = run(&out, &r, &reference(), &device, limits(4, 2), |_| true).expect("run");
+    for (i, log) in run4.state.logs.iter().enumerate() {
+        assert_eq!(
+            log.gauntlet.is_some(),
+            (i + 1) % 2 == 0,
+            "iteration {}",
+            i + 1
+        );
+        assert!(log.sparse_games > 0);
+        assert!(log.floor_penalty.is_finite());
+    }
+    let g = run4.state.logs[1].gauntlet.as_ref().expect("gauntlet");
+    assert_eq!(g.games, 6);
+    assert_eq!(g.seat_games, 9, "three seatings alone, three as a pair");
+    assert!((g.mean_points - g.points as f64 / 9.0).abs() < 1e-9);
+    assert!(g.opponent_mean_points.is_finite());
+    assert!(g.contracts.declared <= g.games);
+    // The log reaches whole.json's logs unchanged (serde round trip).
+    let json = serde_json::to_string(&run4.state.logs).expect("json");
+    let back: Vec<WholeLog> = serde_json::from_str(&json).expect("parse");
+    assert_eq!(back, run4.state.logs);
+    // Gauntlet and curriculum do not change an earlier iteration's training:
+    // a gauntlet-free run with the same curriculum trains the same model.
+    let quiet = WholeHyper {
+        gauntlet_every: 0,
+        gauntlet_games: 0,
+        ..curriculum()
+    };
+    let q = recipe(&reference(), quiet).expect("recipe");
+    let b = run(
+        &scratch("gauntlet-off"),
+        &q,
+        &reference(),
+        &device,
+        limits(4, 1),
+        |_| true,
+    )
+    .expect("run");
+    assert_eq!(run4.model, b.model);
+    assert!(b.state.logs.iter().all(|l| l.gauntlet.is_none()));
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_curriculum_run_resumes_identically() {
+    let r = recipe(&reference(), curriculum()).expect("recipe");
+    let device = Device::flex().autodiff();
+    let a = run(
+        &scratch("c-full"),
+        &r,
+        &reference(),
+        &device,
+        limits(4, 1),
+        |_| true,
+    )
+    .expect("run");
+    let split = scratch("c-split");
+    run(&split, &r, &reference(), &device, limits(3, 2), |_| true).expect("first");
+    let b = run(&split, &r, &reference(), &device, limits(4, 2), |_| true).expect("resume");
+    assert_eq!(untimed(&a.state.logs), untimed(&b.state.logs));
+    assert_eq!(a.model, b.model);
+}
+
+#[test]
+fn old_recipes_without_the_curriculum_fields_still_parse_as_off() {
+    let json = serde_json::to_value(hyper()).expect("json");
+    let mut old = json.as_object().expect("object").clone();
+    for k in [
+        "sparse_share",
+        "contract_norm",
+        "declaration_entropy_floor",
+        "declaration_floor_weight",
+        "gauntlet_every",
+        "gauntlet_games",
+    ] {
+        old.remove(k);
+    }
+    let parsed: WholeHyper = serde_json::from_value(old.into()).expect("old recipe");
+    assert_eq!(parsed, hyper());
 }

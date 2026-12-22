@@ -5,7 +5,7 @@
 //! recording position it links to and a labelled learning-history moment; a
 //! game of the model's own choices lists none.
 
-use skat_app::coach_model::{Judgement, Status};
+use skat_app::coach_model::{CardDebrief, Judgement, Status, card_debrief};
 use skat_app::{
     Action, Budget, CoachLevel, CoachSettings, Command, Debriefing, LearningHistory, Level,
     Opponents, Phase, ReplayCoach, SeriesLength, Session, SessionConfig,
@@ -66,7 +66,13 @@ fn play(s: &mut Session, inject: bool) -> Vec<(usize, f64)> {
                     && let Some(weak) = e
                         .options
                         .iter()
-                        .filter(|o| o.judgement == Judgement::Weak)
+                        .filter(|o| {
+                            o.judgement == Judgement::Weak
+                                && matches!(
+                                    card_debrief(&e, o.action, None),
+                                    Some(CardDebrief::Better { .. })
+                                )
+                        })
                         .max_by(|a, b| a.gap.total_cmp(&b.gap))
                 {
                     injected.push((recorded, weak.gap));
@@ -83,11 +89,13 @@ fn play(s: &mut Session, inject: bool) -> Vec<(usize, f64)> {
 }
 
 #[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
 fn injected_mistakes_are_listed_costliest_first_with_links() {
+    let mut verified_games = 0;
     for seed in 0..40 {
         let mut s = session(seed);
         let injected = play(&mut s, true);
-        if injected.len() < 2 {
+        if injected.is_empty() {
             continue;
         }
         let review = s.view().coach.post_game.expect("complete review");
@@ -97,7 +105,7 @@ fn injected_mistakes_are_listed_costliest_first_with_links() {
         ));
         assert!(review.items.len() <= 3);
         assert_eq!(review.items.len(), (review.clear as usize).min(3));
-        assert!(review.clear as usize <= injected.len());
+        assert_eq!(review.clear as usize, injected.len());
         let recording = s.export_current_recording_privileged().unwrap();
         let replay = ReplayCoach::open(&recording, LATE).unwrap();
         let costs: Vec<f64> = review.items.iter().map(|i| i.cost).collect();
@@ -114,10 +122,13 @@ fn injected_mistakes_are_listed_costliest_first_with_links() {
             assert_eq!(recording.actions[item.actions], item.context.action);
             assert!(!item.detector.is_empty());
         }
-        // The same ordering as the injected costs, among those found clear.
-        let mut expected: Vec<f64> = review.items.iter().map(|i| i.cost).collect();
-        expected.sort_by(|a, b| b.total_cmp(a));
-        assert_eq!(costs, expected);
+        // Compare with the independently captured injected positions and gaps,
+        // including decisions omitted by a defective selection implementation.
+        let mut expected = injected.clone();
+        expected.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        expected.truncate(3);
+        let actual: Vec<_> = review.items.iter().map(|i| (i.actions, i.cost)).collect();
+        assert_eq!(actual, expected);
         if review.items.is_empty() {
             continue;
         }
@@ -128,18 +139,226 @@ fn injected_mistakes_are_listed_costliest_first_with_links() {
         assert_eq!(history.record_post_game(&record), Ok(true));
         assert_eq!(history.record_post_game(&record), Ok(false), "idempotent");
         assert_eq!(history.post_game_records().len(), 1);
-        return;
+        verified_games += 1;
+        if verified_games == 2 {
+            return;
+        }
     }
-    panic!("no seed with two injected clear mistakes that the review lists");
+    panic!("fewer than two seeded games with injected clear mistakes");
 }
 
 #[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
 fn a_clean_game_lists_nothing() {
-    let mut s = session(3);
-    assert!(play(&mut s, false).is_empty());
-    let review = s.view().coach.post_game.expect("complete review");
-    assert!(review.items.is_empty());
-    assert_eq!(review.clear, 0);
-    assert!(review.analysed > 0, "card decisions were compared");
-    assert_eq!(s.post_game_record(), None);
+    for seed in 0..40 {
+        let mut s = session(seed);
+        assert!(play(&mut s, false).is_empty());
+        let review = s.view().coach.post_game.expect("complete review");
+        assert!(review.items.is_empty());
+        assert_eq!(review.clear, 0);
+        assert_eq!(s.post_game_record(), None);
+        if review.analysed > 0 {
+            return;
+        }
+    }
+    panic!("no clean game had a reliably compared card decision");
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_clear_discard_is_ranked_and_links_to_its_recording_position() {
+    let mut s = session(1);
+    s.execute(Command::SetCoach(CoachSettings {
+        level: CoachLevel::OnRequest,
+        ..s.coach_settings()
+    }))
+    .unwrap();
+    s.set_coach_budget(Budget {
+        samples: 256,
+        nodes_per_task: 20_000,
+    });
+    loop {
+        s.run_opponents();
+        let view = s.view();
+        if view.phase == Phase::Druecken {
+            break;
+        }
+        assert!(!view.legal_actions.is_empty(), "game ended before pickup");
+        let action = view
+            .legal_actions
+            .iter()
+            .find(|a| !matches!(a, Action::Pass | Action::Hand))
+            .copied()
+            .unwrap_or(view.legal_actions[0]);
+        s.execute(Command::Act(action)).unwrap();
+    }
+    let position = s
+        .export_current_recording_privileged()
+        .unwrap()
+        .actions
+        .len();
+    let result = s.coach_job().unwrap().run(None);
+    let advice = result
+        .explanation()
+        .unwrap()
+        .discard_advice
+        .as_ref()
+        .unwrap()
+        .clone();
+    assert!(
+        advice.best.effective_samples >= 20.0,
+        "effective samples: {}",
+        advice.best.effective_samples
+    );
+    let &(pair, score) = advice
+        .pairs
+        .iter()
+        .rev()
+        .find(|(pair, score)| {
+            advice
+                .pair_margins
+                .iter()
+                .find(|(p, _)| p == pair)
+                .and_then(|(_, margin)| *margin)
+                .is_some_and(|margin| {
+                    advice.best.mean - score >= 10.0 && advice.best.mean - score > margin
+                })
+        })
+        .expect("fixture has a clear sampled discard gap");
+    let cost = advice.best.mean - score;
+    // Inspect an independent oracle result but never submit it or request
+    // advice: the post-game worker must make the comparison on its own.
+    s.execute(Command::Act(Action::Discard(pair))).unwrap();
+    s.set_coach_budget(Budget {
+        samples: 2,
+        nodes_per_task: 20_000,
+    });
+    loop {
+        s.run_opponents();
+        let view = s.view();
+        if view.legal_actions.is_empty() {
+            break;
+        }
+        s.execute(Command::Act(view.legal_actions[0])).unwrap();
+    }
+    while let Some(job) = s.coach_job() {
+        s.finish_coach(job.run(None)).unwrap();
+    }
+    let review = s.view().coach.post_game.expect("completed review");
+    let item = review
+        .items
+        .iter()
+        .find(|item| item.actions == position)
+        .expect("discard is listed");
+    assert_eq!(item.context.action, Action::Discard(pair));
+    assert_eq!(item.discard.as_ref().unwrap().cards, advice.best.cards);
+    assert!((item.cost - cost).abs() < 1e-9);
+    assert!(item.detector.starts_with("discard-"));
+    let recording = s.export_current_recording_privileged().unwrap();
+    assert_eq!(recording.actions[position], Action::Discard(pair));
+    let replay = ReplayCoach::open(&recording, LATE).unwrap();
+    assert!(replay.decisions().iter().any(|d| d.prefix == position));
+    assert!(
+        s.post_game_record()
+            .unwrap()
+            .moments
+            .iter()
+            .any(|m| m.actions as usize == position && m.detector == item.detector)
+    );
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_clear_bid_is_ranked_and_links_to_its_recording_position() {
+    for seed in 19..20 {
+        let mut s = session(seed);
+        s.set_coach_budget(Budget {
+            samples: 64,
+            nodes_per_task: 50_000_000,
+        });
+        s.run_opponents();
+        let view = s.view();
+        if view.phase != Phase::Reizen || view.legal_actions.len() < 2 {
+            continue;
+        }
+        let position = s
+            .export_current_recording_privileged()
+            .unwrap()
+            .actions
+            .len();
+        let result = s.coach_job().unwrap().run(None);
+        let Some(e) = result.explanation() else {
+            continue;
+        };
+        if e.status != Status::Complete
+            || e.basis.known
+            || e.basis.finished != e.basis.planned
+            || !(e.basis.enumerated || e.basis.effective_samples >= 20.0)
+        {
+            continue;
+        }
+        let Some(weak) = e
+            .options
+            .iter()
+            .find(|o| o.judgement == Judgement::Weak && o.gap >= 10.0 && o.gap > o.margin)
+            .cloned()
+        else {
+            continue;
+        };
+        let best = e.best().unwrap().action;
+        // The pre-decision result is only the test oracle; do not request or
+        // submit advice. The ordinary review queue must run independently.
+        s.execute(Command::Act(weak.action)).unwrap();
+        let review_job = s.coach_review_job().expect("played bid is queued");
+        s.finish_coach(review_job.run(None)).unwrap();
+        s.set_coach_budget(Budget {
+            samples: 2,
+            nodes_per_task: 20_000,
+        });
+        loop {
+            s.run_opponents();
+            let view = s.view();
+            if view.legal_actions.is_empty() {
+                break;
+            }
+            let action = view
+                .legal_actions
+                .iter()
+                .find(|a| matches!(a, Action::Pass))
+                .copied()
+                .unwrap_or(view.legal_actions[0]);
+            s.execute(Command::Act(action)).unwrap();
+        }
+        while let Some(job) = s.coach_job() {
+            s.finish_coach(job.run(None)).unwrap();
+        }
+        let review = s.view().coach.post_game.expect("completed review");
+        let item = review
+            .items
+            .iter()
+            .find(|item| item.actions == position)
+            .expect("bid is listed");
+        assert_eq!(item.context.action, weak.action);
+        assert_eq!(item.alternative, Some(best));
+        assert!((item.cost - weak.gap).abs() < 1e-9);
+        assert_eq!(item.detector, "bidding-gap");
+        let recording = s.export_current_recording_privileged().unwrap();
+        assert_eq!(recording.actions[position], weak.action);
+        assert!(
+            ReplayCoach::open(&recording, LATE)
+                .unwrap()
+                .decisions()
+                .iter()
+                .any(|d| d.prefix == position)
+        );
+        assert!(
+            s.post_game_record()
+                .unwrap()
+                .moments
+                .iter()
+                .any(|m| m.actions as usize == position && m.detector == item.detector)
+        );
+        return;
+    }
+    panic!("no sampled seed produced a reliable weak bid");
 }

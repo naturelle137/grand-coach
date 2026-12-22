@@ -51,9 +51,9 @@
 //! format 30 adds fresh positions of the remaining-Trumpf and proven-void
 //! themes; format 31 adds the live discard kind of the learner's Drücken
 //! decision and format 32 fresh positions of the hand-structure and game-value
-//! themes; format 33 adds the labelled moments of the post-game review
-//! ([`crate::PostGameRecord`], #735); older files migrate unchanged and the
-//! next save writes version 33.
+//! themes; format 33 adds the stored weak card moments and drill responses
+//! (#743); format 34 adds labelled post-game review moments (#735).
+//! Older files migrate unchanged; the next save writes version 34.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -73,7 +73,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 33;
+pub const LEARNING_FORMAT: u32 = 34;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -236,6 +236,8 @@ pub enum LearningError {
     Full,
     /// No fresh position was found; nothing was recorded.
     NoFreshPosition,
+    /// The history holds no stored weak card moment to drill (#743).
+    NoOwnMistakes,
 }
 
 /// The store. Plain data; file access is in [`LearningHistory::open_local`]
@@ -259,6 +261,10 @@ pub struct LearningHistory {
     pub(crate) focus: Vec<crate::training::FocusEntry>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) fresh: Vec<crate::training::FreshEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) mistakes: Vec<crate::training::StoredMistake>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) mistake_entries: Vec<crate::training::MistakeEntry>,
     #[serde(default)]
     pub(crate) exposure_complete: bool,
     /// Next attempt ID; survives [`LearningHistory::reset`].
@@ -372,6 +378,8 @@ impl LearningHistory {
             live_keys: HashMap::new(),
             focus: Vec::new(),
             fresh: Vec::new(),
+            mistakes: Vec::new(),
+            mistake_entries: Vec::new(),
             exposure_complete: true,
             next_attempt: 1,
             attempts: Vec::new(),
@@ -451,6 +459,8 @@ impl LearningHistory {
         self.events.len()
             + self.focus.len()
             + self.fresh.len()
+            + self.mistakes.len()
+            + self.mistake_entries.len()
             + self.live_abstich.len()
             + self.strategic.len()
             + self.post_game.len()
@@ -463,6 +473,8 @@ impl LearningHistory {
     pub fn reset(&mut self) {
         self.focus.clear();
         self.fresh.clear();
+        self.mistakes.clear();
+        self.mistake_entries.clear();
         self.live_abstich.clear();
         self.strategic.clear();
         self.post_game.clear();
@@ -513,10 +525,13 @@ impl LearningHistory {
         {
             return Err(LearningError::InvalidProvenance);
         }
+        if self.format < 33 && (!self.mistakes.is_empty() || !self.mistake_entries.is_empty()) {
+            return Err(LearningError::InvalidProvenance);
+        }
         if self.format < 8 && !self.observations.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
-        if self.format < 33 && !self.post_game.is_empty() {
+        if self.format < 34 && !self.post_game.is_empty() {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 7 && !self.strategic.is_empty() {
@@ -594,6 +609,7 @@ impl LearningHistory {
         }
         self.validate_focus()?;
         self.validate_fresh()?;
+        self.validate_mistakes()?;
         self.validate_live_abstich()?;
         self.validate_strategic()?;
         self.validate_post_game()?;

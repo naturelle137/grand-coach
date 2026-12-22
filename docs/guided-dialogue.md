@@ -1,5 +1,9 @@
 # Guided card play, Reizen, Skataufnahme, Drücken, Ansage and Kontra/Re pilot (#131, #148, #151, #153, #155, #157, #159, #161, #163, #165, #169, #171, #176, #178, #185)
 
+The legacy bot-rule dialogue is hidden in ordinary play. Developers may opt in
+with the Godot user argument `--developer-guided`. The following describes that
+developer-only path; it is not the learner's coach recommendation.
+
 This first slice implements deliberate entry, orientation, checking the next
 seat, a candidate attempt, the actual Easy rule answer, real observation and
 return to free play. #131 is closed. This slice claims no other contracts,
@@ -17,7 +21,7 @@ use `skat-app` route/fixture tests, `gui-godot` adapter tests and
 declarer's own first lead of a Farbspiel (Hand or pickup, Ouvert included) with at
 least two legal cards, the guided dialogue is not offered (`StartGuided` returns
 `AppError::GuidedUnavailable`) and the learner can instead request a
-[concrete recommendation](coach.md#requested-opening-lead-recommendation-720)
+[concrete recommendation](coach.md#requested-card-recommendation-720-744)
 from the shared analysis. The Farbspiel `DrawTrumpf`, `LeadMaster` and lead
 fallback sections below therefore describe only later declarer leads, defender
 leads and Grand/Null in the app; the `skat-coach` lesson function still builds

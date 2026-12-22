@@ -10,7 +10,14 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(base)
 	OS.set_environment("GRAND_COACH_DATA", base)
 	OS.set_environment("GRAND_COACH_SEED", "1")
+	if OS.has_environment("GODOT_725_ONLY"):
+		for lang in ["de", "en"]:
+			await lead_recommendation_flow(lang)
+		print("Coach recommendation captures: German and English")
+		quit(0)
+		return
 	localization()
+	await deck_suit_flow()
 	await settings_persistence()
 	await layout_flow()
 	await accessibility_flow()
@@ -19,6 +26,7 @@ func run() -> void:
 		await practice_history_flow(lang)
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
+		await mistakes_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
@@ -31,6 +39,7 @@ func run() -> void:
 		await coach_text_flow(lang)
 		await dialogue_flow(lang)
 		await lead_recommendation_flow(lang)
+		await play_recommendation_flow(lang)
 		await null_overtake_flow(lang)
 		await null_exposure_flow(lang)
 		await null_stay_flow(lang)
@@ -39,6 +48,7 @@ func run() -> void:
 		await hand_value_flow(lang)
 		await bidding_advice_flow(lang)
 		await live_discard_flow(lang)
+		await declaration_advice_flow(lang)
 		await public_reading_flow(lang)
 		await follow_suit_flow(lang)
 		await augen_flow(lang)
@@ -58,6 +68,27 @@ func run() -> void:
 		await play_series(lang)
 	print("Godot interaction: German and English bidding, cards, dialogues, next game and finished series")
 	quit(0)
+
+# Exercise suit interpolation through the actual coach, card and game paths.
+func deck_suit_flow() -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://deck-suit-test.cfg"
+	root.add_child(table)
+	assert(table.texts.load_language("de"))
+	for deck_index in range(3):
+		table._deck_changed(deck_index)
+		var names := ["Eichel", "Laub", "Herz", "Schellen"] if deck_index == 0 else ["Kreuz", "Pik", "Herz", "Karo"]
+		for index in range(4):
+			var suit: String = names[index]
+			var card: String = table._card(index * 8)
+			var game: String = table._game_name({"Farbe": ["Kreuz", "Pik", "Herz", "Karo"][index]})
+			var message: String = table.texts.tr_key("godot-live-null-exposure-question", {"suit": table._suit_name(index), "card": card})
+			assert(table._suit_name(index) == suit and card.contains(suit) and game == suit and message.contains(suit))
+			var void_lines: Array[String] = table._discard_advice_lines({"best": {"cards": 3, "game": {"Farbe": "Kreuz"}, "reasons": [{"Void": {"suit": ["Kreuz", "Pik", "Herz", "Karo"][index]}}]}, "alternative": null, "samples": 1})
+			assert(void_lines.size() > 1 and void_lines[1].contains(suit))
+	table.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://deck-suit-test.cfg"))
 
 func accessibility_flow() -> void:
 	for lang in ["de", "en"]:
@@ -452,6 +483,84 @@ func fresh_side_ass_flow(lang: String) -> void:
 # Fresh positions of five further themes (#642): offered after a settled
 # catalogue answer, never forced, same answer controls and feedback, history
 # separated by family; "none found" is said and the game stays unchanged.
+# "Meine Fehler" (#743): disabled without stored moments; with three stored
+# weak moments the drill shows each exact view, asks for a card first, then
+# names the better card with the reason, and stores the responses.
+func mistakes_flow(lang: String) -> void:
+	var history := "user://interaction-mistakes-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-mistakes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var tr = table.texts
+	var window: Node = table.get_node("TrainingWindow")
+	var entry: Button = window.get_node("Content/MistakesEntry")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	assert(entry.visible and entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 0}))
+	assert(text.text.contains(tr.tr_key("mistakes-none")))
+	assert(table.app.mistake_count() == 0)
+	table.queue_free()
+	await process_frame
+	var fixture := FileAccess.get_file_as_string("res://tests/fixtures/own-mistakes-history.json")
+	var file := FileAccess.open(history, FileAccess.WRITE)
+	file.store_string(fixture)
+	file.close()
+	table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-mistakes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	window = table.get_node("TrainingWindow")
+	entry = window.get_node("Content/MistakesEntry")
+	text = window.get_node("Content/Scroll/Text")
+	var extra: Node = window.get_node("Content/FocusControls")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	assert(entry.visible and not entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 3}))
+	entry.pressed.emit()
+	await process_frame
+	for number in [1, 2, 3]:
+		var view: Dictionary = JSON.parse_string(table.app.mistake_view())
+		assert(int(view["number"]) == number and int(view["count"]) == 3 and view["feedback"] == null)
+		assert(text.text.contains(tr.tr_key("mistakes-banner", {"number": number, "count": 3})))
+		assert(text.text.contains(tr.tr_key("mistakes-question")))
+		assert(not text.text.contains(tr.tr_key("mistakes-limits")), "no answer before the choice")
+		for card in view["legal"]:
+			assert(extra.find_child("Card%d" % int(card), false, false) != null)
+		if OS.has_environment("GODOT_MISTAKES_SCREENSHOTS") and number == 1:
+			for _i in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("question-" + lang + ".png")) == OK)
+		var card: int = int(view["legal"][0])
+		extra.find_child("Card%d" % card, false, false).pressed.emit()
+		await process_frame
+		var settled: Dictionary = JSON.parse_string(table.app.mistake_view())
+		var feedback: Dictionary = settled["feedback"]
+		assert(int(feedback["given"]) == card)
+		assert(text.text.contains(tr.tr_key("mistakes-original", {"chosen": table._card(int(feedback["chosen"])), "better": table._card(int(feedback["better"]))})))
+		assert(text.text.contains(tr.tr_key("mistakes-limits")))
+		assert(text.text.contains(tr.tr_key("coach-card-save-trump")))
+		assert(extra.find_child("Next", false, false) != null and extra.find_child("Card%d" % card, false, false) == null)
+		if OS.has_environment("GODOT_MISTAKES_SCREENSHOTS") and number == 1:
+			for _i in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("answer-" + lang + ".png")) == OK)
+		extra.find_child("Next", false, false).pressed.emit()
+		await process_frame
+	# Three answers and four presentations are stored; the file reloads.
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
+	assert(saved["mistake_entries"].size() == 7 and saved["mistakes"].size() == 3)
+	table.queue_free()
+	await process_frame
+
 func fresh_themes_flow(lang: String) -> void:
 	var history := "user://interaction-themes-" + lang + ".json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
@@ -1084,7 +1193,7 @@ func dialogue_flow(lang: String) -> void:
 	while view != null and not reached_observation:
 		table._show()
 		assert(entry.visible and not dialogue.visible)
-		if view["coach"].get("lead_available", false):
+		if view["coach"].get("opening_lead", false):
 			# The declarer's Farbspiel opening lead has the requested recommendation instead (#720).
 			assert(not entry.get_node("Guided").visible)
 			view = await next_card_choice(table, true)
@@ -1309,7 +1418,7 @@ func null_declarer_decision(table: Node, before: int) -> Variant:
 func lead_recommendation_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://interaction-lead.cfg"
-	table.learning_path = "user://interaction-lead-history.json"
+	table.learning_path = "user://interaction-lead-history-" + lang + ".json"
 	root.add_child(table)
 	assert(table.texts.load_language(lang))
 	var texts = table.texts
@@ -1323,7 +1432,7 @@ func lead_recommendation_flow(lang: String) -> void:
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
-			if view["coach"].get("lead_available", false):
+			if view["coach"].get("opening_lead", false):
 				break
 			var chosen: Variant = null
 			for want in [{"Bid": 18}, "Hand", "Hold", "Pass"]:
@@ -1339,7 +1448,7 @@ func lead_recommendation_flow(lang: String) -> void:
 				view = null
 				break
 			table._act({"Act": chosen})
-		if view != null and view["coach"].get("lead_available", false):
+		if view != null and view["coach"].get("opening_lead", false):
 			break
 		view = null
 	assert(view != null, "no Farbspiel opening lead as declarer in 300 seeds")
@@ -1364,6 +1473,7 @@ func lead_recommendation_flow(lang: String) -> void:
 	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
 	assert(not lead_button.visible)
 	var shown = view["coach"]["lead"]["Ready"]
+	assert(shown is Dictionary, "a requested card must be named")
 	if shown is Dictionary:
 		var rec: Dictionary = shown["Recommended"]
 		assert(view["legal_actions"].any(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) == int(rec["card"])))
@@ -1371,12 +1481,9 @@ func lead_recommendation_flow(lang: String) -> void:
 		if rec["plan"] == "DrawTrumpf":
 			assert(advice.text.contains(table._card_list(rec["missing_trumpf"])))
 			assert(advice.text.contains(table._card_list(rec["own_trumpf"])))
-		elif rec["plan"] == null:
-			assert(advice.text.contains(texts.tr_key("coach-lead-no-reason", {"card": table._card(int(rec["card"]))})))
+		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		assert(advice.text.contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
 			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
-	else:
-		assert(advice.text.contains(texts.tr_key("coach-lead-undecided")))
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	var enabled = table.get_node("%Hand").get_children().filter(
@@ -1393,8 +1500,90 @@ func lead_recommendation_flow(lang: String) -> void:
 	for i in range(30):
 		await process_frame
 	view = JSON.parse_string(table.app.view())
-	assert(not view["coach"].has("lead") and not view["coach"].get("lead_available", false))
+	assert(not view["coach"].has("lead"))
 	table.queue_free()
+
+# The requested card at a later card-play decision, here as defender (#744):
+# the human passes, the first decision with a trick on the table is asked about.
+func play_recommendation_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-play.cfg"
+	table.learning_path = "user://interaction-play-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var view: Variant = null
+	for seed in range(1, 300):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(300):
+			await process_frame
+			assert(not table.failed, table.get_node("%Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			if view["coach"].get("lead_available", false) and not view["current_trick"].is_empty() \
+					and view["declarer"] != null and int(view["declarer"]) != 0:
+				break
+			if view["legal_actions"].has("Pass"):
+				table._act({"Act": "Pass"})
+			elif view["coach"].get("lead_available", false) and view["declarer"] != null and int(view["declarer"]) != 0:
+				# Own lead as defender: play on to a decision with a trick on the table.
+				table._act({"Act": view["legal_actions"][0]})
+			else:
+				view = null
+				break
+		if view != null and view["coach"].get("lead_available", false) and not view["current_trick"].is_empty():
+			break
+		view = null
+	assert(view != null, "no defender card-play decision in 300 seeds")
+	table._show()
+	var help = table.get_node("%CoachHelp")
+	var button = help.get_node("Lead")
+	var advice = table.get_node("%CoachAdvice")
+	assert(help.visible and button.visible and button.text == texts.tr_key("button-coach-lead"))
+	var hand_before: Array = view["hand"].duplicate()
+	button.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 60000
+	var ready := false
+	while Time.get_ticks_msec() < deadline and not ready:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		ready = view["coach"].get("lead") is Dictionary
+	assert(ready, "no card recommendation arrived")
+	await process_frame
+	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
+	var shown = view["coach"]["lead"]["Ready"]
+	var rendered := ""
+	assert(shown is Dictionary, "a requested card must be named")
+	if shown is Dictionary:
+		var rec: Dictionary = shown["Recommended"]
+		assert(advice.text.contains(texts.tr_key("coach-play-title", {"card": table._card(int(rec["card"]))})))
+		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
+		# Exercise the fallback wording on this actual view in both languages.
+		var kept = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) != int(rec["card"]))[0]["Play"]
+		var fallback = rec.duplicate(true)
+		fallback["plan"] = "KeepCard"
+		fallback["kept_card"] = kept
+		fallback["confidence"] = "Unranked"
+		rendered = " ".join(table._lead_lines(view, {"Ready": {"Recommended": fallback}}))
+		assert(rendered.contains(table._card(int(rec["card"]))) and rendered.contains(table._card(int(kept))))
+		assert(rendered.contains(texts.tr_key("coach-play-unranked")))
+	assert(view["hand"] == hand_before)
+	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
+		root.size = Vector2i(1280, 800)
+		await scroll_to(advice)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-recommendation-%s.png" % lang)) == OK)
+		# Show the same position with the unranked, retained-card trade-off.
+		await process_frame
+		advice.text = rendered
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-unranked-%s.png" % lang)) == OK)
+	table.queue_free()
+	await process_frame
 
 # The permitted view without the coach panel, which an open question withholds.
 func played_state(table: Node) -> Dictionary:
@@ -1430,6 +1619,14 @@ func null_exposure_flow(lang: String) -> void:
 	assert(int(abstich["id"]["card"]) == first and abstich["null_exposure"] == null and abstich["response"] == null)
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-live-null-exposure-question", {"suit": table._suit_name(first / 8), "card": table._card(first)})))
 	assert(dialogue.get_node("Text").text.contains(texts.tr_key("godot-focus-null-exposure-note")))
+	if lang == "de" and OS.has_environment("GODOT_SUIT_SCREENSHOTS"):
+		for deck_index in [0, 1]:
+			table._deck_changed(deck_index)
+			await process_frame
+			await process_frame
+			var displayed: String = dialogue.get_node("Text").text
+			assert(displayed.contains(table._suit_name(first / 8)))
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_SUIT_SCREENSHOTS").path_join(table.deck + ".png")) == OK)
 	press(table, texts.tr_key("godot-live-null-exposure-possible"))
 	abstich = JSON.parse_string(table.app.live_abstich())
 	abstich = await live_step(table, dialogue, "-null-exposure-step-" + lang, "OwnHand")
@@ -2420,6 +2617,85 @@ func bidding_advice_flow(lang: String) -> void:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
+# Declaration advice at the Ansage (#741): the same button as the bidding
+# advice, asked after pickup and discard; nothing is announced.
+func declaration_advice_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-declaration-advice.cfg"
+	table.learning_path = "user://interaction-declaration-advice-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var entry = table.get_node("%DialogueEntry")
+	table.seed_value = 1
+	table._start_series()
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			continue
+		if view["phase"] == "Ansage" and not view["legal_actions"].is_empty():
+			break
+		if view["legal_actions"].is_empty():
+			table._act("NextGame" if view["can_next_game"] else "EndSeries")
+			continue
+		# Bid, pick up the Skat and discard until the learner declares.
+		var wanted: Array = view["legal_actions"].filter(func(a): return not (a is String and a in ["Pass", "Hand"]))
+		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
+	assert(view["phase"] == "Ansage" and view["hand"].size() == 10)
+	table._show()
+	var ask: Button = entry.get_node("BidAdvice")
+	var shown: Label = table.get_node("%BiddingAdvice")
+	assert(entry.visible and ask.visible and not shown.visible)
+	assert(ask.text == texts.tr_key("godot-declaration-advice-start"))
+	ask.pressed.emit()
+	var legal: Array = view["legal_actions"]
+	var advice: Variant = null
+	deadline = Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		advice = view.get("bidding_advice")
+		if advice is Dictionary:
+			break
+	assert(advice is Dictionary and advice.has("Declaration"), str(advice))
+	assert(view["legal_actions"] == legal and view["phase"] == "Ansage")
+	var a: Dictionary = advice["Declaration"]
+	assert(legal.has({"Announce": a["announcement"]}) or legal.has({"Announce": a["announcement"].duplicate()}), str(a["announcement"]))
+	assert(shown.visible)
+	var text := shown.text
+	assert(text.contains(texts.tr_key("godot-declaration-advice-title")))
+	assert(text.contains(texts.tr_key("godot-declaration-advice-headline", {"game": table._announcement_name(a["announcement"], a["hand"])})))
+	assert(text.contains(table._declaration_value_line(a["value_low"], a["value_high"], a["bid"])))
+	assert(text.contains(texts.tr_key("godot-declaration-advice-win", {"win": int(a["win_percent"])})))
+	assert(text.contains(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])})))
+	var own: Array = view["hand"].map(func(c): return int(c))
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			assert(own.has(i) and text.contains(table._card(i)))
+	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
+		assert(not text.contains(banned), banned)
+	for entry_size in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry_size, "declaration advice %s %s" % [lang, entry_size])
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	await scroll_to(shown)
+	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DECLARATION_SCREENSHOTS").path_join("declaration-" + lang + ".png")) == OK)
+	for other in ["de", "en", lang]:
+		texts.load_language(other)
+		table._show()
+		assert(shown.text.contains(texts.tr_key("godot-declaration-advice-title")))
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-declaration-advice.cfg", "user://interaction-declaration-advice-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
 # The Reizen question (#676): its own entry beside the Reizen dialogue, a game
 # selector, the three-part answer and the history line; nothing is bid.
 func hand_value_flow(lang: String) -> void:
@@ -2443,7 +2719,13 @@ func hand_value_flow(lang: String) -> void:
 	assert(view["phase"] == "Reizen")
 	table._show()
 	var start: Button = entry.get_node("HandValue")
-	assert(entry.visible and start.visible and entry.get_node("Guided").visible)
+	assert(entry.visible and start.visible and not entry.get_node("Guided").visible)
+	table.developer_guided = true
+	table._show()
+	assert(entry.get_node("Guided").visible)
+	table.developer_guided = false
+	table._show()
+	assert(not entry.get_node("Guided").visible)
 	assert(start.text == texts.tr_key("godot-live-hand-value-start"))
 	start.pressed.emit()
 	var asked = JSON.parse_string(table.app.live_abstich())
@@ -2561,7 +2843,7 @@ func live_discard_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
 	var start: Button = entry.get_node("Discard")
-	assert(entry.visible and start.visible and entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
+	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
 	assert(start.text == texts.tr_key("godot-live-discard-start"))
 	start.pressed.emit()
 	var asked = JSON.parse_string(table.app.live_abstich())
@@ -2912,6 +3194,15 @@ func coach_text_flow(lang: String) -> void:
 			t.tr_key("coach-situation-several", {"count": 2}), t.tr_key("coach-important"),
 			t.tr_key("coach-question-compare"), "• " + table._card(0), "• " + table._card(9)]:
 		assert(text.contains(expected), expected)
+	hints["compare_question"] = false
+	hints["lesson"] = null
+	hints["card_contrast"] = {"Trick": {"winning": 0, "losing": 9, "current": 8, "last": false}}
+	var contrast_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(contrast_text.contains(t.tr_key("coach-contrast-trick", {"winning": table._card(0), "losing": table._card(9), "current": table._card(8)})))
+	assert(not contrast_text.contains(t.tr_key("coach-question-compare")))
+	hints["card_contrast"] = {"Points": {"more": 0, "less": 9, "difference": 11}}
+	contrast_text = "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(contrast_text.contains(t.tr_key("coach-contrast-points", {"more": table._card(0), "less": table._card(9), "difference": 11})))
 	hints["stage"] = "Figures"
 	hints["figures"] = [{"action": {"Play": 0}, "estimate": {"win_chance": 0.5, "expected_score": 1.0, "score_std_error": 2.0, "expected_game_points": 3.0}}, {"action": {"Play": 9}, "estimate": null}]
 	hints["basis"] = {"known": false, "enumerated": false}
@@ -2961,11 +3252,42 @@ func coach_text_flow(lang: String) -> void:
 	var links: Node = table.get_node("%PostGameLinks")
 	assert(links.visible and links.get_child_count() == 2)
 	assert(links.get_child(0).text == t.tr_key("coach-post-game-link", {"rank": 1, "trick": 1}))
+	var bid_context := {"tricks": [], "action": "Hold", "bid": 18, "hand_game": false}
+	var discard_context := {"tricks": [], "action": {"Discard": 3}, "bid": 18, "hand_game": false}
+	var bid_item := {"actions": 2, "context": bid_context, "alternative": "Pass", "bid_reason": {"Points": {"this": -10.0, "other": 10.0}}, "cost": 20.0}
+	var discard_item := {"actions": 4, "context": discard_context, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 15.0}
+	view["coach"]["post_game"] = {"items": [bid_item, discard_item], "analysed": 8, "clear": 2}
+	table._show_coach_text(view)
+	card_text = table.get_node("%CoachNote").text
+	assert(card_text.contains(t.tr_key("coach-post-game-bid-reason")))
+	assert(card_text.contains(t.tr_key("coach-reason-points-less", {"other": t.tr_key("button-pass")})))
+	assert(card_text.contains(t.tr_key("coach-discard-points", {"points": 14})))
+	assert(links.get_child(0).text == t.tr_key("coach-post-game-bid-link", {"rank": 1}))
+	assert(links.get_child(1).text == t.tr_key("coach-post-game-discard-link", {"rank": 2}))
+	assert(table.get_node("%PostGameDismiss").visible)
+	# The view here is synthetic; the real finished-game button is exercised
+	# in debrief_visual.gd.
+	table.post_game_dismissed = true
+	table._show_coach_text(view)
+	assert(not table.get_node("%PostGameDismiss").visible and not links.visible)
+	assert(not table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-bid-reason")))
+	table.post_game_dismissed = false
 	view["coach"]["post_game"] = {"items": [], "analysed": 8, "clear": 0}
 	table._show_coach_text(view)
 	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-none", {"analysed": 8})))
 	assert(not links.visible)
+	view["coach"]["post_game"] = {"items": [], "analysed": 0, "clear": 0}
+	table._show_coach_text(view)
+	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-unavailable")))
 	view["coach"].erase("post_game")
+	hints["null_advice"] = {"card": 9, "under": null, "reason": {"NullShedHigh": {"low": 0}}}
+	var null_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
+	assert(null_text.contains(table._card(9)) and null_text.contains(table._card(0)))
+	assert(null_text.contains(t.tr_key("coach-card-null-shed", {"low": table._card(0)})))
+	hints.erase("null_advice")
+	hints["null_unclear"] = true
+	assert("\n".join(table._advice_lines(view, {"Ready": hints})).contains(t.tr_key("coach-null-unclear")))
+	hints.erase("null_unclear")
 	# Live: ask for hints at a human decision; the help button follows the
 	# stage and the advice arrives from the worker.
 	var selector = table.get_node("%CoachLevel")
@@ -3069,7 +3391,7 @@ func play_series(lang: String) -> void:
 		assert(table._label("Pass", 18, false) == table.texts.tr_key("button-pass"))
 		var announcement := {"game": {"Farbe": "Kreuz"}, "schneider": true, "schwarz": false, "ouvert": false}
 		var label: String = table._label({"Announce": announcement}, 18, true)
-		assert(table.texts.tr_key("suit-kreuz") in label and table.texts.tr_key("contract-hand") in label)
+		assert(table._suit_name(0) in label and table.texts.tr_key("contract-hand") in label)
 		assert(table.texts.tr_key("contract-schneider") in label)
 		assert(table._trick([]) == "")
 		assert(table._trick([{"player": 1, "card": 0}]) == "%s: %s" % [table.texts.tr_key("player-left"), table._card(0)])
@@ -4045,7 +4367,7 @@ func learning_flow(lang: String) -> void:
 			var exposure: Dictionary = focus["entry"]["action"]["Answer"]
 			assert(exposure["given"] == "Absent" and exposure["given"] == exposure["expected"] and focus["feedback"]["NullExposure"]["exposure"] == "Absent")
 			assert(text.text.contains(table.texts.tr_key("focus-correct")) and text.text.contains(table.texts.tr_key("godot-focus-null-exposure-limit")))
-			assert(text.text.contains(table.texts.tr_key("godot-focus-why-null-exposure-absent", {"suit": table.texts.tr_key("suit-karo"), "lowest": table._card(int(focus["feedback"]["NullExposure"]["lowest"]))})))
+			assert(text.text.contains(table.texts.tr_key("godot-focus-why-null-exposure-absent", {"suit": table._suit_name(3), "lowest": table._card(int(focus["feedback"]["NullExposure"]["lowest"]))})))
 			assert(not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 		if family == "NullOvertaking":
 			var overtake: Dictionary = focus["entry"]["action"]["Answer"]
@@ -4064,7 +4386,7 @@ func learning_flow(lang: String) -> void:
 			assert(not text.text.contains(table.texts.tr_key("godot-focus-partner-lead-absent")))
 		if family == "Druecken":
 			assert(text.text.contains(table.texts.tr_key("godot-focus-druecken-note")) and text.text.contains(table.texts.tr_key("focus-correct")))
-			assert(text.text.contains(table.texts.tr_key("suit-karo")) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
+			assert(text.text.contains(table._suit_name(3)) and not text.text.contains(table.texts.tr_key("training-skat-unknown")))
 		if family == "GameValue":
 			# #688: the question names its two contracts; announced Schneider alone (45) is not compared.
 			assert(text.text.contains({"de": "Hand ohne Ansage und Hand Ouvert", "en": "Hand with nothing announced, and Hand Ouvert"}[lang]))
@@ -4302,7 +4624,7 @@ func reveal_dialogue(table: Node, field: String, rule: String, caveats: Array, l
 		texts.load_language(other)
 		table._show()
 		for key in caveats:
-			assert(text.text.contains(texts.tr_key(key)), key)
+			assert(text.text.contains(texts.tr_key(key, {"highest": table._suit_name(0)})), key)
 		assert(not text.text.contains("guided-") and not text.text.contains("coach-"), text.text)
 		assert(dialogue_buttons(table).back().text == texts.tr_key("guided-return"))
 	assert(JSON.parse_string(table.app.view())["legal_actions"] == legal)

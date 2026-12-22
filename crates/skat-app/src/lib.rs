@@ -178,7 +178,8 @@ pub use guided::{
 
 pub use training::{
     FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, FreshEntry,
-    FreshSource, ObservationCounts, ObservationEntry, ObservationResponse, ObservationView,
-    PriorExposure, ValidationCounts, ValidationEvidence, ValidationResponse, ValidationSummary,
-    focus_expected,
+    FreshSource, MAX_STORED_MISTAKES, MistakeAction, MistakeEntry, MistakeError, MistakeFeedback,
+    MistakeSession, MistakeView, ObservationCounts, ObservationEntry, ObservationResponse,
+    ObservationView, PriorExposure, StoredMistake, ValidationCounts, ValidationEvidence,
+    ValidationResponse, ValidationSummary, focus_expected,
 };

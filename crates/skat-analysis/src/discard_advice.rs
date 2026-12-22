@@ -54,6 +54,20 @@ pub enum DiscardReason {
     },
 }
 
+impl DiscardReason {
+    /// Stable identifier of the fact detector.
+    pub const fn detector_id(&self) -> &'static str {
+        match self {
+            Self::Void { .. } => "discard-void",
+            Self::SecuredPoints { .. } => "discard-secured-points",
+            Self::GuardedTen { .. } => "discard-guarded-ten",
+            Self::LooseTen { .. } => "discard-loose-ten",
+            Self::KeptTrumps { .. } => "discard-kept-trumps",
+            Self::NullHigher { .. } => "discard-null-higher",
+        }
+    }
+}
+
 /// A pair and declaration evaluated on the same sampled distributions as
 /// the other candidates, using the shared baseline continuation.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +81,13 @@ pub struct DiscardCandidate {
     pub ouvert: bool,
     /// Evidence-weighted mean Seeger-Fabian score for the declarer.
     pub mean: f64,
+    /// Two standard errors of the paired difference from the best candidate.
+    /// `None` when fewer than two effective sampled worlds are available.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub paired_margin: Option<f64>,
+    /// Effective sample size after weighting the sampled worlds.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub effective_samples: f64,
     /// Exact, independently checkable features of the option.
     pub reasons: Vec<DiscardReason>,
 }
@@ -126,11 +147,14 @@ pub fn rank(
                     game: announcement.game,
                     ouvert: announcement.ouvert,
                     mean: 0.0,
+                    paired_margin: None,
+                    effective_samples: 0.0,
                     reasons: reasons(view.hand, cards, announcement.game).unwrap_or_default(),
                 })
         })
         .collect();
     let mut weights = 0.0;
+    let mut worlds: Vec<(f64, Vec<f64>)> = Vec::new();
     for _ in 0..samples {
         if cancel.is_some_and(Cancel::is_cancelled) {
             return None;
@@ -154,6 +178,7 @@ pub fn rank(
         if start.phase() != Phase::Druecken || start.current_seat() != Some(view.seat) {
             return None;
         }
+        let mut outcomes = Vec::with_capacity(candidates.len());
         for candidate in &mut candidates {
             if cancel.is_some_and(Cancel::is_cancelled) {
                 return None;
@@ -170,9 +195,12 @@ pub fn rank(
                 let action = baseline::play(&player);
                 game.apply(action).ok()?;
             }
-            candidate.mean += weight * f64::from(game.result()?.seeger_fabian()[view.seat.index()]);
+            let score = f64::from(game.result()?.seeger_fabian()[view.seat.index()]);
+            candidate.mean += weight * score;
+            outcomes.push(score);
         }
         weights += weight;
+        worlds.push((weight, outcomes));
     }
     if weights <= 0.0 {
         return None;
@@ -180,8 +208,49 @@ pub fn rank(
     for candidate in &mut candidates {
         candidate.mean /= weights;
     }
+    let best = candidates
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.mean.total_cmp(&b.1.mean).then_with(|| b.0.cmp(&a.0)))?
+        .0;
+    let weight_squares: f64 = worlds.iter().map(|(weight, _)| weight * weight).sum();
+    let effective = weights * weights / weight_squares;
+    for candidate in &mut candidates {
+        candidate.effective_samples = effective;
+    }
+    if effective >= 2.0 {
+        for (index, candidate) in candidates.iter_mut().enumerate() {
+            candidate.paired_margin = paired_margin(&worlds, best, index);
+        }
+    }
     candidates.sort_by(|a, b| b.mean.total_cmp(&a.mean));
     Some(candidates)
+}
+
+fn paired_margin(worlds: &[(f64, Vec<f64>)], best: usize, index: usize) -> Option<f64> {
+    let weights: f64 = worlds.iter().map(|(weight, _)| weight).sum();
+    let squares: f64 = worlds.iter().map(|(weight, _)| weight * weight).sum();
+    if weights <= 0.0 || squares <= 0.0 {
+        return None;
+    }
+    let effective = weights * weights / squares;
+    if effective < 2.0 {
+        return None;
+    }
+    let gap = worlds
+        .iter()
+        .map(|(w, scores)| w * (scores[best] - scores[index]))
+        .sum::<f64>()
+        / weights;
+    let variance = worlds
+        .iter()
+        .map(|(w, scores)| {
+            let delta = scores[best] - scores[index] - gap;
+            w * delta * delta
+        })
+        .sum::<f64>()
+        / weights;
+    Some(2.0 * (variance / (effective - 1.0)).sqrt())
 }
 
 /// Facts for a two-card subset of the held cards. Does not rank options.
@@ -240,4 +309,24 @@ pub fn reasons(hand: CardSet, pair: CardSet, game: GameType) -> Option<Vec<Disca
         }
     }
     Some(facts)
+}
+
+#[cfg(test)]
+mod paired_tests {
+    use super::paired_margin;
+
+    #[test]
+    fn paired_differences_respect_weights_and_require_more_than_one_world() {
+        assert_eq!(paired_margin(&[(1.0, vec![10.0, 0.0])], 0, 1), None);
+        // Differences 10, 14 and 18, weights 1, 2 and 1: mean 14,
+        // variance 8, effective sample size 16/6.
+        let worlds = vec![
+            (1.0, vec![20.0, 10.0]),
+            (2.0, vec![30.0, 16.0]),
+            (1.0, vec![40.0, 22.0]),
+        ];
+        let expected = 2.0 * (8.0_f64 / (16.0 / 6.0 - 1.0)).sqrt();
+        assert!((paired_margin(&worlds, 0, 1).unwrap() - expected).abs() < 1e-12);
+        assert_eq!(paired_margin(&worlds, 0, 0), Some(0.0));
+    }
 }

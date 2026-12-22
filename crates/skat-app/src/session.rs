@@ -382,6 +382,8 @@ pub enum Command {
     /// Ask for the bid limit, game and Hand or pickup for the own ten
     /// cards at a Reizen decision (#731); not a game action.
     RequestBiddingAdvice,
+    /// Ask for declaration advice at the Ansage (#741).
+    RequestDeclarationAdvice,
     /// Put the coach's advice for the current decision away until the next
     /// decision or a new request; the game, the settings and the analyses
     /// are unchanged. Nothing is ever forced on the player.
@@ -462,6 +464,8 @@ pub enum AppError {
     NoDecision,
     /// Bidding advice is only possible at a Reizen decision.
     NotBidding,
+    /// Declaration advice is only possible at an Ansage decision.
+    NotAnnouncing,
     /// The coach is off.
     CoachOff,
     /// No action is held back by the coach.
@@ -890,6 +894,13 @@ impl Session {
         self.coach.review_job()
     }
 
+    /// The weaker card plays of the finished reviews with a better card named
+    /// by the debrief, for the learning history (#743). Empty while the coach
+    /// is off, in God Mode and for plays whose debrief was unclear.
+    pub fn coach_mistakes(&self) -> Vec<crate::StoredMistake> {
+        self.coach.mistakes()
+    }
+
     /// The finished coach analysis of the human's current decision, with
     /// the full ranking. For tools and tests only: frontends show the
     /// [`crate::CoachView`], which never names the best option before the
@@ -1209,6 +1220,7 @@ impl Session {
                     | Command::RequestAdvice
                     | Command::RequestLead
                     | Command::RequestBiddingAdvice
+                    | Command::RequestDeclarationAdvice
                     | Command::SkipAdvice
                     | Command::ProceedAnyway
                     | Command::Reconsider
@@ -1252,7 +1264,7 @@ impl Session {
                 }
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
-                if skat_coach::lead::is_opening_lead(&view) {
+                if skat_coach::play::is_opening_lead(&view) {
                     return Err(AppError::GuidedUnavailable);
                 }
                 self.guided = Some(crate::guided::GuidedState::new(
@@ -1315,7 +1327,7 @@ impl Session {
                     return Err(AppError::CoachOff);
                 }
                 let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
-                if !skat_coach::lead::is_opening_lead(&view) {
+                if !skat_coach::play::is_requestable(&view) {
                     return Err(AppError::NoLeadRecommendation);
                 }
                 if self.coach.result(key).is_some_and(|r| r.is_unavailable()) {
@@ -1328,6 +1340,14 @@ impl Session {
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 if self.game.phase() != skat_core::Phase::Reizen {
                     return Err(AppError::NotBidding);
+                }
+                self.bidding.request(key);
+                Ok(Vec::new())
+            }
+            Command::RequestDeclarationAdvice => {
+                let key = self.human_decision().ok_or(AppError::NoDecision)?;
+                if self.game.phase() != skat_core::Phase::Ansage {
+                    return Err(AppError::NotAnnouncing);
                 }
                 self.bidding.request(key);
                 Ok(Vec::new())

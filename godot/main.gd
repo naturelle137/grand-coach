@@ -27,6 +27,8 @@ var assistance := "VisibleAid"
 var series_free := false
 var series_games := 3
 var show_seed := false
+# Legacy bot-rule dialogue is available only in explicitly opted-in developer runs.
+var developer_guided := false
 var seed_value := 1
 # Empty: the history file shared with the egui frontend (skat_app::data_dir).
 # A history already kept in user:// by an earlier Godot build stays in use
@@ -37,11 +39,13 @@ var compare_open := false  # UI only; the session owns the comparison
 var quiz_id := ""
 var pending_setting := {}
 var comparison_shown := false
+var post_game_dismissed := false
 var replay_active := false
 var replay_index := 0
 var replay_total := 0
 var recording_save := false
 var training_active := false
+var mistakes_active := false  # the shown drill is the own-mistake drill (#743)
 var focus_active := false
 # Reserved learner validation (#54), a deliberate catalogue session.
 var validation_chooser := false
@@ -83,6 +87,7 @@ const TRICK_SIZE := Vector2(2.5, 2.55)
 const SEATS := ["Vorhand", "Mittelhand", "Hinterhand"]
 
 func _ready() -> void:
+	developer_guided = "--developer-guided" in OS.get_cmdline_user_args()
 	var language := "en" if OS.get_locale_language() == "en" else "de"
 	var settings := ConfigFile.new()
 	if settings.load(settings_path) == OK:
@@ -201,10 +206,11 @@ func _ready() -> void:
 	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
+	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
 	%DialogueEntry/HandValue.pressed.connect(_act.bind("StartLiveHandValue"))
-	%DialogueEntry/BidAdvice.pressed.connect(_act.bind("RequestBiddingAdvice"))
+	%DialogueEntry/BidAdvice.pressed.connect(_ask_bidding_or_declaration_advice)
 	%DialogueEntry/Discard.pressed.connect(_act.bind("StartLiveDiscard"))
 	%DialogueEntry/Augen.pressed.connect(_act.bind("StartLiveAugen"))
 	%DialogueEntry/Safety.pressed.connect(_act.bind("StartLiveTrickSafety"))
@@ -270,6 +276,7 @@ func _ready() -> void:
 		form.get_node("Prior").add_item("")
 	$TrainingWindow/Content/Topics/Trumpf.pressed.connect(_training_start.bind("TrumpfOutside"))
 	$TrainingWindow/Content/Topics/Voids.pressed.connect(_training_start.bind("ProvenVoids"))
+	$TrainingWindow/Content/MistakesEntry.pressed.connect(_mistakes_start)
 	$TrainingWindow/Content/Controls/Answer.pressed.connect(_training_answer)
 	$TrainingWindow/Content/Controls/Help.pressed.connect(_training_command.bind("Help"))
 	$TrainingWindow/Content/Controls/Skip.pressed.connect(_training_command.bind("Skip"))
@@ -307,6 +314,7 @@ func _ready() -> void:
 # seen from one seat. The running game waits unchanged.
 func _training_open() -> void:
 	focus_active = false
+	mistakes_active = false
 	validation_active = false
 	validation_open = false
 	validation_failed = false
@@ -319,6 +327,7 @@ func _training_open() -> void:
 func _training_choose() -> void:
 	app.stop_training()
 	focus_active = false
+	mistakes_active = false
 	validation_chooser = false
 	validation_active = false
 	validation_open = false
@@ -334,6 +343,7 @@ func _training_close() -> void:
 	validation_failed = false
 	validation_chooser = false
 	training_active = false
+	mistakes_active = false
 	app.stop_training()
 	$TrainingWindow.hide()
 	$TrainingWindow.exclusive = false  # a hidden exclusive window still blocks the replay's popup
@@ -355,6 +365,7 @@ func _training_error(result: String) -> bool:
 
 func _training_start(topic: String) -> void:
 	focus_active = false
+	mistakes_active = false
 	if not _training_error(app.start_training(JSON.stringify(topic), JSON.stringify("AnswerBeforeReveal"))):
 		_training_show()
 
@@ -401,13 +412,19 @@ func _training_show() -> void:
 	window.get_node("Content/Close").text = texts.tr_key("training-return")
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
-	var choosing := not focus_active and app.training_view() == ""
+	var choosing := not focus_active and not mistakes_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
 	window.get_node("Content/Topics").visible = choosing and not validating and not failed
 	window.get_node("Content/Families").visible = choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").visible = choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
+	var own := app.mistake_count()
+	var mistakes_entry: Button = window.get_node("Content/MistakesEntry")
+	mistakes_entry.visible = choosing and not validating and not failed
+	mistakes_entry.text = texts.tr_key("mistakes-entry", {"count": own})
+	mistakes_entry.disabled = own == 0
+	mistakes_entry.tooltip_text = texts.tr_key("mistakes-none") if own == 0 else ""
 	window.get_node("Content/ValidationChooser").visible = validating
 	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
 	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
@@ -429,7 +446,11 @@ func _training_show() -> void:
 	controls.get_node("Next").text = texts.tr_key("training-next")
 	for family in FOCUS_FAMILIES:
 		window.get_node("Content/Families/" + family).text = texts.tr_key(FOCUS_FAMILIES[family])
-	window.get_node("Content/FocusControls").visible = focus_active
+	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active
+	if mistakes_active:
+		controls.visible = false
+		_mistakes_show()
+		return
 	if validating:
 		window.get_node("Content/Controls").visible = false
 		window.get_node("Content/Scroll/Text").text = "\n".join([texts.tr_key("validation-title"), texts.tr_key("validation-intro"),
@@ -446,7 +467,8 @@ func _training_show() -> void:
 	var text := window.get_node("Content/Scroll/Text")
 	if not view is Dictionary:
 		text.text = "\n".join([texts.tr_key("training-isolation"), texts.tr_key("training-intro"),
-			texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"), texts.tr_key("training-practice-only")])
+			texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"), texts.tr_key("training-practice-only"),
+			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")])
 		return
 	var settled = view["feedback"] != null
 	controls.get_node("Answer").disabled = settled
@@ -500,7 +522,85 @@ func _training_show() -> void:
 	shown.append_array(_played_cards(view["current_trick"]))
 	_faces(window.get_node("Content/Scroll"), "Faces", shown)
 
+# "Meine Fehler" (#743): positions of the learner's own weaker card plays,
+# replayed from the exact stored permitted view.
+func _mistakes_start() -> void:
+	if _training_error(app.start_mistakes()):
+		return
+	mistakes_active = true
+	focus_active = false
+	_training_show()
+
+func _mistakes_command(command: Variant) -> void:
+	_training_error(app.mistake_command(JSON.stringify(command)))
+	_training_show()
+
+func _mistakes_show() -> void:
+	var view: Dictionary = JSON.parse_string(app.mistake_view())
+	var pos: Dictionary = view["position"]
+	var feedback = view["feedback"]
+	var settled: bool = feedback != null
+	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(int(pos["hand"])))
+	var extra := $TrainingWindow/Content/FocusControls
+	for child in extra.get_children():
+		extra.remove_child(child)
+		child.queue_free()
+	if not settled:
+		for card in view["legal"]:
+			var button := Button.new()
+			button.name = "Card%d" % int(card)
+			button.text = _card(int(card))
+			button.pressed.connect(_mistakes_command.bind({"Answer": int(card)}))
+			extra.add_child(button)
+		var skip := Button.new()
+		skip.name = "Skip"
+		skip.text = texts.tr_key("quiz-skip")
+		skip.pressed.connect(_mistakes_command.bind("Skip"))
+		extra.add_child(skip)
+	else:
+		var next := Button.new()
+		next.name = "Next"
+		next.text = texts.tr_key("training-next")
+		next.pressed.connect(_mistakes_command.bind("Next"))
+		extra.add_child(next)
+	var seat := _seat_name(pos["seat"])
+	var declarer := _seat_name(pos["declarer"])
+	var contract: Dictionary = pos["contract"]
+	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
+	var lines: Array[String] = [
+		texts.tr_key("mistakes-banner", {"number": int(view["number"]), "count": int(view["count"])}),
+		texts.tr_key("training-isolation"),
+		texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}),
+		texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer})]
+	for trick in pos["tricks"]:
+		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
+		lines.append(_card_list(trick["cards"]))
+	var current: Dictionary = pos["current_trick"]
+	var played: Array = current["cards"].filter(func(card): return card != null)
+	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
+	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
+	if pos["own_skat"] == null:
+		lines.append(texts.tr_key("training-skat-unknown"))
+	else:
+		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
+	var tail := lines.slice(1)
+	lines = [lines[0]]
+	if not settled:
+		lines.append(texts.tr_key("mistakes-question"))
+	else:
+		lines.append(texts.tr_key("training-result"))
+		if feedback["given"] == null:
+			lines.append(texts.tr_key("mistakes-skipped"))
+		else:
+			lines.append(texts.tr_key("mistakes-correct" if feedback["correct"] else "mistakes-other", {"given": _card(int(feedback["given"])), "better": _card(int(feedback["better"]))}))
+		lines.append(texts.tr_key("mistakes-original", {"chosen": _card(int(feedback["chosen"])), "better": _card(int(feedback["better"]))}))
+		lines.append(_card_reason(feedback["reason"]))
+		lines.append(texts.tr_key("mistakes-limits"))
+	lines.append_array(tail)
+	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+
 func _focus_start(family: String) -> void:
+	mistakes_active = false
 	if not _training_error(app.start_focus(JSON.stringify(family))):
 		focus_active = true
 		_training_show()
@@ -2203,6 +2303,12 @@ func _integers(value: Variant) -> Variant:
 		return converted
 	return value
 
+# One button asks for the advice of the current phase: the bid limit at Reizen
+# (#731), the declaration at Ansage (#741).
+func _ask_bidding_or_declaration_advice() -> void:
+	var view = JSON.parse_string(app.view())
+	_act("RequestDeclarationAdvice" if view["phase"] == "Ansage" else "RequestBiddingAdvice")
+
 func _act(command: Variant) -> void:
 	var result := app.execute(JSON.stringify(_integers(command)))
 	if not _report_error(result):
@@ -2210,7 +2316,7 @@ func _act(command: Variant) -> void:
 
 func _card(index: int) -> String:
 	return texts.tr_key("card-name", {
-		"suit": texts.tr_key(["suit-kreuz", "suit-pik", "suit-herz", "suit-karo"][index / 8]),
+		"suit": _suit_name(index / 8),
 		"rank": texts.tr_key(["rank-sieben", "rank-acht", "rank-neun", "rank-zehn",
 			"rank-bube", "rank-dame", "rank-koenig", "rank-ass"][index % 8])})
 
@@ -2371,7 +2477,7 @@ func _player(index: int) -> String:
 func _contract_parts(game: Variant, hand: bool, levels: Dictionary) -> Array[String]:
 	var parts: Array[String] = []
 	if game is Dictionary:
-		parts.append(texts.tr_key("suit-" + str(game["Farbe"]).to_lower()))
+		parts.append(_suit_name(SUITS[game["Farbe"]]))
 	else:
 		parts.append(texts.tr_key("game-" + str(game).to_lower()))
 	if hand:
@@ -3049,18 +3155,27 @@ func _show_coach_text(view: Dictionary) -> void:
 				context["seats"][int(player["player"])] = player["seat"]
 			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
 	var post_game = coach.get("post_game")
+	if post_game == null:
+		post_game_dismissed = false
+	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
-	if post_game is Dictionary and not post_game["items"].is_empty():
+	if shown_post_game is Dictionary and not shown_post_game["items"].is_empty():
 		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
-	note_lines.append_array(_post_game_lines(post_game))
-	_post_game_links(post_game)
+	note_lines.append_array(_post_game_lines(shown_post_game))
+	_post_game_links(shown_post_game)
+	%PostGameDismiss.visible = shown_post_game is Dictionary
+	%PostGameDismiss.text = texts.tr_key("coach-post-game-dismiss")
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
+
+func _dismiss_post_game() -> void:
+	post_game_dismissed = true
+	_show()
 
 # Bidding advice (#731, D-80): bid limit, game, Hand or pickup, the named
 # losers and one reason, worded from the plain data of the permitted analysis.
@@ -3069,11 +3184,13 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	if advice is String:
 		if advice == "Computing":
-			lines.append(texts.tr_key("godot-bidding-advice-computing"))
+			lines.append(texts.tr_key("godot-declaration-advice-computing" if view["phase"] == "Ansage" else "godot-bidding-advice-computing"))
 		return lines
 	if advice.has("Unavailable"):
-		lines.append(texts.tr_key("godot-bidding-advice-unavailable"))
+		lines.append(texts.tr_key("godot-declaration-advice-unavailable" if view["phase"] == "Ansage" else "godot-bidding-advice-unavailable"))
 		return lines
+	if advice.has("Declaration"):
+		return _declaration_advice_lines(advice["Declaration"])
 	var a: Dictionary = advice["Ready"]
 	var is_null: bool = str(a["game"]) == "Null"
 	lines.append(texts.tr_key("godot-bidding-advice-title"))
@@ -3100,7 +3217,7 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	var pickup_win: int = other_win if a["hand"] else win
 	var reason = a["reason"]
 	if reason is Dictionary:
-		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": texts.tr_key("suit-" + str(reason["PickupGap"]).to_lower()),
+		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]]),
 			"hand": hand_win, "pickup": pickup_win}))
 	else:
 		lines.append(texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
@@ -3120,6 +3237,82 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-bidding-advice-partial"))
 	return lines
+
+# Declaration advice (#741): game, announcements, game value against the bid
+# and one reason, worded from the plain data of the permitted analysis. The
+# losers are named exactly like the bidding advice names them.
+func _declaration_advice_lines(a: Dictionary) -> Array[String]:
+	var lines: Array[String] = [texts.tr_key("godot-declaration-advice-title")]
+	var announcement: Dictionary = a["announcement"]
+	var game = announcement["game"]
+	var is_null: bool = str(game) == "Null"
+	lines.append(texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
+	var reason = a["reason"]
+	if reason is String:
+		lines.append(texts.tr_key("godot-declaration-advice-reason-null-safe"))
+	else:
+		var kind: String = reason.keys()[0]
+		var data: Dictionary = reason[kind]
+		match kind:
+			"Grand":
+				lines.append(texts.tr_key("godot-declaration-advice-reason-grand", {"jacks": int(data["jacks"]), "aces": int(data["aces"])}))
+			"Trumps":
+				lines.append(texts.tr_key("godot-declaration-advice-reason-trumps", {"game": _game_name(game),
+					"trumps": int(data["trumps"]), "jacks": int(data["jacks"])}))
+			"NullRisk":
+				lines.append(texts.tr_key("godot-declaration-advice-reason-null-risk", {"losers": int(data["losers"])}))
+	var losers: Array = []
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			losers.append(i)
+	var suffix := "-null" if is_null else ""
+	if losers.is_empty():
+		lines.append(texts.tr_key("godot-bidding-advice-no-losers" + suffix))
+	else:
+		lines.append(texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers)}))
+	lines.append(_declaration_value_line(a["value_low"], a["value_high"], a["bid"]))
+	if int(a["overbid_percent"]) > 0:
+		lines.append(texts.tr_key("godot-declaration-advice-overbid", {"percent": int(a["overbid_percent"]), "bid": int(a["bid"])}))
+	else:
+		lines.append(texts.tr_key("godot-declaration-advice-no-overbid"))
+	lines.append(texts.tr_key("godot-declaration-advice-win", {"win": int(a["win_percent"])}))
+	if a["plain_percent"] != null:
+		lines.append(texts.tr_key("godot-declaration-advice-announce", {"level": _announcement_name(announcement, false, true),
+			"win": int(a["win_percent"]), "plain": int(a["plain_percent"])}))
+	elif not is_null and a["hand"] and not (announcement["schneider"] or announcement["schwarz"] or announcement["ouvert"]):
+		lines.append(texts.tr_key("godot-declaration-advice-plain"))
+	if a["weak"]:
+		lines.append(texts.tr_key("godot-declaration-advice-weak", {"win": int(a["win_percent"])}))
+	if a["other"] is Dictionary:
+		var other: Dictionary = a["other"]
+		lines.append(texts.tr_key("godot-declaration-advice-other-close" if other["close"] else "godot-declaration-advice-other",
+			{"game": _announcement_name(other["announcement"], a["hand"]), "low": int(other["value_low"]),
+			"high": int(other["value_high"]), "win": int(other["win_percent"])}))
+	lines.append(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])}))
+	if a["partial"]:
+		lines.append(texts.tr_key("godot-declaration-advice-partial"))
+	return lines
+
+func _declaration_value_line(low: Variant, high: Variant, bid: Variant) -> String:
+	if int(low) == int(high):
+		return texts.tr_key("godot-declaration-advice-value-fixed", {"value": int(low), "bid": int(bid)})
+	return texts.tr_key("godot-declaration-advice-value", {"low": int(low), "high": int(high), "bid": int(bid)})
+
+# Name of an announcement: the game and, as announced, Schneider, Schwarz or
+# Ouvert; `only_levels` leaves the game and Hand out.
+func _announcement_name(announcement: Dictionary, hand: bool, only_levels := false) -> String:
+	var parts: Array[String] = []
+	if not only_levels:
+		if str(announcement["game"]) == "Null" and announcement["ouvert"]:
+			parts.append(texts.tr_key("game-null-ouvert"))
+		else:
+			parts.append(_game_name(announcement["game"]))
+		if hand:
+			parts.append(texts.tr_key("contract-hand"))
+	for modifier in ["schneider", "schwarz", "ouvert"]:
+		if announcement[modifier] and not (modifier == "ouvert" and str(announcement["game"]) == "Null" and not only_levels):
+			parts.append(texts.tr_key("contract-" + modifier))
+	return " ".join(parts)
 
 # One button per mapped debriefing decision, rebuilt only when they change.
 func _debriefing_practice(debriefing: Variant) -> void:
@@ -3157,16 +3350,39 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 		return lines
 	var r: Dictionary = advice["Recommended"]
 	var card := _card(int(r["card"]))
-	lines.append(texts.tr_key("coach-lead-title", {"card": card}))
+	var leading: bool = view["current_trick"].is_empty()
+	lines.append(texts.tr_key("coach-lead-title" if leading else "coach-play-title", {"card": card}))
 	var plan = r["plan"]
+	var table = _card(int(r["table_card"])) if r.get("table_card") != null else ""
+	var suit_of := _suit_name(int(r["card"]) / 8)
 	if plan == "DrawTrumpf":
 		lines.append(texts.tr_key("coach-lead-plan-draw", {"own": _card_list(r["own_trumpf"]),
 			"missing": _card_list(r["missing_trumpf"])}))
 		lines.append(texts.tr_key("coach-lead-draw-skat" if r["skat_unknown"] else "coach-lead-draw-defenders"))
 		if not r["discarded_trumpf"].is_empty():
 			lines.append(texts.tr_key("coach-lead-discarded", {"cards": _card_list(r["discarded_trumpf"])}))
+	elif plan == "LeadThrough":
+		lines.append(texts.tr_key("coach-lead-through", {"suit": suit_of}))
+	elif plan == "LeadToPartner":
+		lines.append(texts.tr_key("coach-lead-to-partner", {"suit": suit_of}))
+		if r["sure"]:
+			lines.append(texts.tr_key("coach-lead-partner-sure"))
+	elif plan == "FeedPartner":
+		lines.append(texts.tr_key("coach-play-feed", {"card": card, "table": table}))
+		lines.append(texts.tr_key("coach-play-feed-sure" if r["sure"] else "coach-play-feed-open", {"table": table}))
+	elif plan == "TakeCheap":
+		lines.append(texts.tr_key("coach-play-take", {"card": card, "table": table}))
+		lines.append(texts.tr_key("coach-play-take-sure" if r["sure"] else "coach-play-take-open", {"card": card}))
+	elif plan == "GuardTen":
+		lines.append(texts.tr_key("coach-play-guard", {"card": card, "ten": _card(int(r["ten"])), "suit": suit_of, "cards": _card_list(r["suit_outside"])}))
+	elif plan == "GiveLow":
+		lines.append(texts.tr_key("coach-play-give-low", {"card": card, "table": table}))
+	elif plan == "KeepAugen":
+		lines.append(texts.tr_key("coach-play-keep-augen", {"card": card, "table": table}))
+	elif plan == "KeepCard":
+		lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
 	elif plan == "CashMaster":
-		var suit := _suit_name(int(r["card"]) / 8)
+		var suit := suit_of
 		lines.append(texts.tr_key("coach-lead-plan-cash", {"card": card, "suit": suit}))
 		if not r["suit_outside"].is_empty():
 			lines.append(texts.tr_key("coach-lead-cash-outside", {"suit": suit, "cards": _card_list(r["suit_outside"])}))
@@ -3183,6 +3399,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(cards)}))
 		"Provisional":
 			lines.append(texts.tr_key("coach-lead-provisional"))
+		"Unranked":
+			lines.append(texts.tr_key("coach-play-unranked"))
 	if r["known"]:
 		lines.append(texts.tr_key("coach-lead-known"))
 	return lines
@@ -3201,6 +3419,19 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	var hints: Dictionary = advice[state]
 	var lines: Array[String] = [texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · "
 		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())]
+	if hints.get("null_advice") is Dictionary:
+		var recommendation: Dictionary = hints["null_advice"]
+		lines.append(texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
+		if recommendation.get("reason") != null:
+			lines.append(_card_reason(recommendation["reason"]))
+		elif recommendation["under"] != null:
+			lines.append(texts.tr_key("coach-null-under", {"card": _card(int(recommendation["under"]))}))
+		else:
+			lines.append(texts.tr_key("coach-card-reason-unknown"))
+		return lines
+	if hints.get("null_unclear", false):
+		lines.append(texts.tr_key("coach-null-unclear"))
+		return lines
 	if hints.get("discard_advice") is Dictionary:
 		lines.append_array(_discard_advice_lines(hints["discard_advice"]))
 		return lines
@@ -3230,6 +3461,15 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(_situation_line(situation["situation"]))
 		if situation["important"] and hints["status"] == "Complete":
 			lines.append(texts.tr_key("coach-important"))
+		var contrast = hints.get("card_contrast")
+		if contrast is Dictionary and contrast.has("Trick"):
+			var trick: Dictionary = contrast["Trick"]
+			lines.append(texts.tr_key("coach-contrast-trick-last" if trick["last"] else "coach-contrast-trick", {
+				"winning": _card(int(trick["winning"])), "losing": _card(int(trick["losing"])), "current": _card(int(trick["current"]))}))
+		elif contrast is Dictionary and contrast.has("Points"):
+			var points: Dictionary = contrast["Points"]
+			lines.append(texts.tr_key("coach-contrast-points", {"more": _card(int(points["more"])),
+				"less": _card(int(points["less"])), "difference": int(points["difference"])}))
 		if hints["compare_question"]:
 			lines.append(texts.tr_key("coach-question-compare"))
 		if hints.get("figures") is Array and view["coach"]["settings"]["show_figures"]:
@@ -3259,7 +3499,7 @@ func _discard_advice_lines(advice: Dictionary) -> Array[String]:
 		var data: Dictionary = reason[kind]
 		match kind:
 			"Void":
-				lines.append(texts.tr_key("coach-discard-void", {"suit": texts.tr_key("suit-" + str(data["suit"]).to_lower())}))
+				lines.append(texts.tr_key("coach-discard-void", {"suit": _suit_name(SUITS[data["suit"]])}))
 			"SecuredPoints":
 				lines.append(texts.tr_key("coach-discard-points", {"points": int(data["points"])}))
 			"GuardedTen":
@@ -3410,6 +3650,8 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 	if items.is_empty():
 		if int(post_game["analysed"]) > 0:
 			lines.append(texts.tr_key("coach-post-game-none", {"analysed": int(post_game["analysed"])}))
+		else:
+			lines.append(texts.tr_key("coach-post-game-unavailable"))
 		return lines
 	lines.append(texts.tr_key("coach-post-game-title", {"shown": items.size(), "clear": int(post_game["clear"]), "analysed": int(post_game["analysed"])}))
 	var rank := 0
@@ -3417,6 +3659,22 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 		rank += 1
 		var context: Dictionary = item["context"]
 		var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
+		if item.get("alternative") != null:
+			var other := _label(item["alternative"], int(context["bid"]), context["hand_game"])
+			lines.append(texts.tr_key("coach-post-game-bid-item", {"rank": rank, "chosen": chosen, "best": other, "cost": "%.1f" % float(item["cost"])}))
+			var contrast = item.get("bid_reason")
+			if contrast is Dictionary and not contrast.is_empty():
+				var kind: String = contrast.keys()[0]
+				var suffix: String = {"WinChance": "win", "Points": "points", "ThrownIn": "thrown-in"}.get(kind, "")
+				if suffix != "":
+					suffix += "-more" if float(contrast[kind]["this"]) > float(contrast[kind]["other"]) else "-less"
+					lines.append("%s %s" % [chosen, texts.tr_key("coach-reason-" + suffix, {"other": other})])
+			lines.append(texts.tr_key("coach-post-game-bid-reason"))
+			continue
+		if item.get("discard") is Dictionary:
+			lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "cost": "%.1f" % float(item["cost"])}))
+			lines.append_array(_discard_advice_lines({"best": item["discard"], "alternative": null, "samples": 0}).slice(0, 2))
+			continue
 		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
 			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"])}))
 	return lines
@@ -3424,21 +3682,32 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 func _post_game_trick(item: Dictionary) -> int:
 	return int(item["context"]["tricks"].size()) + 1
 
+# Format supported model patterns for both review and requested advice.
 func _card_reason(reason: Variant) -> String:
+	var detail := texts.tr_key("coach-card-reason-unknown")
 	if reason is String:
 		var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
-			"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut"}
+			"FeedPartner": "coach-card-feed", "Cut": "coach-card-cut", "NullPartner": "coach-card-null-partner"}
 		if keys.has(reason):
-			return texts.tr_key(keys[reason])
+			detail = texts.tr_key(keys[reason])
 	elif reason is Dictionary:
 		if reason.has("GuardTen"):
-			return texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
-		if reason.has("SaveAce"):
-			return texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
-		if reason.has("CountPoints"):
-			return texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+			detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+		elif reason.has("SaveAce"):
+			detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+		elif reason.has("CountPoints"):
+			detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
 				"needed": int(reason["CountPoints"]["needed"])})
-	return texts.tr_key("coach-card-reason-unknown")
+		elif reason.has("NullKeepGuard"):
+			detail = texts.tr_key("coach-card-null-guard", {"guard": _card(int(reason["NullKeepGuard"]["guard"])),
+				"high": _card(int(reason["NullKeepGuard"]["high"]))})
+		elif reason.has("NullShedHigh"):
+			detail = texts.tr_key("coach-card-null-shed", {"low": _card(int(reason["NullShedHigh"]["low"]))})
+		elif reason.has("NullLeadShort"):
+			detail = texts.tr_key("coach-card-null-short", {"count": int(reason["NullLeadShort"]["count"])})
+		elif reason.has("NullStayUnder"):
+			detail = texts.tr_key("coach-card-null-under", {"higher": _card(int(reason["NullStayUnder"]["higher"]))})
+	return detail
 
 # One link per listed decision: opens the finished game's recording at it.
 func _post_game_links(post_game: Variant) -> void:
@@ -3458,7 +3727,12 @@ func _post_game_links(post_game: Variant) -> void:
 		rank += 1
 		var link := Button.new()
 		link.name = "PostGameLink%d" % rank
-		link.text = texts.tr_key("coach-post-game-link", {"rank": rank, "trick": _post_game_trick(item)})
+		if item.get("alternative") != null:
+			link.text = texts.tr_key("coach-post-game-bid-link", {"rank": rank})
+		elif item.get("discard") is Dictionary:
+			link.text = texts.tr_key("coach-post-game-discard-link", {"rank": rank})
+		else:
+			link.text = texts.tr_key("coach-post-game-link", {"rank": rank, "trick": _post_game_trick(item)})
 		link.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		link.pressed.connect(_post_game_open.bind(int(item["actions"])))
 		box.add_child(link)
@@ -3496,11 +3770,12 @@ func _chosen_line(review: Dictionary) -> String:
 
 func _class_name(follow: Variant) -> String:
 	if follow is Dictionary:
-		return texts.tr_key("suit-" + str(follow["Farbe"]).to_lower())
+		return _suit_name(SUITS[follow["Farbe"]])
 	return texts.tr_key("quiz-class-trumpf")
 
 func _suit_name(index: int) -> String:
-	return texts.tr_key(["suit-kreuz", "suit-pik", "suit-herz", "suit-karo"][index])
+	var keys := ["suit-eichel", "suit-laub", "suit-herz", "suit-schellen"] if deck == "german" else ["suit-kreuz", "suit-pik", "suit-herz", "suit-karo"]
+	return texts.tr_key(keys[index])
 
 func _aid_lines(aid: Dictionary) -> Array[String]:
 	var lines: Array[String] = [texts.tr_key("aid-played", {"count": aid["played"].size()})]
@@ -3613,8 +3888,8 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	%DialogueEntry.visible = entry
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
 	# The declarer's Farbspiel opening lead has the requested recommendation
-	# instead of the bot-rule dialogue (#720).
-	%DialogueEntry/Guided.visible = not view["coach"].get("lead_available", false)
+	# instead of the developer-only bot-rule dialogue (#720, #725).
+	%DialogueEntry/Guided.visible = developer_guided and not view["coach"].get("opening_lead", false)
 	var asks_partner: bool = view["declarer"] != null and int(view["declarer"]) != 0 \
 		and view["current_trick"].size() == 1 and int(view["current_trick"][0]["player"]) == int(view["declarer"])
 	var asks_lead: bool = view["declarer"] != null and int(view["declarer"]) != 0 and view["current_trick"].size() == 2
@@ -3624,8 +3899,9 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 		and not view["contract"]["ouvert"] and view["current_trick"].size() == 2
 	%DialogueEntry/HandValue.text = texts.tr_key("godot-live-hand-value-start")
 	%DialogueEntry/HandValue.visible = view["phase"] == "Reizen"
-	%DialogueEntry/BidAdvice.text = texts.tr_key("godot-bidding-advice-start")
-	%DialogueEntry/BidAdvice.visible = view["phase"] == "Reizen"
+	var announcing: bool = view["phase"] == "Ansage" and view["declarer"] != null and int(view["declarer"]) == 0
+	%DialogueEntry/BidAdvice.text = texts.tr_key("godot-declaration-advice-start" if announcing else "godot-bidding-advice-start")
+	%DialogueEntry/BidAdvice.visible = view["phase"] == "Reizen" or announcing
 	%DialogueEntry/Discard.text = texts.tr_key("godot-live-discard-start")
 	%DialogueEntry/Discard.visible = view["phase"] == "Druecken"
 	%DialogueEntry/Augen.text = texts.tr_key("godot-augen-start")
@@ -3907,7 +4183,7 @@ func _reveal_buttons(guided: Dictionary, steps: Array) -> void:
 		_dialogue_button(texts.tr_key("guided-reveal"), _guided_command(guided, "Reveal"))
 
 func _game_name(game: Variant) -> String:
-	return texts.tr_key("suit-" + str(game["Farbe"]).to_lower()) if game is Dictionary \
+	return _suit_name(SUITS[game["Farbe"]]) if game is Dictionary \
 		else texts.tr_key("game-" + str(game).to_lower())
 
 func _skat_line(skat: Variant) -> String:
@@ -4144,7 +4420,7 @@ func _pre_rule_lines(rule: Dictionary, ansage: bool, pickup: bool, view: Diction
 		else:
 			lines.append(texts.tr_key("guided-pre-strength-hand" if int(r["strength"]) >= int(r["threshold"])
 				else "guided-pre-strength-pickup", {"strength": int(r["strength"]), "threshold": int(r["threshold"])}))
-			lines.append(texts.tr_key("guided-pre-strength-count"))
+			lines.append(texts.tr_key("guided-pre-strength-count", {"highest": _suit_name(0)}))
 	elif kind == "Discard":
 		lines.append(texts.tr_key("guided-pre-keeps-null" if str(r["branch"]) == "Null" else "guided-pre-keeps"))
 		var put := 0
@@ -4192,7 +4468,7 @@ func _announce_lines(r: Dictionary, lines: Array[String]) -> void:
 		for c in r["candidates"]:
 			if c["fits"] and top != null and int(c["strength"]) == int(top["strength"]):
 				tied.append(_game_name(c["game"]))
-		lines.append(texts.tr_key("guided-ann-tie", {"games": ", ".join(tied), "game": _game_name(r["game"])})
+		lines.append(texts.tr_key("guided-ann-tie", {"games": ", ".join(tied), "game": _game_name(r["game"]), "order": ", ".join([_suit_name(0), _suit_name(1), _suit_name(2), _suit_name(3), texts.tr_key("game-grand")])})
 			if tied.size() > 1 else texts.tr_key("guided-ann-strongest", {"game": _game_name(r["game"])}))
 	if r["null_risks"] != null:
 		lines.append(texts.tr_key("guided-ann-ouvert") if int(r["null_risks"]) == 0
@@ -4275,7 +4551,7 @@ func _show_kontra(guided: Dictionary, view: Dictionary, lines: Array[String]) ->
 		if rule["card"] != null:
 			lines.append(texts.tr_key("guided-kontra-card", {"card": _card(int(rule["card"]["card"]))}))
 		lines.append(texts.tr_key("guided-kontra-fact-factor" if not re or is_null
-			else "guided-pre-strength-count"))
+			else "guided-pre-strength-count", {"highest": _suit_name(0)}))
 		if not ouvert_round:
 			lines.append(texts.tr_key(pick.call(
 				by_game.call("guided-kontra-caveat-kontra", "guided-kontra-caveat-kontra-grand",
@@ -4349,7 +4625,7 @@ func _show_reizen(guided: Dictionary, lines: Array[String]) -> void:
 			lines.append(texts.tr_key("guided-bid-weak"))
 		else:
 			var game = rule["game"]
-			var name: String = texts.tr_key("suit-" + str(game["Farbe"]).to_lower()) \
+			var name: String = _suit_name(SUITS[game["Farbe"]]) \
 				if game is Dictionary else texts.tr_key("game-" + str(game).to_lower())
 			lines.append(texts.tr_key("guided-bid-game", {"game": name, "ceiling": int(rule["ceiling"])}))
 			lines.append(texts.tr_key("guided-bid-branch-" + branch.to_lower()))

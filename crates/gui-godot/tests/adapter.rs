@@ -1051,7 +1051,7 @@ fn to_choice(adapter: &mut Adapter, session: &mut Session, lead: Option<bool>) {
             .iter()
             .filter(|a| matches!(a, skat_app::Action::Play(_)))
             .count();
-        if plays >= 2 && lead.is_none_or(|l| v.coach.lead_available == l) {
+        if plays >= 2 && lead.is_none_or(|l| v.coach.opening_lead == l) {
             return;
         }
         let next = match v.legal_actions.first() {
@@ -1852,7 +1852,7 @@ fn lead_recommendation_matches_the_direct_session_and_hides_the_guided_dialogue(
     let mut adapter = Adapter::new(&json(&config(21))).unwrap();
     let mut session = Session::new(config(21));
     to_choice(&mut adapter, &mut session, Some(true));
-    assert!(view(&adapter).coach.lead_available);
+    assert!(view(&adapter).coach.opening_lead && view(&adapter).coach.lead_available);
     assert_eq!(
         same(&mut adapter, &mut session, Command::StartGuided),
         Err(AppError::GuidedUnavailable)

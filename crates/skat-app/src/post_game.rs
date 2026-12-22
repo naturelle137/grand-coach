@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 //! The post-game teacher review (#735): after a completed game the one to
-//! three own card decisions with the largest sampled cost, each with the
-//! better card and the detector reason of the card debrief (#724). Nothing is
-//! analysed here; the items come from the card comparisons the live coach
-//! already finished. Counts and costs describe those sampled comparisons;
+//! three own card, bidding or discard decisions with the largest sampled cost,
+//! each with the better choice and a reason. Nothing is analysed here; the
+//! items come from comparisons the live coach already finished.
+//! Counts and costs describe those sampled comparisons;
 //! they say nothing about mastery.
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::debrief::Reason;
-use skat_core::Card;
+use skat_analysis::discard_advice::DiscardCandidate;
+use skat_core::{Action, Card};
 
 use crate::context::DecisionContext;
 
@@ -19,21 +20,27 @@ pub const MAX_POST_GAME_ITEMS: usize = 3;
 /// Detector id of a clear gap without a supported tactical pattern.
 pub const DETECTOR_GAP: &str = "card-gap";
 
-/// One listed decision: what was played, the better card and why.
+/// One listed decision: the chosen and better actions and why.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PostGameItem {
     /// Actions applied before the decision: the position in the recording
     /// the link opens.
     pub actions: usize,
-    /// The table as the player saw it, with the chosen card.
+    /// The table as the player saw it, with the chosen action.
     pub context: DecisionContext,
     /// The better card from the player's own hand.
-    pub better: Card,
+    pub better: Option<Card>,
+    /// Better discard and game, for a discard decision.
+    pub discard: Option<DiscardCandidate>,
+    /// Better legal action and comparison reason for a bidding decision.
+    pub alternative: Option<Action>,
+    /// Sampled outcome contrast for the bidding choice.
+    pub bid_reason: Option<skat_coach::Reason>,
     /// The supported model pattern, if any.
     pub reason: Option<Reason>,
     /// Id of the detector behind the item.
     pub detector: String,
-    /// Sampled expected loss of the played card against the better one, in
+    /// Sampled expected loss of the chosen action against the better one, in
     /// the seat's utility points (game points; a defender counts half).
     pub cost: f64,
 }
@@ -44,7 +51,7 @@ pub struct PostGameReview {
     /// Up to [`MAX_POST_GAME_ITEMS`] decisions, costliest first; empty when
     /// there is no clear mistake.
     pub items: Vec<PostGameItem>,
-    /// Own card decisions that were compared.
+    /// Own decisions compared with enough evidence to judge the gap.
     pub analysed: u32,
     /// Compared decisions with a clear gap (listed or not).
     pub clear: u32,
@@ -176,7 +183,10 @@ mod tests {
                 current_trick: Vec::new(),
                 action: Action::Play(card),
             },
-            better: card,
+            better: Some(card),
+            discard: None,
+            alternative: None,
+            bid_reason: None,
             reason: None,
             detector: DETECTOR_GAP.to_owned(),
             cost,

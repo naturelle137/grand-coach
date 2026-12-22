@@ -159,27 +159,44 @@ impl CoachJob {
         cancel: Option<&Cancel>,
         mut publish: impl FnMut(CoachResult),
     ) -> CoachResult {
+        // Discard outcomes are cheap baseline rollouts but bidding evidence
+        // can give the worlds very unequal weights. The deferred review uses
+        // more samples so it can reach the same effective-sample threshold
+        // as a clear card comparison without delaying the player's choice.
+        let analysis_budget = if self.review && self.view.phase == skat_core::Phase::Druecken {
+            Budget {
+                samples: self.budget.samples.max(256),
+                ..self.budget
+            }
+        } else {
+            self.budget
+        };
         let wrap = |e: Explanation| CoachResult {
             permitted_only: self.all.is_none(),
             key: self.key,
             budget: self.budget,
             seed: self.seed,
             card_debrief: None,
+            null_advice: None,
+            null_decision: self
+                .view
+                .contract
+                .is_some_and(|c| c.game == skat_core::GameType::Null),
             outcome: Ok(Box::new(e)),
         };
         let explanation = match &self.all {
-            Some(all) => advise_known(&self.view, all, self.budget, cancel),
+            Some(all) => advise_known(&self.view, all, analysis_budget, cancel),
             None if self.experimental => {
                 let mut send = |e| publish(wrap(e));
                 skat_coach::advise_experimental(
                     &self.view,
-                    self.budget,
+                    analysis_budget,
                     self.seed,
                     cancel,
                     if self.review { None } else { Some(&mut send) },
                 )
             }
-            None => advise(&self.view, self.budget, self.seed, cancel),
+            None => advise(&self.view, analysis_budget, self.seed, cancel),
         };
         let card_result = self.played.and_then(|action| {
             let explanation = explanation.as_ref()?;
@@ -200,6 +217,34 @@ impl CoachJob {
             .ok();
             card_debrief(explanation, action, paired.as_ref())
         });
+        let null_advice = explanation.as_ref().and_then(|e| {
+            let mut advice = skat_coach::null_advice(&self.view, e)?;
+            if !self.review
+                && let Some(Action::Play(other)) = e.options.iter().rev().find_map(|option| {
+                    matches!(
+                        card_debrief(e, option.action, None),
+                        Some(CardDebrief::Better { .. })
+                    )
+                    .then_some(option.action)
+                })
+            {
+                let budget = Budget {
+                    nodes_per_task: self.budget.nodes_per_task.min(200_000),
+                    ..self.budget
+                };
+                advice.reason = skat_analysis::debrief::sampled_divergences(
+                    &self.view,
+                    other,
+                    advice.card,
+                    budget,
+                    self.seed,
+                    cancel,
+                )
+                .ok()
+                .and_then(|p| p.supported_pattern());
+            }
+            Some(advice)
+        });
         let outcome = match explanation {
             Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
             Some(e) => Ok(Box::new(e)),
@@ -211,6 +256,11 @@ impl CoachJob {
             budget: self.budget,
             seed: self.seed,
             card_debrief: card_result,
+            null_advice,
+            null_decision: self
+                .view
+                .contract
+                .is_some_and(|c| c.game == skat_core::GameType::Null),
             outcome,
         }
     }
@@ -275,6 +325,8 @@ pub struct CoachResult {
     budget: Budget,
     seed: u64,
     card_debrief: Option<CardDebrief>,
+    null_advice: Option<skat_coach::NullAdvice>,
+    null_decision: bool,
     outcome: Result<Box<Explanation>, Unavailable>,
 }
 
@@ -325,6 +377,11 @@ impl CoachResult {
             budget: job.budget,
             seed: job.seed,
             card_debrief: None,
+            null_advice: None,
+            null_decision: job
+                .view
+                .contract
+                .is_some_and(|c| c.game == skat_core::GameType::Null),
             outcome: Err(Unavailable::Failed),
         }
     }
@@ -369,7 +426,7 @@ pub enum LeadState {
     /// Requested, still being computed.
     Computing,
     /// The coach's answer, from the shared analysis.
-    Ready(Box<skat_coach::lead::LeadAdvice>),
+    Ready(Box<skat_coach::play::PlayAdvice>),
     /// The analysis was cancelled or failed; ask again.
     Unavailable(Unavailable),
 }
@@ -477,11 +534,15 @@ pub struct CoachView {
     /// Advice is shown and can be put away with
     /// [`crate::Command::SkipAdvice`] until the next decision.
     pub skippable: bool,
-    /// The declarer's Farbspiel opening lead with a choice of cards: the
-    /// card recommendation can be requested ([`crate::Command::RequestLead`]).
-    /// The guided dialogue is not offered there (#720).
+    /// Any own card-play decision of a Farbspiel or Grand with a choice of
+    /// cards: the card recommendation can be requested
+    /// ([`crate::Command::RequestLead`], #720, #744).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lead_available: bool,
+    /// The declarer's Farbspiel opening lead: the guided dialogue is not
+    /// offered there, the recommendation replaces it (#720).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opening_lead: bool,
     /// The requested opening-lead recommendation.
     #[serde(default, skip_serializing_if = "LeadState::is_none")]
     pub lead: LeadState,
@@ -518,6 +579,7 @@ impl CoachView {
             settings,
             help_available: false,
             lead_available: false,
+            opening_lead: false,
             lead: LeadState::None,
             skippable: false,
             next_stage: None,
@@ -550,6 +612,11 @@ pub(crate) struct Reviewed {
     pub(crate) review: MoveReview,
     pub(crate) context: Box<DecisionContext>,
     pub(crate) card_debrief: Option<CardDebrief>,
+    /// Full paired discard comparison, including good choices.
+    pub(crate) discard_advice: Option<skat_coach::DiscardAdvice>,
+    /// The permitted view of a card decision, kept only for the own-mistake
+    /// drill (#743).
+    pub(crate) view: Option<Box<PlayerView>>,
 }
 
 /// Coach state of a session.
@@ -735,7 +802,9 @@ impl CoachState {
         };
         // A post-play card comparison needs the actual card, so even a
         // cached pre-play analysis cannot stand in for its review job.
-        if matches!(action, Action::Play(_)) && view.legal_actions.len() > 1 {
+        if (matches!(action, Action::Play(_)) && view.legal_actions.len() > 1)
+            || matches!(action, Action::Discard(_))
+        {
             if let Some(Ok(explanation)) = self.result(key).map(|r| &r.outcome)
                 && let Some(previous) = review(explanation, action)
             {
@@ -756,7 +825,7 @@ impl CoachState {
         }
         match self.result(key).map(|r| r.outcome.clone()) {
             Some(Ok(e)) => {
-                if let Some((note, lesson)) = self.store_review(key, &e, context, None) {
+                if let Some((note, lesson)) = self.store_review(key, &e, context, None, None) {
                     last.note = Some(note);
                     last.lesson = lesson;
                 }
@@ -782,6 +851,7 @@ impl CoachState {
         e: &Explanation,
         context: Box<DecisionContext>,
         card_debrief: Option<CardDebrief>,
+        view: Option<Box<PlayerView>>,
     ) -> Option<(Note, Option<LessonContent>)> {
         let r = review(e, context.action)?;
         let lesson = r.lesson_for(self.settings.focus).map(|t| t.content.clone());
@@ -791,6 +861,8 @@ impl CoachState {
             review: r,
             context,
             card_debrief,
+            discard_advice: e.discard_advice.clone(),
+            view,
         });
         Some(out)
     }
@@ -870,7 +942,7 @@ impl CoachState {
             }
             Ok(e) => {
                 let q = self.queue.remove(i);
-                self.store_review(q.key, e, q.context, result.card_debrief)
+                self.store_review(q.key, e, q.context, result.card_debrief, Some(q.view))
                     .unwrap_or((Note::Uncertain, None))
             }
         };
@@ -881,6 +953,30 @@ impl CoachState {
             last.lesson = lesson;
         }
         true
+    }
+
+    /// The weaker card plays of this game the debrief found a better card for,
+    /// each with the permitted view it was played from (#743), in game order.
+    pub(crate) fn mistakes(&self) -> Vec<crate::StoredMistake> {
+        let mut found: Vec<(usize, crate::StoredMistake)> = self
+            .reviews
+            .iter()
+            .filter_map(|r| {
+                let Some(CardDebrief::Better { card, reason }) = r.card_debrief else {
+                    return None;
+                };
+                let Action::Play(chosen) = r.context.action else {
+                    return None;
+                };
+                let view = r.view.as_deref()?;
+                Some((
+                    r.key.actions,
+                    crate::StoredMistake::new(view, chosen, card, reason)?,
+                ))
+            })
+            .collect();
+        found.sort_by_key(|(index, _)| *index);
+        found.into_iter().map(|(_, m)| m).collect()
     }
 
     /// The debriefing of a finished game.
@@ -895,18 +991,90 @@ impl CoachState {
     }
 
     /// Whether the post-game review is complete: the coach is on and every
-    /// own decision of the finished game has been compared.
+    /// own decision of the finished game has been processed.
     pub(crate) fn post_game_ready(&self) -> bool {
         self.settings.level != CoachLevel::Off && self.queue.is_empty()
     }
 
-    /// The costliest clear card gaps among the finished comparisons.
+    /// The costliest clear gaps among the finished comparisons.
     pub(crate) fn post_game(&self) -> PostGameReview {
         let mut analysed = 0;
         let mut clear = Vec::new();
         for r in &self.reviews {
+            if let Action::Discard(chosen) = r.context.action
+                && let Some(advice) = &r.discard_advice
+                && advice.best.effective_samples >= 20.0
+                && let Some((_, score)) = advice.pairs.iter().find(|(pair, _)| *pair == chosen)
+                && let Some((_, Some(margin))) =
+                    advice.pair_margins.iter().find(|(pair, _)| *pair == chosen)
+            {
+                analysed += 1;
+                let cost = advice.best.mean - score;
+                if cost >= skat_coach::WEAK_POINTS && cost > *margin && chosen != advice.best.cards
+                {
+                    clear.push(PostGameItem {
+                        actions: r.key.actions,
+                        context: (*r.context).clone(),
+                        better: None,
+                        discard: Some(advice.best.clone()),
+                        alternative: None,
+                        bid_reason: None,
+                        reason: None,
+                        detector: advice
+                            .best
+                            .reasons
+                            .first()
+                            .map_or("discard-gap", |r| r.detector_id())
+                            .to_owned(),
+                        cost,
+                    });
+                }
+            }
+            if r.context.phase == skat_core::Phase::Reizen && !r.review.forced {
+                let basis = r.review.basis;
+                let reliable = r.review.status == Status::Complete
+                    && !basis.known
+                    && basis.finished == basis.planned
+                    && (basis.enumerated || basis.effective_samples >= 20.0);
+                if reliable && r.review.chosen.value.is_some() && r.review.best.is_some() {
+                    analysed += 1;
+                    let chosen = &r.review.chosen;
+                    if chosen.judgement == skat_coach::Judgement::Weak
+                        && chosen.gap >= skat_coach::WEAK_POINTS
+                        && chosen.gap > chosen.margin
+                        && let Some(best) = &r.review.best
+                        && best.action != r.context.action
+                    {
+                        clear.push(PostGameItem {
+                            actions: r.key.actions,
+                            context: (*r.context).clone(),
+                            better: None,
+                            discard: None,
+                            alternative: Some(best.action),
+                            bid_reason: chosen
+                                .reasons
+                                .iter()
+                                .find(|r| {
+                                    matches!(
+                                        r,
+                                        skat_coach::Reason::Points { .. }
+                                            | skat_coach::Reason::WinChance { .. }
+                                            | skat_coach::Reason::ThrownIn { .. }
+                                    )
+                                })
+                                .copied(),
+                            reason: None,
+                            detector: "bidding-gap".to_owned(),
+                            cost: chosen.gap,
+                        });
+                    }
+                }
+            }
             // A choice of the best card has no debrief but was compared.
-            if matches!(r.context.action, Action::Play(_)) && !r.review.forced {
+            if matches!(r.context.action, Action::Play(_))
+                && !r.review.forced
+                && r.card_debrief != Some(CardDebrief::Unclear)
+            {
                 analysed += 1;
             }
             let Some(CardDebrief::Better { card, reason }) = r.card_debrief else {
@@ -915,7 +1083,10 @@ impl CoachState {
             clear.push(PostGameItem {
                 actions: r.key.actions,
                 context: (*r.context).clone(),
-                better: card,
+                better: Some(card),
+                discard: None,
+                alternative: None,
+                bid_reason: None,
                 reason,
                 detector: reason.map_or(DETECTOR_GAP, |r| r.detector_id()).to_owned(),
                 cost: r.review.chosen.gap,
@@ -1000,6 +1171,7 @@ impl CoachState {
             advice: Advice::None,
             pending: None,
             lead_available: false,
+            opening_lead: false,
             lead: LeadState::None,
             last_move: self
                 .last_move
@@ -1065,9 +1237,18 @@ impl CoachState {
                 Advice::Ready(hints) | Advice::Provisional(hints) => hints.discard_advice = None,
                 _ => {}
             }
+        } else if let Some(result) = result.filter(|r| r.null_decision) {
+            match &mut view.advice {
+                Advice::Ready(hints) | Advice::Provisional(hints) => {
+                    hints.null_advice = result.null_advice;
+                    hints.null_unclear = result.null_advice.is_none();
+                }
+                _ => {}
+            }
         }
         view.help_available = on;
-        view.lead_available = on && skat_coach::lead::is_opening_lead(player);
+        view.lead_available = on && skat_coach::play::is_requestable(player);
+        view.opening_lead = skat_coach::play::is_opening_lead(player);
         if view.lead_available && self.lead_requested == Some(key) {
             let outcome = result.or_else(|| {
                 self.preview
@@ -1077,7 +1258,7 @@ impl CoachState {
             view.lead = match outcome.map(|r| &r.outcome) {
                 None => LeadState::Computing,
                 Some(Err(reason)) => LeadState::Unavailable(*reason),
-                Some(Ok(e)) => match skat_coach::lead::recommend(player, e) {
+                Some(Ok(e)) => match skat_coach::play::recommend(player, e) {
                     Some(advice) => LeadState::Ready(Box::new(advice)),
                     None => LeadState::Computing,
                 },
