@@ -15,7 +15,7 @@ deck-french4 = French, four colours (tournament)
 deck-french2 = French, two colours
 deck-german = German suits (Altenburg pattern)
 setting-developer = Developer options
-setting-show-seed = Show seed
+setting-developer-description = Shows research and developer details: seeds, generator versions, validation tooling and the explanatory notes about what practice does and does not prove. Off by default.
 
 ## New series
 
@@ -1186,6 +1186,7 @@ godot-focus-news-note = Only this finding is asked. The question recommends no c
 godot-focus-fresh-offer = Fresh position in another trump suit
 godot-focus-fresh-note = Optional: a new position from a fresh deal in a trump suit this session did not use. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
 godot-focus-fresh-position = Fresh position (seed { $seed }, generator revision { $number }). It counts neither as catalogue exposure nor as an unseen changed case.
+godot-focus-fresh-position-learner = Fresh position.
 godot-focus-fresh-none = No suitable fresh position was found. The game and the catalogue session stay unchanged.
 godot-focus-why-news-none = The trick proved nothing new: no new void, and no Trumpf range moved beyond the Trumpf played in it.
 godot-focus-why-news-void = { $seat } did not follow { $class }: that hand now holds none of it.
@@ -1742,3 +1743,10 @@ coach-card-null-under = This stays under the { $higher } already played and avoi
 coach-null-recommend = Play { $card }; the model prefers this card.
 coach-null-unclear = It is unclear which card is better here.
 coach-null-under = This stays under the { $card } already played; further cards can still change the trick.
+training-group-Hand = Hand and game value
+training-group-Trumpf = Trumpf
+training-group-Reading = Reading the opponents
+training-group-Defence = Defence and leads
+training-group-Null = Null
+training-group-Augen = Augen
+training-group-More = More

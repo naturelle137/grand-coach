@@ -26,7 +26,7 @@ var retrieval := false
 var assistance := "VisibleAid"
 var series_free := false
 var series_games := 3
-var show_seed := false
+var developer := false
 # Legacy bot-rule dialogue is available only in explicitly opted-in developer runs.
 var developer_guided := false
 var seed_value := 1
@@ -120,7 +120,8 @@ func _ready() -> void:
 		var saved_games = settings.get_value("game", "series_games", 3)
 		if saved_games is int and saved_games >= 3 and saved_games <= 72:
 			series_games = saved_games
-		show_seed = settings.get_value("developer", "show_seed", false) == true
+		# "show_seed" is the former single developer switch.
+		developer = settings.get_value("developer", "enabled", settings.get_value("developer", "show_seed", false)) == true
 		var saved_seed = settings.get_value("game", "seed", 1)
 		if saved_seed is int and saved_seed >= 0:
 			seed_value = saved_seed
@@ -195,10 +196,10 @@ func _ready() -> void:
 	%SeriesGames.value = series_games
 	%SeriesGames.editable = not series_free
 	%SeriesGames.value_changed.connect(_series_games_changed)
-	%ShowSeed.button_pressed = show_seed
-	%ShowSeed.toggled.connect(_show_seed_changed)
+	%Developer.button_pressed = developer
+	%Developer.toggled.connect(_developer_changed)
 	%Seed.text = str(seed_value)
-	%Seed.visible = show_seed
+	%Seed.visible = developer
 	%Seed.text_submitted.connect(_seed_submitted)
 	%CoachBox/Controls/Proceed.pressed.connect(_act.bind("ProceedAnyway"))
 	%CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
@@ -282,11 +283,7 @@ func _ready() -> void:
 	$TrainingWindow/Content/Controls/Next.pressed.connect(_training_command.bind("Next"))
 	for entry in JSON.parse_string(app.focus_families()):
 		FOCUS_FAMILIES[entry["family"]] = entry["text"]
-	for family in FOCUS_FAMILIES:
-		var button := Button.new()
-		button.name = family
-		button.pressed.connect(_focus_start.bind(family))
-		$TrainingWindow/Content/Families.add_child(button)
+	_build_catalogue()
 	for window in [$ConfirmRestart, $History, $RecordingFile, $RecordingConsent, $RecordingError, $Replay, $Comparison, $TrainingWindow]:
 		window.about_to_popup.connect(_remember_focus.bind(window))
 		window.visibility_changed.connect(_restore_focus.bind(window))
@@ -415,7 +412,8 @@ func _training_show() -> void:
 	var failed := validation_failed and validation_active
 	window.get_node("Content/Topics").visible = choosing and not validating and not failed
 	window.get_node("Content/Families").visible = choosing and not validating and not failed
-	window.get_node("Content/ValidationEntry").visible = choosing and not validating and not failed
+	# Research tooling is reachable only with the developer option (#734).
+	window.get_node("Content/ValidationEntry").visible = developer and choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
 	var own := app.mistake_count()
 	var mistakes_entry: Button = window.get_node("Content/MistakesEntry")
@@ -443,7 +441,9 @@ func _training_show() -> void:
 	controls.get_node("Retry").text = texts.tr_key("training-retry")
 	controls.get_node("Next").text = texts.tr_key("training-next")
 	for family in FOCUS_FAMILIES:
-		window.get_node("Content/Families/" + family).text = texts.tr_key(FOCUS_FAMILIES[family])
+		_family_button(family).text = texts.tr_key(FOCUS_FAMILIES[family])
+	for fold in window.get_node("Content/Families").get_children():
+		fold.title = texts.tr_key("training-group-" + str(fold.name).substr(5))
 	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active
 	if mistakes_active:
 		controls.visible = false
@@ -464,9 +464,9 @@ func _training_show() -> void:
 	controls.visible = view is Dictionary
 	var text := window.get_node("Content/Scroll/Text")
 	if not view is Dictionary:
-		text.text = "\n".join([texts.tr_key("training-isolation"), texts.tr_key("training-intro"),
-			texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"), texts.tr_key("training-practice-only"),
-			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")])
+		var intro: Array[String] = [texts.tr_key("training-intro"), texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"),
+			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")]
+		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + intro)
 		return
 	var settled = view["feedback"] != null
 	controls.get_node("Answer").disabled = settled
@@ -490,10 +490,11 @@ func _training_show() -> void:
 		tricks.append(", ".join(played))
 	var lines: Array[String] = [
 		texts.tr_key("training-banner", {"topic": texts.tr_key(LEARNING_TOPICS[view["topic"]]), "position": int(view["position"][0]), "count": int(view["position"][1]), "presentation": int(view["presentation"])}),
-		texts.tr_key("training-isolation"),
 		texts.tr_key("training-contract", {"game": game, "bid": int(view["bid"]), "declarer": declarer}),
 		texts.tr_key("training-role-declarer" if view["seat"] == view["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}),
 		texts.tr_key("training-hand") + ": " + ", ".join(hand)]
+	for line in _dev_lines(["training-isolation"]):
+		lines.insert(1, line)
 	if view["own_skat"] != null:
 		var skat: Array[String] = []
 		for card in view["own_skat"]:
@@ -512,7 +513,7 @@ func _training_show() -> void:
 		lines.append_array(_feedback_lines(view["feedback"]))
 		if view["assisted"]:
 			lines.append(texts.tr_key("training-was-assisted"))
-	lines.append(texts.tr_key("training-fixture-note", {"version": int(view["task"]["version"])}))
+	lines.append_array(_dev_lines(["training-fixture-note"], {"version": int(view["task"]["version"])}))
 	text.text = "\n".join(lines)
 	var shown: Array = view["hand"].duplicate()
 	if view["own_skat"] != null:
@@ -567,7 +568,6 @@ func _mistakes_show() -> void:
 	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
 	var lines: Array[String] = [
 		texts.tr_key("mistakes-banner", {"number": int(view["number"]), "count": int(view["count"])}),
-		texts.tr_key("training-isolation"),
 		texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}),
 		texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer})]
 	for trick in pos["tricks"]:
@@ -581,6 +581,8 @@ func _mistakes_show() -> void:
 		lines.append(texts.tr_key("training-skat-unknown"))
 	else:
 		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
+	for line in _dev_lines(["training-isolation"]):
+		lines.insert(1, line)
 	var tail := lines.slice(1)
 	lines = [lines[0]]
 	if not settled:
@@ -593,7 +595,7 @@ func _mistakes_show() -> void:
 			lines.append(texts.tr_key("mistakes-correct" if feedback["correct"] else "mistakes-other", {"given": _card(int(feedback["given"])), "better": _card(int(feedback["better"]))}))
 		lines.append(texts.tr_key("mistakes-original", {"chosen": _card(int(feedback["chosen"])), "better": _card(int(feedback["better"]))}))
 		lines.append(_card_reason(feedback["reason"]))
-		lines.append(texts.tr_key("mistakes-limits"))
+		lines.append_array(_dev_lines(["mistakes-limits"]))
 	lines.append_array(tail)
 	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
 
@@ -677,6 +679,56 @@ func _observation_label(option: Variant, skat: Array = []) -> String:
 		var key := "godot-focus-observe-skat-card" if skat.any(func(c): return int(c) == card) else "godot-focus-observe-card"
 		return texts.tr_key(key, {"card": _card(card)})
 	return texts.tr_key({"OwnHand": "godot-focus-observe-hand", "TrumpfCount": "godot-focus-observe-trumpf", "SeatOrder": "godot-focus-observe-seats"}[option])
+
+# The catalogue by topic (#734): one collapsible group per theme instead of a
+# wall of buttons. A family the table does not list lands in "More".
+const FAMILY_GROUPS := [
+	["Hand", ["HandStructure", "GameValue", "Druecken"]],
+	["Trumpf", ["RemainingTrumpf", "TrumpfStanding", "OpposingTrumpf", "TrumpfRange"]],
+	["Reading", ["ProvenVoid", "PublicReading", "TrickNews", "FollowSuit"]],
+	["Defence", ["SideCardVulnerability", "PartnerOvertaking", "PartnerLead", "TrickSafety", "NextLead"]],
+	["Null", ["NullOvertaking", "NullDefender", "NullExposure"]],
+	["Augen", ["AugenBalance", "AugenTarget"]],
+]
+
+func _build_catalogue() -> void:
+	var box := $TrainingWindow/Content/Families
+	var listed := []
+	for group in FAMILY_GROUPS:
+		listed.append_array(group[1])
+	var groups: Array = FAMILY_GROUPS.duplicate()
+	var more := []
+	for family in FOCUS_FAMILIES:
+		if not family in listed:
+			more.append(family)
+	if not more.is_empty():
+		groups.append(["More", more])
+	for index in groups.size():
+		var group: Array = groups[index]
+		var fold := FoldableContainer.new()
+		fold.name = "Group" + group[0]
+		fold.folded = index != 0
+		var flow := HFlowContainer.new()
+		for family in group[1]:
+			if not FOCUS_FAMILIES.has(family):
+				continue
+			var button := Button.new()
+			button.name = family
+			button.pressed.connect(_focus_start.bind(family))
+			flow.add_child(button)
+		fold.add_child(flow)
+		box.add_child(fold)
+
+func _family_button(family: String) -> Button:
+	return $TrainingWindow/Content/Families.find_child(family, true, false)
+
+# Research and disclaimer paragraphs: shown only with the developer option.
+func _dev_lines(keys: Array, args := {}) -> Array[String]:
+	var out: Array[String] = []
+	if developer:
+		for key in keys:
+			out.append(texts.tr_key(key, args))
+	return out
 
 func _focus_show() -> void:
 	var view: Dictionary = JSON.parse_string(app.focus_view())
@@ -771,7 +823,7 @@ func _focus_show() -> void:
 		button.pressed.connect(_fresh_start)
 		extra.add_child(button)
 	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
-		texts.tr_key("validation-position" if validation_active else "focus-position", {"number": int(view["number"]), "count": int(view["count"])}) if fresh == null else texts.tr_key("godot-focus-fresh-position", {"seed": int(fresh["seed"]), "number": int(fresh["revision"])})]
+		texts.tr_key("validation-position" if validation_active else "focus-position", {"number": int(view["number"]), "count": int(view["count"])}) if fresh == null else (texts.tr_key("godot-focus-fresh-position", {"seed": int(fresh["seed"]), "number": int(fresh["revision"])}) if developer else texts.tr_key("godot-focus-fresh-position-learner"))]
 	if validation_active:
 		lines.append_array([texts.tr_key("validation-title"), "%s@%d" % [entry["task"]["id"], int(entry["task"]["version"])],
 			texts.tr_key("validation-build", {"build": validation["build"]}), texts.tr_key("validation-exposure-note")])
@@ -782,8 +834,7 @@ func _focus_show() -> void:
 			return
 		lines.append(texts.tr_key("training-isolation"))
 	else:
-		lines.append_array([texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
-			texts.tr_key("focus-limits"), texts.tr_key("training-isolation")])
+		lines.append_array(_dev_lines(["focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice", "focus-limits", "training-isolation"]))
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
 	if offer:
 		lines.append(texts.tr_key("godot-focus-fresh-note" if side else "godot-focus-fresh-family-note"))
@@ -2102,10 +2153,10 @@ func _debrief_changed(enabled: bool) -> void:
 	_save_setting("coach", "debrief_model", debrief_model)
 	_show()
 
-func _show_seed_changed(enabled: bool) -> void:
-	show_seed = enabled
-	_save_setting("developer", "show_seed", show_seed)
-	%Seed.visible = show_seed
+func _developer_changed(enabled: bool) -> void:
+	developer = enabled
+	_save_setting("developer", "enabled", developer)
+	%Seed.visible = developer
 	%SeedError.hide()
 	_show()
 
@@ -2589,7 +2640,7 @@ func _show_table_info(view: Dictionary) -> void:
 	parts.append(texts.tr_key("status-dealer", {"player": _player(int(view["dealer"]))}))
 	if view["acting"] != null:
 		parts.append(texts.tr_key("status-turn", {"player": _player(int(view["acting"]))}))
-	if show_seed:
+	if developer:
 		parts.append(texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}))
 	%GameStatus.text = " · ".join(parts)
 	var basis: Array[String] = []
@@ -2762,12 +2813,12 @@ func _show() -> void:
 	%SeriesGames.suffix = texts.tr_key("series-games")
 	%SeriesGames.tooltip_text = texts.tr_key("series-fixed")
 	%SeriesGames.accessibility_name = %SeriesGames.tooltip_text
-	%ShowSeed.text = texts.tr_key("setting-show-seed")
-	%ShowSeed.tooltip_text = texts.tr_key("seed-description")
+	%Developer.text = texts.tr_key("setting-developer")
+	%Developer.tooltip_text = texts.tr_key("setting-developer-description")
 	%Seed.tooltip_text = texts.tr_key("seed-description")
 	%Seed.accessibility_name = texts.tr_key("series-seed")
-	%SeedStatus.visible = show_seed
-	%SeedStatus.text = texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}) if show_seed else ""
+	%SeedStatus.visible = developer
+	%SeedStatus.text = texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}) if developer else ""
 	%Mode.tooltip_text = texts.tr_key("mode-levels")
 	%Mode.accessibility_name = %Mode.tooltip_text
 	for j in range(MODES.size()):
