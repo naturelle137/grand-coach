@@ -277,6 +277,12 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="ContractHeader" type="Label" parent="Layout/Columns/Centre"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 2
+
 [node name="CentreScroll" type="ScrollContainer" parent="Layout/Columns/Centre"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -310,20 +316,14 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="SeatInfo" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
+[node name="SeatRows" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
 
 [node name="Trick" type="Control" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
-
-[node name="Table" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
-unique_name_in_owner = true
-layout_mode = 2
-autowrap_mode = 2
 
 [node name="OpenCards" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 unique_name_in_owner = true
