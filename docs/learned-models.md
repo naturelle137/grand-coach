@@ -636,6 +636,23 @@ Null + Ouvert at least 3 %) is not met**; the pilots were not resumed from a
 checkpoint copy, so they are not acceptance runs. No long run until Null card
 play wins more than a quarter of the Null games it declares.
 
+Larger step and more data (same recipe, `--start` run-02 iteration 2,375,
+`--hidden 384 --layers 4`): `--lr 2e-4` instead of 3e-5 lifts validation
+agreement with Strong from 69 % to 79 % (4,000 deals, 60 epochs; it plateaus
+and then overfits from about epoch 40). `null-diagnose` (200 deals, seed 753):
+forced Null won 77/200 (38.5 %; Strong 106/200), declaration share 8.5 %.
+Training on 6,700 deals (a second table, seed 7532, cut at the generator's
+30-minute cap) gave 81 % agreement but the same 72/200 (36 %): the limit is
+what the network can infer from its own view, not the amount of data. The
+20-iteration whole-game pilot from the 4,000-deal model (`--null-deal-share
+0.25 --null-free-bid --null-anchor 0.06 --null-card-anchor 3`, run-02 recipe
+otherwise, `--cpus 4`, idle priority) reached in its last 10 iterations
+Null + Ouvert 3.8 % of declarations (53/1,402), **Null won 24.5 % (13/53)**,
+pass rate 35.1 % (run-02 reference 38–41 %), gauntlet means -0.7 and 28.1 (two
+gauntlets of 12 deals). So the whole-game phase loses most of the supervised
+gain (38 % forced, 24 % in the pilot) and the 50 % goal is still not met;
+the declaration share is.
+
 ## Target measurement record
 
 Use the exact release archive and its extracted installation on the machine
