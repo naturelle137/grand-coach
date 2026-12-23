@@ -54,6 +54,8 @@ var validation_active := false  # the shown focus task belongs to a validation
 var validation_open := false  # ... and is not settled yet
 var validation_failed := false
 var validation_attempt: Variant = null
+# Lines per page of the advice labels (main.tscn) and of the note beside them.
+const ADVICE_PAGE_LINES := 3
 const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
@@ -3640,9 +3642,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	# While advice is open the note of the last move pages like the advice, so
-	# a long lesson cannot push the column into a scroll bar.
-	%CoachNote.max_lines_visible = 4 if %BiddingAdvice.visible else -1
+	# Beside requested bidding or declaration advice the note pages like the
+	# advice, so the column needs no scroll bar (#734); otherwise it stays whole.
+	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else -1
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])
@@ -3657,17 +3659,18 @@ func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> v
 
 func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
 	var count := label.get_line_count()
-	if label.max_lines_visible <= 0:
-		label.lines_skipped = 0
 	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
-	var limit := label.max_lines_visible
-	controls.visible = label.visible and limit > 0 and count > limit
 	var previous: Button = controls.get_node("Previous")
 	var next: Button = controls.get_node("Next")
 	previous.text = texts.tr_key("coach-page-previous")
 	next.text = texts.tr_key("coach-page-next")
+	if label.max_lines_visible <= 0:
+		label.lines_skipped = 0
+		controls.visible = false
+		return
+	controls.visible = label.visible and count > label.max_lines_visible
 	previous.disabled = label.lines_skipped == 0
-	next.disabled = limit <= 0 or label.lines_skipped + limit >= count
+	next.disabled = label.lines_skipped + label.max_lines_visible >= count
 
 func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
 	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
@@ -3793,7 +3796,6 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 		lines.append(texts.tr_key("godot-declaration-advice-other-close" if other["close"] else "godot-declaration-advice-other",
 			{"game": _announcement_name(other["announcement"], a["hand"]), "low": int(other["value_low"]),
 			"high": int(other["value_high"]), "win": int(other["win_percent"])}))
-	lines.append(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-declaration-advice-partial"))
 	return lines
@@ -4368,16 +4370,6 @@ func _card_reason(reason: Variant, better: String = "") -> String:
 		elif reason.has("LeadInto"):
 			detail = texts.tr_key("coach-card-lead-into", {"card": _card(int(reason["LeadInto"]["card"])),
 				"ass": _card(int(reason["LeadInto"]["ass"])), "ten": _card(int(reason["LeadInto"]["ten"]))})
-		elif reason.has("TakeTrick") or reason.has("PartnerTrick") or reason.has("SpareAugen") \
-				or reason.has("KeepCard") or reason.has("BetterTrick") or reason.has("LaterTrick") \
-				or reason.has("NullAvoidTrick") or reason.has("NullForceTrick"):
-			var general := {"TakeTrick": "coach-card-take-trick", "PartnerTrick": "coach-card-partner-trick",
-				"SpareAugen": "coach-card-spare-augen", "KeepCard": "coach-card-keep-card",
-				"BetterTrick": "coach-card-better-trick", "LaterTrick": "coach-card-later-trick",
-				"NullAvoidTrick": "coach-card-null-avoid-trick", "NullForceTrick": "coach-card-null-force-trick"}
-			for name in general:
-				if reason.has(name):
-					detail = texts.tr_key(general[name], {"card": _card(int(reason[name]["card"]))})
 		elif reason.has("CountPoints"):
 			detail = texts.tr_key("coach-card-count" if better == "" else "coach-card-count-card",
 				{"card": better, "target": int(reason["CountPoints"]["target"]),
