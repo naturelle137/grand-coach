@@ -99,9 +99,58 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
     {
         return None;
     }
-    let ranked = explanation
-        .best()
-        .filter(|o| o.estimate.is_some() && explanation.verdict != Verdict::Unknown);
+    // At a Kontra turn the cards are compared with each other only: saying
+    // Kontra changes the stakes, not the best card (#754).
+    let cards_only = explanation
+        .actions
+        .iter()
+        .any(|a| !matches!(a, Action::Play(_)));
+    let mut equivalents: Vec<Card> = Vec::new();
+    let (ranked, verdict) = if cards_only {
+        let plays: Vec<&crate::ComparedOption> = explanation
+            .options
+            .iter()
+            .filter(|o| matches!(o.action, Action::Play(_)) && o.value.is_some())
+            .collect();
+        let best = plays
+            .iter()
+            .copied()
+            .max_by(|a, b| a.value.unwrap().total_cmp(&b.value.unwrap()));
+        let equal: Vec<Card> = best
+            .map(|b| {
+                let se = |o: &crate::ComparedOption| o.estimate.map_or(0.0, |e| e.score_std_error);
+                plays
+                    .iter()
+                    .filter(|o| o.action != b.action)
+                    .filter(|o| {
+                        let gap = b.value.unwrap() - o.value.unwrap();
+                        gap <= crate::TIE_POINTS
+                            || gap <= crate::MARGIN_SE * (se(b).powi(2) + se(o).powi(2)).sqrt()
+                    })
+                    .filter_map(|o| match o.action {
+                        Action::Play(c) => Some(c),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let verdict = match (best, equal.len()) {
+            (None, _) => Verdict::Unknown,
+            (_, 0) => Verdict::Clear,
+            (_, n) => Verdict::Close {
+                equivalent: n as u8,
+            },
+        };
+        equivalents = equal;
+        (best.filter(|o| o.estimate.is_some()), verdict)
+    } else {
+        (
+            explanation
+                .best()
+                .filter(|o| o.estimate.is_some() && explanation.verdict != Verdict::Unknown),
+            explanation.verdict,
+        )
+    };
     let card = if let Some(best) = ranked {
         let Action::Play(card) = best.action else {
             return Some(PlayAdvice::Undecided);
@@ -153,13 +202,15 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         cards.extend(set.iter().filter(|c| !game.is_trump(*c)));
         cards
     };
-    let confidence = match (explanation.status, explanation.verdict) {
+    let confidence = match (explanation.status, verdict) {
         (_, Verdict::Unknown) => PlayConfidence::Unranked,
         (Status::BudgetExhausted, _) => PlayConfidence::Provisional,
         (_, Verdict::Close { .. }) => PlayConfidence::Close,
         _ => PlayConfidence::Clear,
     };
-    let equivalent = if confidence == PlayConfidence::Close {
+    let equivalent = if confidence == PlayConfidence::Close && cards_only {
+        equivalents
+    } else if confidence == PlayConfidence::Close {
         explanation
             .options
             .iter()

@@ -439,6 +439,49 @@ The coach level must not be off. Null is not covered.
   `godot/tests/interaction.gd` (`lead_recommendation_flow`,
   `play_recommendation_flow`, German and English). No learner evidence.
 
+## Kontra and Re advice (#754)
+
+At an own Kontra or Re decision (a defender's card turn with Kontra legal, the
+Ouvert Kontra round, the declarer's answer to a Kontra; Farbspiel, Grand and
+Null, Ouvert included) **Recommend Kontra / Recommend Re**
+(`Command::RequestKontraAdvice`) asks the coach for the call. Like D-81 it is
+requested only; nothing is called or played, `SkipAdvice` puts it away, and the
+coach level must not be off (`AppError::CoachOff`).
+
+- **Call:** read off the ordinary shared analysis (`skat_coach::advise`,
+  `skat_coach::kontra`): the option that says Kontra (Re) against the best way
+  not to (`KeinRe`, `KeinKontra`, or at a card turn the best card: saying
+  Kontra changes the stakes, not the double-dummy value), both valued by
+  `skat_analysis::utility`. The difference decides the call; the gap is judged
+  with the same two-standard-error margin as every other decision
+  (`Reason::DeclarerPoints` figures: the declarer's expected game points with
+  and without).
+- **Cards and reason:** the own trump, side-suit Asse and Zehnen (Null: the
+  cards that can be forced to take a trick, or the defender's lowest cards;
+  a hand without any of them names its strongest cards), and one reading of the
+  declarer's win share (`DeclarerLoses` below 45 %, `Even`, `DeclarerWins`
+  above 55 %) with the expected game points. Only own cards are named; no
+  hidden holding is inferred.
+- **Uncertainty:** a gap within `max(TIE_POINTS, margin)` is `Uncertain` and
+  says so ("neither would be a mistake"); an exhausted budget is `Provisional`;
+  a pair the analysis cannot rank gives `KontraState::Undecided`. No bot level,
+  rule or tie-break text. The answer sits in the one coach advice panel.
+- **Card advice at the same turn:** `play::recommend` now compares the cards
+  among themselves when Kontra is also legal (before, a best Kontra option left
+  the card advice `Undecided`).
+- **Debrief:** after the game a Kontra or Re decision appears
+  (`CoachView::kontra_reviews`) only if the analysis is complete, sampled with
+  at least 20 effective worlds and the gap between saying and not saying is at
+  least `WEAK_POINTS` and beyond the margin; it names the better choice and one
+  sentence of why. A declined Kontra is judged against the best card, not
+  against the card played.
+- **Evidence:** `skat-coach` `tests/kontra_positions.rs` (24 seeded positions
+  over Farbspiel, Grand, Null and Ouvert, both roles; cards re-checked against
+  the permitted view, call follows the analysis, debrief only for clear gaps),
+  `skat-app` `tests/kontra_advice.rs`, and `godot/tests/interaction.gd`
+  (`kontra_advice_flow`, German and English, screenshots in the PR). No learner
+  evidence.
+
 ## Guided Farbspiel dialogue (#131)
 
 This legacy bot-rule dialogue is only available to developers who start Godot
