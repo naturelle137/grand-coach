@@ -129,6 +129,9 @@ pub struct CoachJob {
     /// Compares a pre-play decision with the bidding or declaration advice
     /// (#760) instead of analysing it.
     pre_play: bool,
+    /// The public series standing at the decision, for the series check of
+    /// a pre-play comparison (#796); `None` outside a fixed-length series.
+    standing: Option<skat_analysis::series_odds::Standing>,
 }
 
 impl CoachJob {
@@ -186,6 +189,7 @@ impl CoachJob {
                     action,
                     self.budget,
                     self.seed,
+                    self.standing.as_ref(),
                     cancel,
                 )),
                 outcome: Err(Unavailable::Failed),
@@ -691,6 +695,7 @@ pub(crate) struct Queued {
     view: Box<PlayerView>,
     all: Option<Box<OmniscientView>>,
     context: Box<DecisionContext>,
+    standing: Option<skat_analysis::series_odds::Standing>,
 }
 
 /// The review of an own decision with the snapshot taken when it was
@@ -903,6 +908,7 @@ impl CoachState {
         view: &PlayerView,
         all: Option<OmniscientView>,
         context: DecisionContext,
+        standing: Option<skat_analysis::series_odds::Standing>,
     ) {
         if self.settings.level == CoachLevel::Off {
             return;
@@ -915,6 +921,7 @@ impl CoachState {
                 view: Box::new(view.clone()),
                 all: None,
                 context: Box::new(context.clone()),
+                standing,
             });
         }
         let context = Box::new(context);
@@ -947,6 +954,7 @@ impl CoachState {
                 view: Box::new(view.clone()),
                 all: None,
                 context,
+                standing: None,
             });
             self.last_move = Some((key, last));
             return;
@@ -973,6 +981,7 @@ impl CoachState {
                 view: Box::new(view.clone()),
                 all: all.map(Box::new),
                 context,
+                standing: None,
             }),
         }
         self.last_move = Some((key, last));
@@ -1057,6 +1066,7 @@ impl CoachState {
         let mut job = self.job(q.key, (*q.view).clone(), None);
         job.review = true;
         job.pre_play = true;
+        job.standing = q.standing;
         job.played = Some(q.context.action);
         Some(job)
     }
@@ -1278,6 +1288,17 @@ impl CoachState {
         PostGameReview::select(clear, analysed)
     }
 
+    /// The own decisions clearly wrong for the series standings (#796).
+    pub(crate) fn series_decisions(&self) -> Vec<crate::SeriesDecision> {
+        let mut found: Vec<_> = self
+            .pre_reviews
+            .iter()
+            .filter_map(|r| r.pre.series.map(|f| f.at(r.key.actions as u32)))
+            .collect();
+        found.sort_by_key(|d| d.actions);
+        found
+    }
+
     /// Adds the pre-play comparisons (#760): the advice of the hand explains a
     /// clear bidding gap; a clear Hand or declaration gap is listed itself.
     fn add_pre_play(&self, clear: &mut Vec<PostGameItem>, analysed: &mut u32) {
@@ -1353,6 +1374,7 @@ impl CoachState {
             review: false,
             played: None,
             pre_play: false,
+            standing: None,
         }
     }
 

@@ -482,6 +482,12 @@ layout_mode = 2
 theme_override_constants/h_separation = 10
 columns = 5
 
+[node name="SeriesStanding" type="Label" parent="Layout/Columns/SideColumn/SideItems/SheetSection/Box"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
 [node name="SeedStatus" type="Label" parent="Layout/Columns/SideColumn/SideItems/SheetSection/Box"]
 unique_name_in_owner = true
 visible = false

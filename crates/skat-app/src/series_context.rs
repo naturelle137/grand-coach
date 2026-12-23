@@ -32,7 +32,34 @@ pub struct SeriesContext {
     pub acting: Option<PlayerId>,
 }
 
+/// What the score sheet shows of the standing in a fixed-length series
+/// (#796): the gap of each player to first place, the games left and, with
+/// the coach on, the learner's chance of finishing first in words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeriesStanding {
+    /// Games left, the game in progress included (0 once the series is over).
+    pub games_left: u32,
+    /// Points each player trails the best total (index: [`PlayerId`]).
+    pub gaps: [i32; 3],
+    /// The learner's chance of finishing first; `None` with the coach off or
+    /// once the series is over. Never a number.
+    pub chance: Option<skat_analysis::series_odds::Chance>,
+}
+
 impl SeriesContext {
+    /// The standing the score sheet shows; the chance only `with_chance`.
+    pub fn sheet_standing(&self, with_chance: bool) -> SeriesStanding {
+        SeriesStanding {
+            games_left: self.remaining,
+            gaps: self.gaps,
+            chance: if with_chance {
+                self.first_place_chance(PlayerId::HUMAN)
+            } else {
+                None
+            },
+        }
+    }
+
     /// Context of a running series; `None` for Free play (no finite
     /// horizon) and for isolated practice attempts.
     pub fn from_session(session: &Session) -> Option<SeriesContext> {
@@ -100,6 +127,35 @@ impl SeriesContext {
             own: own.seat(self.dealer),
             after: self.remaining - 1,
         })
+    }
+
+    /// How good `own`'s chance of finishing first is, in words (#796), from
+    /// the same later-game model as the series advice (#778) over every game
+    /// still to settle (the game in progress included, nothing assumed about
+    /// it). `None` once no game is left.
+    pub fn first_place_chance(&self, own: PlayerId) -> Option<skat_analysis::series_odds::Chance> {
+        if self.remaining == 0 {
+            return None;
+        }
+        // The model's game in progress is a placeholder that changes nothing:
+        // the dealer before this one deals it, so the games to settle follow
+        // from the real dealer on.
+        let placeholder = PlayerId(((u32::from(self.dealer.0) + 2) % 3) as u8);
+        let mut totals = [0; 3];
+        for player in PlayerId::ALL {
+            totals[player.seat(placeholder).index()] = self.totals[player.0 as usize];
+        }
+        let standing = skat_analysis::series_odds::Standing {
+            totals,
+            own: own.seat(placeholder),
+            after: self.remaining,
+        };
+        let nothing = [skat_analysis::series_odds::Change {
+            weight: 1.0,
+            points: [0; 3],
+        }];
+        let chances = skat_analysis::series_odds::first_place_chances(&standing, &[&nothing[..]]);
+        Some(skat_analysis::series_odds::Chance::of(chances[0]))
     }
 
     /// Dealer of the `k`-th remaining game (0 = the game in progress).
@@ -396,5 +452,65 @@ mod tests {
         assert_eq!(ca.acting, Some(PlayerId(1)));
         let json = serde_json::to_string(&ca).unwrap();
         assert_eq!(serde_json::from_str::<SeriesContext>(&json).unwrap(), ca);
+    }
+
+    fn coach(level: crate::CoachLevel) -> crate::Command {
+        crate::Command::SetCoach(crate::CoachSettings {
+            level,
+            warnings: false,
+            show_figures: true,
+            focus: None,
+        })
+    }
+
+    #[test]
+    fn score_sheet_standing_shows_gaps_and_games_left_in_a_fixed_series_only() {
+        let mut s = session(3, SeriesLength::Fixed(4));
+        let standing = s.series_standing().expect("a fixed series has a standing");
+        assert_eq!((standing.games_left, standing.gaps), (4, [0; 3]));
+        // Free play and practice show no series context.
+        assert_eq!(session(3, SeriesLength::Free).series_standing(), None);
+        let recording = s.export_current_recording_privileged().unwrap();
+        assert_eq!(
+            s.start_practice(&recording).unwrap().series_standing(),
+            None
+        );
+        // After a game the gaps follow the totals and the games left shrink.
+        s = at_human_decision(s);
+        let done = s.sheet().records.len() as u32;
+        let standing = s.series_standing().unwrap();
+        assert_eq!(standing.games_left, 4 - done);
+        let totals = s.sheet().totals();
+        let best = totals.into_iter().max().unwrap();
+        assert_eq!(standing.gaps, totals.map(|t| best - t));
+    }
+
+    #[test]
+    fn the_first_place_chance_is_words_and_only_with_the_coach_on() {
+        let mut s = session(3, SeriesLength::Fixed(4));
+        s.execute(coach(crate::CoachLevel::Off)).unwrap();
+        assert_eq!(s.series_standing().unwrap().chance, None);
+        s.execute(coach(crate::CoachLevel::OnRequest)).unwrap();
+        // Level at the start: no player has the advantage.
+        assert_eq!(
+            s.series_standing().unwrap().chance,
+            Some(skat_analysis::series_odds::Chance::Open)
+        );
+        // The wire form carries a word, never a number.
+        let json = serde_json::to_value(s.series_standing().unwrap()).unwrap();
+        assert_eq!(json["chance"], "Open");
+    }
+
+    #[test]
+    fn the_chance_follows_the_lead_and_the_games_left() {
+        let words = |totals: [i32; 3], remaining: u32| {
+            let mut c = ctx(totals, remaining);
+            c.dealer = PlayerId(0);
+            c.first_place_chance(PlayerId(0))
+        };
+        use skat_analysis::series_odds::Chance;
+        assert_eq!(words([300, 0, 0], 2), Some(Chance::Good));
+        assert_eq!(words([-300, 0, 0], 1), Some(Chance::Low));
+        assert_eq!(words([0, 0, 0], 0), None, "nothing left to play");
     }
 }

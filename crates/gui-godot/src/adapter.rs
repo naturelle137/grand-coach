@@ -1054,6 +1054,12 @@ impl Adapter {
             .expect("plain data serialises")
     }
 
+    /// The score sheet's series standing as JSON, `null` outside a fixed-length
+    /// series (#796).
+    pub fn series_standing_json(&self) -> String {
+        serde_json::to_string(&self.session.series_standing()).expect("plain data serialises")
+    }
+
     /// Starts the own-mistake drill narrowed to the pattern `filter_json`
     /// (#745); without matching stored moments it covers all of them.
     pub fn start_mistakes_for(&mut self, filter_json: &str) -> Result<(), AdapterError> {

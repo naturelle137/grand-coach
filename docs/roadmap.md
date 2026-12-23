@@ -12,7 +12,7 @@ fallback ([coach](coach.md#card-debrief-724)). Godot is the sole frontend; the e
 distribution paths were removed after the [replacement checklist](godot-parity.md)
 was verified (the screen-reader limitation recorded there is accepted).
 
-Series-aware play (epic #92): [series objective](series-objective.md) (first-place probability, permitted series context, reference cases; package A). Bidding and declaration advice weigh the standings and say why ([#778](series-objective.md#series-aware-bidding-and-declaration-advice-778)).
+Series-aware play (epic #92): [series objective](series-objective.md) (first-place probability, permitted series context, reference cases; package A). Bidding and declaration advice weigh the standings and say why ([#778](series-objective.md#series-aware-bidding-and-declaration-advice-778)). The score sheet shows the gap to first, the games left and the first-place chance in words; the series summary names wrong series decisions ([#796](series-objective.md#score-sheet-standing-and-series-decisions-796)).
 
 | Area | Implemented | Remaining work |
 |------|-------------|----------------|

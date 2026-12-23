@@ -778,6 +778,15 @@ impl Session {
         table
     }
 
+    /// What the score sheet shows of the series standing (#796): gaps to
+    /// first place, games left and, with the coach on, the learner's chance of
+    /// finishing first in words. `None` in a free series and in practice.
+    pub fn series_standing(&self) -> Option<crate::SeriesStanding> {
+        crate::SeriesContext::from_session(self).map(|context| {
+            context.sheet_standing(self.coach.settings.level != crate::CoachLevel::Off)
+        })
+    }
+
     /// Display path (D-68): every card for the human's table with an open
     /// display or in God Mode. Returns display data only, which no analysis
     /// accepts; it never feeds the coach or the opponents.
@@ -1004,8 +1013,10 @@ impl Session {
         self.game.validate(action).map_err(AppError::Rule)?;
         let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
         let context = DecisionContext::new(key, self.dealer, &view, action);
+        let standing = crate::SeriesContext::from_session(self)
+            .and_then(|context| context.standing(PlayerId::HUMAN));
         self.coach
-            .record(key, &view, self.coach_known_deal(), context);
+            .record(key, &view, self.coach_known_deal(), context, standing);
         self.apply(action)
     }
 
@@ -1677,6 +1688,7 @@ impl Session {
         crate::PostGameRecord::of(
             crate::strategic::recording_fingerprint(&recording),
             &self.coach.post_game(),
+            self.coach.series_decisions(),
         )
     }
 

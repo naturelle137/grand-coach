@@ -2749,7 +2749,7 @@ func _contract_parts(game: Variant, hand: bool, levels: Dictionary) -> Array[Str
 
 # Score sheet as rows of cells: the values come from skat-app's view; only
 # formatting happens here.
-func _sheet_rows(view: Dictionary) -> Array:
+func _sheet_rows(view: Dictionary, standing: Variant = null) -> Array:
 	var rows := []
 	var head := [texts.tr_key("sheet-number"), texts.tr_key("sheet-game")]
 	for i in range(3):
@@ -2771,7 +2771,23 @@ func _sheet_rows(view: Dictionary) -> Array:
 	for player in view["players"]:
 		foot.append(str(int(player["total"])))
 	rows.append(foot)
+	# Gap of each player to first place while games are left (#796).
+	if standing is Dictionary and int(standing["games_left"]) > 0:
+		var gaps := [texts.tr_key("sheet-gap"), ""]
+		for gap in standing["gaps"]:
+			gaps.append(str(int(gap)))
+		rows.append(gaps)
 	return rows
+
+# Games left and, with the coach on, the learner's chance of finishing first in
+# words (#796); empty in a free series, in practice and once the series is over.
+func _series_standing_text(standing: Variant) -> String:
+	if not standing is Dictionary or int(standing["games_left"]) == 0:
+		return ""
+	var lines: Array[String] = [texts.tr_key("series-standing-games", {"games": int(standing["games_left"])})]
+	if standing["chance"] != null:
+		lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(standing["chance"]).to_lower()}))
+	return "\n".join(lines)
 
 func _series_text(view: Dictionary) -> String:
 	var series = view["series_result"]
@@ -2914,16 +2930,24 @@ func _show_seats(view: Dictionary) -> void:
 func _show_sheet(view: Dictionary) -> void:
 	_update_cast(view)
 	var grid: GridContainer = %Sheet
-	_clear(grid)
 	%SheetSection.title = texts.tr_key("sheet-title")
+	var standing: Variant = JSON.parse_string(app.series_standing())
+	var rows: Array = [] if view["practice"] else _sheet_rows(view, standing)
+	# Rebuilt only when a cell changed: every refresh of the table comes here.
+	var key := JSON.stringify(rows)
+	if not grid.has_meta("rows") or grid.get_meta("rows") != key:
+		grid.set_meta("rows", key)
+		_clear(grid)
+		for row in rows:
+			for cell in row:
+				var label := Label.new()
+				label.text = cell
+				grid.add_child(label)
 	if view["practice"]:
 		return
-	for row in _sheet_rows(view):
-		for cell in row:
-			var label := Label.new()
-			label.text = cell
-			grid.add_child(label)
 	_show_cast()
+	%SeriesStanding.text = _series_standing_text(standing)
+	%SeriesStanding.visible = %SeriesStanding.text != ""
 	%Series.text = _series_text(view)
 	%Series.visible = view["series_result"] != null
 	_series_mistakes_show(JSON.parse_string(app.series_mistakes()) if view["series_result"] != null else {"games": 0, "patterns": []})
@@ -2941,7 +2965,11 @@ func _series_mistakes_show(summary: Dictionary) -> void:
 		box.remove_child(child)
 		child.queue_free()
 	var patterns: Array = summary["patterns"]
-	box.visible = not patterns.is_empty()
+	var decisions: Array = summary.get("decisions", [])
+	box.visible = not patterns.is_empty() or not decisions.is_empty()
+	if not box.visible:
+		return
+	_series_decisions_show(box, decisions)
 	if patterns.is_empty():
 		return
 	_series_label(box, texts.tr_key("series-mistakes-title"), "SeriesMistakesTitle")
@@ -2977,6 +3005,39 @@ func _series_mistakes_show(summary: Dictionary) -> void:
 		drill.disabled = total == 0
 		drill.pressed.connect(_series_drill.bind(filter))
 		box.add_child(drill)
+
+# Bids, Hand or pickup and declarations that were clearly wrong for the
+# standings (#796): the standing then, the chance in words and a link to the
+# decision in the game's recording.
+func _series_decisions_show(box: VBoxContainer, decisions: Array) -> void:
+	if decisions.is_empty():
+		return
+	_series_label(box, texts.tr_key("series-decision-title"), "SeriesDecisionsTitle")
+	_series_label(box, texts.tr_key("series-decision-note"), "SeriesDecisionsNote")
+	var index := 0
+	for item in decisions:
+		index += 1
+		var d: Dictionary = item["decision"]
+		var game := int(item["game"])
+		var lines: Array[String] = []
+		lines.append(texts.tr_key("series-decision-" + str(d["reason"]).to_lower(),
+			{"game": game, "kind": texts.tr_key("series-decision-kind-" + str(d["kind"]).to_lower())}))
+		var gap = d["gap"]
+		var left := int(d["games_left"])
+		if gap is Dictionary and gap.has("Behind"):
+			lines.append(texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": left}))
+		elif gap is Dictionary:
+			lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": left}))
+		else:
+			lines.append(texts.tr_key("godot-series-advice-level", {"games": left}))
+		lines.append(texts.tr_key("series-decision-chance",
+			{"own": str(d["own"]).to_lower(), "better": str(d["better"]).to_lower()}))
+		_series_label(box, "\n".join(lines), "SeriesDecision%d" % index)
+		var link := Button.new()
+		link.name = "SeriesDecisionLink%d" % index
+		link.text = texts.tr_key("series-mistake-link", {"game": game})
+		link.pressed.connect(_series_open.bind(game, int(d["actions"])))
+		box.add_child(link)
 
 func _series_label(box: Node, text: String, node_name: String) -> void:
 	var label := Label.new()
