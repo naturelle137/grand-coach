@@ -16,6 +16,11 @@ func run() -> void:
 		print("Coach recommendation captures: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_LAYOUT_ONLY"):
+		await layout_flow()
+		print("Table layout: German and English at every layout size")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_741_ONLY"):
 		for lang in ["de", "en"]:
 			await declaration_advice_flow(lang)
@@ -40,6 +45,7 @@ func run() -> void:
 		print("Series mistakes: German and English")
 		quit(0)
 		return
+
 	localization()
 	await deck_suit_flow()
 	await settings_persistence()
@@ -223,7 +229,7 @@ func keyboard_reachability_flow() -> void:
 # D-72 table layout: coach left, table centre, side sections right; below
 # 1200 px the hand area spans the window. The own hand and every legal action
 # are on screen without scrolling at the listed window sizes and scales.
-const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5]]
+const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5], [390, 844, 1.0]]
 const SETTINGS := ["Scale", "Language", "Deck", "KontraRe", "OpenDisplay", "CountingAid", "Quiz", "CoachLevel", "CoachWarnings", "ShowFigures",
 	"CoachFocus", "DebriefModel", "Retrieval", "RetrievalLevel", "SeriesKind", "SeriesGames", "Developer", "Seed", "Mode", "Engine", "Opponents"]
 
@@ -365,8 +371,8 @@ func check_regions(table: Node) -> void:
 		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["GameStatus", "ContractHeader", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
-	for name in ["Cast", "SeatRows"]:
-		assert(table.get_node("%Seats").is_ancestor_of(table.get_node("%" + name)), name)
+	for name in ["Felt", "Cast", "SeatRows", "Skat", "Trick", "HandArea"]:
+		assert(table.get_node("%Table").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Hand", "Actions", "Status", "EndSeries"]:
 		assert(table.get_node("%HandArea").is_ancestor_of(table.get_node("%" + name)), name)
 	assert(table.get_node("%LastTrickSection").is_ancestor_of(table.get_node("%LastTrick")))
@@ -377,6 +383,46 @@ func check_regions(table: Node) -> void:
 		assert(table.get_node("%" + name).title != "")
 	for name in SETTINGS:
 		assert(table.get_node("%Settings").is_ancestor_of(table.get_node("%" + name)), name)
+
+# The table seen from above (#10197): felt and rim drawn by a shader, the
+# opponents mirrored about the table's axis, the trick and the Skat on the axis,
+# the own hand lying on the felt at true card proportions.
+func check_table_geometry(table: Node, context: String) -> void:
+	var felt: Control = table.get_node("%Table")
+	var rect: Rect2 = felt.get_global_rect()
+	var shader := table.get_node("%Felt").material as ShaderMaterial
+	assert(shader != null and shader.shader.code.contains("felt") and shader.shader.code.contains("wood"), context)
+	var axis := rect.position.x + rect.size.x / 2.0
+	var trick: Control = table.get_node("%Trick")
+	if trick.is_visible_in_tree():
+		var shown := trick.get_global_rect()
+		assert(absf(shown.position.x + shown.size.x / 2.0 - axis) <= 1.5, "%s: trick off the axis %s %s" % [context, shown, axis])
+		assert(rect.encloses(shown), "%s: trick off the felt %s %s" % [context, shown, rect])
+	var skat: Control = table.get_node("%Skat")
+	if skat.visible and skat.get_child_count() > 0 and skat.modulate.a > 0.0:
+		var spot := skat.get_global_rect()
+		assert(absf(spot.position.x + spot.size.x / 2.0 - axis) <= 1.5 and rect.encloses(spot), context + " skat")
+		assert(not spot.intersects(trick.get_global_rect()) or not trick.is_visible_in_tree(), context + " skat on trick")
+	var rows: Array = table.get_node("%SeatRows").get_children()
+	if rows.size() == 3 and rows[1].is_visible_in_tree():
+		var left: Rect2 = rows[1].get_global_rect()
+		var right: Rect2 = rows[2].get_global_rect()
+		assert(absf(left.position.y - right.position.y) <= 1.0 and absf(left.size.x - right.size.x) <= 1.0, "%s: seats not mirrored %s %s" % [context, left, right])
+		assert(absf((left.position.x - rect.position.x) - (rect.end.x - right.end.x)) <= 1.0, "%s: seats not mirrored %s %s" % [context, left, right])
+		assert(not left.intersects(right), context + " seats overlap")
+		var pairs: Array = table.get_node("%Cast").get_children()
+		assert(pairs.size() == 2 and absf(pairs[0].get_global_rect().position.y - pairs[1].get_global_rect().position.y) <= 1.0, context)
+		assert(absf((pairs[0].get_global_rect().position.x - rect.position.x) - (rect.end.x - pairs[1].get_global_rect().end.x)) <= 1.0, context + " portraits not mirrored")
+		if trick.is_visible_in_tree():
+			assert(not trick.get_global_rect().intersects(left) and not trick.get_global_rect().intersects(right), context + " seat over trick")
+	var hand: Array = table.get_node("%Hand").get_children()
+	for card in hand:
+		assert(absf(card.size.y / card.size.x - 1.5) < 0.02, "%s: card proportions %s" % [context, card.size])
+		# The cards are tilted: test the centre and the lower corners on the felt.
+		for corner in [Vector2(0.5, 0.5), Vector2(0.0, 1.0), Vector2(1.0, 1.0)]:
+			var point: Vector2 = card.get_global_transform() * (card.size * corner)
+			assert(rect.grow(-14.0).has_point(point), "%s: card %s off the felt %s" % [context, point, rect])
+	assert(table.get_node("%HandArea").get_global_rect().end.y <= rect.end.y, context)
 
 # Settings are closed during play; opening replaces the table, closing returns.
 func check_settings_panel(table: Node) -> void:
@@ -427,48 +473,52 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var centre: Rect2 = table.get_node("%Centre").get_global_rect()
 	var side: Rect2 = table.get_node("%SideColumn").get_global_rect()
 	var area: Control = table.get_node("%HandArea")
-	assert(coach.end.x <= centre.position.x and centre.end.x <= side.position.x, context)
-	assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), context + str([coach, centre, side, screen]))
-	if table.size.x < table.COMPACT_WIDTH:
-		assert(area.get_parent() == table.get_node("Layout") and area.size.x >= table.size.x - 17, context)
-		assert(area.get_global_rect().position.y >= coach.end.y, context)
+	if table.size.x < table.PHONE_WIDTH:
+		# Phones: the coach and side sections lie under the table in one scrolled list.
+		var lower: Rect2 = table.get_node("Layout/Lower").get_global_rect()
+		assert(table.get_node("Layout/Lower").is_ancestor_of(table.get_node("%CoachColumn")) and table.get_node("Layout/Lower").is_ancestor_of(table.get_node("%SideColumn")), context)
+		assert(lower.position.y >= centre.end.y - 1, "%s: %s %s" % [context, lower, centre])
+		assert(screen.encloses(centre) and screen.encloses(lower) and lower.size.y >= 60, context + str([centre, lower, screen]))
+	elif table.size.x < table.NARROW_WIDTH:
+		# Narrow windows: the side sections follow the coach inside its column.
+		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%SideColumn")), context)
+		assert(coach.end.x <= centre.position.x, context)
+		assert(screen.encloses(coach) and screen.encloses(centre), context + str([coach, centre, screen]))
 	else:
-		assert(area.get_parent() == table.get_node("%Centre"), context)
+		assert(coach.end.x <= centre.position.x and centre.end.x <= side.position.x, context)
+		assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), context + str([coach, centre, side, screen]))
+	# The own hand lies on the felt: part of the table at every size.
+	assert(area.get_parent() == table.get_node("%Table"), context)
+	check_table_geometry(table, context)
 	if str(view["phase"]) == "Spiel":
 		var trick: Control = table.get_node("%Trick")
 		var shown := trick.get_global_rect()
 		var region: Rect2 = table.get_node("%Centre").get_global_rect()
 		assert(trick.is_visible_in_tree(), context)
 		assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
-		assert(not shown.intersects(area.get_global_rect()), context)
+		assert(not shown.intersects(area.get_global_rect()), "%s: trick %s over the hand %s" % [context, shown, area.get_global_rect()])
 		check_trick(table, trick, view["current_trick"], {})
 	# The centre needs no sideways scrolling (#712).
 	var centre_scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	# Seat plates: every text is shown whole (wrapped, not clipped) on the felt.
 	var centre_bar := centre_scroll.get_v_scroll_bar()
-	assert((entry[0] == 960 and entry[2] > 1.0) or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
+	# 960 × 640 above scale 1.0 is below the supported window; phones scroll one list.
+	var exempt: bool = (entry[0] == 960 and entry[2] > 1.0) or table.size.x < table.PHONE_WIDTH
+	assert(exempt or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
 	# The coach column holds its texts without a scroll bar (#734).
-	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
-	var coach_bar := coach_scroll.get_v_scroll_bar()
-	# 960 × 640 above scale 1.0 is below the supported window.
-	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
+	var coach_bar: VScrollBar = table.get_node("%CoachColumn").get_v_scroll_bar()
+	assert(exempt or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
 	var side_bar: VScrollBar = table.get_node("%SideColumn").get_v_scroll_bar()
-	assert((entry[0] == 960 and entry[2] > 1.0) or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
-	# Seat column: one line per seat, each opponent's name whole beside the portrait.
+	assert(exempt or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
 	var seat_rows: Control = table.get_node("%SeatRows")
-	if seat_rows.is_visible_in_tree() and not (entry[0] == 960 and entry[2] > 1.0):
-		var seat_region: Rect2 = side if table.get_node("%SideColumn").is_ancestor_of(seat_rows) else centre
-		assert(seat_region.encloses(seat_rows.get_global_rect()), context + " seat rows outside column")
+	if seat_rows.is_visible_in_tree():
 		for row in seat_rows.get_children():
-			var line: Label = row.get_node("Line")
-			assert(line.get_theme_font_size("font_size") * entry[2] >= 15, context + " seat font too small")
-			assert(seat_region.encloses(line.get_global_rect()), context + " seat line outside column")
-	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
+			assert(row.get_node("Line").get_theme_font_size("font_size") * entry[2] >= 15, context + " seat font too small")
 		assert(seat_rows.get_child_count() == view["players"].size(), context)
 		for row in seat_rows.get_children():
 			var line: Label = row.get_node("Line")
-			assert(line.get_line_count() == 1 and line.size.x >= line.get_minimum_size().x - 1, "%s: seat line %s lines %d size %s" % [context, line.text, line.get_line_count(), line.size])
-		assert(seat_rows.size.x >= 200, context + " seat column too narrow")
+			assert(line.size.y >= line.get_minimum_size().y - 1 and line.size.x >= line.get_minimum_size().x - 1, "%s: seat line %s size %s" % [context, line.text, line.size])
 	for pair in table.get_node("%Cast").get_children():
 		var name_label: Label = pair.get_child(1)
 		assert(name_label.get_line_count() == 1 and name_label.size.x >= name_label.get_minimum_size().x - 1, "%s: name %s wraps" % [context, name_label.text])
@@ -4211,7 +4261,7 @@ func play_series(lang: String) -> void:
 				var name := "%s-%s" % [["kreuz", "pik", "herz", "karo"][card / 8],
 					["sieben", "acht", "neun", "zehn", "bube", "dame", "koenig", "ass"][card % 8]]
 				var image := Image.new()
-				assert(image.load_svg_from_string(FileAccess.get_file_as_string(table._asset("cards/%s/%s.svg" % [table.deck, name])), 0.4) == OK)
+				assert(image.load_svg_from_string(FileAccess.get_file_as_string(table._asset("cards/%s/%s.svg" % [table.deck, name])), table.CARD_SCALE) == OK)
 				assert(node.texture_normal.get_image().get_data() == image.get_data())
 				checked_faces[card] = true
 		if not hand_nodes.is_empty() and not trick_nodes.is_empty():

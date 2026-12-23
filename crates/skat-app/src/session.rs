@@ -598,6 +598,23 @@ pub struct OpponentMove {
     action: Action,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Fixture tests of recorded routes replay opponents that decide Hand,
+    /// pickup and announcement by the rules of thumb (the levels before #777,
+    /// `skat_ai::Profile::without_plan`); set per test thread.
+    pub(crate) static RULES_PREPLAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The Classic opponent of `level`.
+fn classic(level: Level, seed: u64) -> Opponent {
+    #[cfg(test)]
+    if RULES_PREPLAY.get() {
+        return Opponent::rules_declaring(level, seed);
+    }
+    Opponent::new(level, seed)
+}
+
 /// Stream of the bidding advice's sampling seed, apart from the coach's.
 const BIDDING_STREAM: u64 = 0x6269_6464_696e_6731;
 
@@ -1054,7 +1071,7 @@ impl Session {
                 Brain::Hybrid(Box::new(opponent), Box::new(self.game.view(seat)))
             }
             Opponents::Levels(_) if self.config.uses_neural() => self.neural_brain(seat, seed),
-            Opponents::Levels(levels) => fair(Opponent::new(levels[player.index() - 1], seed)),
+            Opponents::Levels(levels) => fair(classic(levels[player.index() - 1], seed)),
             Opponents::Goldfish if player == self.goldfish => fair(Opponent {
                 profile: Profile::GOLDFISH,
                 seed,

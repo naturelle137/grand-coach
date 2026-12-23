@@ -1,7 +1,10 @@
 ; SPDX-License-Identifier: EUPL-1.2
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
+[ext_resource type="Script" path="res://table_layout.gd" id="table_layout"]
+[ext_resource type="Script" path="res://table_felt.gd" id="table_felt"]
+[ext_resource type="Script" path="res://hand_fan.gd" id="hand_fan"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -349,7 +352,6 @@ autowrap_mode = 2
 [node name="CentreScroll" type="ScrollContainer" parent="Layout/Columns/Centre"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 3
 
 [node name="CentreItems" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll"]
 unique_name_in_owner = true
@@ -372,23 +374,6 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Seats" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="Cast" type="HFlowContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="SeatRows" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="Trick" type="Control" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 4
-
 [node name="OpenCards" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 unique_name_in_owner = true
 visible = false
@@ -406,27 +391,61 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="HandArea" type="VBoxContainer" parent="Layout/Columns/Centre"]
+[node name="Table" type="Container" parent="Layout/Columns/Centre"]
+unique_name_in_owner = true
+clip_contents = false
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("table_layout")
+
+[node name="Felt" type="ColorRect" parent="Layout/Columns/Centre/Table"]
 unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 2
+script = ExtResource("table_felt")
 
-[node name="Hand" type="HFlowContainer" parent="Layout/Columns/Centre/HandArea"]
+[node name="Cast" type="Control" parent="Layout/Columns/Centre/Table"]
 unique_name_in_owner = true
 layout_mode = 2
-alignment = 1
+mouse_filter = 2
 
-[node name="Status" type="Label" parent="Layout/Columns/Centre/HandArea"]
+[node name="SeatRows" type="Control" parent="Layout/Columns/Centre/Table"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Skat" type="Control" parent="Layout/Columns/Centre/Table"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Trick" type="Control" parent="Layout/Columns/Centre/Table"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="HandArea" type="VBoxContainer" parent="Layout/Columns/Centre/Table"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Hand" type="Container" parent="Layout/Columns/Centre/Table/HandArea"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("hand_fan")
+
+[node name="Status" type="Label" parent="Layout/Columns/Centre/Table/HandArea"]
 unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Actions" type="HFlowContainer" parent="Layout/Columns/Centre/HandArea"]
+[node name="Actions" type="HFlowContainer" parent="Layout/Columns/Centre/Table/HandArea"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 alignment = 1
 
-[node name="EndSeries" type="Button" parent="Layout/Columns/Centre/HandArea"]
+[node name="EndSeries" type="Button" parent="Layout/Columns/Centre/Table/HandArea"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
@@ -485,7 +504,6 @@ layout_mode = 2
 
 [node name="SheetScroll" type="ScrollContainer" parent="Layout/Columns/SideColumn/SideItems/SheetSection/Box"]
 layout_mode = 2
-vertical_scroll_mode = 0
 
 [node name="Sheet" type="GridContainer" parent="Layout/Columns/SideColumn/SideItems/SheetSection/Box/SheetScroll"]
 unique_name_in_owner = true

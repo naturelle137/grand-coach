@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: EUPL-1.2
+extends Container
+
+# The Skat table seen from above. The two opponents sit in the upper corners,
+# mirrored; the Skat lies at the top centre; the trick lies in the middle of
+# the felt; the own hand lies on the felt along the lower edge, with the own
+# name plate beneath it. Children (by node name): Felt, Cast, SeatRows, Skat,
+# Trick, HandArea. Cast pairs and seat rows are laid out from here, so the
+# nodes the logic fills keep their places in the tree.
+const GAP := 8.0
+const MIN_SEAT := 96.0
+const MAX_SEAT := 250.0
+
+# Pixels between control edge and felt edge (shadow, rim and a little padding).
+var inset := 30.0
+
+func _cast_pairs() -> Array:
+	return $Cast.get_children().filter(func(n): return n is Control and not n.is_queued_for_deletion())
+
+func _seat_rows() -> Array:
+	return $SeatRows.get_children().filter(func(n): return n is Control and not n.is_queued_for_deletion())
+
+func _min_of(node: Control) -> Vector2:
+	return node.get_combined_minimum_size() if node.visible else Vector2.ZERO
+
+func _pair_height(pair: Control) -> float:
+	return pair.get_combined_minimum_size().y if $Cast.visible and pair.visible else 0.0
+
+func _plate_height(pair: Control, row: Control, width: float) -> float:
+	row.size.x = width
+	return _pair_height(pair) + row.get_combined_minimum_size().y
+
+# Narrowest an opponent's plate can be (the card backs do not wrap).
+func _seat_min() -> float:
+	var rows := _seat_rows()
+	var narrowest := MIN_SEAT
+	for seat in [1, 2]:
+		if rows.size() > seat:
+			narrowest = maxf(narrowest, rows[seat].get_combined_minimum_size().x)
+	return narrowest
+
+# Seat width, band height and mode for the current width.
+func _plan(width: float) -> Dictionary:
+	var trick: Vector2 = _min_of($Trick)
+	var skat: Vector2 = _min_of($Skat)
+	var centre_w := maxf(trick.x, skat.x)
+	var seat_min := _seat_min()
+	var seat_w := clampf((width - centre_w - 2.0 * GAP) / 2.0, seat_min, maxf(MAX_SEAT, seat_min))
+	var beside := width - 2.0 * seat_w - 2.0 * GAP >= centre_w - 0.5
+	if not beside:
+		seat_w = clampf((width - GAP) / 2.0, seat_min, maxf(MAX_SEAT, seat_min))
+	var band := 0.0
+	var pairs := _cast_pairs()
+	var rows := _seat_rows()
+	for seat in [1, 2]:
+		if rows.size() > seat and pairs.size() >= seat:
+			band = maxf(band, _plate_height(pairs[seat - 1], rows[seat], seat_w))
+	return {"seat_w": seat_w, "beside": beside, "band": band}
+
+func _own_plate_height(width: float) -> float:
+	var rows := _seat_rows()
+	if rows.is_empty() or not rows[0].visible:
+		return 0.0
+	rows[0].size.x = width
+	return rows[0].get_combined_minimum_size().y
+
+func _get_minimum_size() -> Vector2:
+	var inner_w := maxf(size.x - 2.0 * inset, 1.0)
+	var plan := _plan(inner_w)
+	var trick: Vector2 = _min_of($Trick)
+	var skat: Vector2 = _min_of($Skat)
+	var middle := maxf(plan["band"], trick.y)
+	if not plan["beside"]:
+		middle = plan["band"] + GAP + (skat.y + GAP if skat.y > 0.0 else 0.0) + trick.y
+	var hand: float = _min_of($HandArea).y
+	return Vector2(0, 2.0 * inset + middle + hand + _own_plate_height(inner_w) + 3.0 * GAP)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_SORT_CHILDREN:
+		_sort()
+
+func _sort() -> void:
+	$Felt.position = Vector2.ZERO
+	$Felt.size = size
+	var area := Rect2(Vector2(inset, inset), (size - Vector2(2.0 * inset, 2.0 * inset)).max(Vector2.ONE))
+	var plan := _plan(area.size.x)
+	var seat_w: float = plan["seat_w"]
+	var pairs := _cast_pairs()
+	var rows := _seat_rows()
+	# Own name plate on the bottom edge, the hand above it.
+	var plate_h := _own_plate_height(area.size.x)
+	if not rows.is_empty():
+		rows[0].position = Vector2(area.position.x, area.end.y - plate_h)
+		rows[0].size = Vector2(area.size.x, plate_h)
+	var hand: Control = $HandArea
+	var hand_h := minf(_min_of(hand).y, maxf(area.size.y - plate_h - GAP, 0.0))
+	var hand_top := area.end.y - plate_h - GAP - hand_h
+	hand.position = Vector2(area.position.x, hand_top)
+	hand.size = Vector2(area.size.x, hand_h)
+	# Opponents, mirrored about the vertical axis of the table.
+	var band := 0.0
+	for seat in [1, 2]:
+		if rows.size() <= seat or pairs.size() < seat:
+			continue
+		var pair: Control = pairs[seat - 1]
+		var row: Control = rows[seat]
+		var x := area.position.x if seat == 1 else area.end.x - seat_w
+		var pair_h := _pair_height(pair)
+		row.size = Vector2(seat_w, row.get_combined_minimum_size().y)
+		pair.size = Vector2(seat_w, pair_h)
+		pair.position = Vector2(x, area.position.y)
+		row.position = Vector2(x, area.position.y + pair_h)
+		band = maxf(band, pair_h + row.size.y)
+	# Mirror images: both opponents' text blocks get the same height.
+	if rows.size() > 2:
+		var lines: Array = [rows[1].get_node_or_null("Line"), rows[2].get_node_or_null("Line")]
+		if lines[0] != null and lines[1] != null:
+			var h := maxf(lines[0].get_minimum_size().y, lines[1].get_minimum_size().y)
+			for line in lines:
+				if not is_equal_approx(line.custom_minimum_size.y, h):
+					line.custom_minimum_size.y = h
+					queue_sort.call_deferred()
+	# Skat and trick in the middle column, centred on the table's axis.
+	var trick: Control = $Trick
+	var skat: Control = $Skat
+	var skat_size := _min_of(skat)
+	var trick_size := _min_of(trick)
+	var top := area.position.y
+	var bottom := hand_top - GAP
+	var cx := area.position.x + area.size.x / 2.0
+	var room := true
+	if plan["beside"]:
+		var column := trick_size.y + (skat_size.y + GAP if skat.visible else 0.0)
+		room = column <= bottom - top + 0.5
+		var y := top + maxf((bottom - top - column) / 2.0, 0.0)
+		if skat.visible and room:
+			skat.position = Vector2(cx - skat_size.x / 2.0, y)
+			y += skat_size.y + GAP
+		trick.position = Vector2(cx - trick_size.x / 2.0, y)
+	else:
+		var y := top + band + GAP
+		if skat.visible:
+			skat.position = Vector2(cx - skat_size.x / 2.0, y)
+			y += skat_size.y + GAP
+		y += maxf((bottom - y - trick_size.y) / 2.0, 0.0)
+		trick.position = Vector2(cx - trick_size.x / 2.0, y)
+	skat.size = skat_size
+	skat.modulate.a = 1.0 if room else 0.0
+	trick.size = trick_size
+	# Seat heights may change once their width is known; settle next frame.
+	if absf(band - float(get_meta("band", 0.0))) > 0.5:
+		set_meta("band", band)
+		update_minimum_size.call_deferred()
+		queue_sort.call_deferred()

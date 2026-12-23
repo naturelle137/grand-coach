@@ -276,7 +276,7 @@ mod tests {
     /// A deal's first Drücken view under Classic play, if any.
     fn druecken_view(seed: u64) -> Option<PlayerView> {
         let classic = Opponent {
-            profile: Level::Easy.profile(),
+            profile: Level::Easy.profile().without_plan(),
             seed: 0,
         };
         let mut game = Game::new(seed, RuleConfig::default());
@@ -292,7 +292,7 @@ mod tests {
 
     fn easy() -> [Opponent; 3] {
         [0, 1, 2].map(|seed| Opponent {
-            profile: Level::Easy.profile(),
+            profile: Level::Easy.profile().without_plan(),
             seed,
         })
     }

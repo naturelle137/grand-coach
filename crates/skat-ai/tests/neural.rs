@@ -24,7 +24,7 @@ fn model(bytes: &[u8]) -> Result<Arc<NeuralModel>, ModelError> {
 
 fn neural(phases: Phases, seed: u64) -> NeuralOpponent {
     let bytes = fixture_model(11, phases);
-    NeuralOpponent::new(model(&bytes), Opponent::new(Level::Easy, seed))
+    NeuralOpponent::new(model(&bytes), Opponent::rules_declaring(Level::Easy, seed))
 }
 
 /// Plays a game with `players` and returns every decision view with the
@@ -73,10 +73,12 @@ fn fixture_model_against_classic_profiles_in_the_arena() {
     for level in [Level::Rookie, Level::Easy] {
         for deal in 0..4 {
             let a = |g: usize, s: Seat| {
-                let classic = Opponent::new(Level::Easy, (g * 3 + s.index()) as u64);
+                let classic = Opponent::rules_declaring(Level::Easy, (g * 3 + s.index()) as u64);
                 NeuralOpponent::new(Ok(fixture.clone()), classic)
             };
-            let b = |g: usize, s: Seat| Opponent::new(level, 100 + (g * 3 + s.index()) as u64);
+            let b = |g: usize, s: Seat| {
+                Opponent::rules_declaring(level, 100 + (g * 3 + s.index()) as u64)
+            };
             let first = compare_with(deal, RULES, a, b);
             assert_eq!(first.a.seat_games, 9);
             assert_eq!(first.b.seat_games, 9);
@@ -111,7 +113,7 @@ fn falls_back_everywhere(opponent: &NeuralOpponent, reason: impl Fn(&PlayerView)
 
 #[test]
 fn missing_or_broken_models_fall_back_to_classic() {
-    let classic = Opponent::new(Level::Easy, 5);
+    let classic = Opponent::rules_declaring(Level::Easy, 5);
     let missing = NeuralOpponent::new(Err(ModelError::Missing), classic);
     falls_back_everywhere(&missing, |_| Fallback::Model(ModelError::Missing));
 
@@ -133,7 +135,7 @@ fn non_finite_outputs_fall_back_to_classic() {
         phases: Phases::ALL,
     };
     let bytes = write_model(&header, net).unwrap();
-    let opponent = NeuralOpponent::new(model(&bytes), Opponent::new(Level::Easy, 5));
+    let opponent = NeuralOpponent::new(model(&bytes), Opponent::rules_declaring(Level::Easy, 5));
     falls_back_everywhere(&opponent, |_| Fallback::NonFinite);
 }
 
@@ -242,7 +244,7 @@ fn pre_play(seed: u64) -> Option<NeuralOpponent> {
     assert_eq!(hash, expected, "manifest names the model file");
     Some(NeuralOpponent::new(
         model(&bytes),
-        Opponent::new(Level::Strong, seed),
+        Opponent::rules_declaring(Level::Strong, seed),
     ))
 }
 
@@ -382,7 +384,7 @@ fn learned_kontra_and_re_mask_actions_and_fall_back_deterministically() {
 /// deterministic, and every unusable model leaves the Classic decision.
 #[test]
 fn learned_kontra_only_decides_calls_and_falls_back_to_classic() {
-    let classic = Opponent::new(Level::Easy, 5);
+    let classic = Opponent::rules_declaring(Level::Easy, 5);
     let bytes = fixture_model(11, Phases::ALL);
     let healthy = LearnedKontra::new(model(&bytes), classic);
     let uncovered = fixture_model(11, Phases::from_bits(1).unwrap());
