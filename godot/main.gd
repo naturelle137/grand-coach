@@ -767,6 +767,8 @@ func _themes_again(theme: String) -> void:
 
 # Pre-play theme drills (#797): bid limit, Hand or pickup, Drücken, the game and
 # Kontra, each a short drill of real decisions with the coach's answer.
+# Bid values above this are offered in a drop-down, so the question fits.
+const PRE_BID_BUTTONS_UP_TO := 60
 const PRE_THEMES := [["bid-limit", "pre-bid-limit", "BidLimit"], ["hand-or-skat", "pre-hand-or-skat", "HandOrSkat"],
 	["discard", "pre-discard", "Discard"], ["null", "pre-null", "Null"], ["kontra", "pre-kontra", "Kontra"]]
 
@@ -828,6 +830,9 @@ func _pre_pick_card(card: int, hand: int) -> void:
 		_pre_command({"Answer": {"Discard": (1 << pre_pick) | (1 << card)}})
 		return
 	_training_show()
+
+func _pre_higher(index: int, higher: OptionButton) -> void:
+	_pre_command({"Answer": {"Limit": higher.get_item_id(index)}})
 
 func _pre_theme_text(wire: String) -> String:
 	for theme in PRE_THEMES:
@@ -913,7 +918,17 @@ func _pre_show() -> void:
 					button.pressed.connect(_pre_pick_card.bind(i, hand))
 					extra.add_child(button)
 		else:
+			var higher: OptionButton = null
 			for option in view["options"]:
+				if option.has("Limit") and int(option["Limit"]) > PRE_BID_BUTTONS_UP_TO:
+					if higher == null:
+						higher = OptionButton.new()
+						higher.name = "Higher"
+						higher.add_item(texts.tr_key("pre-higher"), 0)
+						higher.item_selected.connect(_pre_higher.bind(higher))
+						extra.add_child(higher)
+					higher.add_item(str(int(option["Limit"])), int(option["Limit"]))
+					continue
 				var button := Button.new()
 				var kind: String = option.keys()[0]
 				button.name = kind + str(option[kind] if not option[kind] is Dictionary else option[kind].get("Farbe", ""))

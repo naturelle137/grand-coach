@@ -239,7 +239,8 @@ fn other_answer(m: &PreMoment) -> PreAnswer {
         PreAnswer::Limit(_) => PreAnswer::Limit(0),
         PreAnswer::Hand(h) => PreAnswer::Hand(!h),
         PreAnswer::Kontra(k) => PreAnswer::Kontra(!k),
-        PreAnswer::Game(g) => PreAnswer::Game(if g == GameType::Grand {
+        // Null is one side of the choice, so the own game counts for "Null".
+        PreAnswer::Game(g) => PreAnswer::Game(if g != GameType::Null {
             GameType::Null
         } else {
             GameType::Grand
@@ -318,7 +319,7 @@ fn every_pre_play_table_entry_opens_with_its_question() {
             );
             assert!(!moment.close.contains(&moment.better));
             match (theme, moment.better) {
-                (PreTheme::BidLimit, PreAnswer::Limit(l)) => assert!(BID_LADDER.contains(&l)),
+                (PreTheme::BidLimit, PreAnswer::Limit(l)) => assert!(bid_ladder().contains(&l)),
                 (PreTheme::Kontra, PreAnswer::Kontra(_)) => {
                     assert!(moment.view.legal_actions.iter().any(|a| matches!(
                         a,
@@ -387,8 +388,8 @@ fn a_neighbouring_bid_is_close_and_a_wrong_kind_of_answer_is_refused() {
     let PreAnswer::Limit(better) = m.better else {
         panic!()
     };
-    let at = BID_LADDER.iter().position(|&l| l == better).unwrap();
-    let neighbour = BID_LADDER[if at + 1 < BID_LADDER.len() {
+    let at = bid_ladder().iter().position(|&l| l == better).unwrap();
+    let neighbour = bid_ladder()[if at + 1 < bid_ladder().len() {
         at + 1
     } else {
         at - 1
@@ -574,6 +575,7 @@ fn pre_play_table_entries_are_rederived_by_the_shared_analysis() {
     for theme in PreTheme::ALL {
         let entry = pre_theme_table().iter().find(|e| e.theme == theme).unwrap();
         let again = scan_pre_deal(entry.deal, &[theme]);
+        assert_eq!(rederive(entry).map(|m| m.better), Some(entry.better));
         assert!(
             again.contains(entry),
             "{theme:?} deal {} no longer yields its entry",
@@ -581,4 +583,134 @@ fn pre_play_table_entries_are_rederived_by_the_shared_analysis() {
         );
         assert_eq!(rederive(entry).map(|m| m.better), Some(entry.better));
     }
+}
+
+/// Every position of the drill of `theme` for `seed`, with the coach's answer.
+fn drill(theme: PreTheme, seed: u64) -> Vec<(PreView, PreFeedback)> {
+    let mut history = LearningHistory::new();
+    let mut session = PreSession::start(&mut history, theme, seed).unwrap();
+    (0..session.view().count)
+        .map(|_| {
+            let view = session.view();
+            session.skip(&mut history).unwrap();
+            let feedback = session.view().feedback.unwrap();
+            session.next(&mut history).unwrap();
+            (view, feedback)
+        })
+        .collect()
+}
+
+#[test]
+fn bid_limits_above_sixty_are_offered_and_asked() {
+    let limits: Vec<u16> = pre_theme_table()
+        .iter()
+        .filter_map(|e| match e.better {
+            PreAnswer::Limit(l) => Some(l),
+            _ => None,
+        })
+        .collect();
+    assert!(limits.iter().any(|&l| l > 60), "{limits:?}");
+    let options = first_entry(PreTheme::BidLimit).options();
+    for value in skat_core::reizwerte() {
+        assert!(options.contains(&PreAnswer::Limit(value)), "{value}");
+    }
+}
+
+/// The drill's bid limit is the one the pre-play advice names.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_high_bid_limit_equals_the_pre_play_advice() {
+    let entry = pre_theme_table()
+        .iter()
+        .find(|e| matches!(e.better, PreAnswer::Limit(l) if l > 60))
+        .unwrap();
+    let view = entry.view().unwrap();
+    let budget = skat_analysis::Budget {
+        samples: 32,
+        nodes_per_task: 20_000_000,
+    };
+    let plan = skat_analysis::hand_plan::evaluate(&view, budget, entry.deal, None).unwrap();
+    let advice = skat_coach::bidding::advise(&plan).unwrap();
+    assert_eq!(entry.better, PreAnswer::Limit(advice.limit));
+}
+
+#[test]
+fn in_every_kontra_drill_neither_role_nor_theme_tells_the_answer() {
+    for seed in 1..=20 {
+        let mut classes = std::collections::HashSet::new();
+        for (view, feedback) in drill(PreTheme::Kontra, seed) {
+            let declarer = view.position.declarer == Some(view.position.seat);
+            let PreAnswer::Kontra(say) = feedback.better else {
+                panic!("{feedback:?}")
+            };
+            classes.insert((declarer, say));
+        }
+        assert_eq!(classes.len(), 4, "seed {seed}: {classes:?}");
+    }
+}
+
+#[test]
+fn every_null_drill_position_is_a_choice_involving_null() {
+    for seed in 1..=20 {
+        let positions = drill(PreTheme::Null, seed);
+        let mut nulls = 0;
+        for (view, feedback) in &positions {
+            let PreReason::Game { game, other, .. } = feedback.reason.clone() else {
+                panic!("{feedback:?}")
+            };
+            let (other, percent) = other.expect("the other side of the choice");
+            if game == GameType::Null {
+                nulls += 1;
+                assert_ne!(other, GameType::Null);
+            } else {
+                assert_eq!(other, GameType::Null, "seed {seed}");
+                let low = view
+                    .position
+                    .hand
+                    .iter()
+                    .filter(|c| matches!(c.rank(), Rank::Sieben | Rank::Acht | Rank::Neun))
+                    .count();
+                assert!(
+                    percent >= NULL_CANDIDATE_PERCENT || low >= NULL_LOOK_LOW_CARDS,
+                    "seed {seed}: {percent} %, {low} low cards"
+                );
+            }
+        }
+        assert!(
+            nulls >= 2 && positions.len() - nulls >= 2,
+            "seed {seed}: {nulls} Null answers of {}",
+            positions.len()
+        );
+    }
+}
+
+/// An own declaration gap without Null stays in "Meine Fehler" but is no
+/// position of the Null drill.
+#[test]
+fn an_own_game_without_null_is_not_asked_in_the_null_drill() {
+    let base = pre_theme_table()
+        .iter()
+        .filter(|e| e.theme == PreTheme::Null)
+        .map(|e| e.open().unwrap())
+        .find(|m| m.better != PreAnswer::Game(GameType::Null))
+        .unwrap();
+    let chosen = [GameType::Grand, GameType::Farbe(Suit::Karo)]
+        .into_iter()
+        .map(PreAnswer::Game)
+        .find(|a| *a != base.better)
+        .unwrap();
+    let mine = PreMoment::new(
+        PreTheme::Null,
+        &base.view,
+        Some(chosen),
+        base.better,
+        Vec::new(),
+        base.deciding,
+        base.reason,
+    )
+    .unwrap();
+    let mut history = LearningHistory::new();
+    history.record_pre_moment(&mine).unwrap();
+    assert_eq!(PreSession::own_available(&history, Some(PreTheme::Null)), 0);
+    assert_eq!(PreSession::own_available(&history, None), 1);
 }

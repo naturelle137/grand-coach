@@ -1254,7 +1254,7 @@ registry family.
 | Reizen nach Blattwert | `BidLimit` | How high do you bid with this hand? | `Limit` (bid value or pass) | `BiddingAdvice::limit` ([#731](coach.md)) |
 | Hand oder aufnehmen | `HandOrSkat` | Hand or pick up the Skat? | `Hand(bool)` | hand plan: best mode, gap beyond the noise margin |
 | Drücken | `Discard` | Which two cards go into the Skat? | `Discard(pair)` | discard ranking: best pair, a pair clearly worse exists |
-| Null: welches Spiel? | `Null` | Which game do you play with this hand? | `Game` | best game of the hand plan, not close, not weak |
+| Null: welches Spiel? | `Null` | Which game do you play with this hand? | `Game` | best game of the hand plan, not close, not weak; only Null-or-trump-game choices |
 | Kontra | `Kontra` | Kontra (Re) or not? | `Kontra(bool)` | `skat_coach::kontra` split, confidence `Clear` |
 
 - **Positions.** A drill has six positions: the learner's own stored moments of
@@ -1274,12 +1274,22 @@ registry family.
   with the shared analysis: a seeded deal is played by the deterministic
   baseline; at each seat's first bidding view, at the Hand decision, at the
   discard and at each Kontra decision (Kontra rules on) the analysis must
-  complete with a clear answer. An entry stores deal seed, step, seat, better
+  complete with a clear answer. A generated "Null" position has Null as the
+  answer, or a clearly better trump game while Null still wins at least 30 %
+  or the hand looks like Null (five or more 7, 8, 9); own games count only if Null was chosen or
+  better. For Re positions the replay lets a defender say Kontra as soon as
+  it is legal. A drill takes turns between the answers (Kontra: each role
+  with yes and no; "Null": Null and a trump game) and shuffles the order by
+  its seed. An entry stores deal seed, step, seat, better
   answer, close answers, deciding cards and the reason data; opening it replays
   the deal and needs no analysis, so answers appear instantly. A test
   re-derives one entry per theme with the analysis (ignored: slow).
-- **Answer.** The drill never hints. The bid limit is chosen from the bid
-  values (a neighbouring value is "close"); Hand and Kontra are two buttons; the
+- **Kontra bias.** The shared analysis deals the hidden cards with only a
+  light bidding weight, so it rarely rates a defender's "no Kontra" clearly
+  better; the table holds the few positions where it does.
+- **Answer.** The drill never hints. The bid limit is chosen from every bid
+  value (up to 60 as buttons, higher ones in a drop-down; a neighbouring value
+  is "close"); Hand and Kontra are two buttons; the
   game is one of the six games; a discard is two cards of the twelve (the first
   press marks, the second sends). The feedback names the better answer, the
   deciding cards (losers, standing cards, the pair, the cards that decide the

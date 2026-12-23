@@ -875,6 +875,16 @@ func pre_themes_flow(lang: String) -> void:
 					await process_frame
 				await RenderingServer.frame_post_draw
 				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("question-" + theme[0] + "-" + lang + ".png")) == OK)
+			if theme[2] == "BidLimit":
+				# Every Reizwert is offered; all buttons stay inside the window
+				# and leave the position readable.
+				for _i in 4:
+					await process_frame
+				assert(view["options"].any(func(o): return int(o["Limit"]) == 264))
+				var area := Rect2(Vector2.ZERO, Vector2(window.size))
+				for child in extra.get_children():
+					assert(area.encloses(child.get_global_rect()), "off screen: " + str(child.name))
+				assert(window.get_node("Content/Scroll").size.y >= 150, "position hidden: %d px" % window.get_node("Content/Scroll").size.y)
 			if theme[2] == "Discard":
 				# Two cards make the answer; the first one is only marked.
 				var cards: Array = table._mask_indices(int(view["position"]["hand"]))
@@ -886,13 +896,20 @@ func pre_themes_flow(lang: String) -> void:
 			else:
 				var options: Array = view["options"]
 				var picked := 0
+				var first: Button = null
 				for child in extra.get_children():
-					if child.name != "Skip":
+					if child is OptionButton:
+						# The higher bid values: item 0 is the label.
+						for item in range(1, child.item_count):
+							assert(child.get_item_id(item) == int(options[picked]["Limit"]))
+							picked += 1
+					elif child.name != "Skip":
 						assert(child.text == table._pre_answer(options[picked], view["position"]))
-						if picked == 0:
-							child.pressed.emit()
+						if first == null:
+							first = child
 						picked += 1
 				assert(picked == options.size())
+				first.pressed.emit()
 			await process_frame
 			var settled: Dictionary = JSON.parse_string(table.app.pre_theme_view())
 			var feedback: Dictionary = settled["feedback"]
@@ -914,6 +931,16 @@ func pre_themes_flow(lang: String) -> void:
 			await process_frame
 		table._training_choose()
 		await process_frame
+	group.find_child("Theme_bid-limit", true, false).pressed.emit()
+	await process_frame
+	var higher: OptionButton = extra.get_node("Higher")
+	assert(higher.get_item_text(0) == tr.tr_key("pre-higher"))
+	higher.item_selected.emit(higher.get_item_index(264))
+	await process_frame
+	assert(int(JSON.parse_string(table.app.pre_theme_view())["feedback"]["given"]["Limit"]) == 264)
+	assert(text.text.contains("264"))
+	table._training_choose()
+	await process_frame
 	# Learning page: per theme the recent matching answers and a repeat.
 	table._training_close()
 	await process_frame

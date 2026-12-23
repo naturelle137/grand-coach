@@ -28,7 +28,9 @@ use skat_analysis::discard_advice::DiscardReason;
 use skat_analysis::hand_plan::{PlanStatus, evaluate};
 use skat_coach::kontra::{self, KontraConfidence, KontraReason};
 use skat_coach::{MARGIN_SE, WEAK_POINTS, advise};
-use skat_core::{Action, Card, CardSet, Game, GameType, Phase, PlayerView, RuleConfig, Seat, Suit};
+use skat_core::{
+    Action, Card, CardSet, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Seat, Suit,
+};
 
 use super::{MistakeAction, MistakeEntry};
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
@@ -45,10 +47,18 @@ const BUDGET: Budget = Budget {
     nodes_per_task: 20_000_000,
 };
 
-/// The bid values a limit is named in, lowest first. `0` is "pass".
-pub const BID_LADDER: [u16; 21] = [
-    0, 18, 20, 22, 23, 24, 27, 30, 33, 35, 36, 40, 44, 45, 46, 48, 50, 54, 55, 59, 60,
-];
+/// In the Null theme a hand whose better game is a trump game still poses a
+/// Null choice if Null wins at least this share (percent) of the trial deals,
+/// or if the hand looks like Null ([`NULL_LOOK_LOW_CARDS`]).
+pub const NULL_CANDIDATE_PERCENT: u8 = 30;
+/// Sevens, eights and nines from which a ten-card hand looks like Null.
+pub const NULL_LOOK_LOW_CARDS: usize = 5;
+/// The bid values a limit is named in, lowest first: `0` ("pass") and every
+/// Reizwert of the rules.
+pub fn bid_ladder() -> &'static [u16] {
+    static LADDER: std::sync::OnceLock<Vec<u16>> = std::sync::OnceLock::new();
+    LADDER.get_or_init(|| std::iter::once(0).chain(skat_core::reizwerte()).collect())
+}
 
 /// A pre-play theme in a strong player's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -111,7 +121,7 @@ impl PreAnswer {
     /// The answer fits the theme's question and, for a card pair, the cards.
     fn fits(self, theme: PreTheme, view: &PlayerView) -> bool {
         match (theme, self) {
-            (PreTheme::BidLimit, PreAnswer::Limit(l)) => BID_LADDER.contains(&l),
+            (PreTheme::BidLimit, PreAnswer::Limit(l)) => bid_ladder().contains(&l),
             (PreTheme::HandOrSkat, PreAnswer::Hand(_))
             | (PreTheme::Null, PreAnswer::Game(_))
             | (PreTheme::Kontra, PreAnswer::Kontra(_)) => true,
@@ -262,7 +272,7 @@ impl PreMoment {
     /// The answers the learner may choose from, in display order.
     pub fn options(&self) -> Vec<PreAnswer> {
         match self.theme {
-            PreTheme::BidLimit => BID_LADDER.iter().map(|&l| PreAnswer::Limit(l)).collect(),
+            PreTheme::BidLimit => bid_ladder().iter().map(|&l| PreAnswer::Limit(l)).collect(),
             PreTheme::HandOrSkat => vec![PreAnswer::Hand(true), PreAnswer::Hand(false)],
             PreTheme::Discard => Vec::new(),
             PreTheme::Null => games().into_iter().map(PreAnswer::Game).collect(),
@@ -281,7 +291,7 @@ fn games() -> Vec<GameType> {
 
 /// The ladder value at or below `limit` (anything under 18 passes).
 fn snap(limit: u16) -> u16 {
-    BID_LADDER
+    bid_ladder()
         .iter()
         .rev()
         .copied()
@@ -290,7 +300,7 @@ fn snap(limit: u16) -> u16 {
 }
 
 fn ladder_index(limit: u16) -> usize {
-    BID_LADDER.iter().position(|&v| v == limit).unwrap_or(0)
+    bid_ladder().iter().position(|&v| v == limit).unwrap_or(0)
 }
 
 /// Up to three cards of `set`, highest first.
@@ -310,65 +320,88 @@ fn margin(a: f64, b: f64) -> f64 {
 // Moments from the shared advice
 // ---------------------------------------------------------------------------
 
-/// The bid-limit and game moments of a bidding view, from its hand plan.
-/// `chosen` is the learner's own limit and game, if this is their game.
-pub(crate) fn bidding_moments(
+/// The bid-limit moment of a bidding view, from its advice. `chosen` is the
+/// learner's own limit, if this is their game.
+pub(crate) fn limit_moment(
     view: &PlayerView,
     advice: &skat_coach::bidding::BiddingAdvice,
-    close_games: Vec<GameType>,
     chosen_limit: Option<u16>,
-    themes: &[PreTheme],
-) -> Vec<PreMoment> {
-    let mut found = Vec::new();
+) -> Option<PreMoment> {
     let limit = if advice.weak { 0 } else { snap(advice.limit) };
-    if themes.contains(&PreTheme::BidLimit) {
-        let i = ladder_index(limit);
-        let near = |j: Option<usize>| {
-            j.and_then(|j| BID_LADDER.get(j))
-                .map(|&l| PreAnswer::Limit(l))
-        };
-        found.extend(PreMoment::new(
-            PreTheme::BidLimit,
-            view,
-            chosen_limit.map(|l| PreAnswer::Limit(snap(l))),
-            PreAnswer::Limit(limit),
-            [near(i.checked_sub(1)), near(Some(i + 1))]
-                .into_iter()
-                .flatten()
-                .collect(),
-            if advice.losers.is_empty() {
-                some(advice.standing)
-            } else {
-                some(advice.losers)
-            },
-            PreReason::Limit {
-                game: advice.game,
-                limit,
-                win_percent: advice.win_percent,
-                weak: advice.weak,
-            },
-        ));
+    let i = ladder_index(limit);
+    let near = |j: Option<usize>| {
+        j.and_then(|j| bid_ladder().get(j))
+            .map(|&l| PreAnswer::Limit(l))
+    };
+    PreMoment::new(
+        PreTheme::BidLimit,
+        view,
+        chosen_limit.map(|l| PreAnswer::Limit(snap(l))),
+        PreAnswer::Limit(limit),
+        [near(i.checked_sub(1)), near(Some(i + 1))]
+            .into_iter()
+            .flatten()
+            .collect(),
+        if advice.losers.is_empty() {
+            some(advice.standing)
+        } else {
+            some(advice.losers)
+        },
+        PreReason::Limit {
+            game: advice.game,
+            limit,
+            win_percent: advice.win_percent,
+            weak: advice.weak,
+        },
+    )
+}
+
+/// The Null-or-trump-game moment of a bidding view: only when the choice
+/// involves Null (it is the better game, or a serious alternative that is
+/// clearly worse) and the best game is clear.
+fn null_moment(
+    view: &PlayerView,
+    advice: &skat_coach::bidding::BiddingAdvice,
+    plan: &skat_analysis::hand_plan::HandPlan,
+    rec: &skat_analysis::hand_plan::Recommendation,
+) -> Option<PreMoment> {
+    if rec.close || advice.weak {
+        return None;
     }
-    if themes.contains(&PreTheme::Null) {
-        found.extend(PreMoment::new(
-            PreTheme::Null,
-            view,
-            None,
-            PreAnswer::Game(advice.game),
-            close_games.into_iter().map(PreAnswer::Game).collect(),
-            if advice.losers.is_empty() {
-                some(advice.standing)
-            } else {
-                some(advice.losers)
-            },
-            PreReason::Game {
-                game: advice.game,
-                win_percent: advice.win_percent,
-                other: advice.close.map(|c| (c.game, c.win_percent)),
-            },
-        ));
+    // The strongest other side of the choice: Null against the best trump game.
+    let (other, estimate) = plan
+        .ranked()
+        .into_iter()
+        .find(|(g, _)| (*g == GameType::Null) != (advice.game == GameType::Null))?;
+    let other_percent = (estimate.win_chance * 100.0).round().clamp(0.0, 100.0) as u8;
+    let low = view
+        .hand
+        .iter()
+        .filter(|c| matches!(c.rank(), Rank::Sieben | Rank::Acht | Rank::Neun))
+        .count();
+    if advice.game != GameType::Null
+        && other_percent < NULL_CANDIDATE_PERCENT
+        && low < NULL_LOOK_LOW_CARDS
+    {
+        return None;
     }
-    found
+    PreMoment::new(
+        PreTheme::Null,
+        view,
+        None,
+        PreAnswer::Game(advice.game),
+        Vec::new(),
+        if advice.losers.is_empty() {
+            some(advice.standing)
+        } else {
+            some(advice.losers)
+        },
+        PreReason::Game {
+            game: advice.game,
+            win_percent: advice.win_percent,
+            other: Some((other, other_percent)),
+        },
+    )
 }
 
 /// The Hand-or-Skat moment of a pickup decision view.
@@ -491,7 +524,7 @@ pub(crate) fn post_game_moment(
                 Action::Hold | Action::Pass => item.context.bid,
                 _ => return None,
             };
-            bidding_moments(view, a, Vec::new(), Some(reached), &[PreTheme::BidLimit]).pop()
+            limit_moment(view, a, Some(reached))
         }
         (PreTheme::HandOrSkat, crate::PrePlayAdvice::Bidding(a)) => {
             hand_moment(view, a, Some(action == Action::Hand))
@@ -554,6 +587,17 @@ fn playout(view: &PlayerView) -> Option<Action> {
     BaselineOpponent.decide(view)
 }
 
+/// The playout of a table entry: the baseline, except that with `kontra_said`
+/// a defender says Kontra as soon as it is legal (the baseline rarely does,
+/// so Re decisions would hardly occur).
+fn step_action(view: &PlayerView, kontra_said: bool) -> Option<Action> {
+    if kontra_said && view.legal_actions.contains(&Action::Kontra) {
+        Some(Action::Kontra)
+    } else {
+        playout(view)
+    }
+}
+
 fn rules(theme: PreTheme) -> RuleConfig {
     RuleConfig {
         kontra_re: theme == PreTheme::Kontra,
@@ -574,6 +618,9 @@ pub struct PreEntry {
     pub deal: u64,
     /// Actions applied before the position.
     pub step: u16,
+    /// A defender of the playout said Kontra (the position asks for Re).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kontra_said: bool,
     /// The seat the view is of (Reizen positions are offered per seat).
     pub seat: Seat,
     /// The better answer.
@@ -593,7 +640,7 @@ impl PreEntry {
         let mut game = Game::new(self.deal, rules(self.theme));
         for _ in 0..self.step {
             let view = game.view(game.current_seat()?);
-            game.apply(playout(&view)?).ok()?;
+            game.apply(step_action(&view, self.kontra_said)?).ok()?;
         }
         Some(game.view(self.seat))
     }
@@ -612,11 +659,12 @@ impl PreEntry {
         )
     }
 
-    fn of(moment: PreMoment, deal: u64, step: u16) -> PreEntry {
+    fn of(moment: PreMoment, deal: u64, step: u16, kontra_said: bool) -> PreEntry {
         PreEntry {
             theme: moment.theme,
             deal,
             step,
+            kontra_said,
             seat: moment.view.seat,
             better: moment.better,
             close: moment.close,
@@ -631,7 +679,8 @@ impl PreEntry {
 /// Slow (seconds to minutes); offline use.
 pub fn scan_pre_deal(deal: u64, themes: &[PreTheme]) -> Vec<PreEntry> {
     let mut found = Vec::new();
-    for kontra in [false, true] {
+    // (Kontra/Re on, a defender says Kontra).
+    for (kontra, kontra_said) in [(false, false), (true, false), (true, true)] {
         let wanted: Vec<PreTheme> = themes
             .iter()
             .copied()
@@ -646,9 +695,14 @@ pub fn scan_pre_deal(deal: u64, themes: &[PreTheme]) -> Vec<PreEntry> {
         while let Some(seat) = game.current_seat() {
             let view = game.view(seat);
             for moment in moments_of(&view, deal, &wanted, &mut seen_reizen) {
-                found.push(PreEntry::of(moment, deal, step));
+                // The forced playout only adds the declarer's Re decisions.
+                if !kontra_said || view.declarer == Some(view.seat) {
+                    found.push(PreEntry::of(moment, deal, step, kontra_said));
+                }
             }
-            let Some(action) = playout(&view) else { break };
+            let Some(action) = step_action(&view, kontra_said) else {
+                break;
+            };
             if game.apply(action).is_err() {
                 break;
             }
@@ -682,14 +736,12 @@ fn moments_of(
             let Some(advice) = skat_coach::bidding::advise(&plan) else {
                 return found;
             };
-            // Games as good as the best one (within the plan's close margin).
-            let close_games = close_games(&plan, &rec);
-            let mut moments = bidding_moments(view, &advice, close_games, None, themes);
-            // A game question needs a clear best game.
-            if rec.close || advice.weak {
-                moments.retain(|m| m.theme != PreTheme::Null);
+            if themes.contains(&PreTheme::BidLimit) {
+                found.extend(limit_moment(view, &advice, None));
             }
-            found.extend(moments);
+            if themes.contains(&PreTheme::Null) {
+                found.extend(null_moment(view, &advice, &plan, &rec));
+            }
         }
         Phase::SkatAufnahme
             if themes.contains(&PreTheme::HandOrSkat)
@@ -734,21 +786,6 @@ fn moments_of(
     found
 }
 
-fn close_games(
-    plan: &skat_analysis::hand_plan::HandPlan,
-    rec: &skat_analysis::hand_plan::Recommendation,
-) -> Vec<GameType> {
-    plan.ranked()
-        .into_iter()
-        .filter(|(g, m)| {
-            *g != rec.game
-                && rec.estimate.expected_score - m.expected_score
-                    < skat_analysis::hand_plan::CLOSE_MARGIN
-        })
-        .map(|(g, _)| g)
-        .collect()
-}
-
 /// The shipped table of generated positions.
 pub fn pre_theme_table() -> &'static [PreEntry] {
     static TABLE: std::sync::OnceLock<Vec<PreEntry>> = std::sync::OnceLock::new();
@@ -758,29 +795,61 @@ pub fn pre_theme_table() -> &'static [PreEntry] {
     })
 }
 
+/// The answer class a drill of the theme must mix, so that neither the theme
+/// nor the role tells the answer: for Kontra each role with both answers,
+/// for "Null" both Null and a trump game. Other themes have one class.
+fn answer_class(e: &PreEntry) -> (bool, bool) {
+    match (e.better, &e.reason) {
+        (PreAnswer::Kontra(say), PreReason::Kontra { declarer, .. }) => (*declarer, say),
+        (PreAnswer::Game(game), _) => (false, game == GameType::Null),
+        _ => (false, false),
+    }
+}
+
+/// Scrambles `n` for a seeded, reproducible order.
+fn scramble(n: u64) -> u64 {
+    let mut z = n.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
 /// Up to `count` generated positions of `theme` for `seed`, none of them in
-/// `taken`. Deterministic in its arguments.
+/// `taken`: the answer classes take turns (so each has its share), and the
+/// drill's order is then shuffled. Deterministic in its arguments.
 fn generated(theme: PreTheme, seed: u64, count: usize, taken: &HashSet<u64>) -> Vec<PreMoment> {
-    let entries: Vec<&PreEntry> = pre_theme_table()
-        .iter()
-        .filter(|e| e.theme == theme)
-        .collect();
+    let mut classes: std::collections::BTreeMap<(bool, bool), Vec<&PreEntry>> = Default::default();
+    for e in pre_theme_table().iter().filter(|e| e.theme == theme) {
+        classes.entry(answer_class(e)).or_default().push(e);
+    }
+    let classes: Vec<Vec<&PreEntry>> = classes.into_values().collect();
     let mut found: Vec<PreMoment> = Vec::new();
-    if entries.is_empty() {
+    let total: usize = classes.iter().map(Vec::len).sum();
+    if total == 0 {
         return found;
     }
-    let start = (seed.wrapping_mul(count.max(1) as u64)) as usize % entries.len();
-    for i in 0..entries.len() {
-        if found.len() >= count {
-            break;
-        }
-        if let Some(p) = entries[(start + i) % entries.len()].open()
+    // Every class continues where the previous drill stopped.
+    let per_class = count.div_ceil(classes.len());
+    let mut next: Vec<usize> = classes
+        .iter()
+        .map(|c| (seed.wrapping_mul(per_class as u64) % c.len() as u64) as usize)
+        .collect();
+    let mut tried = 0;
+    let mut turn = (seed % classes.len() as u64) as usize;
+    while found.len() < count && tried < total * classes.len() {
+        let class = &classes[turn % classes.len()];
+        let at = &mut next[turn % classes.len()];
+        if let Some(p) = class[*at % class.len()].open()
             && !taken.contains(&p.id)
             && found.iter().all(|f| f.id != p.id)
         {
             found.push(p);
         }
+        *at += 1;
+        turn += 1;
+        tried += 1;
     }
+    found.sort_by_key(|m| scramble(seed ^ m.id));
     found
 }
 
@@ -1044,6 +1113,11 @@ impl PreSession {
     }
 }
 
+fn about_null(m: &PreMoment) -> bool {
+    let null = PreAnswer::Game(GameType::Null);
+    m.better == null || m.chosen == Some(null)
+}
+
 /// The learner's stored pre-play moments (of `theme`, or all), most recent
 /// first.
 fn own_moments(history: &LearningHistory, theme: Option<PreTheme>) -> Vec<PreMoment> {
@@ -1052,6 +1126,8 @@ fn own_moments(history: &LearningHistory, theme: Option<PreTheme>) -> Vec<PreMom
         .iter()
         .rev()
         .filter(|m| theme.is_none_or(|t| m.theme == t))
+        // The Null drill takes only own games that were about Null.
+        .filter(|m| theme != Some(PreTheme::Null) || about_null(m))
         .cloned()
         .collect()
 }
