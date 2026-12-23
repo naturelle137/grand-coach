@@ -746,6 +746,26 @@ still must not start from these flags alone. Remaining options: Null rows
 labelled by the start model itself for the ordinary part (self-distillation),
 or a separate Null network head.
 
+**Self-distillation (#753).** `nn-train train ... --self-label DIR --start
+MODEL` replaces the policy target of the rows loaded from `DIR` by the start
+model's own softmax over the legal actions (value and option targets stay),
+so the ordinary rows pin the start model's play while the Null rows imitate
+Strong. Same data and recipe as the mixed start (`T-11-null-16k` plus
+`T-9-14k` self-labelled, `--hidden 384 --layers 4 --epochs 12 --batch 512
+--seed 7533`, 397,507 rows); `null-diagnose` on 200 suitable deals (seed 753):
+
+| Start `--lr` | Forced Null won | Strong as declarer | Declared Null (free) |
+| --- | --- | --- | --- |
+| 2e-4 | 66/200 (33 %) | 106/200 | 49/200 |
+| 5e-5 | 53/200 (26.5 %) | 111/200 | 88/200 |
+
+This is inside the 25-37 % of the plain mixed starts, so self-labelling the
+ordinary rows does not lift Null card play: the limit is not forgetting of
+ordinary play but what the shared network represents for Null from its own
+view. No pilot was run from these starts. The remaining option is a separate
+Null network head (new model format and runtime, D-07/D-11 review) before any
+long run.
+
 ## Target measurement record
 
 Use the exact release archive and its extracted installation on the machine
