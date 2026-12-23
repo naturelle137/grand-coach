@@ -39,6 +39,7 @@ pub mod declaration;
 pub mod guided;
 pub mod kontra;
 pub mod play;
+pub mod reading;
 pub mod series;
 
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
@@ -58,6 +59,7 @@ pub use skat_analysis::lesson::{
 pub use skat_analysis::mechanism::{Abstich, Certainty, Mechanism, MechanismKind, Overtake};
 pub use skat_analysis::preplay::{ContractValue, GameValues, Range, Reach, SkatState, Structure};
 
+pub use skat_analysis::reading::{CardReading, Cause, Likelihood};
 pub use skat_analysis::sampling::Place;
 pub use skat_analysis::{
     Analysis, Assumption, CardClass, Estimate, Inference, Observation, Status, TrumpfSets,
@@ -295,43 +297,9 @@ pub enum Objective {
 pub enum Consideration {
     /// A fact the seat knows exactly (card counting).
     Known(Observation),
-    /// An estimate about hidden cards from the opponent model.
-    Inferred(Inferred),
-}
-
-/// An inference with its qualitative reading.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Inferred {
-    /// The analysis inference.
-    pub inference: Inference,
-    /// The expected count in words.
-    pub amount: Amount,
-}
-
-/// Qualitative reading of an expected number of cards.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Amount {
-    /// Expected fewer than 0.5.
-    Hardly,
-    /// Expected 0.5 to below 1.5.
-    AboutOne,
-    /// Expected 1.5 or more.
-    Several,
-}
-
-impl Amount {
-    /// Reading of an expected count.
-    pub fn of(expected: f64) -> Amount {
-        if expected < 0.5 {
-            Amount::Hardly
-        } else if expected < 1.5 {
-            Amount::AboutOne
-        } else {
-            Amount::Several
-        }
-    }
+    /// Where a decisive hidden card probably sits, from the opponent model
+    /// ([`reading`]).
+    Reading(CardReading),
 }
 
 /// How an option compares with the best one.
@@ -1572,12 +1540,11 @@ fn considerations(
         .copied()
         .map(Consideration::Known)
         .collect();
-    out.extend(analysis.inferences.iter().map(|&inference| {
-        Consideration::Inferred(Inferred {
-            inference,
-            amount: Amount::of(inference.expected),
-        })
-    }));
+    out.extend(
+        reading::decisive(analysis)
+            .into_iter()
+            .map(Consideration::Reading),
+    );
     out
 }
 
