@@ -12,7 +12,7 @@ fallback ([coach](coach.md#card-debrief-724)). Godot is the sole frontend; the e
 distribution paths were removed after the [replacement checklist](godot-parity.md)
 was verified (the screen-reader limitation recorded there is accepted).
 
-Series-aware play (epic #92): [series objective](series-objective.md) (first-place probability, permitted series context, reference cases; package A, no models yet).
+Series-aware play (epic #92): [series objective](series-objective.md) (first-place probability, permitted series context, reference cases; package A). Bidding and declaration advice weigh the standings and say why ([#778](series-objective.md#series-aware-bidding-and-declaration-advice-778)).
 
 | Area | Implemented | Remaining work |
 |------|-------------|----------------|

@@ -28,6 +28,7 @@ use crate::hand::{TRUMP_GAMES, null_risk_cards, power};
 use crate::policy;
 use crate::preplay::Range;
 use crate::sampling::{Diagnostic, HiddenCards, World};
+use crate::series_odds::Change;
 
 /// Share of the sampled Skats in which a game must reach a bid for it to be
 /// within the bid limit (D-80).
@@ -103,12 +104,26 @@ pub struct Candidate {
     pub pickup: Option<ModeEstimate>,
     /// Hand; `None` if no distribution finished.
     pub hand: Option<ModeEstimate>,
+    /// The sampled outcomes of playing with pickup, for the series-aware
+    /// ranking (#778).
+    pub pickup_changes: Vec<Change>,
+    /// The sampled outcomes of playing Hand.
+    pub hand_changes: Vec<Change>,
 }
 
 impl Candidate {
     /// The estimate of one mode.
     pub fn mode(&self, hand: bool) -> Option<&ModeEstimate> {
         if hand { &self.hand } else { &self.pickup }.as_ref()
+    }
+
+    /// The sampled outcomes of one mode (by seat of the game in progress).
+    pub fn changes(&self, hand: bool) -> &[Change] {
+        if hand {
+            &self.hand_changes
+        } else {
+            &self.pickup_changes
+        }
     }
 }
 
@@ -198,9 +213,18 @@ impl HandPlan {
 
     /// The best option and how clear it is; `None` if nothing finished.
     pub fn recommendation(&self) -> Option<Recommendation> {
+        self.recommendation_at(0)
+    }
+
+    /// The option at `index` of [`HandPlan::ranked`] as a recommendation (the
+    /// series-aware advice picks another one than the best single game, #778);
+    /// its runner-up is then the best single-game option and never "close".
+    pub fn recommendation_at(&self, index: usize) -> Option<Recommendation> {
         let ranked = self.ranked();
-        let &(game, estimate) = ranked.first()?;
-        let runner_up = ranked.get(1).map(|&(g, m)| (g, m.hand, m));
+        let &(game, estimate) = ranked.get(index)?;
+        let runner_up = ranked
+            .get(if index == 0 { 1 } else { 0 })
+            .map(|&(g, m)| (g, m.hand, m));
         let other_mode = self
             .candidate(game)
             .and_then(|c| c.mode(!estimate.hand))
@@ -210,8 +234,10 @@ impl HandPlan {
             hand: estimate.hand,
             limit: estimate.limit,
             estimate,
-            close: runner_up
-                .is_some_and(|(_, _, m)| estimate.expected_score - m.expected_score < CLOSE_MARGIN),
+            close: index == 0
+                && runner_up.is_some_and(|(_, _, m)| {
+                    estimate.expected_score - m.expected_score < CLOSE_MARGIN
+                }),
             runner_up,
             weak: estimate.win_chance < WEAK_WIN_CHANCE,
             other_mode,
@@ -318,6 +344,22 @@ pub fn evaluate(
                     .collect();
                 estimate(seat, hand, &items)
             };
+            let changes = |hand: bool| -> Vec<Change> {
+                finished
+                    .iter()
+                    .map(|&(w, s)| {
+                        let s = &s[g * 2 + usize::from(hand)];
+                        let stakes = Stakes {
+                            bid: mode(hand).map_or(0, |m| m.limit),
+                            ..s.stakes
+                        };
+                        Change {
+                            weight: w,
+                            points: s.dd.settle(seat, &stakes).seeger_fabian(),
+                        }
+                    })
+                    .collect()
+            };
             Candidate {
                 game,
                 spitzen: spitzen(game, view.hand),
@@ -326,6 +368,8 @@ pub fn evaluate(
                 losers,
                 pickup: mode(false),
                 hand: mode(true),
+                pickup_changes: changes(false),
+                hand_changes: changes(true),
             }
         })
         .collect();

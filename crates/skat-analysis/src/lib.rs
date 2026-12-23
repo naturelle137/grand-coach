@@ -49,6 +49,8 @@ pub mod preplay;
 pub mod prompt;
 pub mod public_reading;
 pub mod sampling;
+mod series_model_data;
+pub mod series_odds;
 pub mod standing;
 mod trick;
 pub mod trick_augen;
