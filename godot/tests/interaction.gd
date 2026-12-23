@@ -403,6 +403,16 @@ func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, cont
 		previous.pressed.emit()
 	assert(label.lines_skipped == 0, context)
 
+# Visible children of a column with their heights and text length, to name what
+# makes a column scroll when an assertion fails.
+func _visible_heights(box: Node) -> String:
+	var parts: Array[String] = []
+	for child in box.get_children():
+		if child is Control and child.visible:
+			var text := " (%d chars)" % child.text.length() if "text" in child else ""
+			parts.append("%s %d%s" % [child.name, int(child.get_combined_minimum_size().y), text])
+	return ", ".join(parts)
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -438,7 +448,7 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
 	var coach_bar := coach_scroll.get_v_scroll_bar()
 	# 960 × 640 above scale 1.0 is below the supported window.
-	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
+	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s): %s" % [context, coach_bar.max_value, coach_bar.page, _visible_heights(coach_scroll.get_child(0))])
 	var side_bar: VScrollBar = table.get_node("%SideColumn").get_v_scroll_bar()
 	assert((entry[0] == 960 and entry[2] > 1.0) or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
 	# Seat column: one line per seat, each opponent's name whole beside the portrait.
