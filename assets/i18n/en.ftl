@@ -1752,7 +1752,6 @@ godot-declaration-advice-plain = No Schneider, Schwarz or Ouvert: announcing mor
 godot-declaration-advice-weak = The game is weak: even this choice wins only { $win } % of the trial deals.
 godot-declaration-advice-other = Instead { $game }: worth { $low } to { $high }, wins { $win } % of the trial deals.
 godot-declaration-advice-other-close = This is close: { $game } is worth { $low } to { $high } and wins { $win } %. The estimate does not separate them reliably.
-godot-declaration-advice-basis = Basis: { $samples } trial distributions of the opposing cards, from your own cards, the bidding and your Skat only.
 godot-declaration-advice-partial = Not every planned trial distribution finished; the figures are less certain.
 godot-series-advice-behind = Series: You trail by { $gap } points, { $games } { $games ->
     [one] game

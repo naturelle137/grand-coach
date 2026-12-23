@@ -231,6 +231,13 @@ pub struct Hyper {
     /// (fine-tuning, #753); omitted from the recipe when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<StartModel>,
+    /// Data directory whose rows are self-labelled (self-distillation,
+    /// #753): the policy target is the start model's own distribution over
+    /// the legal actions, so mixing these ordinary rows with rows of another
+    /// teacher (Null games) keeps the start model's ordinary play. Needs
+    /// `start`; omitted from the recipe when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_label: Option<String>,
 }
 
 /// A model file a training run starts from. The recipe holds its hash; the
@@ -319,6 +326,7 @@ impl Default for Hyper {
             seed: 0,
             plateau: None,
             start: None,
+            self_label: None,
         }
     }
 }
@@ -840,6 +848,41 @@ impl Examples {
         true
     }
 
+    /// Replaces the policy target of the rows `rows` by `net`'s own softmax
+    /// over the legal actions and the chosen action by its best one.
+    pub fn self_label(&mut self, net: &PolicyValueNet, rows: std::ops::Range<usize>) {
+        let device = net
+            .devices()
+            .into_iter()
+            .next()
+            .unwrap_or_else(Device::flex);
+        let inputs = net.inputs();
+        let all: Vec<usize> = rows.collect();
+        for chunk in all.chunks(EVAL_BATCH) {
+            let b = self.batch(chunk, inputs, &device);
+            let logits = (net.heads(net.trunk(b.features)).policy + b.mask)
+                .into_data()
+                .try_to_vec::<f32>()
+                .expect("f32");
+            for (i, &r) in chunk.iter().enumerate() {
+                let span = self.offsets[r]..self.offsets[r + 1];
+                let row = &logits[i * ACTIONS..][..ACTIONS];
+                let legal = &self.legal[span.clone()];
+                let top = best(row, legal);
+                let max = row[legal[top] as usize];
+                let exp: Vec<f32> = legal
+                    .iter()
+                    .map(|&a| (row[a as usize] - max).exp())
+                    .collect();
+                let total: f32 = exp.iter().sum();
+                for (t, e) in self.target[span].iter_mut().zip(exp) {
+                    *t = e / total;
+                }
+                self.chosen[r] = top as u32;
+            }
+        }
+    }
+
     /// The rows for which `keep(row)` holds, in order.
     pub fn select(&self, keep: impl Fn(usize) -> bool) -> Examples {
         let mut out = Examples::new();
@@ -977,7 +1020,21 @@ pub fn load_with(dirs: &[PathBuf], hyper: &Hyper, beliefs: bool) -> io::Result<D
         ..Data::default()
     };
     let mut counts = std::collections::BTreeMap::<(u8, DecisionKind), usize>::new();
+    let relabel = match (&hyper.self_label, &hyper.start) {
+        (Some(_), Some(start)) => Some(start_net(
+            NetShape {
+                layers: hyper.layers,
+                ..NetShape::current(hyper.hidden)
+            },
+            &start.bytes,
+        )?),
+        (Some(_), None) => {
+            return Err(io::Error::other("--self-label needs --start"));
+        }
+        _ => None,
+    };
     for dir in dirs {
+        let before = [data.train.rows(), data.validation.rows(), data.test.rows()];
         let manifest = read_manifest(dir)?;
         let canonical = serde_json::to_vec(&manifest).map_err(io::Error::other)?;
         let mut hashes = Vec::new();
@@ -1016,6 +1073,14 @@ pub fn load_with(dirs: &[PathBuf], hyper: &Hyper, beliefs: bool) -> io::Result<D
             shards,
             data_sha256: hex(&sha256(&hashes)),
         });
+        if let (Some(net), Some(label)) = (&relabel, &hyper.self_label)
+            && dir.to_str() == Some(label.as_str())
+        {
+            data.train.self_label(net, before[0]..data.train.rows());
+            data.validation
+                .self_label(net, before[1]..data.validation.rows());
+            data.test.self_label(net, before[2]..data.test.rows());
+        }
     }
     data.coverage = counts
         .into_iter()
@@ -1877,6 +1942,65 @@ mod tests {
 
     use super::*;
     use skat_core::Announcement;
+
+    #[test]
+    fn self_label_replaces_the_target_by_the_nets_own_distribution() {
+        use skat_core::{Announcement, GameType};
+
+        let mut game = Game::new(74, RuleConfig { kontra_re: true });
+        for action in [Action::Bid(18), Action::Hold, Action::Pass, Action::Pass] {
+            game.apply(action).unwrap();
+        }
+        let mut rows = Examples::new();
+        while let Some(seat) = game.current_seat() {
+            let view = game.view(seat);
+            let action = match view.phase {
+                Phase::SkatAufnahme => Action::TakeSkat,
+                Phase::Ansage => Action::Announce(Announcement::plain(GameType::Grand)),
+                _ => view.legal_actions[0],
+            };
+            if view.phase == Phase::Spiel {
+                let record = DecisionRecord {
+                    deal: 0,
+                    split: Split::Train,
+                    view: view.clone(),
+                    action,
+                    played: None,
+                    lineup: None,
+                    final_points: 0,
+                    teacher: Teacher {
+                        status: None,
+                        fallback: false,
+                        options: vec![],
+                    },
+                };
+                assert!(rows.push(&record, &Hyper::default(), None));
+            }
+            game.apply(action).unwrap();
+        }
+        assert!(rows.rows() > 5);
+        let net = initial(NetShape::current(32), 3);
+        let untouched = rows.clone();
+        rows.self_label(&net, 2..rows.rows());
+        for r in 0..rows.rows() {
+            let span = rows.offsets[r]..rows.offsets[r + 1];
+            if r < 2 {
+                assert_eq!(rows.target[span.clone()], untouched.target[span]);
+                assert_eq!(rows.chosen[r], untouched.chosen[r]);
+                continue;
+            }
+            let target = &rows.target[span];
+            assert!((target.iter().sum::<f32>() - 1.0).abs() < 1e-4);
+            let top = target
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .unwrap()
+                .0;
+            assert_eq!(rows.chosen[r] as usize, top);
+            assert!(target.iter().all(|&t| t > 0.0));
+        }
+    }
 
     #[test]
     fn rare_pre_play_choices_are_hand_null_and_extended_announcements() {
