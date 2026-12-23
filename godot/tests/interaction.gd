@@ -265,12 +265,38 @@ func layout_flow() -> void:
 			table._act({"Act": series_action(view)})
 		for phase in ["Reizen", "SkatAufnahme", "Druecken", "Ansage", "Spiel"]:
 			assert(seen.has(phase), "layout not checked in %s: %s" % [phase, seen.keys()])
+		await check_long_note(table, lang)
 		table.queue_free()
 		await process_frame
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	# The flows after this one keep running in the default project window.
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
+
+# A coach note taller than the column (a long last-move card reading) is paged
+# at every size, not scrolled (#734). The live text arrives asynchronously, so
+# this sets one and stops the table from replacing it.
+func check_long_note(table: Node, lang: String) -> void:
+	table.set_process(false)
+	var note: Label = table.get_node("%CoachNote")
+	var pages: HBoxContainer = table.get_node("%CoachNotePages")
+	var view: Dictionary = JSON.parse_string(table.app.view())
+	table.get_node("%BiddingAdvice").visible = false
+	note.visible = true
+	# A short note stays whole.
+	table._set_advice_text(note, pages, "0")
+	await check_in_viewport(table, view, [1280, 820, 1.0], lang + " short note")
+	assert(note.max_lines_visible == -1 and not pages.visible, lang + " short note paged")
+	var lines: Array[String] = []
+	for i in range(80):
+		lines.append(str(i))
+	table._set_advice_text(note, pages, "\n".join(lines))
+	for entry in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry, "%s long note %s" % [lang, entry])
+		if table.size.x < table.PHONE_WIDTH:
+			assert(note.max_lines_visible == -1 and not pages.visible, "%s long note %s" % [lang, entry])
+		else:
+			assert(pages.visible and note.max_lines_visible >= table.ADVICE_PAGE_LINES, "%s long note %s: %s lines" % [lang, entry, note.max_lines_visible])
 
 # Visible text of a subtree, as a user would read it.
 func visible_text(node: Node) -> String:

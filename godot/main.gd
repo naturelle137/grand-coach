@@ -222,6 +222,9 @@ func _ready() -> void:
 		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
 		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
 		label.resized.connect(_update_advice_pages.bind(label, controls))
+	# The note's page follows the room the column leaves it (#734).
+	for changed in [%CoachColumn.resized, %CoachItems.minimum_size_changed]:
+		changed.connect(_update_advice_pages.bind(%CoachNote, %CoachNotePages), CONNECT_DEFERRED)
 	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
@@ -3902,9 +3905,6 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	# Beside requested bidding or declaration advice the note pages like the
-	# advice, so the column needs no scroll bar (#734); otherwise it stays whole.
-	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else -1
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])
@@ -3918,6 +3918,11 @@ func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> v
 	_update_advice_pages.call_deferred(label, controls)
 
 func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
+	# A layout change moves the columns; unique names are unset meanwhile.
+	if label == get_node_or_null("%CoachNote"):
+		var lines := _note_page_lines()
+		if label.max_lines_visible != lines:
+			label.max_lines_visible = lines
 	var count := label.get_line_count()
 	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
 	var previous: Button = controls.get_node("Previous")
@@ -3931,6 +3936,29 @@ func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
 	controls.visible = label.visible and count > label.max_lines_visible
 	previous.disabled = label.lines_skipped == 0
 	next.disabled = label.lines_skipped + label.max_lines_visible >= count
+
+# Lines of one page of the coach note, so the column needs no scroll bar
+# (#734): beside requested bidding or declaration advice the note pages like
+# the advice; alone it stays whole (-1) as long as it fits.
+func _note_page_lines() -> int:
+	if %BiddingAdvice.visible:
+		return ADVICE_PAGE_LINES
+	# Phones scroll one list anyway.
+	if size.x < PHONE_WIDTH:
+		return -1
+	var note: Label = %CoachNote
+	var gap: int = %CoachItems.get_theme_constant("separation")
+	var room: float = %CoachColumn.size.y - %CoachColumn.get_theme_stylebox("panel").get_minimum_size().y
+	for child in %CoachItems.get_children():
+		# Side sections of narrow windows follow the coach and scroll.
+		if child is Control and child.visible and child != note and child != %CoachNotePages and child != %SideColumn:
+			room -= child.get_combined_minimum_size().y + gap
+	var spacing := note.get_theme_constant("line_spacing")
+	var line := note.get_line_height() + spacing
+	if note.get_line_count() * line - spacing <= room:
+		return -1
+	room -= %CoachNotePages.get_combined_minimum_size().y + gap
+	return maxi(ADVICE_PAGE_LINES, floori((room + spacing) / line))
 
 func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
 	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
