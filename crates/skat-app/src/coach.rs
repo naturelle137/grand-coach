@@ -178,6 +178,7 @@ impl CoachJob {
                 budget: self.budget,
                 seed: self.seed,
                 card_debrief: None,
+                kontra_debrief: None,
                 null_advice: None,
                 null_decision: false,
                 pre_play: Some(crate::pre_play::compare(
