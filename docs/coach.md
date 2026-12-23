@@ -437,6 +437,27 @@ The coach level must not be off. Null is not covered.
   wins. If none applies, name a legal card retained for later as a concrete
   trade-off, without claiming that it will win a trick. No tactical mechanism
   beyond these definitions is claimed.
+- **Count line (#769):** from the fourth trick on (three completed tricks)
+  every recommendation adds `PlayRecommendation::count`
+  (`skat_analysis::play::CountFacts`), read off the permitted view only:
+  the Augen the own party has won (declarer alone, defenders together; the
+  declarer's known Skat counts, an unknown Hand-game Skat does not), the
+  Augen still out (neither in the own hand, played nor the own Skat; an
+  unknown Skat is among them) and the up to three highest outstanding Asse
+  and Zehnen. The threshold that matters now is 61 (declarer) or 60
+  (defenders), then Schneider at 90; a party that can no longer win counts
+  towards 31 (out of Schneider), then "Schneider-frei". The card's effect is
+  exact, not sampled: as last player the card either takes the trick for the
+  own party (`Secures` when the trick brings the count over the threshold,
+  with the trick's cards; else `Gains`) or gives it away (`Gives`);
+  otherwise `Open` states only the minimum if the trick is won and that
+  someone still plays after the card. No bot level; "Du" throughout.
+  Evidence: `skat-coach` `tests/play_count.rs` (20 seeded positions, both
+  roles, Farbspiel, Grand, Ouvert, recomputed from the view),
+  `godot/tests/interaction.gd` (`count_lines_flow`).
+- **Post-game `count-points`:** the debrief item names the missed threshold
+  (61 or 60, 90) and the better card ("Mit X erreichst du in vielen
+  Modellverläufen N Augen; vor dem Stich fehlten M"); defenders count to 60.
 - **Honesty:** the text calls the result an estimate over possible deals;
   equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
   and an unranked suggestion is explicitly uncertain. The panel shows one block;

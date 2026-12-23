@@ -54,6 +54,7 @@ func run() -> void:
 		await dialogue_flow(lang)
 		await lead_recommendation_flow(lang)
 		await play_recommendation_flow(lang)
+		await count_lines_flow(lang)
 		await kontra_advice_flow(lang)
 		await null_overtake_flow(lang)
 		await null_exposure_flow(lang)
@@ -1777,6 +1778,52 @@ func lead_recommendation_flow(lang: String) -> void:
 
 # The requested card at a later card-play decision, here as defender (#744):
 # the human passes, the first decision with a trick on the table is asked about.
+# Count line of a requested card recommendation (#769) for every goal and
+# effect, both roles: numbers, cited cards, no raw keys and no certainty an
+# open trick does not have.
+func count_lines_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-count.cfg"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var ace := 7 # Kreuz-Ass; a Zehn and a Ass out
+	var base := {"declarer": true, "own": 52, "out": 31, "goal": "Win", "target": 61, "need": 9,
+		"high_out": [ace, 6], "trick": [ace], "effect": {"Secures": {"after": 63}}}
+	var lines: Array = table._count_lines(base, table._card(ace))
+	assert(lines.size() == 2)
+	for line in lines:
+		assert(not line.contains("coach-") and not line.contains("{") and not line.contains("$"), line)
+	assert(lines[0].contains("52") and lines[0].contains("61") and lines[0].contains("9"), lines[0])
+	assert(lines[0].contains("31") and lines[0].contains(table._card(6)) and lines[0].contains(table._card(ace)), lines[0])
+	assert(lines[1].contains("63") and lines[1].contains(table._card(ace)), lines[1])
+	var german: bool = lang == "de"
+	assert(lines[0].begins_with("Du hast" if german else "You have"))
+	var defender := base.duplicate(true)
+	defender["declarer"] = false
+	defender["target"] = 60
+	assert(table._count_lines(defender, "x")[0].begins_with("Du und dein Partner" if german else "You and your partner"))
+	for goal in ["Win", "Schneider", "SaveSchneider", "SchneiderFree", "Done"]:
+		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}]:
+			for who in [true, false]:
+				var c := base.duplicate(true)
+				c["goal"] = goal
+				c["declarer"] = who
+				c["effect"] = effect
+				c["high_out"] = [] if goal == "Done" else [ace]
+				for line in table._count_lines(c, "X"):
+					assert(not line.contains("coach-") and not line.contains("{") and line != "", "%s %s" % [goal, line])
+	# An open trick never claims certainty.
+	var open := base.duplicate(true)
+	open["effect"] = {"Open": {"if_won": 64}}
+	var open_line: String = table._count_lines(open, "X")[1]
+	assert(open_line.contains("64") and open_line.contains("offen" if german else "open"), open_line)
+	# The debrief names the card that would have reached the missed threshold.
+	var reason: String = table._card_reason({"CountPoints": {"target": 61, "needed": 6}}, "Herz-Ass")
+	assert(reason.contains("Herz-Ass") and reason.contains("61") and reason.contains("6"), reason)
+	table.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://interaction-count.cfg"))
+
 func play_recommendation_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://interaction-play.cfg"
