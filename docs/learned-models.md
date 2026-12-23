@@ -622,6 +622,20 @@ the Null card play loses.
 Averages of Seeger-Fabian points fell by about 5 per seat-game in the pilots
 (Null losses cost points); the gauntlet does not show it.
 
+**Supervised Null card play (#753).** `nn-train generate --table null-teacher`
+deals searched Null-suitable hands (at most one risky suit), forces the
+opponents to pass and the seat to declare a plain Null; every card row is
+Classic Strong's. `nn-train train --start MODEL` fine-tunes from a model file
+(the recipe holds its hash). With 4,000 such deals and 8 epochs the forced
+Null won 45/200 in `null-diagnose`; 80 epochs 68/200 (Strong 109/200).
+Fresh-optimizer 20-iteration whole-game pilots from these models reached Null
+wins of 21–30 % at 4–5 % share (80 epochs: 11/59), pass rate 33–35 %. Two
+variants did not help and were removed: a Null-specific discard anchor and a
+declarer weight on the policy loss. **Acceptance (Null won at least 50 % with
+Null + Ouvert at least 3 %) is not met**; the pilots were not resumed from a
+checkpoint copy, so they are not acceptance runs. No long run until Null card
+play wins more than a quarter of the Null games it declares.
+
 ## Target measurement record
 
 Use the exact release archive and its extracted installation on the machine

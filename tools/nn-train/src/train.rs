@@ -227,6 +227,43 @@ pub struct Hyper {
     /// when absent, so earlier recipes read and compare as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plateau: Option<Plateau>,
+    /// Model file the network starts from instead of random weights
+    /// (fine-tuning, #753); omitted from the recipe when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<StartModel>,
+}
+
+/// A model file a training run starts from. The recipe holds its hash; the
+/// bytes are not stored, so a resumed run must name the same file.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct StartModel {
+    /// SHA-256 of the file (hex).
+    pub sha256: String,
+    /// The file itself (never serialised).
+    #[serde(skip)]
+    pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+impl StartModel {
+    /// The start model in file `bytes`.
+    pub fn new(bytes: Vec<u8>) -> StartModel {
+        StartModel {
+            sha256: hex(&sha256(&bytes)),
+            bytes: std::sync::Arc::new(bytes),
+        }
+    }
+}
+
+impl std::fmt::Debug for StartModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "StartModel({})", self.sha256)
+    }
+}
+
+impl PartialEq for StartModel {
+    fn eq(&self, other: &StartModel) -> bool {
+        self.sha256 == other.sha256
+    }
 }
 
 /// Reduce-on-plateau with early stopping. After `patience` epochs without
@@ -281,6 +318,7 @@ impl Default for Hyper {
             belief_weight: 0.0,
             seed: 0,
             plateau: None,
+            start: None,
         }
     }
 }
@@ -1110,6 +1148,25 @@ pub(crate) fn record_bytes<M: Module>(net: &M) -> Vec<u8> {
         .to_vec()
 }
 
+/// The network of model file `model` for `shape` (a fine-tuning start).
+///
+/// # Errors
+///
+/// If the file is no model of this encoder version and shape.
+fn start_net(shape: NetShape, model: &[u8]) -> io::Result<PolicyValueNet> {
+    let header = skat_nn::read_header(model).map_err(|e| io::Error::other(format!("{e:?}")))?;
+    if header.shape != shape || header.encoder_version != ENCODER_VERSION {
+        return Err(io::Error::other(
+            "the start model has another network shape or encoder version",
+        ));
+    }
+    from_record(
+        shape,
+        model[skat_nn::HEADER_BYTES..].to_vec(),
+        &Device::default(),
+    )
+}
+
 pub(crate) fn from_record(
     shape: NetShape,
     bytes: Vec<u8>,
@@ -1640,7 +1697,10 @@ pub fn train_with(
                 (TrainNet { net, belief }, optim, state, best, best_belief)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let initial = initial(shape, hyper.seed);
+                let initial = match &hyper.start {
+                    Some(start) => start_net(shape, &start.bytes)?,
+                    None => initial(shape, hyper.seed),
+                };
                 let bytes = record_bytes(&initial);
                 let net = from_record(shape, bytes.clone(), device)?;
                 let belief = with_belief.then(|| initial_belief(shape.hidden, hyper.seed, device));
