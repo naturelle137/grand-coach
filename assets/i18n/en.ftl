@@ -1862,3 +1862,44 @@ training-group-Defence = Defence and leads
 training-group-Null = Null
 training-group-Augen = Augen
 training-group-More = More
+
+# Count line of a requested card recommendation (#769)
+coach-count-win = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen. { $need } more are needed for { $target }.
+coach-count-schneider = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen and have won. Schneider starts at { $target }: { $need } more are needed.
+coach-count-save = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen; the game can no longer be won. { $target } Augen protect against Schneider: { $need } more are needed.
+coach-count-free = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen: Schneider is avoided.
+coach-count-done = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen: the win and Schneider are reached.
+coach-count-out = Still out: { $out } Augen.
+coach-count-out-cards = Still out: { $out } Augen, among them { $cards }.
+coach-count-secures = With { $card } you secure { $after } Augen (trick: { $trick }): { $goal ->
+    [win] the { $target } are reached.
+    [schneider] Schneider ({ $target }) is reached.
+   *[save] Schneider is avoided (from { $target }).
+}
+coach-count-gains = With { $card } you take the trick ({ $trick }) and have { $after } Augen afterwards.
+coach-count-gives = With { $card } the trick goes { $who ->
+    [declarer] to the opponents
+   *[defender] to the declarer
+}; it stays at { $own } Augen.
+coach-count-open = If { $card } takes the trick, you stand at { $if_won } Augen or more, otherwise at { $own }. Someone still plays after you; this is not certain.
+coach-count-open-reach = If { $card } takes the trick, you stand at { $if_won } Augen or more and { $goal ->
+    [win] reach the { $target }.
+    [schneider] reach Schneider ({ $target }).
+   *[save] reach the { $target }, so no Schneider.
+} Whether the trick stays with you is open.
+coach-card-count-card = With { $card } you reach { $target } Augen in many model lines; { $needed } were missing before the trick.

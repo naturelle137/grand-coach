@@ -376,7 +376,9 @@ pub fn detect_pattern(p: &PatternInput<'_>) -> Option<Reason> {
     let base = p.known_points.saturating_add(prior);
     let a = base.saturating_add(gain(alternative) as u8);
     let c = base.saturating_add(gain(chosen) as u8);
-    for target in [61u8, 90] {
+    // The declarer wins at 61 Augen, the defenders at 60; both reach Schneider at 90.
+    let win = if p.seat == p.declarer { 61u8 } else { 60 };
+    for target in [win, 90u8] {
         if c < target && a >= target {
             return Some(Reason::CountPoints {
                 target,

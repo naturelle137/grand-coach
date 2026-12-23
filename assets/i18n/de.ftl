@@ -1862,3 +1862,44 @@ training-group-Defence = Verteidigung und Ausspiel
 training-group-Null = Null
 training-group-Augen = Augen
 training-group-More = Weitere
+
+# Count line of a requested card recommendation (#769)
+coach-count-win = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen. Für { $target } fehlen { $need }.
+coach-count-schneider = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen und damit gewonnen. Schneider gibt es ab { $target }: es fehlen { $need }.
+coach-count-save = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen; das Spiel ist nicht mehr zu gewinnen. Vor Schneider schützen { $target } Augen: es fehlen { $need }.
+coach-count-free = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen: Schneider ist abgewendet.
+coach-count-done = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen: Sieg und Schneider sind erreicht.
+coach-count-out = Noch draußen: { $out } Augen.
+coach-count-out-cards = Noch draußen: { $out } Augen, darunter { $cards }.
+coach-count-secures = Mit { $card } sicherst du { $after } Augen (Stich: { $trick }): { $goal ->
+    [win] die { $target } sind erreicht.
+    [schneider] Schneider ({ $target }) ist erreicht.
+   *[save] der Schneider ist abgewendet (ab { $target }).
+}
+coach-count-gains = Mit { $card } holst du den Stich ({ $trick }) und hast danach { $after } Augen.
+coach-count-gives = Mit { $card } geht der Stich { $who ->
+    [declarer] an die Gegner
+   *[defender] an den Alleinspieler
+}; es bleibt bei { $own } Augen.
+coach-count-open = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen, sonst bei { $own }. Es spielt noch jemand nach dir; sicher ist das nicht.
+coach-count-open-reach = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen und hast { $goal ->
+    [win] die { $target }.
+    [schneider] Schneider ({ $target }).
+   *[save] die { $target }, also keinen Schneider.
+} Ob der Stich dir bleibt, ist offen.
+coach-card-count-card = Mit { $card } erreichst du in vielen Modellverläufen { $target } Augen; vor dem Stich fehlten { $needed }.

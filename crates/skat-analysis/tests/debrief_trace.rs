@@ -254,6 +254,27 @@ fn tactical_patterns_require_their_specific_witness() {
             needed: 5
         })
     );
+    // A defender wins at 60, not 61.
+    let chosen = [t(vh, ["H8", "H7", "DT"], vh)];
+    let alt = [t(vh, ["H7", "H8", "DT"], mh)];
+    p = PatternInput {
+        seat: mh,
+        declarer: vh,
+        own: cards("H7 H8"),
+        chosen: c("H8"),
+        alternative: c("H7"),
+        known_points: 55,
+        chosen_line: &chosen,
+        alternative_line: &alt,
+        ..p
+    };
+    assert_eq!(
+        detect_pattern(&p),
+        Some(Reason::CountPoints {
+            target: 60,
+            needed: 5
+        })
+    );
     p.game = GameType::Null;
     assert_eq!(detect_pattern(&p), None);
 }
