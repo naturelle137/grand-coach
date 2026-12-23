@@ -45,6 +45,10 @@ pub struct StrategicReview {
     pub recording: u64,
     /// Every eligible decision was analysed.
     pub exhaustive: bool,
+    /// The recording was typed in from a real table (#794); such reviews are
+    /// kept apart from the statistics of app games.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub entered: bool,
     /// The selected moments (at most three) in game order.
     pub moments: Vec<StrategicObservation>,
 }
@@ -216,17 +220,28 @@ impl crate::LearningHistory {
         Ok(())
     }
 
-    /// Descriptive classification of the stored review moments.
-    pub fn strategic_overview(&self) -> StrategicOverview {
-        let observations: Vec<StrategicObservation> = self
-            .strategic
-            .iter()
-            .flat_map(|r| r.moments.iter().copied())
-            .collect();
+    /// The same classification for the reviews of games entered from a real
+    /// table (#794), which the app statistics never include.
+    pub fn entered_overview(&self) -> StrategicOverview {
+        let entered = || self.strategic.iter().filter(|r| r.entered);
+        let observations: Vec<StrategicObservation> =
+            entered().flat_map(|r| r.moments.iter().copied()).collect();
         StrategicOverview {
             summary: StrategicSummary::of(&observations),
-            reviews: self.strategic.len() as u32,
-            partial: self.strategic.iter().filter(|r| !r.exhaustive).count() as u32,
+            reviews: entered().count() as u32,
+            partial: entered().filter(|r| !r.exhaustive).count() as u32,
+        }
+    }
+
+    /// Descriptive classification of the stored review moments.
+    pub fn strategic_overview(&self) -> StrategicOverview {
+        let app = || self.strategic.iter().filter(|r| !r.entered);
+        let observations: Vec<StrategicObservation> =
+            app().flat_map(|r| r.moments.iter().copied()).collect();
+        StrategicOverview {
+            summary: StrategicSummary::of(&observations),
+            reviews: app().count() as u32,
+            partial: app().filter(|r| !r.exhaustive).count() as u32,
         }
     }
 }

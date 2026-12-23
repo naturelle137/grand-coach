@@ -1,0 +1,697 @@
+// SPDX-License-Identifier: EUPL-1.2
+
+//! Entering a game from a real table (#794, D-83): legality per step, derived
+//! hidden cards, partial entry, the review of re-entered app games and the
+//! "entered" marker of the saved recording. Fixtures are the synthetic
+//! recordings of `fixtures/recordings/README.md`.
+
+use skat_app::*;
+use skat_core::{Deal, Game};
+
+fn fixture(name: &str) -> GameRecording {
+    let json = match name {
+        "herz" => include_str!("fixtures/recordings/herz.json"),
+        "grand" => include_str!("fixtures/recordings/grand.json"),
+        "null" => include_str!("fixtures/recordings/null.json"),
+        _ => panic!("unknown fixture"),
+    };
+    serde_json::from_str(json).unwrap()
+}
+
+/// The same record as game 2: the human sits in Hinterhand and defends.
+fn late(name: &str) -> GameRecording {
+    let mut r = fixture(name);
+    r.context.number = 2;
+    r.context.dealer = PlayerId(0);
+    r
+}
+
+const SMALL: Budget = Budget {
+    samples: 2,
+    nodes_per_task: 1_000_000,
+};
+
+fn cards(set: CardSet) -> [Card; 2] {
+    let v: Vec<Card> = set.iter().collect();
+    [v[0], v[1]]
+}
+
+/// What the learner remembers of a recorded game: every action of the
+/// learner's seat with its cards, everything else as seen from the table.
+fn steps_of(r: &GameRecording, upto: usize) -> Vec<EntryStep> {
+    let learner = PlayerId::HUMAN.seat(r.context.dealer);
+    let mut game = Game::from_deal(r.deal, r.rules);
+    let mut steps = Vec::new();
+    for &a in r.actions.iter().take(upto) {
+        let seat = game.current_seat().unwrap();
+        let own = seat == learner;
+        let action = match a {
+            Action::Bid(v) => EntryAction::Bid(v),
+            Action::Hold => EntryAction::Hold,
+            Action::Pass => EntryAction::Pass,
+            Action::Hand => EntryAction::Hand,
+            Action::TakeSkat => EntryAction::TakeSkat(own.then(|| cards(r.deal.skat()))),
+            Action::Discard(c) => EntryAction::Discard(own.then(|| cards(c))),
+            Action::Announce(a) => EntryAction::Announce(a),
+            Action::Play(c) => EntryAction::Play(c),
+            Action::Kontra => EntryAction::Kontra,
+            Action::KeinKontra => EntryAction::KeinKontra,
+            Action::Re => EntryAction::Re,
+            Action::KeinRe => EntryAction::KeinRe,
+        };
+        steps.push(EntryStep { seat, action });
+        game.apply(a).unwrap();
+    }
+    steps
+}
+
+fn start(r: &GameRecording) -> EntryGame {
+    let learner = PlayerId::HUMAN.seat(r.context.dealer);
+    let hand: Vec<Card> = r.deal.hand(learner).iter().collect();
+    EntryGame::new(learner, &hand, r.rules.kontra_re).unwrap()
+}
+
+fn reenter(r: &GameRecording, upto: usize) -> EntryGame {
+    let mut entry = start(r);
+    for step in steps_of(r, upto) {
+        entry
+            .enter(step)
+            .unwrap_or_else(|e| panic!("{step:?} refused: {e:?}"));
+    }
+    entry
+}
+
+fn run(coach: &mut ReplayCoach) -> ReviewSummary {
+    assert!(coach.request_review());
+    while let Some(job) = coach.review_job() {
+        coach.finish_review(job.run(None)).unwrap();
+    }
+    match coach.review_status() {
+        ReviewStatus::Done(s) => *s,
+        other => panic!("not done: {other:?}"),
+    }
+}
+
+const ALL: [&str; 3] = ["herz", "grand", "null"];
+
+#[test]
+fn entry_of_an_app_game_reproduces_the_learner_view_at_every_boundary() {
+    for original in ALL
+        .iter()
+        .map(|n| fixture(n))
+        .chain([late("herz"), late("grand")])
+    {
+        let learner = PlayerId::HUMAN.seat(original.context.dealer);
+        let entry = reenter(&original, original.actions.len());
+        let entered = entry.recording().unwrap();
+        assert_eq!(entered.format, ENTERED_FORMAT);
+        // Cards nobody saw (a Null game ends early) change only the Augen.
+        match (entered.end, original.end) {
+            (RecordingEnd::Finished(a), RecordingEnd::Finished(b)) => {
+                assert_eq!((a.won, a.score), (b.won, b.score));
+            }
+            (a, b) => assert_eq!(a, b),
+        }
+        assert_eq!(entered.actions.len(), original.actions.len());
+        for prefix in 0..=original.actions.len() {
+            let a = original.reconstruct_privileged(prefix).unwrap();
+            let b = entered.reconstruct_privileged(prefix).unwrap();
+            let (mut va, mut vb) = (
+                a.state.seats[learner.index()].clone(),
+                b.state.seats[learner.index()].clone(),
+            );
+            if !entered.entered.unwrap().complete {
+                // The Skat's Augen of an early-ended Null game are unseen.
+                (va.result, vb.result) = (None, None);
+            }
+            assert_eq!(va, vb, "permitted view at {prefix}");
+            let settled = |e: &&Event| !matches!(e, Event::GameFinished { .. });
+            if entered.entered.unwrap().complete {
+                assert_eq!(a.events, b.events);
+            } else {
+                assert!(
+                    a.events
+                        .iter()
+                        .filter(settled)
+                        .eq(b.events.iter().filter(settled))
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn entry_review_of_a_reentered_game_equals_the_app_review() {
+    for original in [fixture("herz"), late("herz"), fixture("null")] {
+        let entered = reenter(&original, original.actions.len())
+            .recording()
+            .unwrap();
+        let mut app = ReplayCoach::open(&original, SMALL).unwrap();
+        let mut club = ReplayCoach::open(&entered, SMALL).unwrap();
+        assert_eq!(app.decisions(), club.decisions());
+        let a = run(&mut app);
+        let b = run(&mut club);
+        assert_eq!(a, b, "same review from the learner's permitted view");
+        assert_eq!(app.take_review_record().unwrap().moments, {
+            club.take_review_record().unwrap().moments
+        });
+    }
+}
+
+#[test]
+fn entry_derives_the_hidden_cards_once_all_tricks_are_in() {
+    // Herz game, the learner declares: the opponents' hands are what they played.
+    let original = fixture("herz");
+    let entry = reenter(&original, original.actions.len());
+    let derived = entry.derived().expect("every trick entered");
+    for seat in Seat::ALL {
+        if seat == PlayerId::HUMAN.seat(original.context.dealer) {
+            continue;
+        }
+        let mut played: Vec<Card> = derived.hands[seat.index()].clone();
+        played.sort();
+        let mut dealt: Vec<Card> = original.deal.hand(seat).iter().collect();
+        dealt.sort();
+        assert_eq!(played, dealt);
+    }
+    // The learner defends: the unplayed pair is the declarer's discard.
+    let late = late("herz");
+    let entry = reenter(&late, late.actions.len());
+    let derived = entry.derived().unwrap();
+    let discard = late.actions.iter().find_map(|a| match a {
+        Action::Discard(c) => Some(*c),
+        _ => None,
+    });
+    let mut skat = derived.skat.clone();
+    skat.sort();
+    let mut expected: Vec<Card> = discard.unwrap().iter().collect();
+    expected.sort();
+    assert_eq!(skat, expected);
+    assert!(entry.recording().unwrap().entered.unwrap().complete);
+}
+
+#[test]
+fn entry_partial_game_yields_pre_play_and_entered_trick_review() {
+    let original = late("herz");
+    // Bidding, Hand/pickup, announcement and the first three tricks.
+    let upto = original
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Announce(_)))
+        .unwrap()
+        + 1
+        + 9;
+    let entry = reenter(&original, upto);
+    assert_eq!(entry.derived(), None, "rest unknown");
+    let recording = entry.recording().unwrap();
+    assert_eq!(recording.end, RecordingEnd::InProgress);
+    assert_eq!(
+        recording.entered,
+        Some(EnteredInfo {
+            bid_sequence: true,
+            complete: false
+        })
+    );
+    let mut coach = ReplayCoach::open(&recording, SMALL).unwrap();
+    assert!(coach.review_unavailable().is_none());
+    assert!(
+        coach.decisions().iter().any(|d| d.phase == Phase::Reizen),
+        "the pre-play decisions are reviewed"
+    );
+    assert!(coach.decisions().iter().any(|d| d.phase == Phase::Spiel));
+    let summary = run(&mut coach);
+    assert_eq!(summary.end, ReviewEnd::Finished);
+    assert_eq!(summary.unavailable, 0);
+    // No hindsight into placeholders.
+    coach.set_perspective(ReplayPerspective::Hindsight);
+    coach.select(Some(0));
+    let job = coach.request().unwrap();
+    assert_eq!(job.perspective(), ReplayPerspective::Historical);
+    assert!(!job.sees_all_cards());
+}
+
+#[test]
+fn entry_bid_result_only_is_marked_and_not_reviewed_as_the_learners_bids() {
+    for (seat, value) in [
+        (Seat::Vorhand, 18),
+        (Seat::Mittelhand, 33),
+        (Seat::Hinterhand, 264),
+    ] {
+        let hand: Vec<Card> = Deal::from_seed(3).hand(Seat::Mittelhand).iter().collect();
+        let mut entry = EntryGame::new(Seat::Mittelhand, &hand, false).unwrap();
+        entry.enter_bid_result(seat, value).unwrap();
+        let view = entry.view();
+        assert_eq!((view.declarer, view.bid), (Some(seat), value));
+        assert!(view.bid_result_only);
+        assert_eq!(view.phase, Phase::SkatAufnahme);
+        let recording = entry.recording().unwrap();
+        assert!(!recording.entered.unwrap().bid_sequence);
+        let coach = ReplayCoach::open(&recording, SMALL).unwrap();
+        assert!(coach.decisions().is_empty(), "bids are synthesised");
+        // One undo removes the whole synthesised bidding.
+        entry.undo().unwrap();
+        assert_eq!(entry.view().steps, 0);
+    }
+    let hand: Vec<Card> = Deal::from_seed(3).hand(Seat::Vorhand).iter().collect();
+    let mut entry = EntryGame::new(Seat::Vorhand, &hand, false).unwrap();
+    assert!(matches!(
+        entry.enter_bid_result(Seat::Vorhand, 19),
+        Err(EntryError::Rule(RuleError::InvalidBidValue { value: 19 }))
+    ));
+    assert_eq!(entry.view().steps, 0, "refused entry changes nothing");
+}
+
+/// The learner is Mittelhand and defends; Vorhand declares a Herz game.
+fn defender_entry() -> (EntryGame, Vec<Card>) {
+    let r = late("herz"); // human Hinterhand
+    let mut entry = start(&r);
+    let steps = steps_of(&r, r.actions.len());
+    let announce = steps
+        .iter()
+        .position(|s| matches!(s.action, EntryAction::Announce(_)))
+        .unwrap();
+    for s in &steps[..=announce] {
+        entry.enter(*s).unwrap();
+    }
+    let hand = r.deal.hand(Seat::Hinterhand).iter().collect();
+    (entry, hand)
+}
+
+#[test]
+fn entry_checks_each_step_live() {
+    let (mut entry, hand) = defender_entry();
+    let view = entry.view();
+    assert_eq!(view.phase, Phase::Spiel);
+    assert_eq!(view.expected, Some(Seat::Vorhand));
+    let other = view.playable[0];
+    // Wrong seat order.
+    assert_eq!(
+        entry.enter(EntryStep {
+            seat: Seat::Mittelhand,
+            action: EntryAction::Play(other)
+        }),
+        Err(EntryError::WrongSeat {
+            expected: Seat::Vorhand,
+            found: Seat::Mittelhand
+        })
+    );
+    // A card of the learner's own hand at another seat.
+    assert_eq!(
+        entry.enter(EntryStep {
+            seat: Seat::Vorhand,
+            action: EntryAction::Play(hand[0])
+        }),
+        Err(EntryError::CardInOwnHand { card: hand[0] })
+    );
+    entry
+        .enter(EntryStep {
+            seat: Seat::Vorhand,
+            action: EntryAction::Play(other),
+        })
+        .unwrap();
+    // A card used twice.
+    assert_eq!(
+        entry.enter(EntryStep {
+            seat: Seat::Mittelhand,
+            action: EntryAction::Play(other)
+        }),
+        Err(EntryError::CardUsedTwice { card: other })
+    );
+    // A bid after the bidding is impossible.
+    assert!(matches!(
+        entry.enter(EntryStep {
+            seat: Seat::Mittelhand,
+            action: EntryAction::Bid(20)
+        }),
+        Err(EntryError::Rule(RuleError::UnexpectedAction { .. }))
+    ));
+}
+
+#[test]
+fn entry_refuses_what_the_learner_cannot_have_played() {
+    let (mut entry, _) = defender_entry();
+    let r = late("herz");
+    let own = r.deal.hand(Seat::Hinterhand);
+    let plays: Vec<EntryStep> = steps_of(&r, r.actions.len())
+        .into_iter()
+        .filter(|s| matches!(s.action, EntryAction::Play(_)))
+        .collect();
+    let mut checked = false;
+    let mut mine = CardSet::EMPTY;
+    let mut seen = CardSet::EMPTY;
+    for step in plays {
+        let view = entry.view();
+        if step.seat == Seat::Hinterhand && !checked {
+            let remaining = own.difference(mine);
+            if let Some(illegal) = remaining.iter().find(|c| !view.playable.contains(c)) {
+                // The learner holds a card they must not play: follow suit.
+                assert!(matches!(
+                    entry.enter(EntryStep {
+                        seat: Seat::Hinterhand,
+                        action: EntryAction::Play(illegal)
+                    }),
+                    Err(EntryError::MustFollowSuit { .. })
+                ));
+                // A card the learner does not hold.
+                let foreign = (0..32)
+                    .filter_map(Card::from_index)
+                    .find(|c| !own.contains(*c) && !seen.contains(*c))
+                    .unwrap();
+                assert!(matches!(
+                    entry.enter(EntryStep {
+                        seat: Seat::Hinterhand,
+                        action: EntryAction::Play(foreign)
+                    }),
+                    Err(EntryError::CardNotInHand { .. })
+                ));
+                checked = true;
+            }
+        }
+        if let EntryAction::Play(c) = step.action {
+            seen.insert(c);
+            if step.seat == Seat::Hinterhand {
+                mine.insert(c);
+            }
+        }
+        entry.enter(step).unwrap();
+    }
+    assert!(checked, "the game has a trick the learner must follow");
+}
+
+#[test]
+fn entry_remembers_a_seat_that_showed_void() {
+    // Grand (jacks only trump), learner Vorhand. Mittelhand does not follow a
+    // Kreuz lead, so cannot later play Kreuz.
+    let hand: Vec<Card> = [
+        (Suit::Kreuz, Rank::Ass),
+        (Suit::Kreuz, Rank::Zehn),
+        (Suit::Pik, Rank::Ass),
+        (Suit::Pik, Rank::Zehn),
+        (Suit::Herz, Rank::Ass),
+        (Suit::Herz, Rank::Zehn),
+        (Suit::Karo, Rank::Ass),
+        (Suit::Karo, Rank::Zehn),
+        (Suit::Karo, Rank::Koenig),
+        (Suit::Karo, Rank::Dame),
+    ]
+    .iter()
+    .map(|&(s, r)| Card::new(s, r))
+    .collect();
+    let mut entry = EntryGame::new(Seat::Vorhand, &hand, false).unwrap();
+    let s = |seat, action| EntryStep { seat, action };
+    use EntryAction::*;
+    for step in [
+        s(Seat::Mittelhand, Pass),
+        s(Seat::Hinterhand, Pass),
+        s(Seat::Vorhand, Bid(18)),
+        s(Seat::Vorhand, Hand),
+        s(
+            Seat::Vorhand,
+            Announce(Announcement::plain(GameType::Grand)),
+        ),
+        s(Seat::Vorhand, Play(Card::new(Suit::Kreuz, Rank::Ass))),
+        s(Seat::Mittelhand, Play(Card::new(Suit::Pik, Rank::Sieben))),
+        s(Seat::Hinterhand, Play(Card::new(Suit::Kreuz, Rank::Sieben))),
+        s(Seat::Vorhand, Play(Card::new(Suit::Pik, Rank::Ass))),
+    ] {
+        entry
+            .enter(step)
+            .unwrap_or_else(|e| panic!("{step:?}: {e:?}"));
+    }
+    assert_eq!(entry.view().expected, Some(Seat::Mittelhand));
+    // Mittelhand showed void in Kreuz: Kreuz cannot appear again.
+    let kreuz = Card::new(Suit::Kreuz, Rank::Acht);
+    assert!(!entry.view().playable.contains(&kreuz));
+    assert_eq!(
+        entry.enter(s(Seat::Mittelhand, Play(kreuz))),
+        Err(EntryError::ShownVoid {
+            seat: Seat::Mittelhand,
+            card: kreuz
+        })
+    );
+    entry
+        .enter(s(
+            Seat::Mittelhand,
+            Play(Card::new(Suit::Pik, Rank::Sieben)),
+        ))
+        .expect_err("already played");
+}
+
+#[test]
+fn entry_declarer_must_name_the_skat_and_the_discard() {
+    let r = fixture("herz");
+    let mut entry = start(&r);
+    let steps = steps_of(&r, r.actions.len());
+    let take = steps
+        .iter()
+        .position(|s| matches!(s.action, EntryAction::TakeSkat(_)))
+        .unwrap();
+    for s in &steps[..take] {
+        entry.enter(*s).unwrap();
+    }
+    assert_eq!(
+        entry.enter(EntryStep {
+            seat: Seat::Vorhand,
+            action: EntryAction::TakeSkat(None)
+        }),
+        Err(EntryError::SkatRequired)
+    );
+    let own = r.deal.hand(Seat::Vorhand).iter().next().unwrap();
+    assert_eq!(
+        entry.enter(EntryStep {
+            seat: Seat::Vorhand,
+            action: EntryAction::TakeSkat(Some([own, own]))
+        }),
+        Err(EntryError::SkatInvalid)
+    );
+    entry.enter(steps[take]).unwrap();
+    assert_eq!(
+        entry.enter(EntryStep {
+            seat: Seat::Vorhand,
+            action: EntryAction::Discard(None)
+        }),
+        Err(EntryError::DiscardRequired)
+    );
+    let view = entry.view();
+    assert_eq!(view.discard_from.len(), 12);
+    // An opponent's Skat is not known to the learner.
+    let (mut defender, _) = {
+        let late = late("herz");
+        let mut e = start(&late);
+        let steps = steps_of(&late, late.actions.len());
+        let take = steps
+            .iter()
+            .position(|s| matches!(s.action, EntryAction::TakeSkat(_)))
+            .unwrap();
+        for s in &steps[..take] {
+            e.enter(*s).unwrap();
+        }
+        (e, ())
+    };
+    let pair = [
+        Card::new(Suit::Pik, Rank::Sieben),
+        Card::new(Suit::Pik, Rank::Neun),
+    ];
+    assert_eq!(
+        defender.enter(EntryStep {
+            seat: Seat::Vorhand,
+            action: EntryAction::TakeSkat(Some(pair))
+        }),
+        Err(EntryError::SkatNotKnown)
+    );
+}
+
+#[test]
+fn entry_ouvert_defence_needs_the_whole_game() {
+    let r = late("grand"); // Hand Ouvert grand, the learner defends
+    let steps = steps_of(&r, r.actions.len());
+    let announce = steps
+        .iter()
+        .position(|s| matches!(s.action, EntryAction::Announce(_)))
+        .unwrap();
+    let partial = reenter(&r, announce + 4);
+    assert_eq!(
+        partial.recording().unwrap_err(),
+        EntryError::OuvertHandUnknown
+    );
+    let whole = reenter(&r, r.actions.len());
+    assert!(whole.recording().unwrap().entered.unwrap().complete);
+}
+
+#[test]
+fn entry_games_save_as_marked_recordings_and_reopen() {
+    let original = fixture("herz");
+    let recording = reenter(&original, original.actions.len())
+        .recording()
+        .unwrap();
+    let json = serde_json::to_string(&recording).unwrap();
+    assert!(json.contains("\"entered\""));
+    assert!(
+        !serde_json::to_string(&original)
+            .unwrap()
+            .contains("entered")
+    );
+    let dir = std::env::temp_dir().join(format!("grand-coach-entry-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("club.json");
+    let _ = std::fs::remove_file(&path);
+    recording.save_local_new(&path).unwrap();
+    assert_eq!(
+        recording.save_local_new(&path),
+        Err(RecordingFileError::AlreadyExists)
+    );
+    let opened = GameRecording::open_local(&path).unwrap();
+    assert_eq!(opened, recording);
+    std::fs::remove_dir_all(&dir).unwrap();
+    // An app recording carrying the marker, or an entered one without it, is refused.
+    let mut forged = original.clone();
+    forged.entered = recording.entered;
+    assert!(forged.reconstruct_privileged(forged.actions.len()).is_err());
+    let mut unmarked = recording.clone();
+    unmarked.entered = None;
+    assert!(
+        unmarked
+            .reconstruct_privileged(unmarked.actions.len())
+            .is_err()
+    );
+}
+
+#[test]
+fn entry_moments_are_kept_apart_from_app_statistics() {
+    let original = late("herz");
+    let recording = reenter(&original, original.actions.len())
+        .recording()
+        .unwrap();
+    let mut coach = ReplayCoach::open(&recording, SMALL).unwrap();
+    assert!(coach.club_record().is_none(), "not before the review");
+    run(&mut coach);
+    let review = coach.take_review_record().unwrap();
+    assert!(review.entered);
+    let mut history = LearningHistory::new();
+    assert_eq!(history.record_strategic(&review), Ok(true));
+    assert_eq!(history.strategic_overview().reviews, 0);
+    assert_eq!(history.entered_overview().reviews, 1);
+    let club = coach.club_record().unwrap();
+    if let Some(record) = &club.post_game {
+        assert_eq!(history.record_post_game(record), Ok(true));
+        assert_eq!(history.record_post_game(record), Ok(false));
+    }
+    for m in &club.mistakes {
+        assert_eq!(history.record_mistake(m), Ok(true));
+    }
+    // The app game itself is not an entered review.
+    let mut app = ReplayCoach::open(&original, SMALL).unwrap();
+    run(&mut app);
+    assert!(app.club_record().is_none());
+    assert!(!app.take_review_record().unwrap().entered);
+}
+
+#[test]
+fn entry_messages_exist_for_every_error() {
+    let errors = [
+        EntryError::HandSize { found: 3 },
+        EntryError::AlreadyStarted,
+        EntryError::WrongSeat {
+            expected: Seat::Vorhand,
+            found: Seat::Mittelhand,
+        },
+        EntryError::GameOver,
+        EntryError::SkatRequired,
+        EntryError::Inconsistent,
+        EntryError::Rule(RuleError::KontraNotAllowed),
+    ];
+    for e in errors {
+        assert!(e.message().0.starts_with("entry-error-") || e.message().0.starts_with("error-"));
+    }
+}
+
+/// A deterministic random legal game of the core.
+fn random_game(seed: u64, kontra_re: bool) -> GameRecording {
+    let deal = Deal::from_seed(seed);
+    let rules = RuleConfig { kontra_re };
+    let mut game = Game::from_deal(deal, rules);
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut actions = Vec::new();
+    while game.current_seat().is_some() {
+        let legal = game.legal_actions();
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        // Prefer passing early so most games are played.
+        let pick = (state >> 33) as usize % legal.len();
+        let action = if game.phase() == Phase::Reizen && !state.is_multiple_of(3) {
+            *legal.last().unwrap()
+        } else {
+            legal[pick]
+        };
+        game.apply(action).unwrap();
+        actions.push(action);
+    }
+    let mut r: GameRecording = fixture("herz");
+    r.seed = seed;
+    r.deal = deal;
+    r.rules = rules;
+    r.context.session.kontra_re = kontra_re;
+    r.actions = actions;
+    r.end = match game.phase() {
+        Phase::Eingepasst => RecordingEnd::Eingepasst,
+        _ => RecordingEnd::Finished(*game.result().unwrap()),
+    };
+    r
+}
+
+#[test]
+fn entry_random_games_reenter_from_every_seat_and_prefix() {
+    let mut played = 0;
+    for seed in 0..120u64 {
+        let original = random_game(seed, seed % 2 == 0);
+        if original.end == RecordingEnd::Eingepasst {
+            continue;
+        }
+        played += 1;
+        for (number, dealer) in [(1, 2), (2, 0), (3, 1)] {
+            let mut r = original.clone();
+            r.context.number = number;
+            r.context.dealer = PlayerId(dealer);
+            let learner = PlayerId::HUMAN.seat(r.context.dealer);
+            for upto in [r.actions.len(), r.actions.len() / 2, 3] {
+                let entry = reenter(&r, upto);
+                let entered = entry.recording().unwrap_or_else(|e| {
+                    // Only an Ouvert defence needs the whole game.
+                    assert_eq!(e, EntryError::OuvertHandUnknown, "seed {seed}");
+                    entry.view();
+                    GameRecording::clone(&r)
+                });
+                if entered.format != ENTERED_FORMAT {
+                    continue;
+                }
+                assert_eq!(entered.actions.len(), upto);
+                let a = r.reconstruct_privileged(upto).unwrap();
+                let b = entered.reconstruct_privileged(upto).unwrap();
+                let (mut va, mut vb) = (
+                    a.state.seats[learner.index()].clone(),
+                    b.state.seats[learner.index()].clone(),
+                );
+                (va.result, vb.result) = (None, None);
+                assert_eq!(va, vb, "seed {seed} seat {learner:?} prefix {upto}");
+                if upto == r.actions.len() && entry.derived().is_some() {
+                    let derived = entry.derived().unwrap();
+                    for seat in Seat::ALL {
+                        let mut got = derived.hands[seat.index()].clone();
+                        got.sort();
+                        let mut dealt: Vec<Card> = if seat == learner {
+                            got.clone()
+                        } else {
+                            r.deal.hand(seat).iter().collect()
+                        };
+                        dealt.sort();
+                        if seat != learner && r.actions.iter().any(|a| matches!(a, Action::Hand)) {
+                            assert_eq!(got, dealt, "seed {seed}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(played > 20, "enough played games: {played}");
+}

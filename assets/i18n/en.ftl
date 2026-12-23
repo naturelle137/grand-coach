@@ -1903,3 +1903,22 @@ coach-count-open-reach = If { $card } takes the trick, you stand at { $if_won } 
    *[save] reach the { $target }, so no Schneider.
 } Whether the trick stays with you is open.
 coach-card-count-card = With { $card } you reach { $target } Augen in many model lines; { $needed } were missing before the trick.
+
+# Club game entry (#794): messages of the entry steps
+entry-error-hand-size = The own hand needs exactly ten different cards ({ $count } chosen).
+entry-error-already-started = The hand and the bidding cannot be changed once steps are entered.
+entry-error-wrong-seat = Wrong order: it is { $expected } to act, not { $found }.
+entry-error-game-over = The game is over; no further step fits.
+entry-error-card-used-twice = { $card } was already played or named.
+entry-error-card-in-own-hand = { $card } is in your own hand; no other player can have played it.
+entry-error-shown-void = { $seat } did not follow the suit of { $card } earlier and cannot hold it now.
+entry-error-skat-required = As declarer, name the two Skat cards you picked up.
+entry-error-skat-not-known = Only you, as declarer, know the Skat you picked up.
+entry-error-skat-invalid = The Skat needs two different cards that are not in your hand.
+entry-error-discard-required = As declarer, name the two cards you discarded.
+entry-error-discard-not-known = Only you, as declarer, know the discard; it follows from the tricks.
+entry-error-bid-result = This bid value does not fit this declarer.
+entry-error-nothing-to-undo = There is nothing to take back.
+entry-error-inconsistent = The cards do not fit together: the tricks contradict each other or the known cards.
+entry-error-ouvert-hand-unknown = For an Ouvert game you defend, every card of the declarer is needed. Enter the whole game.
+entry-error-recording = No recording can be made from this entry.
