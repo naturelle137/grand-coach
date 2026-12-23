@@ -926,11 +926,12 @@ func pre_themes_flow(lang: String) -> void:
 				await RenderingServer.frame_post_draw
 				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("question-" + theme[0] + "-" + lang + ".png")) == OK)
 			if theme[2] == "BidLimit":
-				# Every Reizwert is offered; all buttons stay inside the window
-				# and leave the position readable.
+				assert(view["options"].any(func(o): return int(o["Limit"]) == 264))
+			# Every Reizwert is offered; the buttons stay inside the window and
+			# leave the position readable. Headless has no real window sizes.
+			if theme[2] == "BidLimit" and DisplayServer.get_name() != "headless":
 				for _i in 4:
 					await process_frame
-				assert(view["options"].any(func(o): return int(o["Limit"]) == 264))
 				var area := Rect2(Vector2.ZERO, Vector2(window.size))
 				for child in extra.get_children():
 					assert(area.encloses(child.get_global_rect()), "off screen: " + str(child.name))

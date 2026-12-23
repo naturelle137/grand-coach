@@ -2956,6 +2956,8 @@ func _card_node(index: int, label: String) -> TextureButton:
 	return node
 
 # Face strip of cards (null entries are concealed and skipped).
+const STRIP_CARD_SIZE := Vector2(80, 120)
+
 func _strip(box_name: String, cards: Array) -> HFlowContainer:
 	var box := HFlowContainer.new()
 	box.name = box_name
@@ -2965,6 +2967,11 @@ func _strip(box_name: String, cards: Array) -> HFlowContainer:
 			continue
 		var face := TextureRect.new()
 		face.texture = _face(int(card))
+		# A fixed size: the raster is larger for the table's sake, and strips at
+		# its full size push the text of a drill or replay out of view.
+		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		face.custom_minimum_size = STRIP_CARD_SIZE
 		face.tooltip_text = _card(int(card))
 		face.accessibility_name = face.tooltip_text
 		face.name = "Face%d" % int(card)
