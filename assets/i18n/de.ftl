@@ -160,6 +160,8 @@ button-re = Re
 button-kein-re = Kein Re
 hint-play = Du bist dran: Spiel eine Karte.
 button-next-game = Nächstes Spiel
+coach-page-previous = Zurück
+coach-page-next = Weiter
 
 ## Tricks
 
@@ -936,7 +938,7 @@ training-title = ZÄHLTRAINING
 training-banner = ZÄHLTRAINING · { $topic } · Stellung { $position } von { $count } · Durchgang { $presentation }
 training-isolation = Außerhalb der Partie: Deine laufende Partie wartet unverändert. Nichts hier zählt für die Spielliste oder wird als Spiel gespeichert.
 training-return = Zurück zur Partie
-training-intro = Übe gezielt das Zählen an festen, regelgerechten Stellungen. Du siehst nur, was der angegebene Spieler gesehen hat: seine Hand, sein eigenes Drücken und die bisherigen Stiche.
+training-intro = Übe gezielt das Zählen an festen Stellungen aus der Sicht eines Spielers.
 training-start-trumpf = Resttrümpfe üben
 training-start-voids = Nachgewiesene Fehlfarben üben
 training-note-trumpf = Farbspiel und Grand. Null hat keine Trümpfe und kommt hier nicht vor.
@@ -1560,6 +1562,7 @@ godot-live-range-choice-partner-largest = Partner: höchstens
 godot-live-range-amount = Anzahl Trumpf
 godot-live-response-range-other = Weicht von der exakten Anzahl über alle passenden Verteilungen ab
 godot-learning-trumpf-range = Live-Frage nach der Trumpf-Spanne vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+coach-questions = Fragen an den Coach
 godot-live-hand-value-start = Spitzen und Spielwert bestimmen
 godot-live-hand-value-title = Live-Frage beim Reizen: Spitzen und Spielwert
 godot-live-hand-value-intro = Bewusst gewählte Übungsfrage zu deinen eigenen zehn Karten: Spitzen und Spielwert zählst du selbst. Reizgrenze, Spiel und Hand bekommst du über „Reizempfehlung für meine Hand“.

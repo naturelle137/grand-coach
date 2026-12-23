@@ -333,8 +333,10 @@ func developer_text_flow() -> void:
 func check_regions(table: Node) -> void:
 	for name in ["CoachHelp", "CoachAdvice", "CoachNote", "DialogueEntry", "Dialogue", "QuizBox", "CoachBox", "Aid"]:
 		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
-	for name in ["GameStatus", "ContractHeader", "Cast", "SeatRows", "Trick"]:
+	for name in ["GameStatus", "ContractHeader", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
+	for name in ["Cast", "SeatRows"]:
+		assert(table.get_node("%Seats").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Hand", "Actions", "Status", "EndSeries"]:
 		assert(table.get_node("%HandArea").is_ancestor_of(table.get_node("%" + name)), name)
 	assert(table.get_node("%LastTrickSection").is_ancestor_of(table.get_node("%LastTrick")))
@@ -367,6 +369,23 @@ func check_settings_panel(table: Node) -> void:
 	table.get_node("%SettingsClose").pressed.emit()
 	assert(not panel.visible)
 
+func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, context: String) -> void:
+	await process_frame
+	var count := label.get_line_count()
+	assert(label.visible and count > label.max_lines_visible and controls.visible, context + " pagination missing")
+	var next: Button = controls.get_node("Next")
+	var previous: Button = controls.get_node("Previous")
+	assert(previous.disabled, context)
+	var last := 0
+	while not next.disabled:
+		next.pressed.emit()
+		assert(label.lines_skipped == last + label.max_lines_visible, context)
+		last = label.lines_skipped
+	assert(last < count and last + label.max_lines_visible >= count, context)
+	while not previous.disabled:
+		previous.pressed.emit()
+	assert(label.lines_skipped == 0, context)
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -396,8 +415,24 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	# The centre needs no sideways scrolling (#712).
 	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	var centre_bar := centre_scroll.get_v_scroll_bar()
+	assert((entry[0] == 960 and entry[2] > 1.0) or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
+	# The coach column holds its texts without a scroll bar (#734).
+	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
+	var coach_bar := coach_scroll.get_v_scroll_bar()
+	# 960 × 640 above scale 1.0 is below the supported window.
+	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
+	var side_bar: VScrollBar = table.get_node("%SideColumn").get_v_scroll_bar()
+	assert((entry[0] == 960 and entry[2] > 1.0) or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
 	# Seat column: one line per seat, each opponent's name whole beside the portrait.
 	var seat_rows: Control = table.get_node("%SeatRows")
+	if seat_rows.is_visible_in_tree() and not (entry[0] == 960 and entry[2] > 1.0):
+		var seat_region: Rect2 = side if table.get_node("%SideColumn").is_ancestor_of(seat_rows) else centre
+		assert(seat_region.encloses(seat_rows.get_global_rect()), context + " seat rows outside column")
+		for row in seat_rows.get_children():
+			var line: Label = row.get_node("Line")
+			assert(line.get_theme_font_size("font_size") * entry[2] >= 15, context + " seat font too small")
+			assert(seat_region.encloses(line.get_global_rect()), context + " seat line outside column")
 	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
 		assert(seat_rows.get_child_count() == view["players"].size(), context)
 		for row in seat_rows.get_children():
@@ -602,7 +637,7 @@ func mistakes_flow(lang: String) -> void:
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
 	assert(entry.visible and entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 0}))
-	assert(text.text.contains(tr.tr_key("mistakes-none")))
+	assert(entry.tooltip_text.contains(tr.tr_key("mistakes-none")) and not text.text.contains(tr.tr_key("mistakes-none")))
 	assert(table.app.mistake_count() == 0)
 	table.queue_free()
 	await process_frame
@@ -2699,6 +2734,9 @@ func bidding_advice_flow(lang: String) -> void:
 	# No bot level, bot rule or hidden card in the learner text.
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
+	for entry_size in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry_size, "bidding advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "bidding %s %s" % [lang, entry_size])
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
@@ -2782,6 +2820,10 @@ func declaration_advice_flow(lang: String) -> void:
 		assert(not text.contains(banned), banned)
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "declaration advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "declaration %s %s" % [lang, entry_size])
+		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await scroll_to(shown)
@@ -2938,6 +2980,10 @@ func live_discard_flow(lang: String) -> void:
 	assert(coach_text.contains(table._discard_game(suggestion)))
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "discard advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, table.get_node("%CoachAdvice"), table.get_node("%CoachAdvicePages"), "discard %s %s" % [lang, entry_size])
+		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-discard.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await scroll_to(table.get_node("%CoachAdvice"))
@@ -2945,7 +2991,7 @@ func live_discard_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
 	var start: Button = entry.get_node("Discard")
-	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
+	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible, str([entry.visible, start.visible, entry.get_node("Guided").visible, entry.get_node("HandValue").visible]))
 	assert(start.text == texts.tr_key("godot-live-discard-start"))
 	start.pressed.emit()
 	var asked = JSON.parse_string(table.app.live_abstich())
@@ -3531,6 +3577,8 @@ func play_series(lang: String) -> void:
 		if view["last_trick"] != null:
 			saw_last_trick = true
 		if not saw_augen and int(view["tricks_played"]) > 0:
+			table.get_node("%AugenSection").folded = false
+			await process_frame
 			var button: Button = table.get_node("%AugenReveal")
 			var label: Label = table.get_node("%Augen")
 			button.grab_focus()
@@ -3646,6 +3694,7 @@ func play_series(lang: String) -> void:
 			if OS.has_environment("GODOT_SHEET_SCREENSHOTS"):
 				table.texts.load_language(lang)
 				table._show()
+				table.get_node("%SheetSection").folded = false
 				await process_frame
 				await scroll_to(table.get_node("%Sheet"))
 				await process_frame
@@ -4395,6 +4444,9 @@ func learning_flow(lang: String) -> void:
 	assert(table.training_active and table.app.training_view() == "")
 	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
 	assert(text.text.contains(table.texts.tr_key("training-intro")))
+	# The introduction is one short line (#734); `table_screenshots.gd` checks that the
+	# embedded window needs no scroll bar at 1280 × 820 at 150 % (developer text is off there).
+	assert(text.text.ends_with(table.texts.tr_key("training-intro")) and table.texts.tr_key("training-intro").length() < 100)
 	assert(not table.get_node("TrainingWindow/Content/Controls").visible)
 	for topic in ["Trumpf", "Voids"]:
 		table.get_node("TrainingWindow/Content/Topics/" + topic).pressed.emit()

@@ -207,6 +207,12 @@ func _ready() -> void:
 	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
+	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
+		var label: Label = pair[0]
+		var controls: HBoxContainer = pair[1]
+		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
+		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
+		label.resized.connect(_update_advice_pages.bind(label, controls))
 	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
@@ -409,6 +415,8 @@ func _training_show() -> void:
 	window.get_node("Content/Close").text = texts.tr_key("training-return")
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
+	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
+	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
 	var choosing := not focus_active and not mistakes_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
@@ -422,7 +430,7 @@ func _training_show() -> void:
 	mistakes_entry.visible = choosing and not validating and not failed
 	mistakes_entry.text = texts.tr_key("mistakes-entry", {"count": own})
 	mistakes_entry.disabled = own == 0
-	mistakes_entry.tooltip_text = texts.tr_key("mistakes-none") if own == 0 else ""
+	mistakes_entry.tooltip_text = texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")
 	window.get_node("Content/ValidationChooser").visible = validating
 	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
 	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
@@ -466,9 +474,9 @@ func _training_show() -> void:
 	controls.visible = view is Dictionary
 	var text := window.get_node("Content/Scroll/Text")
 	if not view is Dictionary:
-		var intro: Array[String] = [texts.tr_key("training-intro"), texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"),
-			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")]
-		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + intro)
+		# One short line; the topic notes and the mistakes explanation sit in
+		# tooltips so the intro never needs a scroll bar (#734).
+		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + [texts.tr_key("training-intro")])
 		return
 	var settled = view["feedback"] != null
 	controls.get_node("Answer").disabled = settled
@@ -2991,9 +2999,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _fit() -> void:
 	var compact := size.x < COMPACT_WIDTH
 	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else 340.0
-	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
+	var side_width := (260.0 if size.x < 900 else clampf(size.x * 0.22, 180, 250)) if compact else 320.0
 	%CoachColumn.custom_minimum_size.x = coach_width
 	%SideColumn.custom_minimum_size.x = side_width
+	# At the smallest supported logical window, the trick leaves little height
+	# for the seats in the centre. Use the side column's unused space instead.
+	var seats_home: Node = %SideItems if size.x < 900 else %CentreItems
+	if %Seats.get_parent() != seats_home:
+		%Seats.reparent(seats_home, false)
+		seats_home.move_child(%Seats, 0 if seats_home == %SideItems else 3)
 	var home: Node = $Layout if compact else %Centre
 	if %HandArea.get_parent() != home:
 		var focused := get_viewport().gui_get_focus_owner()
@@ -3028,11 +3042,17 @@ func _fit() -> void:
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
 	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
-			picture.custom_minimum_size = Vector2.ONE * (32 if size.x < 700 else (40 if compact else 56))
+			picture.custom_minimum_size = Vector2.ONE * (24 if size.x < 900 else (40 if compact else 56))
 	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else 18)
+	for row in %SeatRows.get_children():
+		var line: Label = row.get_node("Line")
+		if size.x < 900:
+			line.add_theme_font_size_override("font_size", maxi(12, ceili(15.0 / get_window().content_scale_factor)))
+		else:
+			line.remove_theme_font_size_override("font_size")
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
 		var open: bool = strip.get_meta("open")
-		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.7 if size.x < 700 else 1.0)
+		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.6 if size.x < 900 else 1.0)
 		for picture in strip.get_children():
 			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
 		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
@@ -3306,10 +3326,10 @@ func _show_coach_text(view: Dictionary) -> void:
 	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible
 	var lines := _advice_lines(view, coach["advice"])
 	lines.append_array(_lead_lines(view, lead))
-	%CoachAdvice.text = "\n".join(lines)
+	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
 	%CoachAdvice.visible = not lines.is_empty()
 	var bidding := _bidding_advice_lines(view)
-	%BiddingAdvice.text = "\n".join(bidding)
+	_set_advice_text(%BiddingAdvice, %BiddingAdvicePages, "\n".join(bidding))
 	%BiddingAdvice.visible = not bidding.is_empty()
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
@@ -3338,6 +3358,29 @@ func _show_coach_text(view: Dictionary) -> void:
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
+
+# Keep every line of requested advice available without making the table
+# column scroll. Label wraps at the real column width, including after resize.
+func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> void:
+	if label.text != value:
+		label.text = value
+		label.lines_skipped = 0
+	_update_advice_pages.call_deferred(label, controls)
+
+func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
+	var count := label.get_line_count()
+	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
+	controls.visible = label.visible and count > label.max_lines_visible
+	var previous: Button = controls.get_node("Previous")
+	var next: Button = controls.get_node("Next")
+	previous.text = texts.tr_key("coach-page-previous")
+	next.text = texts.tr_key("coach-page-next")
+	previous.disabled = label.lines_skipped == 0
+	next.disabled = label.lines_skipped + label.max_lines_visible >= count
+
+func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
+	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
+	_update_advice_pages(label, controls)
 
 func _dismiss_post_game() -> void:
 	post_game_dismissed = true
@@ -4105,6 +4148,10 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	var entry: bool = not view["opponent_to_move"] and not holding \
 		and not view["legal_actions"].is_empty() and guided == null and abstich == null
 	%DialogueEntry.visible = entry
+	# The questions sit in a folded group so the coach column keeps its message
+	# and advice in view without a scroll bar (#734).
+	%EntryFold.visible = entry
+	%EntryFold.title = texts.tr_key("coach-questions")
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
 	# The declarer's Farbspiel opening lead has the requested recommendation
 	# instead of the developer-only bot-rule dialogue (#720, #725).

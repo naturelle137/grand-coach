@@ -169,12 +169,36 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
+max_lines_visible = 3
+
+[node name="CoachAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachAdvicePages"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachAdvicePages"]
+layout_mode = 2
 
 [node name="BiddingAdvice" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
+max_lines_visible = 3
+
+[node name="BiddingAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/BiddingAdvicePages"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/BiddingAdvicePages"]
+layout_mode = 2
 
 [node name="CoachNote" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
@@ -209,70 +233,78 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="DialogueEntry" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="EntryFold" type="FoldableContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+folded = true
 
-[node name="Guided" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Body" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold"]
 layout_mode = 2
 
-[node name="Abstich" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="DialogueEntry" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body"]
+unique_name_in_owner = true
 layout_mode = 2
 
-[node name="HandValue" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Guided" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+layout_mode = 2
+
+[node name="Abstich" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+layout_mode = 2
+
+[node name="HandValue" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="BidAdvice" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="BidAdvice" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Discard" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Discard" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Augen" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Augen" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Safety" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Safety" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="AugenTarget" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="AugenTarget" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="TrumpfRange" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="TrumpfRange" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Standing" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Standing" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="PartnerLead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="PartnerLead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="NullExposure" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="NullExposure" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="PublicReading" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="PublicReading" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="FollowSuit" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="FollowSuit" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="TrickNews" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="TrickNews" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Trumpf" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/DialogueEntry"]
+[node name="Trumpf" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
@@ -320,6 +352,7 @@ layout_mode = 2
 autowrap_mode = 2
 
 [node name="Seats" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
 layout_mode = 2
 
 [node name="Cast" type="HFlowContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems/Seats"]
@@ -384,6 +417,7 @@ size_flags_horizontal = 3
 [node name="LastTrickSection" type="FoldableContainer" parent="Layout/Columns/SideColumn/SideItems"]
 unique_name_in_owner = true
 layout_mode = 2
+folded = true
 
 [node name="Box" type="VBoxContainer" parent="Layout/Columns/SideColumn/SideItems/LastTrickSection"]
 layout_mode = 2
@@ -400,6 +434,7 @@ autowrap_mode = 2
 [node name="AugenSection" type="FoldableContainer" parent="Layout/Columns/SideColumn/SideItems"]
 unique_name_in_owner = true
 layout_mode = 2
+folded = true
 
 [node name="Box" type="VBoxContainer" parent="Layout/Columns/SideColumn/SideItems/AugenSection"]
 layout_mode = 2
@@ -417,6 +452,7 @@ autowrap_mode = 2
 [node name="SheetSection" type="FoldableContainer" parent="Layout/Columns/SideColumn/SideItems"]
 unique_name_in_owner = true
 layout_mode = 2
+folded = true
 
 [node name="Box" type="VBoxContainer" parent="Layout/Columns/SideColumn/SideItems/SheetSection"]
 layout_mode = 2
