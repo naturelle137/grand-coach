@@ -16,6 +16,12 @@ func run() -> void:
 		print("Coach recommendation captures: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_778_ONLY"):
+		for lang in ["de", "en"]:
+			await series_advice_flow(lang)
+		print("Series advice: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
@@ -48,6 +54,7 @@ func run() -> void:
 		await dialogue_flow(lang)
 		await lead_recommendation_flow(lang)
 		await play_recommendation_flow(lang)
+		await count_lines_flow(lang)
 		await kontra_advice_flow(lang)
 		await null_overtake_flow(lang)
 		await null_exposure_flow(lang)
@@ -58,6 +65,7 @@ func run() -> void:
 		await bidding_advice_flow(lang)
 		await live_discard_flow(lang)
 		await declaration_advice_flow(lang)
+		await series_advice_flow(lang)
 		await public_reading_flow(lang)
 		await follow_suit_flow(lang)
 		await augen_flow(lang)
@@ -1727,6 +1735,52 @@ func lead_recommendation_flow(lang: String) -> void:
 
 # The requested card at a later card-play decision, here as defender (#744):
 # the human passes, the first decision with a trick on the table is asked about.
+# Count line of a requested card recommendation (#769) for every goal and
+# effect, both roles: numbers, cited cards, no raw keys and no certainty an
+# open trick does not have.
+func count_lines_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-count.cfg"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var ace := 7 # Kreuz-Ass; a Zehn and a Ass out
+	var base := {"declarer": true, "own": 52, "out": 31, "goal": "Win", "target": 61, "need": 9,
+		"high_out": [ace, 6], "trick": [ace], "effect": {"Secures": {"after": 63}}}
+	var lines: Array = table._count_lines(base, table._card(ace))
+	assert(lines.size() == 2)
+	for line in lines:
+		assert(not line.contains("coach-") and not line.contains("{") and not line.contains("$"), line)
+	assert(lines[0].contains("52") and lines[0].contains("61") and lines[0].contains("9"), lines[0])
+	assert(lines[0].contains("31") and lines[0].contains(table._card(6)) and lines[0].contains(table._card(ace)), lines[0])
+	assert(lines[1].contains("63") and lines[1].contains(table._card(ace)), lines[1])
+	var german: bool = lang == "de"
+	assert(lines[0].begins_with("Du hast" if german else "You have"))
+	var defender := base.duplicate(true)
+	defender["declarer"] = false
+	defender["target"] = 60
+	assert(table._count_lines(defender, "x")[0].begins_with("Du und dein Partner" if german else "You and your partner"))
+	for goal in ["Win", "Schneider", "SaveSchneider", "SchneiderFree", "Done"]:
+		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}]:
+			for who in [true, false]:
+				var c := base.duplicate(true)
+				c["goal"] = goal
+				c["declarer"] = who
+				c["effect"] = effect
+				c["high_out"] = [] if goal == "Done" else [ace]
+				for line in table._count_lines(c, "X"):
+					assert(not line.contains("coach-") and not line.contains("{") and line != "", "%s %s" % [goal, line])
+	# An open trick never claims certainty.
+	var open := base.duplicate(true)
+	open["effect"] = {"Open": {"if_won": 64}}
+	var open_line: String = table._count_lines(open, "X")[1]
+	assert(open_line.contains("64") and open_line.contains("offen" if german else "open"), open_line)
+	# The debrief names the card that would have reached the missed threshold.
+	var reason: String = table._card_reason({"CountPoints": {"target": 61, "needed": 6}}, "Herz-Ass")
+	assert(reason.contains("Herz-Ass") and reason.contains("61") and reason.contains("6"), reason)
+	table.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://interaction-count.cfg"))
+
 func play_recommendation_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://interaction-play.cfg"
@@ -3025,6 +3079,87 @@ func declaration_advice_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-declaration-advice.cfg", "user://interaction-declaration-advice-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# Series-aware advice (#778): the real advice of a real session carries the
+# series fields; a synthetic series entry (a deficit with games left, then a
+# lead) is worded into the existing advice panel. Free series carry none.
+func series_advice_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-series-advice.cfg"
+	table.learning_path = "user://interaction-series-advice-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	table.seed_value = 1
+	table._start_series()
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if not view["opponent_to_move"] and not view["legal_actions"].is_empty():
+			break
+	assert(view["phase"] == "Reizen")
+	table._show()
+	table.get_node("%DialogueEntry").get_node("BidAdvice").pressed.emit()
+	var advice: Variant = null
+	deadline = Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		advice = view.get("bidding_advice")
+		if advice is Dictionary:
+			break
+	assert(advice is Dictionary and advice.has("Ready"), str(advice))
+	var a: Dictionary = advice["Ready"]
+	# Nothing else re-renders the panel while the synthetic entries are shown.
+	table.set_process(false)
+	assert(a.has("series") and a["series"] == null, "the first game of a series has no difference")
+	var plain: Array[String] = table._bidding_advice_lines(view)
+	for line in plain:
+		assert(not line.contains(texts.tr_key("godot-series-advice-chance", {"chance": "good"})))
+	var cases := [
+		[{"gap": {"Behind": 140}, "games_left": 3, "chance": "Open", "reason": "Risk", "single_win_percent": 75},
+			"godot-series-advice-behind", {"gap": 140, "games": 3}, "godot-series-advice-risk", "open"],
+		[{"gap": {"Ahead": 90}, "games_left": 2, "chance": "Good", "reason": "Safety", "single_win_percent": 50},
+			"godot-series-advice-ahead", {"gap": 90, "games": 2}, "godot-series-advice-safety", "good"],
+		[{"gap": "Level", "games_left": 1, "chance": "Low", "reason": "Risk", "single_win_percent": 60},
+			"godot-series-advice-level", {"games": 1}, "godot-series-advice-risk", "low"],
+	]
+	var shown: Label = table.get_node("%BiddingAdvice")
+	for c in cases:
+		a["series"] = c[0]
+		var lines: Array[String] = table._bidding_advice_lines(view)
+		var text := "\n".join(lines)
+		var name: String = table._game_name(a["game"]) + (" " + texts.tr_key("godot-bidding-advice-mode-hand") if a["hand"] else "")
+		assert(text.contains(texts.tr_key(c[1], c[2])), text)
+		assert(text.contains(texts.tr_key(c[3], {"game": name, "win": int(a["win_percent"]), "single": int(c[0]["single_win_percent"])})), text)
+		assert(text.contains(texts.tr_key("godot-series-advice-chance", {"chance": c[4]})), text)
+		# Words, never decimals or fractions of the first-place chance.
+		assert(not text.contains("0."), text)
+		table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), text)
+		shown.visible = true
+	# The first case stays in the panel for the screenshot.
+	a["series"] = cases[0][0]
+	table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), "\n".join(table._bidding_advice_lines(view)))
+	if OS.has_environment("GODOT_SERIES_SCREENSHOTS"):
+		root.size = Vector2i(1152, 648)
+		root.content_scale_factor = 1.0
+		await scroll_to(shown)
+		# One screenshot per advice page; the series lines follow the headline.
+		var controls: HBoxContainer = table.get_node("%BiddingAdvicePages")
+		for page in range(1, 6):
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_SERIES_SCREENSHOTS").path_join("series-advice-%s-%d.png" % [lang, page])) == OK)
+			if controls.get_node("Next").disabled:
+				break
+			controls.get_node("Next").pressed.emit()
+			await process_frame
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-series-advice.cfg", "user://interaction-series-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 

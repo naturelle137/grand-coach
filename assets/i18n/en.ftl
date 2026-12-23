@@ -1754,6 +1754,25 @@ godot-declaration-advice-other = Instead { $game }: worth { $low } to { $high },
 godot-declaration-advice-other-close = This is close: { $game } is worth { $low } to { $high } and wins { $win } %. The estimate does not separate them reliably.
 godot-declaration-advice-basis = Basis: { $samples } trial distributions of the opposing cards, from your own cards, the bidding and your Skat only.
 godot-declaration-advice-partial = Not every planned trial distribution finished; the figures are less certain.
+godot-series-advice-behind = Series: You trail by { $gap } points, { $games } { $games ->
+    [one] game
+   *[other] games
+  } left.
+godot-series-advice-ahead = Series: You lead by { $gap } points, { $games } { $games ->
+    [one] game
+   *[other] games
+  } left.
+godot-series-advice-level = Series: You are level, { $games } { $games ->
+    [one] game
+   *[other] games
+  } left.
+godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }% of the trial games) but is your best chance of finishing first. The safe game is not enough.
+godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }% of the trial games), and with your standing that is the surest way to stay first.
+godot-series-advice-chance = Your chance of finishing first: { $chance ->
+    [good] good
+    [open] open
+   *[low] low
+  }.
 
 coach-card-unclear = Trick { $trick }: It is unclear whether another card was better than { $chosen }.
 coach-card-better = Trick { $trick }: After { $chosen }, the model prefers { $best }. { $reason }
@@ -1843,3 +1862,44 @@ training-group-Defence = Defence and leads
 training-group-Null = Null
 training-group-Augen = Augen
 training-group-More = More
+
+# Count line of a requested card recommendation (#769)
+coach-count-win = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen. { $need } more are needed for { $target }.
+coach-count-schneider = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen and have won. Schneider starts at { $target }: { $need } more are needed.
+coach-count-save = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen; the game can no longer be won. { $target } Augen protect against Schneider: { $need } more are needed.
+coach-count-free = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen: Schneider is avoided.
+coach-count-done = { $who ->
+    [declarer] You have
+   *[defender] You and your partner have
+} { $own } Augen: the win and Schneider are reached.
+coach-count-out = Still out: { $out } Augen.
+coach-count-out-cards = Still out: { $out } Augen, among them { $cards }.
+coach-count-secures = With { $card } you secure { $after } Augen (trick: { $trick }): { $goal ->
+    [win] the { $target } are reached.
+    [schneider] Schneider ({ $target }) is reached.
+   *[save] Schneider is avoided (from { $target }).
+}
+coach-count-gains = With { $card } you take the trick ({ $trick }) and have { $after } Augen afterwards.
+coach-count-gives = With { $card } the trick goes { $who ->
+    [declarer] to the opponents
+   *[defender] to the declarer
+}; it stays at { $own } Augen.
+coach-count-open = If { $card } takes the trick, you stand at { $if_won } Augen or more, otherwise at { $own }. Someone still plays after you; this is not certain.
+coach-count-open-reach = If { $card } takes the trick, you stand at { $if_won } Augen or more and { $goal ->
+    [win] reach the { $target }.
+    [schneider] reach Schneider ({ $target }).
+   *[save] reach the { $target }, so no Schneider.
+} Whether the trick stays with you is open.
+coach-card-count-card = With { $card } you reach { $target } Augen in many model lines; { $needed } were missing before the trick.

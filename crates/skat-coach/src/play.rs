@@ -13,7 +13,9 @@
 use skat_analysis::play::{self, PlayFacts};
 use skat_core::{Action, Card, CardSet, PlayerView};
 
-pub use skat_analysis::play::{PlayPlan, is_opening_lead, is_requestable};
+pub use skat_analysis::play::{
+    CountEffect, CountFacts, CountGoal, PlayPlan, is_opening_lead, is_requestable,
+};
 
 use crate::{Explanation, Judgement, Status, Verdict};
 
@@ -73,6 +75,35 @@ pub struct PlayRecommendation {
     /// Every card was seen in the analysis (God Mode); the cited cards are
     /// still only the permitted view.
     pub known: bool,
+    /// The count from the fourth trick on (#769): Augen won, still out, the
+    /// threshold that matters and what the card does to it.
+    pub count: Option<CountLine>,
+}
+
+/// The count line of a recommendation: the facts of the permitted view with
+/// the outstanding Asse and Zehnen ordered for citing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct CountLine {
+    /// The viewing seat plays the declarer (counts alone, not with a partner).
+    pub declarer: bool,
+    /// Augen won so far by the own party.
+    pub own: u8,
+    /// Augen still out (not in the own hand, not played, not the own Skat).
+    pub out: u8,
+    /// The threshold that matters now.
+    pub goal: CountGoal,
+    /// The goal's Augen; 0 without a goal.
+    pub target: u8,
+    /// Augen still missing for the goal.
+    pub need: u8,
+    /// Outstanding Asse and Zehnen, highest first.
+    pub high_out: Vec<Card>,
+    /// The cards of the trick including the recommended card (Trumpf first,
+    /// then by suit): the Augen the trick brings.
+    pub trick: Vec<Card>,
+    /// What the card does to the count.
+    pub effect: CountEffect,
 }
 
 /// What the coach answers to a request at a card-play decision.
@@ -190,6 +221,7 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         kept_card,
         top_unseen,
         fork,
+        count,
         ..
     }) = play::facts(view, card)
     else {
@@ -240,5 +272,16 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         top_unseen,
         fork,
         known: explanation.basis.known,
+        count: count.map(|c| CountLine {
+            declarer: c.declarer,
+            own: c.own,
+            out: c.out,
+            goal: c.goal,
+            target: c.target,
+            need: c.need,
+            high_out: ordered(c.high_out),
+            trick: ordered(c.trick),
+            effect: c.effect,
+        }),
     })))
 }

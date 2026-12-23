@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::declare;
 use skat_analysis::hand_plan::{PlanError, evaluate};
 use skat_analysis::{Budget, Cancel};
-use skat_coach::bidding::{BiddingAdvice, advise};
-use skat_coach::declaration::{DeclarationAdvice, advise as advise_declaration};
+use skat_coach::bidding::{BiddingAdvice, advise_in_series};
+use skat_coach::declaration::{DeclarationAdvice, advise_in_series as advise_declaration};
+use skat_coach::series::Standing;
 use skat_core::{Phase, PlayerView};
 
 use crate::coach::{DecisionKey, Unavailable};
@@ -28,10 +29,19 @@ pub struct BiddingAdviceJob {
     view: Box<PlayerView>,
     budget: Budget,
     seed: u64,
+    /// The public series standing of a fixed-length series (#778); `None`
+    /// in a free series and in practice: the single-game advice.
+    standing: Option<Standing>,
 }
 
 impl BiddingAdviceJob {
-    pub(crate) fn new(key: DecisionKey, view: PlayerView, budget: Budget, seed: u64) -> Self {
+    pub(crate) fn new(
+        key: DecisionKey,
+        view: PlayerView,
+        budget: Budget,
+        seed: u64,
+        standing: Option<Standing>,
+    ) -> Self {
         BiddingAdviceJob {
             key,
             view: Box::new(view),
@@ -40,7 +50,14 @@ impl BiddingAdviceJob {
                 ..budget
             },
             seed,
+            standing,
         }
+    }
+
+    /// The public series standing the ranking uses (`None`: single game).
+    #[cfg(test)]
+    pub(crate) fn standing(&self) -> Option<Standing> {
+        self.standing
     }
 
     /// Evaluates the own ten cards. `cancel` stops it; a cancelled result is
@@ -48,14 +65,14 @@ impl BiddingAdviceJob {
     pub fn run(&self, cancel: Option<&Cancel>) -> BiddingAdviceResult {
         let outcome = if self.view.phase == Phase::Ansage {
             match declare(&self.view, self.budget, self.seed, cancel) {
-                Ok(plan) => advise_declaration(&plan, self.view.hand)
+                Ok(plan) => advise_declaration(&plan, self.view.hand, self.standing.as_ref())
                     .map(|a| Advice::Declaration(Box::new(a)))
                     .ok_or(Unavailable::Failed),
                 Err(e) => Err(unavailable(&e)),
             }
         } else {
             match evaluate(&self.view, self.budget, self.seed, cancel) {
-                Ok(plan) => advise(&plan)
+                Ok(plan) => advise_in_series(&plan, self.standing.as_ref())
                     .map(|a| Advice::Bidding(Box::new(a)))
                     .ok_or(Unavailable::Failed),
                 Err(e) => Err(unavailable(&e)),

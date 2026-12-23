@@ -1754,6 +1754,25 @@ godot-declaration-advice-other = Stattdessen { $game }: { $low } bis { $high } w
 godot-declaration-advice-other-close = Das ist knapp: { $game } ist { $low } bis { $high } wert und gewinnt { $win } %. Die Schätzung trennt beide nicht verlässlich.
 godot-declaration-advice-basis = Grundlage: { $samples } Probeverteilungen der Gegnerkarten, nur aus deinen Karten, dem Reizen und deinem Skat.
 godot-declaration-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
+godot-series-advice-behind = Serie: Du liegst { $gap } Punkte zurück, noch { $games } { $games ->
+    [one] Spiel
+   *[other] Spiele
+  }.
+godot-series-advice-ahead = Serie: Du führst mit { $gap } Punkten, noch { $games } { $games ->
+    [one] Spiel
+   *[other] Spiele
+  }.
+godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games ->
+    [one] Spiel
+   *[other] Spiele
+  }.
+godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
+godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
+    [good] gut
+    [open] offen
+   *[low] gering
+  }.
 
 coach-card-unclear = Stich { $trick }: Bei { $chosen } ist nicht klar, ob eine andere Karte besser war.
 coach-card-better = Stich { $trick }: Nach { $chosen } wäre { $best } im Modell besser. { $reason }
@@ -1843,3 +1862,44 @@ training-group-Defence = Verteidigung und Ausspiel
 training-group-Null = Null
 training-group-Augen = Augen
 training-group-More = Weitere
+
+# Count line of a requested card recommendation (#769)
+coach-count-win = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen. Für { $target } fehlen { $need }.
+coach-count-schneider = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen und damit gewonnen. Schneider gibt es ab { $target }: es fehlen { $need }.
+coach-count-save = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen; das Spiel ist nicht mehr zu gewinnen. Vor Schneider schützen { $target } Augen: es fehlen { $need }.
+coach-count-free = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen: Schneider ist abgewendet.
+coach-count-done = { $who ->
+    [declarer] Du hast
+   *[defender] Du und dein Partner habt
+} { $own } Augen: Sieg und Schneider sind erreicht.
+coach-count-out = Noch draußen: { $out } Augen.
+coach-count-out-cards = Noch draußen: { $out } Augen, darunter { $cards }.
+coach-count-secures = Mit { $card } sicherst du { $after } Augen (Stich: { $trick }): { $goal ->
+    [win] die { $target } sind erreicht.
+    [schneider] Schneider ({ $target }) ist erreicht.
+   *[save] der Schneider ist abgewendet (ab { $target }).
+}
+coach-count-gains = Mit { $card } holst du den Stich ({ $trick }) und hast danach { $after } Augen.
+coach-count-gives = Mit { $card } geht der Stich { $who ->
+    [declarer] an die Gegner
+   *[defender] an den Alleinspieler
+}; es bleibt bei { $own } Augen.
+coach-count-open = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen, sonst bei { $own }. Es spielt noch jemand nach dir; sicher ist das nicht.
+coach-count-open-reach = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen und hast { $goal ->
+    [win] die { $target }.
+    [schneider] Schneider ({ $target }).
+   *[save] die { $target }, also keinen Schneider.
+} Ob der Stich dir bleibt, ist offen.
+coach-card-count-card = Mit { $card } erreichst du in vielen Modellverläufen { $target } Augen; vor dem Stich fehlten { $needed }.

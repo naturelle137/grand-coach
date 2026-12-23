@@ -9,7 +9,10 @@
 //! hands are sampled, never known, so the advice names no hidden card.
 
 use skat_analysis::hand_plan::{HandPlan, PlanStatus};
+use skat_analysis::series_odds::{self, Chance};
 use skat_core::{CardSet, GameType, Seat, Spitzen, Suit};
+
+use crate::series::{SeriesAdvice, Standing, reason as series_reason};
 
 pub use skat_analysis::hand_plan::{CLOSE_MARGIN, LIMIT_SHARE, WEAK_WIN_CHANCE};
 
@@ -77,18 +80,66 @@ pub struct BiddingAdvice {
     pub partial: bool,
     /// Distributions the figures rest on.
     pub samples: u32,
+    /// Set when the series standing changes the advice (#778): the advised
+    /// option is the one with the best chance of finishing first, not the best
+    /// single game. `None` in a free series, in practice and when the single
+    /// game's best option is also the best for first place.
+    pub series: Option<SeriesAdvice>,
 }
 
 fn percent(chance: f64) -> u8 {
     (chance * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
-/// The advice for `plan`; `None` if no distribution finished.
+/// The advice for `plan` as a single game; `None` if no distribution finished.
 pub fn advise(plan: &HandPlan) -> Option<BiddingAdvice> {
-    let rec = plan.recommendation()?;
-    let candidate = plan.candidate(rec.game)?;
+    advise_in_series(plan, None)
+}
+
+/// The advice for `plan` in a fixed-length series: the options are ranked by
+/// the probability of finishing first (`docs/series-objective.md`) and the
+/// result differs from [`advise`] exactly where that ranking differs.
+/// `None` for `standing` is the single-game advice.
+pub fn advise_in_series(plan: &HandPlan, standing: Option<&Standing>) -> Option<BiddingAdvice> {
+    let single = plan.recommendation()?;
+    let Some(standing) = standing else {
+        return Some(build(plan, &single, None));
+    };
+    let ranked = plan.ranked();
+    let options: Vec<&[skat_analysis::series_odds::Change]> = ranked
+        .iter()
+        .map(|(game, m)| plan.candidate(*game).map_or(&[][..], |c| c.changes(m.hand)))
+        .collect();
+    let (index, chances) = series_odds::pick(standing, &options, 0);
+    if index == 0 {
+        return Some(build(plan, &single, None));
+    }
+    let rec = plan.recommendation_at(index)?;
+    let series = SeriesAdvice {
+        gap: standing.gap(),
+        games_left: standing.after + 1,
+        chance: Chance::of(chances[index]),
+        reason: series_reason(
+            standing.gap(),
+            percent(rec.estimate.win_chance),
+            percent(single.estimate.win_chance),
+        ),
+        single_win_percent: percent(single.estimate.win_chance),
+    };
+    Some(build(plan, &rec, Some(series)))
+}
+
+fn build(
+    plan: &HandPlan,
+    rec: &skat_analysis::hand_plan::Recommendation,
+    series: Option<SeriesAdvice>,
+) -> BiddingAdvice {
+    let rec = *rec;
+    let candidate = plan
+        .candidate(rec.game)
+        .expect("a recommendation names an evaluated candidate");
     let reason = reason(candidate.losers, &rec);
-    Some(BiddingAdvice {
+    BiddingAdvice {
         seat: plan.seat,
         game: rec.game,
         hand: rec.hand,
@@ -112,7 +163,8 @@ pub fn advise(plan: &HandPlan) -> Option<BiddingAdvice> {
         counting_differs: plan.rule_disagrees(&rec),
         partial: plan.status == PlanStatus::Partial,
         samples: rec.estimate.samples,
-    })
+        series,
+    }
 }
 
 fn reason(losers: CardSet, rec: &skat_analysis::hand_plan::Recommendation) -> HandReason {

@@ -79,6 +79,20 @@ on the same cards. `cargo run --release -p skat-coach --example declaration_agre
 prints the agreement with a 4x larger reference run and with plain counting;
 disagreements are listed ([report](pr-artifacts/agent-10059/declaration-agreement.md)).
 
+### Series standing in the advice (#778)
+
+In a fixed-length series both advices rank their options by the probability of
+finishing first ([series objective](series-objective.md#series-aware-bidding-and-declaration-advice-778)),
+not only by the single game's expected points. Where that changes the advice
+(`skat_coach::bidding::advise_in_series`, `skat_coach::declaration::advise_in_series`
+return a `series` entry), the text names the gap to first place or the lead, the
+games left, one reason sentence (the advised option wins less often but is the
+better bet for first place, or wins more often and keeps the lead) and the
+first-place chance in words (gut / offen / gering), never as a number. Free
+series, practice attempts and positions where both rankings agree give the
+unchanged single-game advice. Tests: `crates/skat-coach/tests/series_advice.rs`,
+`cargo test -p skat-app series`.
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same
@@ -437,6 +451,27 @@ The coach level must not be off. Null is not covered.
   wins. If none applies, name a legal card retained for later as a concrete
   trade-off, without claiming that it will win a trick. No tactical mechanism
   beyond these definitions is claimed.
+- **Count line (#769):** from the fourth trick on (three completed tricks)
+  every recommendation adds `PlayRecommendation::count`
+  (`skat_analysis::play::CountFacts`), read off the permitted view only:
+  the Augen the own party has won (declarer alone, defenders together; the
+  declarer's known Skat counts, an unknown Hand-game Skat does not), the
+  Augen still out (neither in the own hand, played nor the own Skat; an
+  unknown Skat is among them) and the up to three highest outstanding Asse
+  and Zehnen. The threshold that matters now is 61 (declarer) or 60
+  (defenders), then Schneider at 90; a party that can no longer win counts
+  towards 31 (out of Schneider), then "Schneider-frei". The card's effect is
+  exact, not sampled: as last player the card either takes the trick for the
+  own party (`Secures` when the trick brings the count over the threshold,
+  with the trick's cards; else `Gains`) or gives it away (`Gives`);
+  otherwise `Open` states only the minimum if the trick is won and that
+  someone still plays after the card. No bot level; "Du" throughout.
+  Evidence: `skat-coach` `tests/play_count.rs` (20 seeded positions, both
+  roles, Farbspiel, Grand, Ouvert, recomputed from the view),
+  `godot/tests/interaction.gd` (`count_lines_flow`).
+- **Post-game `count-points`:** the debrief item names the missed threshold
+  (61 or 60, 90) and the better card ("Mit X erreichst du in vielen
+  Modellverläufen N Augen; vor dem Stich fehlten M"); defenders count to 60.
 - **Honesty:** the text calls the result an estimate over possible deals;
   equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
   and an unranked suggestion is explicitly uncertain. The panel shows one block;

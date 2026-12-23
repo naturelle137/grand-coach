@@ -3498,6 +3498,10 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key("godot-bidding-advice-title"))
 	lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
 		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
+	var game_name := _game_name(a["game"])
+	if a["hand"]:
+		game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
+	lines.append_array(_series_advice_lines(a["series"], game_name, int(a["win_percent"])))
 	if is_null:
 		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
 	else:
@@ -3549,6 +3553,7 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	var game = announcement["game"]
 	var is_null: bool = str(game) == "Null"
 	lines.append(texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
+	lines.append_array(_series_advice_lines(a["series"], _announcement_name(announcement, a["hand"]), int(a["win_percent"])))
 	var reason = a["reason"]
 	if reason is String:
 		lines.append(texts.tr_key("godot-declaration-advice-reason-null-safe"))
@@ -3593,6 +3598,26 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-declaration-advice-partial"))
+	return lines
+
+# Series standing behind advice that differs from the single game (#778): the
+# gap to first place, the games left, one reason and the chance in words. Null
+# (free series, practice, or no difference) adds nothing.
+func _series_advice_lines(series: Variant, game: String, win: int) -> Array[String]:
+	var lines: Array[String] = []
+	if series == null:
+		return lines
+	var gap = series["gap"]
+	var games := int(series["games_left"])
+	if gap is Dictionary and gap.has("Behind"):
+		lines.append(texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": games}))
+	elif gap is Dictionary:
+		lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games}))
+	else:
+		lines.append(texts.tr_key("godot-series-advice-level", {"games": games}))
+	lines.append(texts.tr_key("godot-series-advice-" + str(series["reason"]).to_lower(),
+		{"game": game, "win": win, "single": int(series["single_win_percent"])}))
+	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
 	return lines
 
 func _declaration_value_line(low: Variant, high: Variant, bid: Variant) -> String:
@@ -3654,6 +3679,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 	var card := _card(int(r["card"]))
 	var leading: bool = view["current_trick"].is_empty()
 	lines.append(texts.tr_key("coach-lead-title" if leading else "coach-play-title", {"card": card}))
+	if r.get("count") != null:
+		lines.append_array(_count_lines(r["count"], card))
 	var plan = r["plan"]
 	var table = _card(int(r["table_card"])) if r.get("table_card") != null else ""
 	var suit_of := _suit_name(int(r["card"]) / 8)
@@ -3711,6 +3738,38 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-play-unranked"))
 	if r["known"]:
 		lines.append(texts.tr_key("coach-lead-known"))
+	return lines
+
+# Count line of a requested card recommendation (#769): Augen won, the
+# threshold that matters, Augen still out and what the card does to the count.
+const COUNT_GOAL_KEYS := {"Win": "win", "Schneider": "schneider", "SaveSchneider": "save",
+	"SchneiderFree": "free", "Done": "done"}
+func _count_lines(c: Dictionary, card: String) -> Array[String]:
+	var who := "declarer" if c["declarer"] else "defender"
+	var goal := str(c["goal"])
+	var key: String = COUNT_GOAL_KEYS[goal]
+	var lines: Array[String] = []
+	var count_line: String = texts.tr_key("coach-count-" + key, {"who": who, "own": int(c["own"]),
+		"target": int(c["target"]), "need": int(c["need"])})
+	var out := {"out": int(c["out"]), "cards": _card_list(c["high_out"])}
+	count_line += " " + texts.tr_key("coach-count-out-cards" if not c["high_out"].is_empty() else "coach-count-out", out)
+	lines.append(count_line)
+	var effect = c["effect"]
+	var params := {"card": card, "who": who, "own": int(c["own"]), "target": int(c["target"]),
+		"goal": key, "trick": _card_list(c["trick"])}
+	if effect is String:
+		lines.append(texts.tr_key("coach-count-gives", params))
+	elif effect.has("Secures"):
+		params["after"] = int(effect["Secures"]["after"])
+		lines.append(texts.tr_key("coach-count-secures", params))
+	elif effect.has("Gains"):
+		params["after"] = int(effect["Gains"]["after"])
+		lines.append(texts.tr_key("coach-count-gains", params))
+	else:
+		var if_won := int(effect["Open"]["if_won"])
+		params["if_won"] = if_won
+		var reaches: bool = int(c["target"]) > 0 and if_won >= int(c["target"]) and int(c["own"]) < int(c["target"])
+		lines.append(texts.tr_key("coach-count-open-reach" if reaches else "coach-count-open", params))
 	return lines
 
 # Requested Kontra and Re advice (#754): the call, the own cards that decide it,
@@ -4054,7 +4113,7 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 			lines.append_array(_discard_advice_lines({"best": item["discard"], "alternative": null, "samples": 0}).slice(0, 2))
 			continue
 		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
-			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"])}))
+			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"], _card(int(item["better"])))}))
 	return lines
 
 # A clear bidding, Hand or declaration gap (#760): the chosen and the better
@@ -4090,7 +4149,7 @@ func _post_game_trick(item: Dictionary) -> int:
 	return int(item["context"]["tricks"].size()) + 1
 
 # Format supported model patterns for both review and requested advice.
-func _card_reason(reason: Variant) -> String:
+func _card_reason(reason: Variant, better: String = "") -> String:
 	var detail := texts.tr_key("coach-card-reason-unknown")
 	if reason is String:
 		var keys := {"DrawTrump": "coach-card-draw", "SaveTrump": "coach-card-save-trump",
@@ -4112,7 +4171,8 @@ func _card_reason(reason: Variant) -> String:
 			detail = texts.tr_key("coach-card-lead-into", {"card": _card(int(reason["LeadInto"]["card"])),
 				"ass": _card(int(reason["LeadInto"]["ass"])), "ten": _card(int(reason["LeadInto"]["ten"]))})
 		elif reason.has("CountPoints"):
-			detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
+			detail = texts.tr_key("coach-card-count" if better == "" else "coach-card-count-card",
+				{"card": better, "target": int(reason["CountPoints"]["target"]),
 				"needed": int(reason["CountPoints"]["needed"])})
 		elif reason.has("NullKeepGuard"):
 			detail = texts.tr_key("coach-card-null-guard", {"guard": _card(int(reason["NullKeepGuard"]["guard"])),
