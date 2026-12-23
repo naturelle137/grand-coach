@@ -79,6 +79,29 @@ on the same cards. `cargo run --release -p skat-coach --example declaration_agre
 prints the agreement with a 4x larger reference run and with plain counting;
 disagreements are listed ([report](pr-artifacts/agent-10059/declaration-agreement.md)).
 
+### Series standing in the advice (#778)
+
+In a fixed-length series both advices rank their options by the probability of
+finishing first ([series objective](series-objective.md#series-aware-bidding-and-declaration-advice-778)),
+not only by the single game's expected points. Where that changes the advice
+(`skat_coach::bidding::advise_in_series`, `skat_coach::declaration::advise_in_series`
+return a `series` entry), the text names the gap to first place or the lead, the
+games left, one reason sentence (the advised option wins less often but is the
+better bet for first place, or wins more often and keeps the lead) and the
+first-place chance in words (gut / offen / gering), never as a number. Free
+series, practice attempts and positions where both rankings agree give the
+unchanged single-game advice. Tests: `crates/skat-coach/tests/series_advice.rs`,
+`cargo test -p skat-app series`.
+
+## Card-play theme drills (#776)
+
+The training offers five themes (draw Trumpf or not, Schmieren, lead through
+the declarer, bare ten / holding the stopper, counting to 61 and 90). Each
+position asks for a card and the feedback uses the card debrief's detectors
+(below) for the better card, the deciding cards and one reason; it is the same
+analysis, not a second evaluator. See the
+[theme drills](practice-catalogue.md#card-play-theme-drills-776).
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same

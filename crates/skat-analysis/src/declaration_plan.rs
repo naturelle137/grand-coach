@@ -23,9 +23,10 @@ use crate::evidence;
 use crate::hand_plan::{CLOSE_MARGIN, PlanError, PlanStatus};
 use crate::preplay::Range;
 use crate::sampling::{Diagnostic, HiddenCards, World};
+use crate::series_odds::Change;
 
 /// One legal announcement over the sampled distributions.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeclarationOption {
     /// The announcement.
@@ -45,6 +46,8 @@ pub struct DeclarationOption {
     pub std_error: f64,
     /// Distributions it rests on.
     pub samples: u32,
+    /// The sampled outcomes by seat, for the series-aware ranking (#778).
+    pub changes: Vec<Change>,
 }
 
 /// The evaluation of the declarer's cards at the Ansage.
@@ -184,6 +187,13 @@ pub fn declare(
             let mean = |f: &dyn Fn(&skat_core::GameResult) -> f64| {
                 rows.iter().map(|(w, r)| w * f(r)).sum::<f64>() / total
             };
+            let changes = rows
+                .iter()
+                .map(|&(weight, ref r)| Change {
+                    weight,
+                    points: r.seeger_fabian(),
+                })
+                .collect();
             let score = mean(&|r| f64::from(r.seeger_fabian()[seat.index()]));
             let variance = mean(&|r| (f64::from(r.seeger_fabian()[seat.index()]) - score).powi(2));
             let squares: f64 = rows.iter().map(|r| r.0 * r.0).sum();
@@ -202,6 +212,7 @@ pub fn declare(
                 expected_score: score,
                 std_error: (variance / ess).sqrt(),
                 samples: rows.len() as u32,
+                changes,
             }
         })
         .collect();

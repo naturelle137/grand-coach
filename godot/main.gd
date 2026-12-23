@@ -47,6 +47,7 @@ var replay_total := 0
 var recording_save := false
 var training_active := false
 var mistakes_active := false  # the shown drill is the own-mistake drill (#743)
+var themes_active := false  # the shown drill is a card-play theme drill (#776)
 var focus_active := false
 # Reserved learner validation (#54), a deliberate catalogue session.
 var validation_chooser := false
@@ -54,6 +55,8 @@ var validation_active := false  # the shown focus task belongs to a validation
 var validation_open := false  # ... and is not settled yet
 var validation_failed := false
 var validation_attempt: Variant = null
+# Lines per page of the advice labels (main.tscn) and of the note beside them.
+const ADVICE_PAGE_LINES := 3
 const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
@@ -213,7 +216,7 @@ func _ready() -> void:
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
-	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
+	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages], [%CoachNote, %CoachNotePages]]:
 		var label: Label = pair[0]
 		var controls: HBoxContainer = pair[1]
 		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
@@ -298,6 +301,7 @@ func _ready() -> void:
 	for entry in JSON.parse_string(app.focus_families()):
 		FOCUS_FAMILIES[entry["family"]] = entry["text"]
 	_build_catalogue()
+	_build_themes()
 	for window in [$ConfirmRestart, $History, $RecordingFile, $RecordingConsent, $RecordingError, $Replay, $Comparison, $TrainingWindow]:
 		window.about_to_popup.connect(_remember_focus.bind(window))
 		window.visibility_changed.connect(_restore_focus.bind(window))
@@ -324,6 +328,7 @@ func _ready() -> void:
 func _training_open() -> void:
 	focus_active = false
 	mistakes_active = false
+	themes_active = false
 	validation_active = false
 	validation_open = false
 	validation_failed = false
@@ -337,6 +342,7 @@ func _training_choose() -> void:
 	app.stop_training()
 	focus_active = false
 	mistakes_active = false
+	themes_active = false
 	validation_chooser = false
 	validation_active = false
 	validation_open = false
@@ -353,6 +359,7 @@ func _training_close() -> void:
 	validation_chooser = false
 	training_active = false
 	mistakes_active = false
+	themes_active = false
 	app.stop_training()
 	$TrainingWindow.hide()
 	$TrainingWindow.exclusive = false  # a hidden exclusive window still blocks the replay's popup
@@ -375,6 +382,7 @@ func _training_error(result: String) -> bool:
 func _training_start(topic: String) -> void:
 	focus_active = false
 	mistakes_active = false
+	themes_active = false
 	if not _training_error(app.start_training(JSON.stringify(topic), JSON.stringify("AnswerBeforeReveal"))):
 		_training_show()
 
@@ -423,11 +431,15 @@ func _training_show() -> void:
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
 	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
 	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
-	var choosing := not focus_active and not mistakes_active and app.training_view() == ""
+	var choosing := not focus_active and not mistakes_active and not themes_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
-	window.get_node("Content/Topics").visible = choosing and not validating and not failed
-	window.get_node("Content/Families").visible = choosing and not validating and not failed
+	# The counting and mechanism quizzes of the guided-dialogue era are for
+	# developers only (#776); the learner sees the card-play themes.
+	window.get_node("Content/Themes").visible = choosing and not validating and not failed
+	window.get_node("Content/Topics").visible = developer and choosing and not validating and not failed
+	window.get_node("Content/Families").visible = developer and choosing and not validating and not failed
+	_themes_texts()
 	# Research tooling is reachable only with the developer option (#734).
 	window.get_node("Content/ValidationEntry").visible = developer and choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
@@ -460,7 +472,11 @@ func _training_show() -> void:
 		_family_button(family).text = texts.tr_key(FOCUS_FAMILIES[family])
 	for fold in window.get_node("Content/Families").get_children():
 		fold.title = texts.tr_key("training-group-" + str(fold.name).substr(5))
-	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active
+	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active or themes_active
+	if themes_active:
+		controls.visible = false
+		_themes_show()
+		return
 	if mistakes_active:
 		controls.visible = false
 		_mistakes_show()
@@ -536,6 +552,178 @@ func _training_show() -> void:
 		shown.append_array(view["own_skat"])
 	shown.append_array(_played_cards(view["current_trick"]))
 	_faces(window.get_node("Content/Scroll"), "Faces", shown)
+
+# Card-play theme drills (#776): a strong player's themes, each a short drill of
+# real card decisions with the coach's answer.
+const CARD_THEMES := [["draw-trumpf", "theme-draw-trumpf"], ["schmieren", "theme-schmieren"],
+	["play-through", "theme-play-through"], ["guard-ten", "theme-guard-ten"], ["count-points", "theme-count-points"]]
+
+func _build_themes() -> void:
+	var fold := FoldableContainer.new()
+	fold.name = "Cards"
+	var flow := HFlowContainer.new()
+	for theme in CARD_THEMES:
+		var button := Button.new()
+		button.name = "Theme_" + str(theme[0])
+		button.pressed.connect(_themes_start.bind(theme[0]))
+		flow.add_child(button)
+	fold.add_child(flow)
+	$TrainingWindow/Content/Themes.add_child(fold)
+
+func _themes_texts() -> void:
+	var fold: FoldableContainer = $TrainingWindow/Content/Themes/Cards
+	fold.title = texts.tr_key("theme-group-cards")
+	for theme in CARD_THEMES:
+		fold.find_child("Theme_" + str(theme[0]), true, false).text = texts.tr_key(theme[1])
+
+func _themes_start(theme: String) -> void:
+	var error: String = app.start_theme(theme)
+	if error != "":
+		$TrainingWindow/Content/Error.text = texts.tr_key("theme-none")
+		return
+	$TrainingWindow/Content/Error.text = ""
+	themes_active = true
+	mistakes_active = false
+	focus_active = false
+	_training_show()
+
+func _themes_command(command: Variant) -> void:
+	_training_error(app.theme_command(JSON.stringify(command)))
+	_training_show()
+
+func _themes_show() -> void:
+	var view: Dictionary = JSON.parse_string(app.theme_view())
+	var pos: Dictionary = view["position"]
+	var feedback = view["feedback"]
+	var settled: bool = feedback != null
+	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(int(pos["hand"])))
+	var extra := $TrainingWindow/Content/FocusControls
+	for child in extra.get_children():
+		extra.remove_child(child)
+		child.queue_free()
+	if not settled:
+		for card in view["legal"]:
+			var button := Button.new()
+			button.name = "Card%d" % int(card)
+			button.text = _card(int(card))
+			button.pressed.connect(_themes_command.bind({"Answer": int(card)}))
+			extra.add_child(button)
+		var skip := Button.new()
+		skip.name = "Skip"
+		skip.text = texts.tr_key("quiz-skip")
+		skip.pressed.connect(_themes_command.bind("Skip"))
+		extra.add_child(skip)
+	else:
+		var next := Button.new()
+		next.name = "Next"
+		next.text = texts.tr_key("training-next")
+		next.pressed.connect(_themes_command.bind("Next"))
+		extra.add_child(next)
+	var seat := _seat_name(pos["seat"])
+	var declarer := _seat_name(pos["declarer"])
+	var contract: Dictionary = pos["contract"]
+	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
+	var theme_name := ""
+	for theme in CARD_THEMES:
+		if str(view["theme"]) == _theme_wire(theme[0]):
+			theme_name = texts.tr_key(theme[1])
+	var lines: Array[String] = [texts.tr_key("theme-banner", {"theme": theme_name, "number": int(view["number"]), "count": int(view["count"])})]
+	if view["own"]:
+		lines.append(texts.tr_key("theme-own"))
+	lines.append(texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}))
+	lines.append(texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}))
+	for trick in pos["tricks"]:
+		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
+		lines.append(_card_list(trick["cards"]))
+	var current: Dictionary = pos["current_trick"]
+	var played: Array = current["cards"].filter(func(card): return card != null)
+	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
+	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
+	if pos["own_skat"] == null:
+		lines.append(texts.tr_key("training-skat-unknown"))
+	else:
+		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
+	var tail := lines.slice(1)
+	lines = [lines[0]]
+	if not settled:
+		lines.append(texts.tr_key("theme-question"))
+	else:
+		lines.append(texts.tr_key("training-result"))
+		var better := _card(int(feedback["better"]))
+		if feedback["given"] == null:
+			lines.append(texts.tr_key("theme-skipped", {"better": better}))
+		elif feedback["correct"]:
+			lines.append(texts.tr_key("theme-correct", {"better": better}))
+		elif feedback["close"]:
+			lines.append(texts.tr_key("theme-close", {"given": _card(int(feedback["given"])), "better": better}))
+		else:
+			lines.append(texts.tr_key("theme-other", {"given": _card(int(feedback["given"])), "better": better}))
+		lines.append(texts.tr_key("theme-deciding", {"cards": _card_list(feedback["deciding"])}))
+		lines.append(_theme_reason(feedback["reason"]))
+		if feedback["played"] != null:
+			lines.append(texts.tr_key("theme-played", {"card": _card(int(feedback["played"]))}))
+	lines.append_array(tail)
+	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+
+func _theme_wire(id: String) -> String:
+	return {"draw-trumpf": "DrawTrumpf", "schmieren": "Schmieren", "play-through": "PlayThrough",
+		"guard-ten": "GuardTen", "count-points": "CountPoints"}[id]
+
+# One plain sentence for the reason of a drill position (same detectors as the
+# debrief, no research wording).
+func _theme_reason(reason: Variant) -> String:
+	if reason is String:
+		return texts.tr_key({"DrawTrump": "theme-reason-draw", "SaveTrump": "theme-reason-save-trump",
+			"FeedPartner": "theme-reason-feed"}.get(reason, "coach-card-reason-unknown"))
+	if reason.has("GuardTen"):
+		return texts.tr_key("theme-reason-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
+	if reason.has("LeadThrough"):
+		return texts.tr_key("theme-reason-through", {"card": _card(int(reason["LeadThrough"]["card"])), "top": _card(int(reason["LeadThrough"]["top"]))})
+	if reason.has("ShortWay"):
+		return texts.tr_key("theme-reason-short-way", {"card": _card(int(reason["ShortWay"]["card"])), "top": _card(int(reason["ShortWay"]["top"]))})
+	if reason.has("SaveAce"):
+		return texts.tr_key("theme-reason-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+	if reason.has("CountPoints"):
+		return texts.tr_key("theme-reason-count", {"target": int(reason["CountPoints"]["target"]), "needed": int(reason["CountPoints"]["needed"])})
+	return texts.tr_key("coach-card-reason-unknown")
+
+# The learning page lists each card-play theme with how many of the learner's
+# recent answers matched the coach's card, and a button to practise it again.
+func _theme_rows() -> void:
+	var box: VBoxContainer = $History/Body/Themes
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	var title := Label.new()
+	title.text = texts.tr_key("theme-group-cards")
+	box.add_child(title)
+	var recent: Array = JSON.parse_string(app.theme_recent())
+	for row in recent:
+		var line := HBoxContainer.new()
+		var label := Label.new()
+		label.name = "Theme_" + str(row["theme"])
+		var theme_name := ""
+		for theme in CARD_THEMES:
+			if str(row["theme"]) == _theme_wire(theme[0]):
+				theme_name = texts.tr_key(theme[1])
+				label.name = "Theme_" + str(theme[0])
+				var again := Button.new()
+				again.name = "Again_" + str(theme[0])
+				again.text = texts.tr_key("theme-again")
+				again.pressed.connect(_themes_again.bind(theme[0]))
+				line.add_child(label)
+				line.add_child(again)
+		if int(row["answered"]) == 0:
+			label.text = texts.tr_key("theme-recent-none", {"theme": theme_name})
+		else:
+			label.text = texts.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(line)
+
+func _themes_again(theme: String) -> void:
+	$History.hide()
+	_training_open()
+	_themes_start(theme)
 
 # "Meine Fehler" (#743): positions of the learner's own weaker card plays,
 # replayed from the exact stored permitted view.
@@ -617,6 +805,7 @@ func _mistakes_show() -> void:
 
 func _focus_start(family: String) -> void:
 	mistakes_active = false
+	themes_active = false
 	if not _training_error(app.start_focus(JSON.stringify(family))):
 		focus_active = true
 		_training_show()
@@ -1447,12 +1636,17 @@ func _history() -> void:
 		var kind_steps: Dictionary = summary[key[0]]
 		if kind_steps["responses"] > 0:
 			lines.append(texts.tr_key(key[1], {"responses": int(kind_steps["responses"]), "chosen": int(kind_steps["chosen"]), "matching": int(kind_steps["matching"]), "unaided": int(kind_steps["unaided_chosen"]), "unaided_matching": int(kind_steps["unaided_matching"]), "skipped": int(kind_steps["skipped"])}))
+	# The counting-era table only shows once it has something to count (or for
+	# developers): a learner who never used the quizzes sees the card-play themes.
+	var legacy: bool = developer or summary["full"] or int(totals["opportunities"]) > 0 or lines.size() > 3
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))
 	$History.title = texts.tr_key("learning-title")
-	$History/Scroll/Summary.text = "\n".join(lines)
-	$History.popup_centered(Vector2i(1000, 500))
+	_theme_rows()
+	$History/Body/Scroll.visible = legacy
+	$History/Body/Scroll/Summary.text = "\n".join(lines)
+	$History.popup_centered(Vector2i(1000, 640))
 
 func _recording_consent() -> void:
 	$RecordingConsent.dialog_text = texts.tr_key("record-export-warning")
@@ -3643,8 +3837,11 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	%CoachNote.text = "\n".join(note_lines)
+	# Beside requested bidding or declaration advice the note pages like the
+	# advice, so the column needs no scroll bar (#734); otherwise it stays whole.
+	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else -1
 	%CoachNote.visible = not note_lines.is_empty()
+	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])
 
 # Keep every line of requested advice available without making the table
@@ -3658,11 +3855,15 @@ func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> v
 func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
 	var count := label.get_line_count()
 	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
-	controls.visible = label.visible and count > label.max_lines_visible
 	var previous: Button = controls.get_node("Previous")
 	var next: Button = controls.get_node("Next")
 	previous.text = texts.tr_key("coach-page-previous")
 	next.text = texts.tr_key("coach-page-next")
+	if label.max_lines_visible <= 0:
+		label.lines_skipped = 0
+		controls.visible = false
+		return
+	controls.visible = label.visible and count > label.max_lines_visible
 	previous.disabled = label.lines_skipped == 0
 	next.disabled = label.lines_skipped + label.max_lines_visible >= count
 
@@ -3693,6 +3894,10 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key("godot-bidding-advice-title"))
 	lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
 		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
+	var game_name := _game_name(a["game"])
+	if a["hand"]:
+		game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
+	lines.append_array(_series_advice_lines(a["series"], game_name, int(a["win_percent"])))
 	if is_null:
 		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
 	else:
@@ -3744,6 +3949,7 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	var game = announcement["game"]
 	var is_null: bool = str(game) == "Null"
 	lines.append(texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
+	lines.append_array(_series_advice_lines(a["series"], _announcement_name(announcement, a["hand"]), int(a["win_percent"])))
 	var reason = a["reason"]
 	if reason is String:
 		lines.append(texts.tr_key("godot-declaration-advice-reason-null-safe"))
@@ -3785,9 +3991,28 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 		lines.append(texts.tr_key("godot-declaration-advice-other-close" if other["close"] else "godot-declaration-advice-other",
 			{"game": _announcement_name(other["announcement"], a["hand"]), "low": int(other["value_low"]),
 			"high": int(other["value_high"]), "win": int(other["win_percent"])}))
-	lines.append(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-declaration-advice-partial"))
+	return lines
+
+# Series standing behind advice that differs from the single game (#778): the
+# gap to first place, the games left, one reason and the chance in words. Null
+# (free series, practice, or no difference) adds nothing.
+func _series_advice_lines(series: Variant, game: String, win: int) -> Array[String]:
+	var lines: Array[String] = []
+	if series == null:
+		return lines
+	var gap = series["gap"]
+	var games := int(series["games_left"])
+	if gap is Dictionary and gap.has("Behind"):
+		lines.append(texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": games}))
+	elif gap is Dictionary:
+		lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games}))
+	else:
+		lines.append(texts.tr_key("godot-series-advice-level", {"games": games}))
+	lines.append(texts.tr_key("godot-series-advice-" + str(series["reason"]).to_lower(),
+		{"game": game, "win": win, "single": int(series["single_win_percent"])}))
+	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
 	return lines
 
 func _declaration_value_line(low: Variant, high: Variant, bid: Variant) -> String:

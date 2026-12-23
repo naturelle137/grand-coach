@@ -22,10 +22,12 @@ mod focus;
 mod fresh;
 mod mistakes;
 mod observation;
+mod themes;
 pub use focus::*;
 pub use fresh::*;
 pub use mistakes::*;
 pub use observation::*;
+pub use themes::*;
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::Knowledge;

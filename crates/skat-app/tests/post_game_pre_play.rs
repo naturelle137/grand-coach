@@ -144,7 +144,7 @@ fn a_wrong_game_at_the_ansage_is_listed_with_the_better_game() {
         let Ok(plan) = declare(job.permitted_view(), ORACLE, 7, None) else {
             continue;
         };
-        let best = *plan.best().unwrap();
+        let best = plan.best().unwrap().clone();
         let Some(worst) = plan.options.iter().rev().find(|o| {
             o.announcement.game != best.announcement.game
                 && best.expected_score - o.expected_score

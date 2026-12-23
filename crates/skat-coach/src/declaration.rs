@@ -10,7 +10,10 @@
 
 use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan};
 use skat_analysis::hand_plan::{PlanStatus, WEAK_WIN_CHANCE, standing_and_losers};
+use skat_analysis::series_odds::{self, Chance, Change};
 use skat_core::{Announcement, Card, CardSet, GameType, Rank, Seat, Spitzen};
+
+use crate::series::{SeriesAdvice, Standing, reason as series_reason};
 
 pub use skat_analysis::hand_plan::CLOSE_MARGIN;
 
@@ -98,16 +101,62 @@ pub struct DeclarationAdvice {
     pub partial: bool,
     /// Distributions the figures rest on.
     pub samples: u32,
+    /// Set when the series standing changes the advice (#778): the advised
+    /// announcement has the best chance of finishing first, not the best
+    /// expected points. `None` in a free series, in practice and when both
+    /// agree.
+    pub series: Option<SeriesAdvice>,
 }
 
 fn percent(chance: f64) -> u8 {
     (chance * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
-/// The advice for `plan` on the declarer's `hand` (the ten cards played);
-/// `None` if no distribution finished.
+/// The advice for `plan` on the declarer's `hand` (the ten cards played) as a
+/// single game; `None` if no distribution finished.
 pub fn advise(plan: &DeclarationPlan, hand: CardSet) -> Option<DeclarationAdvice> {
-    let best = *plan.best()?;
+    advise_in_series(plan, hand, None)
+}
+
+/// The advice in a fixed-length series: the announcements are ranked by the
+/// probability of finishing first (`docs/series-objective.md`) and the result
+/// differs from [`advise`] exactly where that ranking differs. `None` for
+/// `standing` is the single-game advice.
+pub fn advise_in_series(
+    plan: &DeclarationPlan,
+    hand: CardSet,
+    standing: Option<&Standing>,
+) -> Option<DeclarationAdvice> {
+    let single = plan.best()?;
+    let Some(standing) = standing else {
+        return Some(build(plan, hand, single, None));
+    };
+    let options: Vec<&[Change]> = plan.options.iter().map(|o| o.changes.as_slice()).collect();
+    let (index, chances) = series_odds::pick(standing, &options, 0);
+    if index == 0 {
+        return Some(build(plan, hand, single, None));
+    }
+    let chosen = &plan.options[index];
+    let series = SeriesAdvice {
+        gap: standing.gap(),
+        games_left: standing.after + 1,
+        chance: Chance::of(chances[index]),
+        reason: series_reason(
+            standing.gap(),
+            percent(chosen.win_chance),
+            percent(single.win_chance),
+        ),
+        single_win_percent: percent(single.win_chance),
+    };
+    Some(build(plan, hand, chosen, Some(series)))
+}
+
+fn build(
+    plan: &DeclarationPlan,
+    hand: CardSet,
+    best: &DeclarationOption,
+    series: Option<SeriesAdvice>,
+) -> DeclarationAdvice {
     let game = best.announcement.game;
     let (standing, losers) = standing_and_losers(game, hand);
     let trumps = hand & game.trumps();
@@ -130,7 +179,7 @@ pub fn advise(plan: &DeclarationPlan, hand: CardSet) -> Option<DeclarationAdvice
         },
     };
     let announced = best.announcement != Announcement::plain(game);
-    Some(DeclarationAdvice {
+    DeclarationAdvice {
         seat: plan.seat,
         announcement: best.announcement,
         hand: plan.hand_game,
@@ -144,12 +193,18 @@ pub fn advise(plan: &DeclarationPlan, hand: CardSet) -> Option<DeclarationAdvice
         losers,
         reason,
         win_percent: percent(best.win_chance),
-        plain_percent: plain_chance(plan, &best, announced),
+        plain_percent: plain_chance(plan, best, announced),
         weak: best.win_chance < WEAK_WIN_CHANCE,
-        other: plan.best_other_game().map(|o| other(plan, o)),
+        other: other_game(plan, game).map(|o| other(best, o, series.is_none())),
         partial: plan.status == PlanStatus::Partial,
         samples: best.samples,
-    })
+        series,
+    }
+}
+
+/// The best option of a game other than `game`.
+fn other_game(plan: &DeclarationPlan, game: GameType) -> Option<&DeclarationOption> {
+    plan.options.iter().find(|o| o.announcement.game != game)
 }
 
 fn plain_chance(plan: &DeclarationPlan, best: &DeclarationOption, announced: bool) -> Option<u8> {
@@ -159,12 +214,14 @@ fn plain_chance(plan: &DeclarationPlan, best: &DeclarationOption, announced: boo
         .map(|p| percent(p.win_chance))
 }
 
-fn other(plan: &DeclarationPlan, o: &DeclarationOption) -> OtherGame {
+/// `close` only means something for the single game's best option: in a
+/// series the advice is not ranked by expected points.
+fn other(best: &DeclarationOption, o: &DeclarationOption, single_game: bool) -> OtherGame {
     OtherGame {
         announcement: o.announcement,
         value_low: o.value.low,
         value_high: o.value.high,
         win_percent: percent(o.win_chance),
-        close: plan.is_close(o),
+        close: single_game && best.expected_score - o.expected_score < CLOSE_MARGIN,
     }
 }
