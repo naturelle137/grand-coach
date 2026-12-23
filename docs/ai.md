@@ -324,7 +324,7 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   pair and the estimated wall time for the declared deals, and stores
   `pilot.json`. `run` refuses without `--deals`, and without a matching
   pilot unless `--no-pilot`; it prints the estimate before it starts.
-- **Reduced N**: pairs with a search engine (everything except Rookie, Easy,
+- **Reduced N**: pairs with a search engine (everything except Rookie, `easy-rules`,
   `nn:`/`nnq:`) use `--search-deals`; `--pair-deals A,B=K` sets one pair.
   Deals of a smaller N are a prefix of a larger one, so they stay paired.
 - **Chunks**: each pair is split into chunks of `--chunk` deals, written

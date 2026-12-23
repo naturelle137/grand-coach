@@ -56,11 +56,14 @@ impl Engine {
     }
 
     /// Search engines (analysis in the loop) are slow: their pairs may run
-    /// at a reduced number of deals. Rules of thumb (Rookie, Easy; Goldfish analyses) and learned models
-    /// with a rules-of-thumb fallback are not.
+    /// at a reduced number of deals. Rules of thumb (Rookie, `easy-rules`; Easy
+    /// and Goldfish analyse) and learned models with a rules-of-thumb fallback
+    /// are not.
     pub fn is_search(&self) -> bool {
         let spec = self.spec.strip_suffix("+ak").unwrap_or(&self.spec);
-        !(["rookie", "easy"].contains(&spec) || spec.starts_with("nn:") || spec.starts_with("nnq:"))
+        !(["rookie", "easy-rules"].contains(&spec)
+            || spec.starts_with("nn:")
+            || spec.starts_with("nnq:"))
     }
 }
 

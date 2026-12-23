@@ -36,7 +36,10 @@ fn model() -> Arc<NeuralModel> {
 }
 
 fn neural(model: &Arc<NeuralModel>, seed: u64) -> NeuralOpponent {
-    NeuralOpponent::new(Ok(model.clone()), Opponent::new(Level::Easy, seed))
+    NeuralOpponent::new(
+        Ok(model.clone()),
+        Opponent::rules_declaring(Level::Easy, seed),
+    )
 }
 
 #[test]
@@ -79,7 +82,7 @@ fn shipped_model_plays_against_classic_levels_in_the_arena() {
                 1000 + deal,
                 RULES,
                 |g, s| neural(&m, (g * 3 + s.index()) as u64),
-                |g, s| Opponent::new(level, (g * 3 + s.index()) as u64),
+                |g, s| Opponent::rules_declaring(level, (g * 3 + s.index()) as u64),
             );
             assert!(c.difference().is_finite());
         }
@@ -178,7 +181,7 @@ fn bundled_v2_matches_app_and_evaluation_profiles() {
         ModelError::HashMismatch
     );
     let easy = neural(&m, 17);
-    let strong = NeuralOpponent::new(Ok(m.clone()), Opponent::new(Level::Strong, 17));
+    let strong = NeuralOpponent::new(Ok(m.clone()), Opponent::rules_declaring(Level::Strong, 17));
     for p in [easy.classic.profile, strong.classic.profile] {
         assert!(!p.search_bidding && !p.search_declaring && !p.search_kontra);
     }
@@ -189,12 +192,7 @@ fn bundled_v2_matches_app_and_evaluation_profiles() {
             let view = game.view(seat);
             let a = easy.decide_explained(&view, None).unwrap();
             let b = strong.decide_explained(&view, None).unwrap();
-            // The fallback levels differ before card play (hand evaluation
-            // with their own budgets, #777); the model decides the cards.
-            if view.phase == Phase::Spiel {
-                assert_eq!(a, b, "seed {seed}, phase {:?}", view.phase);
-            }
-            assert!(view.legal_actions.contains(&a.decision.action));
+            assert_eq!(a, b, "seed {seed}, phase {:?}", view.phase);
             assert!(view.legal_actions.contains(&b.decision.action));
             if view.phase == Phase::Spiel {
                 assert_eq!(b.fallback, None, "unexpected healthy-model fallback");
@@ -212,7 +210,7 @@ fn bundled_v2_matches_app_and_evaluation_profiles() {
 fn bundled_v2_handles_re_with_both_fallback_profiles() {
     let m = model();
     let easy = neural(&m, 17);
-    let strong = NeuralOpponent::new(Ok(m.clone()), Opponent::new(Level::Strong, 17));
+    let strong = NeuralOpponent::new(Ok(m.clone()), Opponent::rules_declaring(Level::Strong, 17));
     for seed in 0..20 {
         let mut game = Game::new(seed, RULES);
         while let Some(seat) = game.current_seat() {
