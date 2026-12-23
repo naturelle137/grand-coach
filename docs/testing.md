@@ -357,7 +357,10 @@ was removed with egui (#524). Frontend changes are checked in Godot:
 - `scripts/godot-headless.sh` runs the bilingual interaction flows of
   `godot/tests/interaction.gd` (table, bidding, dialogues, coach, replay,
   training, learner validation, settings) on the pinned Godot; a failed assert
-  fails the script.
+  fails the script. Each run (and `godot-export.sh`) uses its own
+  `XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` under its temporary
+  directory, so parallel runs never share `user://`; every Godot call is bounded
+  by `timeout --kill-after` in its own session and killed when the script ends.
 - With a display (or `xvfb-run -a` and lavapipe), the same flows write rendered
   captures: `GODOT_DIALOGUE_SCREENSHOTS=DIR` (dialogues),
   `GODOT_LEARNING_SCREENSHOTS=DIR` (training, catalogue, history),
