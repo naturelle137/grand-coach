@@ -48,6 +48,7 @@ func run() -> void:
 		await dialogue_flow(lang)
 		await lead_recommendation_flow(lang)
 		await play_recommendation_flow(lang)
+		await kontra_advice_flow(lang)
 		await null_overtake_flow(lang)
 		await null_exposure_flow(lang)
 		await null_stay_flow(lang)
@@ -1805,6 +1806,109 @@ func play_recommendation_flow(lang: String) -> void:
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-unranked-%s.png" % lang)) == OK)
 	table.queue_free()
 	await process_frame
+
+# Requested Kontra or Re advice (#754): the button at an own Kontra or Re
+# decision, the call, the own cards and one reason in the coach panel; nothing
+# is called, and a clear gap is wordable in the debrief.
+func kontra_advice_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-kontra.cfg"
+	table.learning_path = "user://interaction-kontra-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	table.kontra_re = true
+	var view: Variant = null
+	for seed in range(1, 300):
+		table.seed_value = seed
+		table._start_series()
+		for step in range(400):
+			await process_frame
+			assert(not table.failed, table.get_node("%Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				continue
+			if view["coach"].get("kontra_available", false):
+				break
+			if view["legal_actions"].is_empty():
+				view = null
+				break
+			var chosen: Variant = null
+			for want in [{"Bid": 18}, "Hold", "Hand", "Pass"]:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			if chosen == null:
+				var plays = view["legal_actions"].filter(func(a): return a is Dictionary and (a.has("Play") or a.has("Announce")))
+				chosen = plays[0] if not plays.is_empty() else view["legal_actions"][0]
+			table._act({"Act": chosen})
+		if view != null and view["coach"].get("kontra_available", false):
+			break
+		view = null
+	assert(view != null, "no Kontra or Re decision in 300 seeds")
+	table._show()
+	var help = table.get_node("%CoachHelp")
+	var button = help.get_node("Kontra")
+	var advice = table.get_node("%CoachAdvice")
+	var re: bool = view["legal_actions"].has("Re")
+	assert(help.visible and button.visible and button.text == texts.tr_key("button-coach-re" if re else "button-coach-kontra"))
+	var hand_before: Array = view["hand"].duplicate()
+	var legal_before: Array = view["legal_actions"].duplicate()
+	button.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 120000
+	var ready := false
+	while Time.get_ticks_msec() < deadline and not ready:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		ready = view["coach"].get("kontra") is Dictionary
+	assert(ready, "no Kontra advice arrived")
+	await process_frame
+	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
+	var a: Dictionary = view["coach"]["kontra"]["Ready"]
+	var title := ("coach-re-title-" if re else "coach-kontra-title-") + ("say" if a["say"] else "no")
+	assert(advice.text.contains(texts.tr_key(title)))
+	var cards: Dictionary = a["cards"]
+	var named: Array = []
+	for group in ["trumpf", "heavy", "null", "strongest"]:
+		named.append_array(cards[group])
+	assert(not named.is_empty(), "advice must name own cards")
+	for c in named:
+		assert(hand_before.has(c) or hand_before.has(float(c)) or hand_before.map(func(x): return int(x)).has(int(c)))
+		assert(advice.text.contains(table._card(int(c))))
+	assert(advice.text.contains(table._kontra_reading(a["declarer"], str(a["reason"]), int(a["declarer_percent"]))))
+	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
+		assert(not advice.text.contains(banned), banned)
+	# Nothing was called or played.
+	assert(view["hand"] == hand_before and view["legal_actions"] == legal_before)
+	assert(not button.visible)
+	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
+		root.size = Vector2i(1280, 800)
+		await scroll_to(advice)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("kontra-advice-%s.png" % lang)) == OK)
+	# The uncertain wording and the debrief line, on this actual view.
+	var uncertain: Dictionary = a.duplicate(true)
+	uncertain["confidence"] = "Uncertain"
+	assert("\n".join(table._kontra_lines({"Ready": uncertain})).contains(texts.tr_key("coach-kontra-uncertain", {"call": table._kontra_call_name(a["call"])})))
+	var review := {"context": {"tricks": [], "action": "KeinKontra", "bid": 18, "hand_game": false},
+		"result": {"call": "Kontra", "better_say": true, "declarer": false, "declarer_percent": 31, "points_with": -36, "points_without": -18, "reason": "DeclarerLoses"}}
+	var lines: Array = table._kontra_review_lines([review])
+	assert(lines.size() == 1 and lines[0].contains("31") and not lines[0].contains("coach-"))
+	view["coach"]["kontra_reviews"] = [review]
+	view["coach"].erase("kontra")
+	table._show_coach_text(view)
+	assert(table.get_node("%CoachNote").text.contains(lines[0]))
+	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
+		await scroll_to(table.get_node("%CoachNote"))
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("kontra-review-%s.png" % lang)) == OK)
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-kontra.cfg", "user://interaction-kontra-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 # The permitted view without the coach panel, which an open question withholds.
 func played_state(table: Node) -> Dictionary:
