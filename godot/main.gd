@@ -54,6 +54,8 @@ var validation_active := false  # the shown focus task belongs to a validation
 var validation_open := false  # ... and is not settled yet
 var validation_failed := false
 var validation_attempt: Variant = null
+# Lines per page of the advice labels (main.tscn) and of the note beside them.
+const ADVICE_PAGE_LINES := 3
 const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
@@ -209,7 +211,7 @@ func _ready() -> void:
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
-	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
+	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages], [%CoachNote, %CoachNotePages]]:
 		var label: Label = pair[0]
 		var controls: HBoxContainer = pair[1]
 		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
@@ -3701,8 +3703,11 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	%CoachNote.text = "\n".join(note_lines)
+	# Beside requested bidding or declaration advice the note pages like the
+	# advice, so the column needs no scroll bar (#734); otherwise it stays whole.
+	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else -1
 	%CoachNote.visible = not note_lines.is_empty()
+	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])
 
 # Keep every line of requested advice available without making the table
@@ -3716,11 +3721,15 @@ func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> v
 func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
 	var count := label.get_line_count()
 	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
-	controls.visible = label.visible and count > label.max_lines_visible
 	var previous: Button = controls.get_node("Previous")
 	var next: Button = controls.get_node("Next")
 	previous.text = texts.tr_key("coach-page-previous")
 	next.text = texts.tr_key("coach-page-next")
+	if label.max_lines_visible <= 0:
+		label.lines_skipped = 0
+		controls.visible = false
+		return
+	controls.visible = label.visible and count > label.max_lines_visible
 	previous.disabled = label.lines_skipped == 0
 	next.disabled = label.lines_skipped + label.max_lines_visible >= count
 
@@ -3848,7 +3857,6 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 		lines.append(texts.tr_key("godot-declaration-advice-other-close" if other["close"] else "godot-declaration-advice-other",
 			{"game": _announcement_name(other["announcement"], a["hand"]), "low": int(other["value_low"]),
 			"high": int(other["value_high"]), "win": int(other["win_percent"])}))
-	lines.append(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-declaration-advice-partial"))
 	return lines
