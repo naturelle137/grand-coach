@@ -40,6 +40,7 @@ func run() -> void:
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
 		await mistakes_flow(lang)
+		await themes_flow(lang)
 		await series_mistakes_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
@@ -551,7 +552,7 @@ func practice_history_flow(lang: String) -> void:
 	table.get_node("%PracticeControls/Practice").pressed.emit()
 	assert(JSON.parse_string(table.app.view())["hand"] == first["hand"])
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(table.texts.tr_key("learning-col-answers")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(table.texts.tr_key("learning-col-answers")))
 	if OS.has_environment("GODOT_PRACTICE_SCREENSHOT"):
 		await process_frame
 		root.get_texture().get_image().save_png(OS.get_environment("GODOT_PRACTICE_SCREENSHOT") + "-" + lang + ".png")
@@ -710,6 +711,107 @@ func mistakes_flow(lang: String) -> void:
 	# Three answers and four presentations are stored; the file reloads.
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
 	assert(saved["mistake_entries"].size() == 7 and saved["mistakes"].size() == 3)
+	table.queue_free()
+	await process_frame
+
+# Card-play theme drills (#776): the learner's catalogue lists the five
+# themes; a drill asks for cards; feedback names the coach's card; the
+# learning page counts recent answers per theme and offers to practise again.
+func themes_flow(lang: String) -> void:
+	var history := "user://interaction-card-themes-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-card-themes-settings.cfg"
+	table.learning_path = history
+	root.size = Vector2i(1152, 648)
+	root.add_child(table)
+	assert(not table.developer)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var tr = table.texts
+	var window: Node = table.get_node("TrainingWindow")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	var extra: Node = window.get_node("Content/FocusControls")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	# The quiz-era catalogue is out of the learner's view.
+	assert(not window.get_node("Content/Topics").visible and not window.get_node("Content/Families").visible)
+	assert(not window.get_node("Content/ValidationEntry").visible)
+	assert(window.get_node("Content/Themes").visible)
+	var group: Node = window.get_node("Content/Themes/Cards")
+	assert(group.title == tr.tr_key("theme-group-cards"))
+	var forbidden := ["Modell", "Mechanismus", "Stichprobe", "model", "mechanism", "sample", "seed", "Seed"]
+	for theme in table.CARD_THEMES:
+		var button: Button = group.find_child("Theme_" + theme[0], true, false)
+		assert(button != null and button.text == tr.tr_key(theme[1]))
+	for theme in table.CARD_THEMES:
+		group.find_child("Theme_" + theme[0], true, false).pressed.emit()
+		await process_frame
+		var view: Dictionary = JSON.parse_string(table.app.theme_view())
+		var count := int(view["count"])
+		assert(count >= 5 and count <= 8 and window.get_node("Content/Error").text == "")
+		for number in range(1, count + 1):
+			view = JSON.parse_string(table.app.theme_view())
+			assert(int(view["number"]) == number and view["feedback"] == null)
+			assert(text.text.contains(tr.tr_key("theme-question")))
+			assert(not text.text.contains(tr.tr_key("theme-deciding", {"cards": ""})))
+			for card in view["legal"]:
+				assert(extra.find_child("Card%d" % int(card), false, false) != null)
+			for word in forbidden:
+				assert(not text.text.contains(word), word)
+			var shot: bool = OS.has_environment("GODOT_THEMES_SCREENSHOTS") and theme[0] == "draw-trumpf" and number == 1
+			if shot:
+				for _i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("question-" + lang + ".png")) == OK)
+			var card: int = int(view["legal"][0])
+			extra.find_child("Card%d" % card, false, false).pressed.emit()
+			await process_frame
+			var settled: Dictionary = JSON.parse_string(table.app.theme_view())
+			var feedback: Dictionary = settled["feedback"]
+			assert(int(feedback["given"]) == card)
+			assert(text.text.contains(tr.tr_key("theme-deciding", {"cards": table._card_list(feedback["deciding"])})))
+			assert(text.text.contains(table._theme_reason(feedback["reason"])))
+			assert(text.text.contains(table._card(int(feedback["better"]))))
+			for word in forbidden:
+				assert(not text.text.contains(word), word)
+			assert(extra.find_child("Next", false, false) != null and extra.find_child("Card%d" % card, false, false) == null)
+			if shot:
+				for _i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("feedback-" + lang + ".png")) == OK)
+			extra.find_child("Next", false, false).pressed.emit()
+			await process_frame
+		table._training_choose()
+		await process_frame
+	# Learning page: per theme the count of recent matching answers and a repeat.
+	table._training_close()
+	await process_frame
+	table._history()
+	await process_frame
+	var rows: Node = table.get_node("History/Body/Themes")
+	var recent: Array = JSON.parse_string(table.app.theme_recent())
+	assert(recent.size() == 5)
+	for row in recent:
+		assert(int(row["answered"]) >= 5)
+		var theme_name := ""
+		for theme in table.CARD_THEMES:
+			if str(row["theme"]) == table._theme_wire(theme[0]):
+				theme_name = tr.tr_key(theme[1])
+				assert(rows.find_child("Again_" + theme[0], true, false).text == tr.tr_key("theme-again"))
+		var line: String = tr.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
+		assert(rows.get_children().any(func(box): return box.get_children().any(func(c): return c is Label and c.text == line)), line)
+	if OS.has_environment("GODOT_THEMES_SCREENSHOTS"):
+		for _i in 4:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		assert(table.get_node("History").get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("learning-" + lang + ".png")) == OK)
+	rows.find_child("Again_schmieren", true, false).pressed.emit()
+	await process_frame
+	assert(window.visible and int(JSON.parse_string(table.app.theme_view())["number"]) == 1)
+	assert(text.text.contains(tr.tr_key("theme-schmieren")))
 	table.queue_free()
 	await process_frame
 
@@ -1323,7 +1425,7 @@ func assist_flow(lang: String) -> void:
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
 	var summary: Dictionary = JSON.parse_string(table.app.learning_summary())
 	assert(not summary["rows"].is_empty())
-	assert(table.get_node("History/Scroll/Summary").text.contains(str(int(summary["totals"]["opportunities"]))))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(str(int(summary["totals"]["opportunities"]))))
 	table.get_node("History").hide()
 	var recorded: int = table.app.learning_events()
 	table.get_node("%Quiz").button_pressed = false
@@ -2027,8 +2129,8 @@ func null_exposure_flow(lang: String) -> void:
 		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-null-exposure-" + lang + ".png")
 	await check_live_practice(table, abstich, "NullExposure", lang)
 	table._history()
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-null-exposure", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if abstich["response"] == "Correct" else 0, "other": 0 if abstich["response"] == "Correct" else 1, "skipped": 0})))
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-null-exposure-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-null-exposure", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if abstich["response"] == "Correct" else 0, "other": 0 if abstich["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-null-exposure-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -2158,7 +2260,7 @@ func augen_flow(lang: String) -> void:
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-augen-balance-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-augen-balance-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -2309,7 +2411,7 @@ func trumpf_range_flow(lang: String) -> void:
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	assert(entry.visible and entry.get_node("TrumpfRange").visible)
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-range-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-range-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -2388,8 +2490,8 @@ func trick_news_flow(lang: String) -> void:
 		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-trick-news-" + lang + ".png")
 	await check_live_practice(table, asked, "TrickNews", lang)
 	table._history()
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trick-news", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trick-news-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trick-news", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-trick-news-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -2458,7 +2560,7 @@ func augen_target_flow(lang: String) -> void:
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
 	var matched := 1 if abstich["observation"]["matching"] else 0
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-augen-target-observations", {"responses": 1, "chosen": 1, "matching": matched, "unaided": 1, "unaided_matching": matched, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-augen-target-observations", {"responses": 1, "chosen": 1, "matching": matched, "unaided": 1, "unaided_matching": matched, "skipped": 0})))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -2556,7 +2658,7 @@ func trumpf_flow(lang: String) -> void:
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -2648,7 +2750,7 @@ func trick_safety_flow(lang: String) -> void:
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trick-safety-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-trick-safety-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -2727,8 +2829,8 @@ func public_reading_flow(lang: String) -> void:
 		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-public-reading-" + lang + ".png")
 	await check_live_practice(table, asked, "PublicReading", lang)
 	table._history()
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-public-reading", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-public-reading-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-public-reading", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-public-reading-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -2814,8 +2916,8 @@ func follow_suit_flow(lang: String) -> void:
 		root.get_texture().get_image().save_png(OS.get_environment("GODOT_SCREENSHOT_DIALOGUE") + "-follow-suit-" + lang + ".png")
 	await check_live_practice(table, asked, "FollowSuit", lang)
 	table._history()
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-follow-suit", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-follow-suit-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-follow-suit", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1 if asked["response"] == "Correct" else 0, "other": 0 if asked["response"] == "Correct" else 1, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-follow-suit-observations")))
 	table.get_node("History").hide()
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null" and played_state(table) == before)
@@ -2912,8 +3014,8 @@ func trumpf_standing_flow(lang: String) -> void:
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
 	var correct := 1 if found["min"] == 1 and found["max"] == 1 else 0
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trumpf-standing", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": correct, "other": 1 - correct, "skipped": 0})))
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-standing-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-trumpf-standing", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": correct, "other": 1 - correct, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-trumpf-standing-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -3239,7 +3341,7 @@ func hand_value_flow(lang: String) -> void:
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	assert(JSON.parse_string(table.app.view())["legal_actions"] == view["legal_actions"])
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-hand-value", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1, "other": 0, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-hand-value", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1, "other": 0, "skipped": 0})))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -3367,7 +3469,7 @@ func live_discard_flow(lang: String) -> void:
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	assert(JSON.parse_string(table.app.view())["legal_actions"] == view["legal_actions"])
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(texts.tr_key("godot-learning-discard", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1, "other": 0, "skipped": 0})))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(texts.tr_key("godot-learning-discard", {"kind": texts.tr_key("focus-unaided"), "presented": 1, "answered": 1, "correct": 1, "other": 0, "skipped": 0})))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -3452,7 +3554,7 @@ func partner_lead_flow(lang: String) -> void:
 	press(table, texts.tr_key("live-abstich-return"))
 	assert(not dialogue.visible and table.app.live_abstich() == "null")
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	assert(table.get_node("History/Scroll/Summary").text.contains(step_line(table, "godot-learning-partner-lead-observations")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(step_line(table, "godot-learning-partner-lead-observations")))
 	table.get_node("History").hide()
 	table.queue_free()
 	await process_frame
@@ -4773,7 +4875,7 @@ func learning_flow(lang: String) -> void:
 	table._show()
 	assert(table.get_node("%LearningButtons/Training").text == table.texts.tr_key("training-open"))
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
-	var summary: Label = table.get_node("History/Scroll/Summary")
+	var summary: Label = table.get_node("History/Body/Scroll/Summary")
 	assert(summary.text.contains(table.texts.tr_key("learning-descriptive")))
 	await process_frame
 	table.get_node("History").hide()
@@ -5118,7 +5220,7 @@ func shared_data_flow(lang: String) -> void:
 	assert(FileAccess.get_file_as_bytes(file) == bytes, "reading leaves the file unchanged")
 	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
 	await process_frame
-	assert(table.get_node("History/Scroll/Summary").text.contains(table.texts.tr_key("learning-descriptive")))
+	assert(table.get_node("History/Body/Scroll/Summary").text.contains(table.texts.tr_key("learning-descriptive")))
 	table.queue_free()
 	await process_frame
 	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://interaction-data"))

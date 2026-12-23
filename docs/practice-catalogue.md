@@ -1,5 +1,12 @@
 # Varied practice catalogue and focus sessions (#50)
 
+**Learner view (#776, [D-83](decisions.md)).**
+The training window lists five card-play themes under "Kartenspiel"
+([theme drills](#card-play-theme-drills-776)). The counting and mechanism
+families described below remain as developer material: their buttons appear
+only with the developer option; their cases, tests and the reserved validation
+kit are unchanged.
+
 `skat_app::practice_catalogue` is the unchanged source for catalogue mode in
 `TrainingSession`. The session uses the existing reconstruction and shared
 analysis; it adds no strategic evaluator.
@@ -1185,3 +1192,52 @@ own games. It lives in `training/mistakes.rs` beside the catalogue sessions.
 
 The Godot interaction test loads `godot/tests/fixtures/own-mistakes-history.json`
 (three moments; a Rust test keeps it equal to the generated history).
+
+## Card-play theme drills (#776)
+
+The learner picks a theme in a strong player's words and plays a drill of
+real card decisions (`training/themes.rs`, `ThemeSession`). Like "Meine
+Fehler" it is not a registry family: it asks for a card, never for a
+counting or mechanism judgement.
+
+| Theme (DE) | `CardTheme` | Debrief detectors |
+| --- | --- | --- |
+| Trumpf ziehen oder nicht | `DrawTrumpf` | `draw-trump`, `save-trump` |
+| Schmieren | `Schmieren` | `feed-partner` |
+| Durch den Alleinspieler spielen | `PlayThrough` | `lead-through` |
+| Zehn blank / Stopper halten | `GuardTen` | `guard-ten` |
+| Bis 61 und 90 zählen | `CountPoints` | `count-points` |
+
+- **Positions.** A drill has six positions. The learner's own stored moments
+  of the theme's detector ids ([stored moments](#my-mistakes-drill-from-stored-card-moments-743),
+  at most four, most recent first) come first; generated positions fill up the
+  rest. A theme without own moments still has six generated ones.
+- **Generated positions** come from `training/theme_table.json`, found offline
+  by `cargo run --release -p skat-app --example theme_table -- FROM TO` with
+  the shared analysis, never by a separate evaluator: a seeded deal is played
+  by the deterministic baseline; at every card decision of every seat
+  (Farbspiel, Grand) `advise` must complete with a clear best card (cards it
+  rates as good as that card are recorded as `close`), a weaker card must lose
+  beyond the noise margin, and the paired continuations of the debrief
+  (`sampled_divergences`, supported pattern) must give a reason of the theme.
+  A clear best card whose plan in the requested recommendation
+  ([#744](coach.md#requested-card-recommendation-720-744): draw Trumpf, feed
+  the partner, keep the Zehn, lead through or toward the partner) names a
+  theme is kept too, with the reason of the same name and the analysis' last
+  card as the weaker one. From deal seed 1,000,000 on the playout varies every
+  fourth card, so positions the baseline never reaches occur. An entry stores deal seed, step, both cards, the close cards and the reason;
+  opening it replays the deal (no analysis, instant). The drill seed (the
+  theme's presentations so far plus one) rotates through the table, so a repeat
+  brings other positions and the same history the same drill. An ignored test
+  re-derives one entry per theme with the analysis.
+- **Answer.** Every legal card is clickable; the drill never says which. The
+  feedback names the better card, the deciding cards (the better card plus the
+  cards the reason rests on: the top unseen card, the ten and its ace, the
+  partner's winning card, the missing Trumpf) and one reason sentence from the
+  detector. A given card the analysis rates as good as the better one is said
+  to be close. It shows no estimate, sample count, disclaimer or bot level.
+- **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
+  rows tagged with the theme (`theme`, absent in the general own-mistake drill
+  and in older files; no format change). The learning page lists per theme
+  how many of the last ten answers (skips excluded) equalled the coach's card
+  and a "nochmal üben" button; counts only, no mastery claim.

@@ -471,6 +471,54 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Starts the card-play theme drill with this id. Returns `""` on success,
+    /// else an error JSON.
+    #[func]
+    fn start_theme(&mut self, theme: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_theme(&theme.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// Executes a theme drill command (`{"Answer": card}`, `"Skip"`, `"Next"`).
+    #[func]
+    fn theme_command(&mut self, command: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .theme_command_json(&command.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// The current theme drill view, or `""`.
+    #[func]
+    fn theme_view(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .and_then(Adapter::theme_view_json)
+            .map(|v| GString::from(v.as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Recent answers per card-play theme as JSON (`[]` without a session).
+    #[func]
+    fn theme_recent(&self) -> GString {
+        GString::from(
+            self.adapter
+                .as_ref()
+                .map_or_else(|| "[]".to_owned(), Adapter::theme_recent_json)
+                .as_str(),
+        )
+    }
+
     /// Leaves the training.
     #[func]
     fn stop_training(&mut self) {
