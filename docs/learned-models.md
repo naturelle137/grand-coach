@@ -759,7 +759,8 @@ Strong. Same data and recipe as the mixed start (`T-11-null-16k` plus
 | 2e-4 | 66/200 (33 %) | 106/200 | 49/200 |
 | 5e-5 | 53/200 (26.5 %) | 111/200 | 88/200 |
 
-This is inside the 25-37 % of the plain mixed starts, so self-labelling the
+The `--lr 2e-4` start played the 360-deal filtered Strong gauntlet at -14.3
+points (base +12.5; it declared no Null there). This is inside the 25-37 % of the plain mixed starts, so self-labelling the
 ordinary rows does not lift Null card play: the limit is not forgetting of
 ordinary play but what the shared network represents for Null from its own
 view. No pilot was run from these starts. The remaining option is a separate
