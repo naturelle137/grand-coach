@@ -288,6 +288,13 @@ pub struct WholeHyper {
     /// 1).
     #[serde(default)]
     pub null_card_lr_scale: f64,
+    /// Null-game card rows (the rows of the Null card anchor) are trained by
+    /// that supervised anchor alone: no PPO surrogate, no entropy bonus and
+    /// no KL pull towards the reference. Their sampled-game advantage is
+    /// noise against a few hundred rows, and entropy/KL erode the Strong
+    /// labels the warm start taught.
+    #[serde(default)]
+    pub null_card_protect: bool,
     /// A gauntlet against Strong runs every this many iterations (0: never).
     /// It is logged only, never trained on.
     #[serde(default)]
@@ -330,6 +337,7 @@ impl Default for WholeHyper {
             null_card_epochs: 0,
             null_warm_games: 0,
             null_card_lr_scale: 0.0,
+            null_card_protect: false,
             gauntlet_every: 0,
             gauntlet_games: 0,
             seed: 0,
@@ -820,6 +828,12 @@ fn null_teacher_weight(
     0.0
 }
 
+/// A Null-game card row trained by the Null card anchor (see
+/// [`WholeHyper::null_card_protect`]).
+fn null_card_row(s: &WholeStep) -> bool {
+    s.kind == KIND_CARD && s.null_weight > 0.0 && s.anchor.is_some()
+}
+
 /// How one game is set up: who sits where and which streams drive it.
 struct Table {
     deal_seed: u64,
@@ -1219,7 +1233,8 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
             mask[b * ACTIONS + a as usize] = 0.0;
         }
         taken[b * ACTIONS + s.legal[s.taken] as usize] = 1.0;
-        if !s.reference.is_empty() {
+        let protect = hyper.null_card_protect && null_card_row(s);
+        if !s.reference.is_empty() && !protect {
             reference_row[b] = 1.0;
             let mut h = 0.0;
             for (i, &a) in s.legal.iter().enumerate() {
@@ -1239,7 +1254,9 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
             anchor[b * ACTIONS + s.legal[position] as usize] = 1.0;
         }
         floor_row[b] = f32::from(u8::from(s.kind == KIND_SKAT || s.kind == KIND_ANSAGE));
-        entropy_weight.push(if s.kind < KIND_CARD {
+        entropy_weight.push(if protect {
+            0.0
+        } else if s.kind < KIND_CARD {
             hyper.preplay_entropy_weight
         } else {
             hyper.entropy_weight
@@ -1397,7 +1414,7 @@ fn update(
         .collect();
     let mut advantages = normalise(steps, &raw, hyper.contract_norm);
     for (a, s) in advantages.iter_mut().zip(steps) {
-        if s.planned {
+        if s.planned || (hyper.null_card_protect && null_card_row(s)) {
             *a = 0.0;
         }
     }
@@ -1445,7 +1462,7 @@ fn update(
     let null_rows: Vec<&WholeStep> = steps
         .iter()
         .chain(warm)
-        .filter(|s| s.kind == KIND_CARD && s.null_weight > 0.0 && s.anchor.is_some())
+        .filter(|s| null_card_row(s))
         .collect();
     for epoch in 0..hyper.null_card_epochs {
         if null_rows.is_empty() {
@@ -1880,6 +1897,36 @@ mod tests {
         let few = normalise(&steps[7..11], &raw[7..11], true);
         let all = normalise(&steps[7..11], &raw[7..11], false);
         assert_eq!(few, all);
+    }
+
+    #[test]
+    fn protected_null_card_rows_get_no_ppo_entropy_or_kl_terms() {
+        let mut null_row = step(KIND_CARD, Action::Pass);
+        null_row.features = vec![0.5; 4];
+        null_row.legal = vec![0, 1];
+        null_row.anchor = Some(1);
+        null_row.null_weight = 3.0;
+        null_row.reference = vec![0.5, 0.5];
+        let mut plain = null_row.clone();
+        plain.null_weight = 0.0;
+        plain.anchor = None;
+        assert!(null_card_row(&null_row) && !null_card_row(&plain));
+        let device = Device::default();
+        let mut hyper = WholeHyper {
+            entropy_weight: 0.5,
+            ..WholeHyper::default()
+        };
+        let rows = [&null_row, &plain];
+        let open = batch(&rows, &[1.0, 1.0], &hyper, &device);
+        let ev = |t: Tensor<2>| t.into_data().try_to_vec::<f32>().expect("f32");
+        assert_eq!(ev(open.entropy_weight.clone()), vec![0.5, 0.5]);
+        assert_eq!(ev(open.reference_row.clone()), vec![1.0, 1.0]);
+        hyper.null_card_protect = true;
+        let closed = batch(&rows, &[1.0, 1.0], &hyper, &device);
+        assert_eq!(ev(closed.entropy_weight), vec![0.0, 0.5]);
+        assert_eq!(ev(closed.reference_row), vec![0.0, 1.0]);
+        // The anchor row itself stays: the Null weight still trains it.
+        assert_eq!(ev(closed.null_row), vec![3.0, 0.0]);
     }
 
     #[test]
