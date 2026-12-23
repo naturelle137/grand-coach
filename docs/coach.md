@@ -418,6 +418,23 @@ support technical behaviour; learner UAT and retention remain unmeasured.
 - **Warning**: only with a complete analysis and a weak chosen action;
   independent of lessons and focus.
 
+## Card reading (#792)
+
+The coach replaces the class estimates ("probably several trumps, on
+average 4.2") by up to two *decisive* hidden cards: those whose likely
+place has a stake of at least 2 points (`reading::DECISIVE_POINTS`),
+i.e. where knowing the location would change the best option, from the
+shared comparison in `skat-analysis` (`docs/analysis.md#card-reading-792`).
+Each line names the card, the seat or the Skat, a likelihood word (*sicher*,
+*sehr wahrscheinlich*, *eher*) and the evidence: a seat that did not follow
+suit, that bid up to a value or passed at one, or counting. Example:
+"Kreuz-Bube sitzt sehr wahrscheinlich bei Hinterhand: Hinterhand hat bis 36
+gereizt." No figures, sample counts or model wording appear in any text,
+also not with the figures setting. If no card is decisive the section is
+absent: the coach does not name a card to fill the line. `Consideration::Reading`
+replaced `Consideration::Inferred`. Play signals (Schmieren, discards)
+are not evidence yet.
+
 ## Requested advice (D-49)
 
 A request first reveals the goal, facts and inferences. The second stage

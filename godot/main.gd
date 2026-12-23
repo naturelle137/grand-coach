@@ -2018,11 +2018,11 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 	var view := {"players": []}
 	for i in range(context["seats"].size()):
 		view["players"].append({"seat": context["seats"][i], "player": i})
-	for type in ["Known", "Inferred"]:
+	for type in ["Known", "Reading"]:
 		var section: Array[String] = []
 		for consideration in review["considerations"]:
 			if consideration.has(type):
-				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _inferred_line(view, consideration[type], show_figures)))
+				section.append("• " + (_fact_line(view, consideration[type]) if type == "Known" else _reading_line(view, consideration[type])))
 		if not section.is_empty():
 			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
 			lines.append_array(section)
@@ -4082,7 +4082,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		if consideration.has("Known"):
 			facts.append("• " + _fact_line(view, consideration["Known"]))
 		else:
-			guesses.append("• " + _inferred_line(view, consideration["Inferred"], hints.get("stage") == "Figures" and view["coach"]["settings"]["show_figures"]))
+			guesses.append("• " + _reading_line(view, consideration["Reading"]))
 	if not facts.is_empty():
 		lines.append(texts.tr_key("coach-section-facts"))
 		lines.append_array(facts)
@@ -4229,19 +4229,24 @@ func _fact_line(view: Dictionary, fact: Dictionary) -> String:
 			return texts.tr_key("coach-fact-commitment", {"value": int(data["value"])})
 	return kind
 
-func _inferred_line(view: Dictionary, inferred: Dictionary, figures := false) -> String:
-	var inference: Dictionary = inferred["inference"]
-	var holder = inference["holder"]
-	var who := texts.tr_key("coach-holder-skat") if holder is String else _coach_seat_player(view, holder["Seat"])
-	var what := texts.tr_key("coach-class-" + str(inference["class"]).to_lower())
-	if inference["certain"]:
-		return texts.tr_key("coach-inferred-certain", {"holder": who, "count": int(inference["max"]), "class": what})
-	var key: String = {"Hardly": "coach-inferred-hardly", "AboutOne": "coach-inferred-about-one"}.get(
-		str(inferred["amount"]), "coach-inferred-several")
-	var result := texts.tr_key(key, {"holder": who, "class": what})
-	if figures:
-		result += " " + texts.tr_key("coach-inferred-figures", {"expected": "%.1f" % float(inference["expected"]), "min": int(inference["min"]), "max": int(inference["max"])})
-	return result
+func _reading_line(view: Dictionary, reading: Dictionary) -> String:
+	var place = reading["place"]
+	var where := texts.tr_key("coach-reading-in-skat") if place is String else texts.tr_key("coach-reading-at-player", {"player": _coach_seat_player(view, place["Seat"])})
+	var cause = reading["cause"]
+	var because := texts.tr_key("coach-reading-because-counting")
+	if cause is Dictionary:
+		var kind: String = cause.keys()[0]
+		var data: Dictionary = cause[kind]
+		var player := _coach_seat_player(view, data["seat"])
+		match kind:
+			"Void":
+				because = texts.tr_key("coach-reading-because-void", {"player": player})
+			"Bid":
+				because = texts.tr_key("coach-reading-because-bid", {"player": player, "value": int(data["value"])})
+			"Pass":
+				because = texts.tr_key("coach-reading-because-pass", {"player": player, "value": int(data["value"])})
+	var key: String = {"Certain": "coach-reading-certain", "VeryLikely": "coach-reading-very-likely"}.get(str(reading["likelihood"]), "coach-reading-rather")
+	return texts.tr_key(key, {"card": _card(int(reading["card"])), "where": where, "because": because})
 
 func _note_line(last: Dictionary) -> String:
 	var keys := {"Good": "coach-note-good", "AboutEqual": "coach-note-about-equal",
