@@ -2188,6 +2188,7 @@ fn grand_under_partner_estimates_keep_the_original_rule() {
 #[test]
 fn ordinary_grand_under_partner_routes_within_the_bounded_seed_search() {
     use fixture::card as c;
+    crate::session::RULES_PREPLAY.set(true);
     let mut routes = Vec::new();
     let mut seed_119 = None;
     for seed in 0..128u64 {
@@ -3700,6 +3701,7 @@ fn lead_fixture_session(c: &lead_fixture::Case) -> Session {
     s
 }
 fn lead_ordinary() -> Session {
+    crate::session::RULES_PREPLAY.set(true);
     let mut s = Session::new(SessionConfig {
         seed: 3,
         series: SeriesLength::Fixed(1),

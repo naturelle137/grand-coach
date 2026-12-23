@@ -41,9 +41,9 @@ egui widget tests covered is covered by `skat-app` route and fixture tests
 
 ## Table layout (D-72)
 
-Coach column left; status, opponents, current trick, own hand, own Skat and
-actions in the centre; last trick, Augen (hold button) and score sheet right in
-collapsible scrolling sections. All settings are in a panel opened by
+Coach column left; status line above the table; the table in the centre; last
+trick, Augen (hold button) and score sheet right in collapsible scrolling
+sections. All settings are in a panel opened by
 "Settings", which replaces the table until closed (button or Escape). The
 developer option in that panel (off by default, persisted as `[developer]
 enabled`; the former `show_seed` still counts) gates research text: seed field
@@ -51,9 +51,24 @@ and status, generator revision and fixture version, validation entry, and the
 disclaimer paragraphs of the training windows. The training catalogue is
 grouped by theme in collapsible groups (`FAMILY_GROUPS`; unlisted families fall
 into "More"). `interaction.gd` `developer_text_flow` asserts both states in
-German and English. Below
-1200 logical pixels the hand area spans the window, cards, portraits and own
-Skat are compact, and hand cards shrink to one row before they wrap.
+German and English.
+
+The table (#10197) is one `Container` (`godot/table_layout.gd`) over a felt
+control (`godot/table_felt.gd`: one canvas shader for floor shadow, wood rim
+with grain and bevel, felt with fibres, light pool and inner shadow; no texture
+files). It places, by node name, the portraits (`Cast`) and seat plates
+(`SeatRows`, index = player) of the two opponents mirrored in the upper corners,
+the two Skat cards face down at the top centre (empty outlines while the
+declarer holds them), the trick triangle on the axis, and the `HandArea` at the
+lower edge with the own name plate (seat 0) beneath it. The hand
+(`godot/hand_fan.gd`) is an overlapping fan on a shallow arc at the 2:3 card
+proportion; enabled cards rise under the pointer. Cards, plates and portraits
+cast soft shadows; the newest trick card settles with a short tween. Card and
+portrait sizes follow the window height and the felt width; below 560 logical
+pixels the coach and side columns sit in a scrolled list under the table.
+`interaction.gd` `check_table_geometry` asserts, at every layout size including
+390 × 844: seats and portraits mirrored about the axis, trick and Skat on the
+axis, no overlap with seats, card proportions, and every hand card on the felt.
 
 The current trick is a triangle by physical seat (#706): left opponent upper
 left, right opponent upper right, own seat below between them; seats that have

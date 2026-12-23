@@ -213,7 +213,7 @@ fn logs_carry_the_requested_statistics_and_the_checkpoint_is_an_arena_engine() {
             Opponent {
                 profile: Profile {
                     search_kontra: true,
-                    ..Level::Easy.profile()
+                    ..Level::Easy.profile().without_plan()
                 },
                 seed,
             },

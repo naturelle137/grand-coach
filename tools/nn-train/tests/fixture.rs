@@ -39,7 +39,9 @@ fn fixture_is_complete_small_and_strong() {
     // Written before `Profile` had `search_kontra`; otherwise the same.
     assert_eq!(
         m.profile_detail,
-        format!("{FIXTURE_TEACHER:?}").replace("search_kontra: true, ", "")
+        format!("{FIXTURE_TEACHER:?}")
+            .replace("search_kontra: true, ", "")
+            .replace("plan: None, ", "")
     );
     assert_eq!((m.seed, m.deals, m.shard_deals), (0, 2, 1));
     let v = verify(&dir).unwrap();
