@@ -603,6 +603,10 @@ fn train(args: &[String]) {
                 std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}")),
             )),
         },
+        self_label: match text_flag(args, "--self-label", "") {
+            "" => None,
+            dir => Some(dir.to_string()),
+        },
         plateau: args.iter().any(|a| a == "--patience").then(|| Plateau {
             patience: flag(args, "--patience", 2),
             decay: flag(args, "--lr-decay", 0.1),
@@ -1753,7 +1757,7 @@ fn main() {
                  [--soft-temperature X] [--score-weight X] [--win-weight X] [--belief-weight X] \
                  [--seed N] [--minutes N] [--device cpu|vulkan[:discrete|:integrated[:N]]] \
                  [--patience N [--lr-decay X] [--lr-decays N]] [--cache DIR] \
-                 [--data-on-device GB] [--start MODEL] [--all-phases] [--hand-declaration-weight X] [--null-weight X] [--hand-null-weight X] [--kontra-weight X] [--re-weight X] [--hand-announcement-weight X] [--hand-kontra-weight X] [--null-kontra-weight X]"
+                 [--data-on-device GB] [--start MODEL] [--self-label DIR] [--all-phases] [--hand-declaration-weight X] [--null-weight X] [--hand-null-weight X] [--kontra-weight X] [--re-weight X] [--hand-announcement-weight X] [--hand-kontra-weight X] [--null-kontra-weight X]"
             );
             std::process::exit(2);
         }
