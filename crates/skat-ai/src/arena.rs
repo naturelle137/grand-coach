@@ -441,7 +441,7 @@ mod tests {
 
     #[test]
     fn tally_fields_round_trip() {
-        let easy = Level::Easy.profile();
+        let easy = Level::Easy.profile().without_plan();
         let rules = RuleConfig { kontra_re: true };
         let mut total = Tally::default();
         for deal in 0..10 {
@@ -457,7 +457,7 @@ mod tests {
 
     #[test]
     fn an_expired_limit_gives_no_outcome() {
-        let easy = Level::Easy.profile();
+        let easy = Level::Easy.profile().without_plan();
         let rules = RuleConfig { kontra_re: true };
         let make = |g: usize, s: Seat| Opponent {
             profile: easy,
@@ -487,7 +487,7 @@ mod tests {
 
     #[test]
     fn identical_profiles_compare_as_equal_and_reproducibly() {
-        let easy = Level::Easy.profile();
+        let easy = Level::Easy.profile().without_plan();
         let rules = RuleConfig { kontra_re: true };
         for deal in 0..20 {
             let c = compare(deal, rules, easy, easy, |g, s| (g * 3 + s.index()) as u64);
