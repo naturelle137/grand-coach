@@ -65,6 +65,9 @@ func capture(table: Node, lang: String, parts: Array) -> void:
 			await create_timer(0.5).timeout  # tweens settle; frame_post_draw never returns with the popup open
 			if part != "training":
 				await RenderingServer.frame_post_draw
+			if part == "training":
+				var bar: ScrollBar = table.get_node("TrainingWindow/Content/Scroll").get_v_scroll_bar()
+				assert(bar.max_value <= bar.page + 1, "training intro scrolls %s of %s" % [bar.max_value, bar.page])
 			var image: Image = root.get_texture().get_image()
 			image.save_png(out.path_join("%s-%dx%d-%d-%s.png" % [lang, entry[0], entry[1], int(entry[2] * 100), part]))
 			if part == "training":

@@ -83,7 +83,7 @@ const COMPACT_WIDTH := 1200
 const PHONE_WIDTH := 560
 # Raster scale of the card SVGs (200 × 300 units): 120 × 180 px, sharp up to 80 px wide at 150 %.
 const CARD_SCALE := 0.6
-const NARROW_WIDTH := 900
+const NARROW_WIDTH := 700
 const MIN_CARD := 44.0
 # Slot of each physical player (0 own seat below, 1 left, 2 right) in the trick
 # triangle, in card widths; the own card overlaps the lower inner corners.
@@ -211,7 +211,14 @@ func _ready() -> void:
 	%CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
 	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
+	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
+	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
+		var label: Label = pair[0]
+		var controls: HBoxContainer = pair[1]
+		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
+		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
+		label.resized.connect(_update_advice_pages.bind(label, controls))
 	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
@@ -414,6 +421,8 @@ func _training_show() -> void:
 	window.get_node("Content/Close").text = texts.tr_key("training-return")
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
+	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
+	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
 	var choosing := not focus_active and not mistakes_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
@@ -427,7 +436,7 @@ func _training_show() -> void:
 	mistakes_entry.visible = choosing and not validating and not failed
 	mistakes_entry.text = texts.tr_key("mistakes-entry", {"count": own})
 	mistakes_entry.disabled = own == 0
-	mistakes_entry.tooltip_text = texts.tr_key("mistakes-none") if own == 0 else ""
+	mistakes_entry.tooltip_text = texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")
 	window.get_node("Content/ValidationChooser").visible = validating
 	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
 	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
@@ -471,9 +480,9 @@ func _training_show() -> void:
 	controls.visible = view is Dictionary
 	var text := window.get_node("Content/Scroll/Text")
 	if not view is Dictionary:
-		var intro: Array[String] = [texts.tr_key("training-intro"), texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"),
-			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")]
-		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + intro)
+		# One short line; the topic notes and the mistakes explanation sit in
+		# tooltips so the intro never needs a scroll bar (#734).
+		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + [texts.tr_key("training-intro")])
 		return
 	var settled = view["feedback"] != null
 	controls.get_node("Answer").disabled = settled
@@ -3120,7 +3129,8 @@ func _fit() -> void:
 		if picture is TextureRect:
 			picture.custom_minimum_size = Vector2.ONE * portrait
 	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else (16 if size.x < 1000 else 18))
-	var plate_font := 14 if phone else (15 if tall else (14 if medium else 12))
+	# Plate text stays at least 15 physical pixels at every display scale.
+	var plate_font := maxi(14 if phone else (15 if tall else (14 if medium else 12)), ceili(15.0 / get_window().content_scale_factor))
 	for line in %SeatRows.find_children("Line", "Label", true, false):
 		line.add_theme_font_size_override("font_size", plate_font)
 	for name_label in %Cast.find_children("*", "Label", true, false):
@@ -3140,7 +3150,7 @@ func _fit() -> void:
 	# a short scrolled strip.
 	var natural: float = %CentreItems.get_combined_minimum_size().y
 	var spare: float = %Centre.size.y - %ContractHeader.size.y - %Table.get_combined_minimum_size().y - 8.0
-	%CentreScroll.custom_minimum_size.y = 30.0 if (small or phone) else clampf(natural, 30.0, maxf(30.0, spare))
+	%CentreScroll.custom_minimum_size.y = 30.0 if phone else clampf(natural, 30.0, maxf(30.0, spare))
 
 # Phones: coach and side sections below the table in one scrolled list.
 func _stack_columns(phone: bool, narrow: bool) -> void:
@@ -3501,13 +3511,18 @@ func _show_coach_text(view: Dictionary) -> void:
 	var lead = coach.get("lead", "None")
 	help.get_node("Lead").visible = coach.get("lead_available", false) and str(lead) == "None"
 	help.get_node("Lead").text = texts.tr_key("button-coach-lead")
-	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible
+	var kontra = coach.get("kontra", "None")
+	help.get_node("Kontra").visible = coach.get("kontra_available", false) and str(kontra) == "None"
+	help.get_node("Kontra").text = texts.tr_key("button-coach-re" if view.get("legal_actions", []).has("Re") else "button-coach-kontra")
+	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible \
+		or help.get_node("Kontra").visible
 	var lines := _advice_lines(view, coach["advice"])
 	lines.append_array(_lead_lines(view, lead))
-	%CoachAdvice.text = "\n".join(lines)
+	lines.append_array(_kontra_lines(kontra))
+	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
 	%CoachAdvice.visible = not lines.is_empty()
 	var bidding := _bidding_advice_lines(view)
-	%BiddingAdvice.text = "\n".join(bidding)
+	_set_advice_text(%BiddingAdvice, %BiddingAdvicePages, "\n".join(bidding))
 	%BiddingAdvice.visible = not bidding.is_empty()
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
@@ -3518,15 +3533,17 @@ func _show_coach_text(view: Dictionary) -> void:
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
 			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
+	var kontra_reviews: Array = coach.get("kontra_reviews", [])
 	var post_game = coach.get("post_game")
 	if post_game == null:
 		post_game_dismissed = false
 	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
-	if shown_post_game is Dictionary and not shown_post_game["items"].is_empty():
+	if (shown_post_game is Dictionary and not shown_post_game["items"].is_empty()) or not kontra_reviews.is_empty():
 		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
 	note_lines.append_array(_post_game_lines(shown_post_game))
+	note_lines.append_array(_kontra_review_lines(kontra_reviews))
 	_post_game_links(shown_post_game)
 	%PostGameDismiss.visible = shown_post_game is Dictionary
 	%PostGameDismiss.text = texts.tr_key("coach-post-game-dismiss")
@@ -3536,6 +3553,29 @@ func _show_coach_text(view: Dictionary) -> void:
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
+
+# Keep every line of requested advice available without making the table
+# column scroll. Label wraps at the real column width, including after resize.
+func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> void:
+	if label.text != value:
+		label.text = value
+		label.lines_skipped = 0
+	_update_advice_pages.call_deferred(label, controls)
+
+func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
+	var count := label.get_line_count()
+	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
+	controls.visible = label.visible and count > label.max_lines_visible
+	var previous: Button = controls.get_node("Previous")
+	var next: Button = controls.get_node("Next")
+	previous.text = texts.tr_key("coach-page-previous")
+	next.text = texts.tr_key("coach-page-next")
+	previous.disabled = label.lines_skipped == 0
+	next.disabled = label.lines_skipped + label.max_lines_visible >= count
+
+func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
+	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
+	_update_advice_pages(label, controls)
 
 func _dismiss_post_game() -> void:
 	post_game_dismissed = true
@@ -3773,6 +3813,73 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-play-unranked"))
 	if r["known"]:
 		lines.append(texts.tr_key("coach-lead-known"))
+	return lines
+
+# Requested Kontra and Re advice (#754): the call, the own cards that decide it,
+# one reason and how firm it is. Only wording happens here.
+func _kontra_call_name(call: Variant) -> String:
+	return texts.tr_key("kontra-level-kontra" if str(call) == "Kontra" else "button-re")
+
+const KONTRA_READING := {
+	"DeclarerLoses": "coach-kontra-reading-loses", "Even": "coach-kontra-reading-even",
+	"DeclarerWins": "coach-kontra-reading-wins"}
+const KONTRA_READING_OWN := {
+	"DeclarerLoses": "coach-kontra-reading-own-loses", "Even": "coach-kontra-reading-own-even",
+	"DeclarerWins": "coach-kontra-reading-own-wins"}
+
+func _kontra_reading(declarer: bool, reason: String, percent: int) -> String:
+	return texts.tr_key((KONTRA_READING_OWN if declarer else KONTRA_READING)[reason], {"percent": percent})
+
+func _kontra_lines(kontra: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if kontra is String:
+		if kontra == "Computing":
+			lines.append(texts.tr_key("coach-status-computing"))
+		elif kontra == "Undecided":
+			lines.append(texts.tr_key("coach-kontra-undecided"))
+		return lines
+	var state: String = kontra.keys()[0]
+	if state == "Unavailable":
+		lines.append(texts.tr_key("coach-unavailable-" + str(kontra[state]).to_lower()))
+		return lines
+	var a: Dictionary = kontra["Ready"]
+	var call := _kontra_call_name(a["call"])
+	var re: bool = str(a["call"]) == "Re"
+	lines.append(texts.tr_key(("coach-re-title-" if re else "coach-kontra-title-") + ("say" if a["say"] else "no")))
+	var cards: Dictionary = a["cards"]
+	if not cards["trumpf"].is_empty():
+		lines.append(texts.tr_key("coach-kontra-cards-trumpf", {"cards": _card_list(cards["trumpf"])}))
+	if not cards["heavy"].is_empty():
+		lines.append(texts.tr_key("coach-kontra-cards-heavy", {"cards": _card_list(cards["heavy"])}))
+	if not cards["null"].is_empty():
+		lines.append(texts.tr_key("coach-kontra-cards-null-risk" if a["declarer"] else "coach-kontra-cards-null-low",
+			{"cards": _card_list(cards["null"])}))
+	if not cards["strongest"].is_empty():
+		var null_game: bool = str(a["game"]) == "Null"
+		lines.append(texts.tr_key("coach-kontra-cards-null-safe" if null_game else "coach-kontra-cards-strongest",
+			{"cards": _card_list(cards["strongest"])}))
+	lines.append(_kontra_reading(a["declarer"], str(a["reason"]), int(a["declarer_percent"])))
+	lines.append(texts.tr_key("coach-kontra-figures", {"with": int(a["points_with"]),
+		"without": int(a["points_without"]), "call": call}))
+	match str(a["confidence"]):
+		"Clear":
+			lines.append(texts.tr_key("coach-kontra-clear"))
+		"Uncertain":
+			lines.append(texts.tr_key("coach-kontra-uncertain", {"call": call}))
+		"Provisional":
+			lines.append(texts.tr_key("coach-kontra-provisional"))
+	if a["known"]:
+		lines.append(texts.tr_key("coach-lead-known"))
+	return lines
+
+# A Kontra or Re decision of the finished game with a clear value gap.
+func _kontra_review_lines(reviews: Array) -> Array[String]:
+	var lines: Array[String] = []
+	for entry in reviews.slice(0, 3):
+		var r: Dictionary = entry["result"]
+		var reading := _kontra_reading(r["declarer"], str(r["reason"]), int(r["declarer_percent"]))
+		lines.append(texts.tr_key("coach-kontra-review-" + ("say" if r["better_say"] else "no"),
+			{"call": _kontra_call_name(r["call"]), "reading": reading}))
 	return lines
 
 func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
@@ -4303,6 +4410,10 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	var entry: bool = not view["opponent_to_move"] and not holding \
 		and not view["legal_actions"].is_empty() and guided == null and abstich == null
 	%DialogueEntry.visible = entry
+	# The questions sit in a folded group so the coach column keeps its message
+	# and advice in view without a scroll bar (#734).
+	%EntryFold.visible = entry
+	%EntryFold.title = texts.tr_key("coach-questions")
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
 	# The declarer's Farbspiel opening lead has the requested recommendation
 	# instead of the developer-only bot-rule dialogue (#720, #725).

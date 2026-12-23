@@ -37,6 +37,7 @@
 pub mod bidding;
 pub mod declaration;
 pub mod guided;
+pub mod kontra;
 pub mod play;
 
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};

@@ -19,7 +19,42 @@ grep -q "PackedStringArray(\"${VERSION%.*}\")" godot/project.godot || {
 }
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# Own user:// per run (no shared history lock) and no Godot outliving the script.
+export XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
+gdpid=
+# Own session per Godot call where setsid exists (Linux); Git Bash on Windows has none, so run without it.
+session=()
+if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]] && command -v setsid >/dev/null 2>&1; then
+    session=(setsid)
+fi
+cleanup() {
+    trap - EXIT
+    # Own session per Godot call: kill that whole group (timeout alone does not reach it).
+    if [ -n "$gdpid" ]; then
+        if [ ${#session[@]} -gt 0 ]; then
+            kill -TERM -- "-$gdpid" 2>/dev/null && sleep 2
+            kill -KILL -- "-$gdpid" 2>/dev/null || true
+        else
+            kill -TERM "$gdpid" 2>/dev/null && sleep 2
+            kill -KILL "$gdpid" 2>/dev/null || true
+        fi
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+# Bounded Godot call (timeout --kill-after) in its own session. Run in the background and waited for, so a
+# signal reaches the trap at once instead of after Godot ends.
+gd() {
+    local limit=$1
+    shift
+    "${session[@]}" timeout --kill-after=10 "$limit" "$godot" "$@" &
+    gdpid=$!
+    local rc=0
+    wait "$gdpid" || rc=$?
+    gdpid=
+    return "$rc"
+}
 
 godot=${GODOT:-}
 if [ -z "$godot" ]; then
@@ -30,18 +65,20 @@ if [ -z "$godot" ]; then
     chmod +x "$godot"
 fi
 
-if [[ $("$godot" --version) != "${VERSION/-/.}"* ]]; then
+gd 60 --version >"$work/version.txt" 2>&1 || true
+if [[ $(tr -d '\r' <"$work/version.txt") != "${VERSION/-/.}"* ]]; then
     echo "Godot version does not match $VERSION" >&2
+    cat "$work/version.txt" >&2
     exit 1
 fi
 
 cargo build --locked -p gui-godot
-"$godot" --headless --editor --path godot --import --quit >"$work/import.log" 2>&1 || {
+gd 600 --headless --editor --path godot --import --quit >"$work/import.log" 2>&1 || {
     cat "$work/import.log"
     exit 1
 }
 status=0
-"$godot" --headless --path godot --script res://tests/interaction.gd >"$work/run.log" 2>&1 || status=$?
+gd 1800 --headless --path godot --script res://tests/interaction.gd >"$work/run.log" 2>&1 || status=$?
 cat "$work/run.log"
 # A failed assert prints SCRIPT ERROR but leaves the exit code at 0.
 if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/run.log" ||
@@ -51,7 +88,7 @@ if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/run.log" ||
 fi
 
 status=0
-timeout 120 "$godot" --headless --path godot --script res://tests/replay_evidence.gd >"$work/replay.log" 2>&1 || status=$?
+gd 120 --headless --path godot --script res://tests/replay_evidence.gd >"$work/replay.log" 2>&1 || status=$?
 cat "$work/replay.log"
 if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR' "$work/replay.log" ||
     ! grep -q '^Replay evidence passed in German and English' "$work/replay.log"; then
@@ -60,7 +97,7 @@ if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR' "$work/replay.log" ||
 fi
 
 status=0
-timeout 120 "$godot" --headless --path godot --script res://tests/replay_question.gd >"$work/question.log" 2>&1 || status=$?
+gd 120 --headless --path godot --script res://tests/replay_question.gd >"$work/question.log" 2>&1 || status=$?
 cat "$work/question.log"
 if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR' "$work/question.log" ||
     ! grep -q '^Replay question passed in German and English' "$work/question.log"; then
