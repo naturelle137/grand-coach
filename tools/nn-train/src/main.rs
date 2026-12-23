@@ -396,7 +396,7 @@ fn generate(args: &[String]) {
     };
     let table_name = text_flag(args, "--table", "teacher");
     let table = Table::parse(table_name).unwrap_or_else(|| {
-        panic!("unknown table {table_name}: teacher, easy-mix, rookie-mix, medium-mix or level-mix")
+        panic!("unknown table {table_name}: teacher, easy-mix, rookie-mix, medium-mix, level-mix or null-teacher")
     });
     let manifest = Manifest::new(&engine_commit(), teacher, table, seed, deals, shard_deals);
     println!(
@@ -597,6 +597,12 @@ fn train(args: &[String]) {
         win_weight: flag(args, "--win-weight", d.win_weight),
         belief_weight: flag(args, "--belief-weight", d.belief_weight),
         seed: flag(args, "--seed", d.seed),
+        start: match text_flag(args, "--start", "") {
+            "" => None,
+            path => Some(nn_train::train::StartModel::new(
+                std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}")),
+            )),
+        },
         plateau: args.iter().any(|a| a == "--patience").then(|| Plateau {
             patience: flag(args, "--patience", 2),
             decay: flag(args, "--lr-decay", 0.1),
@@ -1660,7 +1666,7 @@ fn main() {
             eprintln!(
                 "       nn-train generate OUT_DIR [--deals N] [--shard-deals N] [--seed N] \
                  [--minutes N] [--max-mb N] [--cpus N] [--workers N] [--search-backend cpu|profile|cpu-endgame|vulkan] [--rest-tricks 2|3|4] [--teacher-samples 96|384] [--teacher-kontra] \
-                 [--table teacher|easy-mix|rookie-mix|medium-mix|level-mix]"
+                 [--table teacher|easy-mix|rookie-mix|medium-mix|level-mix|null-teacher]"
             );
             eprintln!(
                 "       nn-train outcome-druecken OUT.jsonl [--deals N] [--first-deal N] \
@@ -1699,7 +1705,7 @@ fn main() {
                  [--soft-temperature X] [--score-weight X] [--win-weight X] [--belief-weight X] \
                  [--seed N] [--minutes N] [--device cpu|vulkan[:discrete|:integrated[:N]]] \
                  [--patience N [--lr-decay X] [--lr-decays N]] [--cache DIR] \
-                 [--data-on-device GB] [--all-phases] [--hand-declaration-weight X] [--null-weight X] [--hand-null-weight X] [--kontra-weight X] [--re-weight X] [--hand-announcement-weight X] [--hand-kontra-weight X] [--null-kontra-weight X]"
+                 [--data-on-device GB] [--start MODEL] [--all-phases] [--hand-declaration-weight X] [--null-weight X] [--hand-null-weight X] [--kontra-weight X] [--re-weight X] [--hand-announcement-weight X] [--hand-kontra-weight X] [--null-kontra-weight X]"
             );
             std::process::exit(2);
         }
