@@ -189,7 +189,12 @@ fn bundled_v2_matches_app_and_evaluation_profiles() {
             let view = game.view(seat);
             let a = easy.decide_explained(&view, None).unwrap();
             let b = strong.decide_explained(&view, None).unwrap();
-            assert_eq!(a, b, "seed {seed}, phase {:?}", view.phase);
+            // The fallback levels differ before card play (hand evaluation
+            // with their own budgets, #777); the model decides the cards.
+            if view.phase == Phase::Spiel {
+                assert_eq!(a, b, "seed {seed}, phase {:?}", view.phase);
+            }
+            assert!(view.legal_actions.contains(&a.decision.action));
             assert!(view.legal_actions.contains(&b.decision.action));
             if view.phase == Phase::Spiel {
                 assert_eq!(b.fallback, None, "unexpected healthy-model fallback");
