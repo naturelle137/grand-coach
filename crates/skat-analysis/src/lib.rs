@@ -48,6 +48,7 @@ pub mod policy;
 pub mod preplay;
 pub mod prompt;
 pub mod public_reading;
+pub mod reading;
 pub mod sampling;
 mod series_model_data;
 pub mod series_odds;
