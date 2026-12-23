@@ -19,6 +19,7 @@ use skat_analysis::debrief::Reason;
 use skat_core::{Action, Card, Phase, PlayerView};
 
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
+use crate::series_summary::MistakeFilter;
 
 /// Most stored weak moments; the oldest are dropped first.
 pub const MAX_STORED_MISTAKES: usize = 200;
@@ -294,10 +295,35 @@ impl MistakeSession {
         history.mistakes().len()
     }
 
+    /// Positions a drill narrowed to `filter` would have; none if no stored
+    /// moment is an instance of the pattern.
+    pub fn available_for(history: &LearningHistory, filter: &MistakeFilter) -> usize {
+        history
+            .mistakes()
+            .iter()
+            .filter(|m| filter.matches(m))
+            .count()
+    }
+
     /// Starts a drill at the first stored moment and records its presentation.
     /// With no stored moment nothing is started or recorded.
     pub fn start(history: &mut LearningHistory) -> Result<MistakeSession, LearningError> {
-        let moments = history.mistakes().to_vec();
+        Self::start_for(history, None)
+    }
+
+    /// Like [`MistakeSession::start`], narrowed to the instances of the
+    /// pattern `filter`; with none stored (a bidding or discard pattern, or
+    /// moments dropped) the drill covers all own moments instead.
+    pub fn start_for(
+        history: &mut LearningHistory,
+        filter: Option<&MistakeFilter>,
+    ) -> Result<MistakeSession, LearningError> {
+        let mut moments = history.mistakes().to_vec();
+        if let Some(filter) = filter
+            && moments.iter().any(|m| filter.matches(m))
+        {
+            moments.retain(|m| filter.matches(m));
+        }
         if moments.is_empty() {
             return Err(LearningError::NoOwnMistakes);
         }

@@ -2264,6 +2264,59 @@ fn post_game_link_opens_the_finished_game_at_its_own_decision() {
 }
 
 #[test]
+fn series_summary_link_opens_a_game_of_the_series_at_its_decision() {
+    let mut adapter = Adapter::new(&json(&config(11))).unwrap();
+    assert_eq!(
+        adapter.open_series_recording_at(1, 0),
+        Err(AdapterError::NoRecording)
+    );
+    loop {
+        let v = view(&adapter);
+        if v.can_next_game || v.series_finished {
+            break;
+        }
+        if v.opponent_to_move {
+            assert!(adapter.start_opponent());
+            finish_opponent(&mut adapter).unwrap();
+        } else if let Some(&action) = v.legal_actions.first() {
+            adapter
+                .execute_json(&command(Command::Act(action)))
+                .unwrap();
+        } else {
+            panic!("game stalled");
+        }
+    }
+    // Games count from 1; there is no game 0 and no game beyond the series.
+    assert_eq!(
+        adapter.open_series_recording_at(0, 0),
+        Err(AdapterError::NoRecording)
+    );
+    assert_eq!(
+        adapter.open_series_recording_at(2, 0),
+        Err(AdapterError::NoRecording)
+    );
+    adapter.open_series_recording_at(1, 0).unwrap();
+    let coach: serde_json::Value =
+        serde_json::from_str(&adapter.replay_coach_json().unwrap()).unwrap();
+    let decisions = coach["coach"]["decisions"].as_array().unwrap();
+    let last = decisions.last().unwrap()["prefix"].as_u64().unwrap() as usize;
+    adapter.open_series_recording_at(1, last).unwrap();
+    let coach: serde_json::Value =
+        serde_json::from_str(&adapter.replay_coach_json().unwrap()).unwrap();
+    assert_eq!(
+        coach["coach"]["selected"].as_u64().unwrap() as usize,
+        decisions.len() - 1
+    );
+    // Without labelled moments nothing recurs and the drill has no positions.
+    let summary: serde_json::Value = serde_json::from_str(&adapter.series_mistakes_json()).unwrap();
+    assert_eq!(summary["patterns"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        adapter.mistake_count_for(r#"{"detector":"draw-trump","role":null}"#),
+        0
+    );
+}
+
+#[test]
 fn replay_coach_needs_an_opened_recording() {
     let mut adapter = Adapter::new(&json(&config(13))).unwrap();
     assert_eq!(adapter.replay_coach_json(), Err(AdapterError::NoRecording));
