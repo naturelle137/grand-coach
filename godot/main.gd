@@ -209,7 +209,7 @@ func _ready() -> void:
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
-	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
+	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages], [%CoachNote, %CoachNotePages]]:
 		var label: Label = pair[0]
 		var controls: HBoxContainer = pair[1]
 		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
@@ -3640,8 +3640,11 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	%CoachNote.text = "\n".join(note_lines)
+	# While advice is open the note of the last move pages like the advice, so
+	# a long lesson cannot push the column into a scroll bar.
+	%CoachNote.max_lines_visible = 4 if %BiddingAdvice.visible else -1
 	%CoachNote.visible = not note_lines.is_empty()
+	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])
 
 # Keep every line of requested advice available without making the table
@@ -3654,14 +3657,17 @@ func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> v
 
 func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
 	var count := label.get_line_count()
+	if label.max_lines_visible <= 0:
+		label.lines_skipped = 0
 	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
-	controls.visible = label.visible and count > label.max_lines_visible
+	var limit := label.max_lines_visible
+	controls.visible = label.visible and limit > 0 and count > limit
 	var previous: Button = controls.get_node("Previous")
 	var next: Button = controls.get_node("Next")
 	previous.text = texts.tr_key("coach-page-previous")
 	next.text = texts.tr_key("coach-page-next")
 	previous.disabled = label.lines_skipped == 0
-	next.disabled = label.lines_skipped + label.max_lines_visible >= count
+	next.disabled = limit <= 0 or label.lines_skipped + limit >= count
 
 func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
 	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
