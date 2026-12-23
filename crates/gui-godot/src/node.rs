@@ -400,6 +400,54 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Starts the own-mistake drill narrowed to the series pattern in
+    /// `filter` (JSON `{"detector": ..., "role": ...}`, #745).
+    #[func]
+    fn start_mistakes_for(&mut self, filter: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_mistakes_for(&filter.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// Stored own moments that are instances of the series pattern `filter`.
+    #[func]
+    fn mistake_count_for(&self, filter: GString) -> i64 {
+        self.adapter
+            .as_ref()
+            .map_or(0, |a| a.mistake_count_for(&filter.to_string()) as i64)
+    }
+
+    /// The recurring mistakes of the running series as JSON (#745).
+    #[func]
+    fn series_mistakes(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .map(|a| GString::from(a.series_mistakes_json().as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Open game `game` of the series as a recording at the decision before
+    /// action `actions` (series summary link, #745).
+    #[func]
+    fn open_series_recording(&mut self, game: i64, actions: i64) -> GString {
+        let Some(adapter) = &mut self.adapter else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        let (Ok(game), Ok(actions)) = (usize::try_from(game), usize::try_from(actions)) else {
+            return GString::from(r#"{"error":"InvalidReplayPosition"}"#);
+        };
+        adapter
+            .open_series_recording_at(game, actions)
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
     /// Executes a drill command (`{"Answer": card}`, `"Skip"`, `"Next"`).
     #[func]
     fn mistake_command(&mut self, command: GString) -> GString {

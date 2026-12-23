@@ -139,11 +139,24 @@ worlds and requires an effective sample size of 20, a gap of at least 10
 points and a gap above two paired standard errors. Card and bidding comparisons
 use the clear-gap reliability rules above. Selection lives in `skat-app`
 (`PostGameReview`). Each listed item is stored once per game (recording
-fingerprint) in the learning history (format 34, `post_game`) as a labelled
+fingerprint) in the learning history (format 35, `post_game`) as a labelled
 moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
 `guard-ten`, `cut`, `save-ace`, `count-points`, `lead-through`, `short-way`, `lead-into`, the `null-*` and `discard-*`
 pattern ids, `bidding-gap`, or a gap id without a supported pattern) and
-cost in tenths of a point.
+cost in tenths of a point and, since format 35, the learner's role (declarer or
+defender; none before the game was played).
+
+### Series summary of recurring mistakes (#745)
+
+After a series, the table lists the labelled moments of its games grouped by
+detector and role (`skat-app::series_summary`), for example "Trumpf zu früh
+ausgegeben (als Alleinspieler): 4× in 12 Spielen". Only moments of games whose
+recording is still in the running session count, so each instance opens that
+recording at its decision. A pattern needs at least two instances; the text
+states that counts say nothing about skill. The drill button starts "Meine
+Fehler" (#743) on the stored card moments of the same detector and role; a
+pattern without stored card moments (bidding, Hand, declaration, discard)
+drills all own moments and the button says so.
 
 ### Bidding, Hand and declaration items (#760)
 

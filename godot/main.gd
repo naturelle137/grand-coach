@@ -2926,6 +2926,91 @@ func _show_sheet(view: Dictionary) -> void:
 	_show_cast()
 	%Series.text = _series_text(view)
 	%Series.visible = view["series_result"] != null
+	_series_mistakes_show(JSON.parse_string(app.series_mistakes()) if view["series_result"] != null else {"games": 0, "patterns": []})
+
+# The recurring mistakes of the finished series (#745): counts per pattern and
+# role, one link per instance into its recording, and the drill on exactly
+# those positions. Patterns below two instances never arrive from skat-app.
+func _series_mistakes_show(summary: Dictionary) -> void:
+	var box: VBoxContainer = %SeriesMistakes
+	var key := texts.language + JSON.stringify(summary)
+	if box.has_meta("key") and box.get_meta("key") == key:
+		return
+	box.set_meta("key", key)
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	var patterns: Array = summary["patterns"]
+	box.visible = not patterns.is_empty()
+	if patterns.is_empty():
+		return
+	_series_label(box, texts.tr_key("series-mistakes-title"), "SeriesMistakesTitle")
+	_series_label(box, texts.tr_key("series-mistakes-note"), "SeriesMistakesNote")
+	var index := 0
+	for pattern in patterns:
+		index += 1
+		var args := {"pattern": texts.tr_key("series-pattern-" + str(pattern["detector"])),
+			"count": int(pattern["count"]), "games": int(summary["games"])}
+		var line := ""
+		if pattern["role"] != null:
+			args["role"] = texts.tr_key("series-role-" + str(pattern["role"]).to_lower())
+			line = texts.tr_key("series-mistake-line", args)
+		else:
+			line = texts.tr_key("series-mistake-line-open", args)
+		_series_label(box, line, "SeriesPattern%d" % index)
+		var links := HFlowContainer.new()
+		links.name = "SeriesLinks%d" % index
+		box.add_child(links)
+		for instance in pattern["instances"]:
+			var link := Button.new()
+			link.text = texts.tr_key("series-mistake-link", {"game": int(instance["game"])})
+			link.pressed.connect(_series_open.bind(int(instance["game"]), int(instance["actions"])))
+			links.add_child(link)
+		var filter := JSON.stringify({"detector": pattern["detector"], "role": pattern["role"]})
+		var matching: int = app.mistake_count_for(filter)
+		var drill := Button.new()
+		drill.name = "SeriesDrill%d" % index
+		drill.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# A pattern without stored card moments falls back to all own moments.
+		var total: int = app.mistake_count()
+		drill.text = texts.tr_key("series-mistake-drill", {"count": matching}) if matching > 0 else texts.tr_key("series-mistake-drill-all", {"count": total})
+		drill.disabled = total == 0
+		drill.pressed.connect(_series_drill.bind(filter))
+		box.add_child(drill)
+
+func _series_label(box: Node, text: String, node_name: String) -> void:
+	var label := Label.new()
+	label.name = node_name
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(label)
+
+func _series_open(game: int, actions: int) -> void:
+	var error: String = app.open_series_recording(game, actions)
+	if error != "":
+		$RecordingError.dialog_text = texts.tr_key("record-error-io")
+		$RecordingError.popup_centered.call_deferred()
+		return
+	replay_active = true
+	replay_index = actions
+	_replay_show()
+	_replay_coach_show()
+	$Replay.popup_centered.call_deferred()
+
+func _series_drill(filter: String) -> void:
+	focus_active = false
+	validation_active = false
+	validation_open = false
+	validation_failed = false
+	training_active = true
+	app.stop_training()
+	if _training_error(app.start_mistakes_for(filter)):
+		_training_show()
+	else:
+		mistakes_active = true
+		_training_show()
+	$TrainingWindow.exclusive = true
+	$TrainingWindow.popup_centered.call_deferred()
 
 # Another instance holds the learning history: this window never saves it.
 func _show_locked_notice() -> void:

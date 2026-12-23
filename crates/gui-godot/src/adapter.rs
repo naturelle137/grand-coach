@@ -1028,6 +1028,52 @@ impl Adapter {
         Ok(())
     }
 
+    /// Opens game `game` (from 1) of the running series as a recording at the
+    /// own decision before action `actions` (the links of the series summary,
+    /// #745). Nothing is written to a file.
+    pub fn open_series_recording_at(
+        &mut self,
+        game: usize,
+        actions: usize,
+    ) -> Result<(), AdapterError> {
+        let recording = game
+            .checked_sub(1)
+            .and_then(|i| self.session.completed_recordings_privileged().get(i))
+            .cloned()
+            .ok_or(AdapterError::NoRecording)?;
+        self.open_replay(recording)?;
+        let r = self.replaying()?;
+        let index = r.coach.decisions().iter().position(|d| d.prefix == actions);
+        r.coach.select(index);
+        Ok(())
+    }
+
+    /// The recurring mistakes of the series as JSON (#745).
+    pub fn series_mistakes_json(&self) -> String {
+        serde_json::to_string(&self.session.series_mistakes(&self.learning.history))
+            .expect("plain data serialises")
+    }
+
+    /// Starts the own-mistake drill narrowed to the pattern `filter_json`
+    /// (#745); without matching stored moments it covers all of them.
+    pub fn start_mistakes_for(&mut self, filter_json: &str) -> Result<(), AdapterError> {
+        let filter: skat_app::MistakeFilter =
+            serde_json::from_str(filter_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let session = MistakeSession::start_for(&mut self.learning.history, Some(&filter))
+            .map_err(AdapterError::Learning)?;
+        self.save_focus()?;
+        self.training = None;
+        self.mistakes = Some(session);
+        Ok(())
+    }
+
+    /// How many stored own moments are instances of the pattern.
+    pub fn mistake_count_for(&self, filter_json: &str) -> usize {
+        serde_json::from_str::<skat_app::MistakeFilter>(filter_json).map_or(0, |f| {
+            MistakeSession::available_for(&self.learning.history, &f)
+        })
+    }
+
     fn open_replay(&mut self, recording: GameRecording) -> Result<(), AdapterError> {
         self.replay_stop();
         let coach = ReplayCoach::open(&recording, self.replay_budget)

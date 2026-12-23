@@ -202,3 +202,36 @@ fn godot_fixture_history_matches_the_generated_one() {
     assert_eq!(loaded, h);
     assert_eq!(MistakeSession::available(&loaded), 3);
 }
+
+#[test]
+fn the_drill_narrows_to_a_series_pattern_and_falls_back_to_all_moments() {
+    let (mut h, moments) = three();
+    let role_of = |m: &StoredMistake| {
+        if m.view.declarer == Some(m.view.seat) {
+            MomentRole::Declarer
+        } else {
+            MomentRole::Defender
+        }
+    };
+    let declarer = moments
+        .iter()
+        .find(|m| role_of(m) == MomentRole::Declarer)
+        .expect("a declarer moment");
+    let filter = MistakeFilter {
+        detector: "save-trump".to_owned(),
+        role: Some(role_of(declarer)),
+    };
+    let expected = moments.iter().filter(|m| filter.matches(m)).count();
+    assert!(expected >= 1 && expected < moments.len());
+    assert_eq!(MistakeSession::available_for(&h, &filter), expected);
+    let session = MistakeSession::start_for(&mut h, Some(&filter)).unwrap();
+    assert_eq!(session.view().count, expected);
+    // Another detector matches no stored moment: all own moments are drilled.
+    let none = MistakeFilter {
+        detector: "bidding-gap".to_owned(),
+        role: None,
+    };
+    assert_eq!(MistakeSession::available_for(&h, &none), 0);
+    let all = MistakeSession::start_for(&mut h, Some(&none)).unwrap();
+    assert_eq!(all.view().count, moments.len());
+}
