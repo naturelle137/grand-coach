@@ -13,8 +13,8 @@ use burn::tensor::Device;
 use nn_train::rl::{PoolKind, RlLimits, RlStop, parse_pool};
 use nn_train::selfplay::RULES;
 use nn_train::whole::{
-    KINDS, MAX_MODEL_BYTES, SPARSE_TRIES, Sparse, WholeHyper, WholeLog, decision_kind, play_one,
-    play_warm, recipe, run, sparse_deal, update_model,
+    KINDS, MAX_MODEL_BYTES, SPARSE_TRIES, Sparse, WholeHyper, WholeLog, decision_kind,
+    gauntlet_model, play_one, play_warm, recipe, run, sparse_deal, update_model,
 };
 use skat_ai::arena::play_with;
 use skat_ai::{Level, NeuralOpponent, Opponent, Player, Profile};
@@ -590,4 +590,25 @@ fn the_null_card_epochs_raise_the_probability_of_strongs_card_in_null_games() {
         teacher_probability(&without) < after,
         "the epochs, not the surrogate, move the policy"
     );
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_finished_model_gets_the_same_strong_gauntlet_on_any_number_of_deals() {
+    let m = reference();
+    let l = limits(1, 2);
+    let g = gauntlet_model(&m, 6, 753, false, &l).expect("gauntlet");
+    assert_eq!(g.games, 6);
+    assert_eq!(g.seat_games, 9, "three seatings alone, three as a pair");
+    assert!((g.mean_points - g.points as f64 / 9.0).abs() < 1e-9);
+    // Reproducible, and independent of the worker count.
+    assert_eq!(
+        g,
+        gauntlet_model(&m, 6, 753, false, &limits(1, 1)).expect("again")
+    );
+    // More deals extend the same deals: the first six games are unchanged.
+    let more = gauntlet_model(&m, 12, 753, false, &l).expect("more");
+    assert_eq!(more.games, 12);
+    assert_eq!(more.seat_games, 18);
+    assert!(more.contracts.declared >= g.contracts.declared);
 }

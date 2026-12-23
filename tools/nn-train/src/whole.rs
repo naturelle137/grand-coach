@@ -288,6 +288,20 @@ pub struct WholeHyper {
     /// 1).
     #[serde(default)]
     pub null_card_lr_scale: f64,
+    /// Null-game card rows (the rows of the Null card anchor) are trained by
+    /// that supervised anchor alone: no PPO surrogate, no entropy bonus and
+    /// no KL pull towards the reference. Their sampled-game advantage is
+    /// noise against a few hundred rows, and entropy/KL erode the Strong
+    /// labels the warm start taught.
+    #[serde(default)]
+    pub null_card_protect: bool,
+    /// The learner declares Null (Ouvert included) only where
+    /// [`null_choice`]'s filter holds (at most one risky suit in its ten
+    /// cards): elsewhere the Null announcements are not legal for it. Null
+    /// games from hands outside the filter lose, and the declaration head
+    /// cannot tell the hands apart on its own.
+    #[serde(default)]
+    pub null_filter: bool,
     /// A gauntlet against Strong runs every this many iterations (0: never).
     /// It is logged only, never trained on.
     #[serde(default)]
@@ -330,6 +344,8 @@ impl Default for WholeHyper {
             null_card_epochs: 0,
             null_warm_games: 0,
             null_card_lr_scale: 0.0,
+            null_card_protect: false,
+            null_filter: false,
             gauntlet_every: 0,
             gauntlet_games: 0,
             seed: 0,
@@ -427,6 +443,9 @@ pub struct WholePlayed {
     pub kontra: KontraLevel,
     /// Whether the declarer won.
     pub declarer_won: bool,
+    /// Risky suits ([`skat_analysis::hand::null_risks`]) of the declarer's
+    /// ten cards at the declaration (`None` if thrown in).
+    pub declarer_null_risks: Option<usize>,
     /// Whether the sparse-contract curriculum dealt this game.
     pub sparse: bool,
     /// The learner's decisions in decision order.
@@ -455,6 +474,13 @@ pub struct ContractMix {
     /// Of the Null games (Ouvert included), those the learner won.
     #[serde(default)]
     pub null_won: usize,
+    /// Of the Null games, those whose declarer's ten cards hold at most one
+    /// risky suit (the filter of [`WholeHyper::null_filter`]).
+    #[serde(default)]
+    pub null_safe: usize,
+    /// Of those, the ones the learner won.
+    #[serde(default)]
+    pub null_safe_won: usize,
 }
 
 /// A gauntlet of the current learner against Classic Strong, played on the
@@ -820,6 +846,22 @@ fn null_teacher_weight(
     0.0
 }
 
+/// Drops the Null announcements from `view.legal_actions` of an announcing
+/// seat whose ten cards hold more than one risky suit
+/// ([`WholeHyper::null_filter`]).
+fn restrict_null(view: &mut PlayerView) {
+    if view.phase == Phase::Ansage && skat_analysis::hand::null_risks(view.hand) > 1 {
+        view.legal_actions
+            .retain(|a| !matches!(a, Action::Announce(x) if x.game == GameType::Null));
+    }
+}
+
+/// A Null-game card row trained by the Null card anchor (see
+/// [`WholeHyper::null_card_protect`]).
+fn null_card_row(s: &WholeStep) -> bool {
+    s.kind == KIND_CARD && s.null_weight > 0.0 && s.anchor.is_some()
+}
+
 /// How one game is set up: who sits where and which streams drive it.
 struct Table {
     deal_seed: u64,
@@ -838,6 +880,8 @@ struct Table {
     free_bid: bool,
     /// The Null declaration is planned where the rules of thumb choose it.
     plan: bool,
+    /// Null announcements are illegal for the learner outside the filter.
+    null_filter: bool,
 }
 
 /// Plays game `game` of iteration `iteration` (from 0) of a run with
@@ -896,12 +940,14 @@ fn play_game_as(
             null_card_anchor: hyper.null_card_anchor,
             free_bid,
             plan: free_bid && (warm || hyper.null_plan),
+            null_filter: hyper.null_filter,
         },
     )
 }
 
 /// Game `game` of the gauntlet: Strong on both other seats, the same deals
-/// and streams at every gauntlet whatever the iteration.
+/// and streams at every gauntlet whatever the iteration. A run with
+/// [`WholeHyper::null_filter`] plays its gauntlets with the filter too.
 fn play_gauntlet_game(hyper: &WholeHyper, models: &Models, game: usize) -> io::Result<WholePlayed> {
     let key = |k: u64| mix(mix(hyper.seed ^ GAUNTLET_KEY ^ k, game as u64), 0);
     play_table(
@@ -921,6 +967,7 @@ fn play_gauntlet_game(hyper: &WholeHyper, models: &Models, game: usize) -> io::R
             null_card_anchor: 0.0,
             free_bid: false,
             plan: false,
+            null_filter: hyper.null_filter,
         },
     )
 }
@@ -941,6 +988,7 @@ fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
         null_card_anchor,
         free_bid,
         plan,
+        null_filter,
     } = t;
     let opponents = seat_kinds([kind, kind], learner, flip);
     let seed_of = |seat: Seat| mix(opponent_key, seat.index() as u64);
@@ -952,8 +1000,15 @@ fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
     let mut game = Game::new(deal_seed, RULES);
     let mut steps: Vec<WholeStep> = Vec::new();
     let mut actions = Vec::new();
+    let mut ansage_risks = [None; 3];
     while let Some(seat) = game.current_seat() {
-        let view = game.view(seat);
+        let mut view = game.view(seat);
+        if view.phase == Phase::Ansage {
+            ansage_risks[seat.index()] = Some(skat_analysis::hand::null_risks(view.hand));
+        }
+        if null_filter && players[seat.index()].is_none() {
+            restrict_null(&mut view);
+        }
         let action = match &players[seat.index()] {
             None => {
                 let u = rngs[seat.index()].unit();
@@ -1013,6 +1068,7 @@ fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
         contract: game.contract(),
         kontra: game.kontra(),
         declarer_won,
+        declarer_null_risks: declarer.and_then(|d| ansage_risks[d.index()]),
         sparse,
         steps: steps
             .into_iter()
@@ -1066,6 +1122,37 @@ fn gauntlet(hyper: &WholeHyper, models: &Models, limits: &RlLimits) -> io::Resul
     Ok(out)
 }
 
+/// The Strong gauntlet of the model file `model` on `games` deals (the
+/// deals of run seed `seed`, as in a run's own gauntlets: the first games
+/// are the same whatever `games`). Inspection of finished models, e.g. a
+/// larger gauntlet than a run logs. `null_filter` plays it with the Null
+/// filter of [`WholeHyper::null_filter`].
+///
+/// # Errors
+///
+/// If the model is unusable or a game cannot be played.
+pub fn gauntlet_model(
+    model: &[u8],
+    games: usize,
+    seed: u64,
+    null_filter: bool,
+    limits: &RlLimits,
+) -> io::Result<Gauntlet> {
+    let hyper = WholeHyper {
+        seed,
+        null_filter,
+        gauntlet_games: games,
+        ..WholeHyper::default()
+    };
+    let learner = load_model(model)?;
+    let models = Models {
+        learner: learner.clone(),
+        reference: learner,
+        snapshots: Vec::new(),
+    };
+    gauntlet(&hyper, &models, limits)
+}
+
 fn count_contract(contracts: &mut ContractMix, g: &WholePlayed) {
     if let Some(c) = g.contract {
         contracts.declared += 1;
@@ -1078,7 +1165,13 @@ fn count_contract(contracts: &mut ContractMix, g: &WholePlayed) {
         contracts.ouvert += usize::from(c.ouvert);
         contracts.announced += usize::from(c.schneider || c.schwarz);
         contracts.won += usize::from(g.declarer_won);
-        contracts.null_won += usize::from(c.game == GameType::Null && g.declarer_won);
+        if c.game == GameType::Null {
+            contracts.null_won += usize::from(g.declarer_won);
+            if g.declarer_null_risks.is_some_and(|r| r <= 1) {
+                contracts.null_safe += 1;
+                contracts.null_safe_won += usize::from(g.declarer_won);
+            }
+        }
     }
 }
 
@@ -1219,7 +1312,8 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
             mask[b * ACTIONS + a as usize] = 0.0;
         }
         taken[b * ACTIONS + s.legal[s.taken] as usize] = 1.0;
-        if !s.reference.is_empty() {
+        let protect = hyper.null_card_protect && null_card_row(s);
+        if !s.reference.is_empty() && !protect {
             reference_row[b] = 1.0;
             let mut h = 0.0;
             for (i, &a) in s.legal.iter().enumerate() {
@@ -1239,7 +1333,9 @@ fn batch(steps: &[&WholeStep], advantages: &[f32], hyper: &WholeHyper, device: &
             anchor[b * ACTIONS + s.legal[position] as usize] = 1.0;
         }
         floor_row[b] = f32::from(u8::from(s.kind == KIND_SKAT || s.kind == KIND_ANSAGE));
-        entropy_weight.push(if s.kind < KIND_CARD {
+        entropy_weight.push(if protect {
+            0.0
+        } else if s.kind < KIND_CARD {
             hyper.preplay_entropy_weight
         } else {
             hyper.entropy_weight
@@ -1397,7 +1493,7 @@ fn update(
         .collect();
     let mut advantages = normalise(steps, &raw, hyper.contract_norm);
     for (a, s) in advantages.iter_mut().zip(steps) {
-        if s.planned {
+        if s.planned || (hyper.null_card_protect && null_card_row(s)) {
             *a = 0.0;
         }
     }
@@ -1445,7 +1541,7 @@ fn update(
     let null_rows: Vec<&WholeStep> = steps
         .iter()
         .chain(warm)
-        .filter(|s| s.kind == KIND_CARD && s.null_weight > 0.0 && s.anchor.is_some())
+        .filter(|s| null_card_row(s))
         .collect();
     for epoch in 0..hyper.null_card_epochs {
         if null_rows.is_empty() {
@@ -1880,6 +1976,124 @@ mod tests {
         let few = normalise(&steps[7..11], &raw[7..11], true);
         let all = normalise(&steps[7..11], &raw[7..11], false);
         assert_eq!(few, all);
+    }
+
+    #[test]
+    fn protected_null_card_rows_get_no_ppo_entropy_or_kl_terms() {
+        let mut null_row = step(KIND_CARD, Action::Pass);
+        null_row.features = vec![0.5; 4];
+        null_row.legal = vec![0, 1];
+        null_row.anchor = Some(1);
+        null_row.null_weight = 3.0;
+        null_row.reference = vec![0.5, 0.5];
+        let mut plain = null_row.clone();
+        plain.null_weight = 0.0;
+        plain.anchor = None;
+        assert!(null_card_row(&null_row) && !null_card_row(&plain));
+        let device = Device::default();
+        let mut hyper = WholeHyper {
+            entropy_weight: 0.5,
+            ..WholeHyper::default()
+        };
+        let rows = [&null_row, &plain];
+        let open = batch(&rows, &[1.0, 1.0], &hyper, &device);
+        let ev = |t: Tensor<2>| t.into_data().try_to_vec::<f32>().expect("f32");
+        assert_eq!(ev(open.entropy_weight.clone()), vec![0.5, 0.5]);
+        assert_eq!(ev(open.reference_row.clone()), vec![1.0, 1.0]);
+        hyper.null_card_protect = true;
+        let closed = batch(&rows, &[1.0, 1.0], &hyper, &device);
+        assert_eq!(ev(closed.entropy_weight), vec![0.0, 0.5]);
+        assert_eq!(ev(closed.reference_row), vec![0.0, 1.0]);
+        // The anchor row itself stays: the Null weight still trains it.
+        assert_eq!(ev(closed.null_row), vec![3.0, 0.0]);
+    }
+
+    #[test]
+    fn null_filter_drops_null_only_on_risky_hands() {
+        let (mut risky, mut safe) = (0, 0);
+        for seed in 0..200u64 {
+            let mut game = Game::new(seed, RULES);
+            let mut view = None;
+            let mut bid = false;
+            while let Some(seat) = game.current_seat() {
+                let v = game.view(seat);
+                if v.phase == Phase::Ansage {
+                    view = Some(v);
+                    break;
+                }
+                let legal = v.legal_actions.clone();
+                // The first bid stands at 18 (Null is legal); all others pass.
+                let a = if v.phase == Phase::Reizen && !bid {
+                    let bid_action = legal.iter().copied().find(|a| *a != Action::Pass);
+                    bid = bid_action.is_some();
+                    bid_action
+                } else if v.phase == Phase::Reizen {
+                    legal.iter().copied().find(|a| *a == Action::Pass)
+                } else {
+                    None
+                };
+                game.apply(a.unwrap_or(legal[0])).expect("legal");
+            }
+            let Some(mut v) = view else { continue };
+            let before = v.legal_actions.clone();
+            if !before
+                .iter()
+                .any(|a| matches!(a, Action::Announce(x) if x.game == GameType::Null))
+            {
+                continue;
+            }
+            let is_risky = skat_analysis::hand::null_risks(v.hand) > 1;
+            restrict_null(&mut v);
+            let has_null = v
+                .legal_actions
+                .iter()
+                .any(|a| matches!(a, Action::Announce(x) if x.game == GameType::Null));
+            assert_eq!(has_null, !is_risky);
+            let others = |l: &[Action]| {
+                l.iter()
+                    .filter(|a| !matches!(a, Action::Announce(x) if x.game == GameType::Null))
+                    .count()
+            };
+            assert!(others(&before) > 0 && others(&v.legal_actions) == others(&before));
+            if is_risky {
+                risky += 1;
+            } else {
+                safe += 1;
+            }
+        }
+        assert!(risky > 0 && safe > 0, "{risky} risky, {safe} safe");
+    }
+
+    #[test]
+    fn null_wins_are_split_by_the_risk_of_the_declarers_hand() {
+        let mut mix = ContractMix::default();
+        let game = |risks: usize, won: bool| WholePlayed {
+            deal_seed: 0,
+            actions: Vec::new(),
+            table: [PoolKind::Strong; 2],
+            opponents: [None; 3],
+            declarer: Some(Seat::ALL[0]),
+            learner: [true, false, false],
+            points: [0; 3],
+            thrown_in: false,
+            contract: Some(Contract {
+                game: GameType::Null,
+                hand: false,
+                schneider: false,
+                schwarz: false,
+                ouvert: false,
+            }),
+            kontra: KontraLevel::default(),
+            declarer_won: won,
+            declarer_null_risks: Some(risks),
+            sparse: false,
+            steps: Vec::new(),
+        };
+        for (risks, won) in [(0, true), (1, false), (2, false), (3, true), (2, false)] {
+            count_contract(&mut mix, &game(risks, won));
+        }
+        assert_eq!((mix.null, mix.null_won), (5, 2));
+        assert_eq!((mix.null_safe, mix.null_safe_won), (2, 1));
     }
 
     #[test]

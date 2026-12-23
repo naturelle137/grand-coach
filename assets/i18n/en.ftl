@@ -1754,6 +1754,25 @@ godot-declaration-advice-other = Instead { $game }: worth { $low } to { $high },
 godot-declaration-advice-other-close = This is close: { $game } is worth { $low } to { $high } and wins { $win } %. The estimate does not separate them reliably.
 godot-declaration-advice-basis = Basis: { $samples } trial distributions of the opposing cards, from your own cards, the bidding and your Skat only.
 godot-declaration-advice-partial = Not every planned trial distribution finished; the figures are less certain.
+godot-series-advice-behind = Series: You trail by { $gap } points, { $games } { $games ->
+    [one] game
+   *[other] games
+  } left.
+godot-series-advice-ahead = Series: You lead by { $gap } points, { $games } { $games ->
+    [one] game
+   *[other] games
+  } left.
+godot-series-advice-level = Series: You are level, { $games } { $games ->
+    [one] game
+   *[other] games
+  } left.
+godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }% of the trial games) but is your best chance of finishing first. The safe game is not enough.
+godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }% of the trial games), and with your standing that is the surest way to stay first.
+godot-series-advice-chance = Your chance of finishing first: { $chance ->
+    [good] good
+    [open] open
+   *[low] low
+  }.
 
 coach-card-unclear = Trick { $trick }: It is unclear whether another card was better than { $chosen }.
 coach-card-better = Trick { $trick }: After { $chosen }, the model prefers { $best }. { $reason }
