@@ -341,8 +341,8 @@ func check_regions(table: Node) -> void:
 		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["GameStatus", "ContractHeader", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
-	for name in ["Cast", "SeatRows"]:
-		assert(table.get_node("%Seats").is_ancestor_of(table.get_node("%" + name)), name)
+	for name in ["Felt", "Cast", "SeatRows", "Skat", "Trick", "HandArea"]:
+		assert(table.get_node("%Table").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Hand", "Actions", "Status", "EndSeries"]:
 		assert(table.get_node("%HandArea").is_ancestor_of(table.get_node("%" + name)), name)
 	assert(table.get_node("%LastTrickSection").is_ancestor_of(table.get_node("%LastTrick")))

@@ -3092,11 +3092,11 @@ func _fit() -> void:
 	%Skat.visible = not (small or (phone and %Trick.visible))
 	%Felt.margin = 6.0 if tiny else (10.0 if (phone or small) else 14.0)
 	%Felt.rim = 7.0 if tiny else (10.0 if (phone or small) else 14.0)
-	%Table.inset = %Felt.felt_inset() + (0.0 if tiny else (4.0 if (small or not tall) else 8.0))
+	%Table.inset = %Felt.felt_inset() + (0.0 if tiny else (2.0 if small else (4.0 if not tall else 8.0)))
 	var felt_width := maxf(table_width - 2.0 * %Table.inset, 100.0)
-	var hand_card := 80.0 if tall else (62.0 if medium else (48.0 if size.y >= 480 else 36.0))
+	var hand_card := 80.0 if tall else (56.0 if medium else (44.0 if size.y >= 480 else 36.0))
 	hand_card = clampf(minf(hand_card, felt_width / 4.3), 34.0, 80.0)
-	var trick_card := 72.0 if tall else (56.0 if medium else (44.0 if size.y >= 480 else 32.0))
+	var trick_card := 72.0 if tall else (54.0 if medium else (40.0 if size.y >= 480 else 32.0))
 	# Room for both opponents beside the trick, if the felt allows a card of at least 38.
 	var seat_need := 100.0 if lean else (28.0 * (1.0 if tall else 0.85) * 5.5)
 	var beside_card := (felt_width - 2.0 * seat_need - 16.0) / 2.5
@@ -3115,6 +3115,8 @@ func _fit() -> void:
 		if button is Button:
 			if size.x < 700 and not phone:
 				button.add_theme_font_size_override("font_size", 10)
+			elif small and not phone:
+				button.add_theme_font_size_override("font_size", ceili(15.0 / get_window().content_scale_factor))
 			else:
 				button.remove_theme_font_size_override("font_size")
 	_place_trick(%Trick, trick_card)
@@ -3128,13 +3130,16 @@ func _fit() -> void:
 	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
 			picture.custom_minimum_size = Vector2.ONE * portrait
-	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else (16 if size.x < 1000 else 18))
+	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else (12 if size.x < 900 else (16 if size.x < 1000 else 18)))
 	# Plate text stays at least 15 physical pixels at every display scale.
 	var plate_font := maxi(14 if phone else (15 if tall else (14 if medium else 12)), ceili(15.0 / get_window().content_scale_factor))
 	for line in %SeatRows.find_children("Line", "Label", true, false):
 		line.add_theme_font_size_override("font_size", plate_font)
 	for name_label in %Cast.find_children("*", "Label", true, false):
 		name_label.add_theme_font_size_override("font_size", plate_font + (0 if phone else 1))
+	# Small windows leave out the own name plate; the header names declarer and bid.
+	for row in %SeatRows.get_children().slice(0, 1):
+		row.visible = not small
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
 		strip.visible = not lean
 		var open: bool = strip.get_meta("open")
@@ -3146,11 +3151,14 @@ func _fit() -> void:
 	%HandArea.add_theme_constant_override("separation", 0 if lean else 4)
 	%Table.update_minimum_size()
 	%Table.queue_sort()
-	# The status lines take their natural height while the table has room, else
-	# a short scrolled strip.
-	var natural: float = %CentreItems.get_combined_minimum_size().y
-	var spare: float = %Centre.size.y - %ContractHeader.size.y - %Table.get_combined_minimum_size().y - 8.0
-	%CentreScroll.custom_minimum_size.y = 30.0 if phone else clampf(natural, 30.0, maxf(30.0, spare))
+	# The status lines keep their natural height; only tiny windows and phones
+	# squeeze them into a short scrolled strip.
+	var info_font := 13 if size.y < 700 else (14 if not tall else 16)
+	for label in [%GameStatus, %CoachBasis, %ModeNote, %OpenCards, %Series]:
+		label.add_theme_font_size_override("font_size", info_font)
+	var strip: bool = tiny or phone
+	%CentreScroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if strip else ScrollContainer.SCROLL_MODE_DISABLED
+	%CentreScroll.custom_minimum_size.y = 24.0 if tiny else (30.0 if phone else 0.0)
 
 # Phones: coach and side sections below the table in one scrolled list.
 func _stack_columns(phone: bool, narrow: bool) -> void:

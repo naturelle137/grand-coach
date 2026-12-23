@@ -59,7 +59,7 @@ func _plan(width: float) -> Dictionary:
 
 func _own_plate_height(width: float) -> float:
 	var rows := _seat_rows()
-	if rows.is_empty():
+	if rows.is_empty() or not rows[0].visible:
 		return 0.0
 	rows[0].size.x = width
 	return rows[0].get_combined_minimum_size().y
