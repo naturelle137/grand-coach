@@ -15,7 +15,7 @@ deck-french4 = Französisch, vierfarbig (Turnierbild)
 deck-french2 = Französisch, zweifarbig
 deck-german = Deutsches Blatt (Altenburger Bild)
 setting-developer = Entwickleroptionen
-setting-show-seed = Seed anzeigen
+setting-developer-description = Zeigt Forschungs- und Entwicklerdetails: Startwerte, Erzeugerversionen, Validierungswerkzeuge und die erklärenden Hinweise, was Üben beweist und was nicht. Standardmäßig aus.
 
 ## New series
 
@@ -160,6 +160,8 @@ button-re = Re
 button-kein-re = Kein Re
 hint-play = Du bist dran: Spiel eine Karte.
 button-next-game = Nächstes Spiel
+coach-page-previous = Zurück
+coach-page-next = Weiter
 
 ## Tricks
 
@@ -936,7 +938,7 @@ training-title = ZÄHLTRAINING
 training-banner = ZÄHLTRAINING · { $topic } · Stellung { $position } von { $count } · Durchgang { $presentation }
 training-isolation = Außerhalb der Partie: Deine laufende Partie wartet unverändert. Nichts hier zählt für die Spielliste oder wird als Spiel gespeichert.
 training-return = Zurück zur Partie
-training-intro = Übe gezielt das Zählen an festen, regelgerechten Stellungen. Du siehst nur, was der angegebene Spieler gesehen hat: seine Hand, sein eigenes Drücken und die bisherigen Stiche.
+training-intro = Übe gezielt das Zählen an festen Stellungen aus der Sicht eines Spielers.
 training-start-trumpf = Resttrümpfe üben
 training-start-voids = Nachgewiesene Fehlfarben üben
 training-note-trumpf = Farbspiel und Grand. Null hat keine Trümpfe und kommt hier nicht vor.
@@ -1186,6 +1188,7 @@ godot-focus-news-note = Gefragt ist nur dieser Befund. Die Frage empfiehlt keine
 godot-focus-fresh-offer = Frische Stellung in anderer Trumpffarbe
 godot-focus-fresh-note = Freiwillig: Eine neue Stellung aus einem frischen Spiel mit einer Trumpffarbe, die diese Übung nicht benutzt hat. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 godot-focus-fresh-position = Frische Stellung (Startwert { $seed }, Erzeugerfassung { $number }). Sie zählt weder als Katalog-Begegnung noch als unbekannter geänderter Fall.
+godot-focus-fresh-position-learner = Frische Stellung.
 godot-focus-fresh-none = Es wurde keine passende frische Stellung gefunden. Das Spiel und die Katalogübung bleiben unverändert.
 godot-focus-why-news-none = Der Stich hat nichts Neues bewiesen: keine neue Fehlfarbe, und keine Trumpfspanne hat sich über den dort gespielten Trumpf hinaus verschoben.
 godot-focus-why-news-void = { $seat } hat { $class } nicht bedient: Diese Hand hat davon nichts mehr.
@@ -1559,6 +1562,7 @@ godot-live-range-choice-partner-largest = Partner: höchstens
 godot-live-range-amount = Anzahl Trumpf
 godot-live-response-range-other = Weicht von der exakten Anzahl über alle passenden Verteilungen ab
 godot-learning-trumpf-range = Live-Frage nach der Trumpf-Spanne vor dem Ausspiel ({ $kind }): { $presented } gestellt, { $answered } beantwortet, { $correct } passend zur Analyse, { $other } abweichend, { $skipped } übersprungen. Nur Anzahlen.
+coach-questions = Fragen an den Coach
 godot-live-hand-value-start = Spitzen und Spielwert bestimmen
 godot-live-hand-value-title = Live-Frage beim Reizen: Spitzen und Spielwert
 godot-live-hand-value-intro = Bewusst gewählte Übungsfrage zu deinen eigenen zehn Karten: Spitzen und Spielwert zählst du selbst. Reizgrenze, Spiel und Hand bekommst du über „Reizempfehlung für meine Hand“.
@@ -1636,6 +1640,9 @@ coach-lead-undecided = Die Analyse kann diese Karten nicht verlässlich ordnen. 
 coach-lead-through = Plan: { $suit } durchspielen. Der Alleinspieler sitzt direkt hinter dir und muss vor deinem Partner bedienen.
 coach-lead-to-partner = Plan: { $suit } zum Partner spielen. Dein Partner spielt direkt nach dir, der Alleinspieler zuletzt.
 coach-lead-partner-sure = Dein Partner nimmt den Stich in jeder möglichen Verteilung der verdeckten Karten.
+coach-lead-top-unseen = Dein Partner kann hinter dem Alleinspieler mit { $top } übernehmen, falls er sie hat; sie ist noch nicht gefallen.
+coach-lead-top-unseen-short = Dein Partner kann direkt nach dir mit { $top } übernehmen, falls er sie hat; sie ist noch nicht gefallen.
+coach-lead-fork = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen, und der Alleinspieler spielt direkt hinter dir.
 coach-play-feed = Plan: schmieren. Dein Partner liegt mit { $table } vorn; { $card } bringt die meisten Augen, ohne ihn zu überstechen.
 coach-play-feed-sure = Du spielst zuletzt: der Stich gehört deinem Partner.
 coach-play-feed-open = Es spielt noch jemand nach dir; { $table } kann noch überstochen werden.
@@ -1700,6 +1707,26 @@ godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fer
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
 
+coach-post-game-title = Rückblick auf das Spiel, teuerste Entscheidungen zuerst: { $clear } von { $analysed } verglichenen Entscheidungen zeigen im Modell eine klare Lücke; die { $shown } teuersten stehen hier.
+coach-post-game-item = { $rank }. Stich { $trick }: Du hast { $chosen } gespielt; das Modell bevorzugt { $best }, in den Stichproben etwa { $cost } Punkte mehr. { $reason }
+coach-post-game-none = Kein klarer Fehler in den { $analysed } verglichenen Entscheidungen.
+coach-post-game-unavailable = Für dieses Spiel liegt kein verlässlicher Entscheidungsvergleich vor.
+coach-post-game-discard-item = { $rank }. Du hast { $chosen } gewählt; das Modell findet in den Stichproben etwa { $cost } Punkte mehr für die andere Wahl.
+coach-post-game-discard-link = { $rank }. Drücken in der Aufnahme zeigen
+coach-post-game-bid-item = { $rank }. Du hast { $chosen } gewählt; das Modell bevorzugt { $best }, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-bid-reason = Das Modell spielt das weitere Reizen mit einer festen Reizgrenze durch.
+coach-post-game-bid-link = { $rank }. Reizen in der Aufnahme zeigen
+coach-post-game-dismiss = Rückblick schließen
+coach-post-game-link = { $rank }. In der Aufnahme zeigen (Stich { $trick })
+coach-post-game-pre-bid-over-limit = { $rank }. Du hast { $chosen } gereizt; dieses Blatt trägt { $game } nur bis { $limit }. Besser: bei { $limit } aufhören, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-bid-over-limit-none = { $rank }. Du hast { $chosen } gereizt; dieses Blatt erreicht in den Stichproben keinen Reizwert sicher. Besser: passen, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-bid-passed-playable = { $rank }. Du hast gepasst; dieses Blatt trägt { $game } bis { $limit }. Besser: bis { $limit } weiterreizen, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-hand-missed = { $rank }. Du hast den Skat aufgenommen; mit diesem Blatt spielt sich { $game } als Hand besser, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-hand-unneeded = { $rank }. Du hast Hand gespielt; mit diesem Blatt spielt sich { $game } nach der Skataufnahme besser, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-declaration-game = { $rank }. Du hast { $chosen } angesagt; besser: { $best }, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-declaration-announcement = { $rank }. Du hast { $chosen } angesagt; besser: { $best } (Schneider, Schwarz und Ouvert verändern den Einsatz), in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-hand-link = { $rank }. Handspiel-Entscheidung in der Aufnahme zeigen
+coach-post-game-pre-declaration-link = { $rank }. Ansage in der Aufnahme zeigen
 godot-declaration-advice-start = Ansageempfehlung für mein Spiel
 godot-declaration-advice-computing = Die Ansage wird aus Probespielen mit zufälligen Gegnerkarten berechnet …
 godot-declaration-advice-unavailable = Die Ansageempfehlung konnte nicht berechnet werden. Frage erneut an.
@@ -1738,6 +1765,9 @@ coach-card-cut = In vielen Modellverläufen stichst du damit die Fehlfarbe.
 coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $card } erhalten.
 coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
 coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
+coach-card-lead-through = Spiel { $card } durch den Alleinspieler (langer Weg): Er spielt in der Mitte, dein Partner dahinter kann mit { $top } übernehmen, falls er sie hat. In vielen Modellverläufen nimmt dein Partner den Stich.
+coach-card-short-way = Spiel { $card } auf dem kurzen Weg zum Partner: Er spielt direkt nach dir und kann mit { $top } übernehmen, falls er sie hat, der Alleinspieler spielt zuletzt. In vielen Modellverläufen nimmt dein Partner den Stich.
+coach-card-lead-into = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen und der Alleinspieler spielt direkt hinter deiner { $card }. In vielen Modellverläufen nimmt er den Stich.
 
 ## Table header, seat roles and card state (#726)
 
@@ -1767,3 +1797,10 @@ coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher }
 coach-null-recommend = Spiel { $card }; die Modellrechnung bevorzugt diese Karte.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
 coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
+training-group-Hand = Blatt und Spielwert
+training-group-Trumpf = Trumpf
+training-group-Reading = Gegner lesen
+training-group-Defence = Verteidigung und Ausspiel
+training-group-Null = Null
+training-group-Augen = Augen
+training-group-More = Weitere

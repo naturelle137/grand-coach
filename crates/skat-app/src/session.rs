@@ -899,6 +899,17 @@ impl Session {
         self.coach.review_job()
     }
 
+    /// The next comparison of an own bidding, Hand or declaration decision
+    /// with the advice (#760), due once the card reviews are finished. Run it
+    /// like a review job and pass the result to [`Session::finish_coach`]; the
+    /// post-game review is complete only after all of them.
+    pub fn coach_pre_play_job(&self) -> Option<CoachJob> {
+        if self.guided.as_ref().is_some_and(|g| g.permitted_dialogue()) {
+            return None;
+        }
+        self.coach.pre_play_job()
+    }
+
     /// The weaker card plays of the finished reviews with a better card named
     /// by the debrief, for the learning history (#743). Empty while the coach
     /// is off, in God Mode and for plays whose debrief was unclear.
@@ -1644,6 +1655,21 @@ impl Session {
     pub fn export_current_recording_privileged(&self) -> Option<GameRecording> {
         (!self.is_practice() && !matches!(self.config.series, SeriesLength::Fixed(0)))
             .then(|| self.recording.clone())
+    }
+
+    /// The labelled moments of the finished game's post-game review (#735),
+    /// for the learning history; `None` while the game runs, the review is
+    /// incomplete, the coach is off, nothing is listed or in practice.
+    pub fn post_game_record(&self) -> Option<crate::PostGameRecord> {
+        if self.is_practice() || self.game.current_seat().is_some() || !self.coach.post_game_ready()
+        {
+            return None;
+        }
+        let recording = self.export_current_recording_privileged()?;
+        crate::PostGameRecord::of(
+            crate::strategic::recording_fingerprint(&recording),
+            &self.coach.post_game(),
+        )
     }
 
     /// The finished practice attempt as a privileged in-memory recording, for

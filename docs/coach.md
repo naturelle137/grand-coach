@@ -92,7 +92,14 @@ is conditional, not a forecast of the actual deal.
 For a clear gap, a separately bounded search traces both cards in each sampled
 world. It compares the first trick with a different winner or Augen and checks
 patterns for drawing or saving Trumpf, feeding the partner, guarding a ten,
-cutting or saving a side ace, and reaching 61 or 90. Null and Null Ouvert
+cutting or saving a side ace, and reaching 61 or 90. For a defender's lead
+three seat-position patterns (#759) fire only if the first trick diverges and
+the alternative gains for the defenders: *lead through* the declarer (he plays
+second, the partner wins behind him, "langer Weg"), the *short way* to a partner
+playing directly behind, and *lead into the fork* (the chosen suit's Ass and
+Zehn are both unseen, the declarer plays directly behind and wins with one of
+them in the world). They name the lead and the highest unseen card of its suit,
+or the unseen Ass and Zehn, never where those cards lie. Null and Null Ouvert
 also check staying under a public card, keeping a low guard, shedding a high
 card, playing under a partner and leading a provably short suit. A pattern needs 75% of
 the total evidence weight; sampled results additionally need at least 20
@@ -102,6 +109,61 @@ is one witness, not a unique prediction. If the bounded trace fails or no
 pattern meets the threshold, the coach names no tactical cause. Only the
 player's own cards and public information can be cited; hidden cards are not
 identified as known. The trace budget is capped at 200,000 nodes per world.
+
+## Post-game review (#735)
+
+When a game is over, the coach is on and all queued reviews have finished,
+the debriefing adds the one to three own card, bidding or discard decisions
+with the largest sampled cost. Only clear gaps are candidates; they are
+ranked by expected loss in the seat's utility points (game points, a defender
+counts half), ties in game order. Each item names the chosen and better
+action, the cost, a supported reason (or says the reason is unclear) and a
+link that opens the finished game as a recording at that
+decision with its historical comment selected (D-67/D-69, no file written).
+It also shows how many reliably compared decisions had a clear gap; without
+one it says "no clear mistake", or that no reliable comparison is available
+when none completed. The review can be closed. Counts and costs are sampled
+model figures, no claim about mastery. Bidding uses the existing continuation
+model and discloses its fixed-limit assumption. Discard comparisons rank
+pair and game on shared sampled worlds; the deferred review uses at least 256
+worlds and requires an effective sample size of 20, a gap of at least 10
+points and a gap above two paired standard errors. Card and bidding comparisons
+use the clear-gap reliability rules above. Selection lives in `skat-app`
+(`PostGameReview`). Each listed item is stored once per game (recording
+fingerprint) in the learning history (format 34, `post_game`) as a labelled
+moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
+`guard-ten`, `cut`, `save-ace`, `count-points`, `lead-through`, `short-way`, `lead-into`, the `null-*` and `discard-*`
+pattern ids, `bidding-gap`, or a gap id without a supported pattern) and
+cost in tenths of a point.
+
+### Bidding, Hand and declaration items (#760)
+
+The review also lists clear pre-play mistakes, ranked with the card items by
+sampled cost. Each own Reizen, Hand-or-pickup and Ansage decision is queued
+as a second deferred review job (after the card and discard jobs, on the
+permitted view, also in God Mode) that evaluates the same plans as the advice
+of #731/#741 (`skat-app::pre_play`, 32 to 64 distributions). A gap is clear
+under the card threshold: at least 10 points and above two combined standard
+errors, on a complete plan.
+
+- Hand or pickup (`hand-missed`, `hand-unneeded`): the best mode of the hand
+  against the chosen mode; the item names the better decision, the game, the
+  Hand reason and the losers of the advice.
+- Declaration (`declaration-game`, `declaration-announcement`): the
+  announcement with the best expected points against the chosen one, with the
+  reason, standing cards and losers of the declaration advice; a different
+  game is `declaration-game`, the same game with another Schneider, Schwarz or
+  Ouvert level `declaration-announcement`.
+- Bidding: the generic comparison above stays the judge of "clear". When the
+  hand's bid limit explains it, the item is relabelled `bid-over-limit` (bid or
+  hold above the limit, better: stop at the limit or pass) or
+  `bid-passed-playable` (passed although the limit carries the better bid) and
+  carries the advice with game and losers. Other bidding gaps stay
+  `bidding-gap`.
+
+Every item links to the recording at the decision and is stored as a labelled
+moment like the card items. Uncertain cases (incomplete plan, thin evidence)
+are neither listed nor counted as compared.
 
 ## Counting aid and quiz (D-64)
 
@@ -350,7 +412,10 @@ The coach level must not be off. Null is not covered.
   (no card of its suit outside the hand beats it; another player void in the
   suit can still trump it); defender leads *through* the declarer (declarer
   sits directly behind) or *toward the partner* (partner directly behind, with
-  "takes it in every distribution" only if `partner_takes` is `Certain`);
+  "takes it in every distribution" only if `partner_takes` is `Certain`); both
+  cite the highest unseen card of the suit (`top_unseen`, "if they hold it") and
+  a lead through the declarer also warns of a side suit whose Ass and Zehn are
+  both unseen (`fork`, "nicht in die Gabel", #759);
   *feed the partner* (partner's card currently wins, the card is the most
   valuable one that does not overtake; sure only when playing last); *take the
   trick cheaply* (cheapest legal card beating the table card; sure only when

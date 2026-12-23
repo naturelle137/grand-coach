@@ -81,6 +81,9 @@ pub struct DiscardAdvice {
     pub alternative: Option<DiscardCandidate>,
     /// Highest game outcome for each pair, used after the choice.
     pub pairs: Vec<(skat_core::CardSet, f64)>,
+    /// Paired uncertainty for the best game of each pair, in the same order.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub pair_margins: Vec<(skat_core::CardSet, Option<f64>)>,
     /// Number of sampled hidden distributions.
     pub samples: u32,
 }
@@ -98,15 +101,18 @@ fn discard_advice(
         .filter(|c| best.mean - c.mean <= DISCARD_CLOSE_POINTS)
         .cloned();
     let mut pairs = Vec::new();
+    let mut pair_margins = Vec::new();
     for candidate in &ranked {
         if !pairs.iter().any(|(cards, _)| *cards == candidate.cards) {
             pairs.push((candidate.cards, candidate.mean));
+            pair_margins.push((candidate.cards, candidate.paired_margin));
         }
     }
     Some(DiscardAdvice {
         best,
         alternative,
         pairs,
+        pair_margins,
         samples: budget.samples,
     })
 }

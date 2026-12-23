@@ -396,7 +396,7 @@ moments and whether the review was exhaustive. Recording the same recording
 again changes nothing; a stored partial review (cancelled or time-limited)
 is replaced only by an exhaustive one, so uncertainty is kept and the
 selection is never mistaken for opportunity or error prevalence. The
-learning window shows the classification, partial-review count and the
+Format 33 adds `post_game` records (#735): per finished game the recording fingerprint and up to three labelled moments (position, detector id, cost in tenths); the same game is stored once. The learning window shows the classification, partial-review count and the
 10-moment windows in German and English. Legacy wrong answers have no stored count and stay
 `MismatchUnrecorded`; their deviation is never reconstructed. `provenance`
 counts opportunities per lesson revision, with unversioned legacy ones

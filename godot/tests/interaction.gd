@@ -20,6 +20,7 @@ func run() -> void:
 	await deck_suit_flow()
 	await settings_persistence()
 	await layout_flow()
+	await developer_text_flow()
 	await accessibility_flow()
 	await keyboard_reachability_flow()
 	for lang in ["de", "en"]:
@@ -195,7 +196,7 @@ func keyboard_reachability_flow() -> void:
 # are on screen without scrolling at the listed window sizes and scales.
 const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5]]
 const SETTINGS := ["Scale", "Language", "Deck", "KontraRe", "OpenDisplay", "CountingAid", "Quiz", "CoachLevel", "CoachWarnings", "ShowFigures",
-	"CoachFocus", "DebriefModel", "Retrieval", "RetrievalLevel", "SeriesKind", "SeriesGames", "ShowSeed", "Seed", "Mode", "Engine", "Opponents"]
+	"CoachFocus", "DebriefModel", "Retrieval", "RetrievalLevel", "SeriesKind", "SeriesGames", "Developer", "Seed", "Mode", "Engine", "Opponents"]
 
 func layout_flow() -> void:
 	for lang in ["de", "en"]:
@@ -236,11 +237,107 @@ func layout_flow() -> void:
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
 
+# Visible text of a subtree, as a user would read it.
+func visible_text(node: Node) -> String:
+	var out: Array[String] = []
+	for child in node.find_children("*", "Control", true, false):
+		if not child.is_visible_in_tree():
+			continue
+		if child is Label or child is Button or child is LineEdit:
+			out.append(child.text)
+	return "\n".join(out)
+
+# Research and developer text (#734): seeds, generator versions, validation
+# tooling and disclaimer paragraphs show only with the developer option; the
+# training catalogue is grouped into collapsible themes.
+func developer_text_flow() -> void:
+	for lang in ["de", "en"]:
+		var path := "user://interaction-developer.cfg"
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		var table = load("res://main.tscn").instantiate()
+		table.settings_path = path
+		root.add_child(table)
+		assert(table.texts.load_language(lang))
+		table._show()
+		var tr = table.texts
+		assert(not table.developer and not table.get_node("%Developer").button_pressed)
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		var seed_line: String = tr.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))})
+		assert(not visible_text(table).contains(seed_line) and not table.get_node("%SeedStatus").visible)
+		var window: Window = table.get_node("TrainingWindow")
+		var families: Node = window.get_node("Content/Families")
+		var forbidden := ["training-isolation", "training-practice-only", "focus-limits", "focus-unseen", "focus-practice",
+			"validation-entry", "validation-title", "validation-intro", "mistakes-limits"]
+		var research := {"validation-entry": window.get_node("Content/ValidationEntry")}
+		for round in 2:
+			table.developer = round == 1
+			table.get_node("%LearningButtons/Training").pressed.emit()
+			await process_frame
+			# Grouped catalogue: no loose buttons, every family in a collapsible group, first group open.
+			for child in families.get_children():
+				assert(child is FoldableContainer and child.title != "" and child.title != "training-group-" + str(child.name).substr(5), "group %s" % child.name)
+			assert(not families.get_child(0).folded and families.get_child(families.get_child_count() - 1).folded)
+			for family in table.FOCUS_FAMILIES:
+				var button: Button = table._family_button(family)
+				assert(button != null and button.text != "" and button.get_parent().get_parent() is FoldableContainer, family)
+			var shown: String = visible_text(window)
+			var intro_expected := ["training-isolation", "training-practice-only"]
+			for key in intro_expected:
+				assert(shown.contains(tr.tr_key(key)) == table.developer, "%s %s %s" % [lang, key, table.developer])
+			assert(research["validation-entry"].is_visible_in_tree() == table.developer)
+			table._family_button("SideCardVulnerability").pressed.emit()
+			await process_frame
+			shown = visible_text(window)
+			for key in ["training-isolation", "focus-limits"]:
+				assert(shown.contains(tr.tr_key(key)) == table.developer, "%s %s %s" % [lang, key, table.developer])
+			assert(shown.contains(tr.tr_key("focus-unseen")) == table.developer or shown.contains(tr.tr_key("focus-practice")) == table.developer)
+			window.get_node("Content/ChooseTopic").pressed.emit()
+			window.get_node("Content/Topics/Trumpf").pressed.emit()
+			await process_frame
+			var task: Dictionary = JSON.parse_string(table.app.training_view())
+			var note: String = tr.tr_key("training-fixture-note", {"version": int(task["task"]["version"])})
+			shown = visible_text(window)
+			assert(shown.contains(note) == table.developer and shown.contains(tr.tr_key("training-isolation")) == table.developer)
+			window.get_node("Content/Close").pressed.emit()
+			await process_frame
+			if round == 0:
+				var box: CheckBox = table.get_node("%Developer")
+				box.button_pressed = true
+				await process_frame
+				assert(table.developer and table.get_node("%Seed").visible and table.get_node("%SeedStatus").visible)
+				assert(table.get_node("%SeedStatus").text == seed_line)
+				box.button_pressed = false
+				await process_frame
+				assert(not table.developer and not table.get_node("%Seed").visible and not table.get_node("%SeedStatus").visible)
+		# The switch persists and the former single seed switch still counts.
+		table.get_node("%Developer").button_pressed = true
+		table.queue_free()
+		await process_frame
+		table = load("res://main.tscn").instantiate()
+		table.settings_path = path
+		root.add_child(table)
+		assert(table.developer and table.get_node("%Developer").button_pressed)
+		table.queue_free()
+		await process_frame
+		var legacy := ConfigFile.new()
+		legacy.set_value("developer", "show_seed", true)
+		legacy.save(path)
+		table = load("res://main.tscn").instantiate()
+		table.settings_path = path
+		root.add_child(table)
+		assert(table.developer)
+		table.queue_free()
+		await process_frame
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 func check_regions(table: Node) -> void:
 	for name in ["CoachHelp", "CoachAdvice", "CoachNote", "DialogueEntry", "Dialogue", "QuizBox", "CoachBox", "Aid"]:
 		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
-	for name in ["GameStatus", "ContractHeader", "Cast", "SeatRows", "Trick"]:
+	for name in ["GameStatus", "ContractHeader", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
+	for name in ["Cast", "SeatRows"]:
+		assert(table.get_node("%Seats").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Hand", "Actions", "Status", "EndSeries"]:
 		assert(table.get_node("%HandArea").is_ancestor_of(table.get_node("%" + name)), name)
 	assert(table.get_node("%LastTrickSection").is_ancestor_of(table.get_node("%LastTrick")))
@@ -273,6 +370,23 @@ func check_settings_panel(table: Node) -> void:
 	table.get_node("%SettingsClose").pressed.emit()
 	assert(not panel.visible)
 
+func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, context: String) -> void:
+	await process_frame
+	var count := label.get_line_count()
+	assert(label.visible and count > label.max_lines_visible and controls.visible, context + " pagination missing")
+	var next: Button = controls.get_node("Next")
+	var previous: Button = controls.get_node("Previous")
+	assert(previous.disabled, context)
+	var last := 0
+	while not next.disabled:
+		next.pressed.emit()
+		assert(label.lines_skipped == last + label.max_lines_visible, context)
+		last = label.lines_skipped
+	assert(last < count and last + label.max_lines_visible >= count, context)
+	while not previous.disabled:
+		previous.pressed.emit()
+	assert(label.lines_skipped == 0, context)
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -302,8 +416,24 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	# The centre needs no sideways scrolling (#712).
 	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	var centre_bar := centre_scroll.get_v_scroll_bar()
+	assert((entry[0] == 960 and entry[2] > 1.0) or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
+	# The coach column holds its texts without a scroll bar (#734).
+	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
+	var coach_bar := coach_scroll.get_v_scroll_bar()
+	# 960 × 640 above scale 1.0 is below the supported window.
+	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
+	var side_bar: VScrollBar = table.get_node("%SideColumn").get_v_scroll_bar()
+	assert((entry[0] == 960 and entry[2] > 1.0) or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
 	# Seat column: one line per seat, each opponent's name whole beside the portrait.
 	var seat_rows: Control = table.get_node("%SeatRows")
+	if seat_rows.is_visible_in_tree() and not (entry[0] == 960 and entry[2] > 1.0):
+		var seat_region: Rect2 = side if table.get_node("%SideColumn").is_ancestor_of(seat_rows) else centre
+		assert(seat_region.encloses(seat_rows.get_global_rect()), context + " seat rows outside column")
+		for row in seat_rows.get_children():
+			var line: Label = row.get_node("Line")
+			assert(line.get_theme_font_size("font_size") * entry[2] >= 15, context + " seat font too small")
+			assert(seat_region.encloses(line.get_global_rect()), context + " seat line outside column")
 	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
 		assert(seat_rows.get_child_count() == view["players"].size(), context)
 		for row in seat_rows.get_children():
@@ -376,7 +506,7 @@ func locked_history_flow(lang: String) -> void:
 	root.size = Vector2i(1152, 648)
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
-	table.get_node("TrainingWindow/Content/Families/SideCardVulnerability").pressed.emit()
+	table._family_button("SideCardVulnerability").pressed.emit()
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
 	table.get_node("TrainingWindow/Content/Close").pressed.emit()
 	assert(not FileAccess.file_exists(history), "a locked history is never saved")
@@ -426,6 +556,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	table.settings_path = "user://interaction-fresh-settings.cfg"
 	table.learning_path = history
 	root.add_child(table)
+	table.developer = true  # these flows check the research text; developer_text_flow checks it hidden
 	assert(table.texts.load_language(lang))
 	table._show()
 	var game_before: String = table.app.view()
@@ -434,7 +565,7 @@ func fresh_side_ass_flow(lang: String) -> void:
 	var tr = table.texts
 	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
 	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
-	table.get_node("TrainingWindow/Content/Families/SideCardVulnerability").pressed.emit()
+	table._family_button("SideCardVulnerability").pressed.emit()
 	assert(extra.find_child("FreshPosition", false, false) == null)
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
 	var offer: Button = extra.find_child("FreshPosition", false, false)
@@ -497,6 +628,7 @@ func mistakes_flow(lang: String) -> void:
 	table.settings_path = "user://interaction-mistakes-settings.cfg"
 	table.learning_path = history
 	root.add_child(table)
+	table.developer = true  # these flows check the research text; developer_text_flow checks it hidden
 	assert(table.texts.load_language(lang))
 	table._show()
 	var tr = table.texts
@@ -506,7 +638,7 @@ func mistakes_flow(lang: String) -> void:
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
 	assert(entry.visible and entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 0}))
-	assert(text.text.contains(tr.tr_key("mistakes-none")))
+	assert(entry.tooltip_text.contains(tr.tr_key("mistakes-none")) and not text.text.contains(tr.tr_key("mistakes-none")))
 	assert(table.app.mistake_count() == 0)
 	table.queue_free()
 	await process_frame
@@ -518,6 +650,7 @@ func mistakes_flow(lang: String) -> void:
 	table.settings_path = "user://interaction-mistakes-settings.cfg"
 	table.learning_path = history
 	root.add_child(table)
+	table.developer = true  # these flows check the research text; developer_text_flow checks it hidden
 	assert(table.texts.load_language(lang))
 	table._show()
 	window = table.get_node("TrainingWindow")
@@ -572,6 +705,7 @@ func fresh_themes_flow(lang: String) -> void:
 	table.settings_path = "user://interaction-themes-settings.cfg"
 	table.learning_path = history
 	root.add_child(table)
+	table.developer = true  # these flows check the research text; developer_text_flow checks it hidden
 	assert(table.texts.load_language(lang))
 	table._show()
 	var game_before: String = table.app.view()
@@ -585,7 +719,7 @@ func fresh_themes_flow(lang: String) -> void:
 	for family in families:
 		table.get_node("%LearningButtons/Training").pressed.emit()
 		await process_frame
-		window.get_node("Content/Families/" + family).pressed.emit()
+		table._family_button(family).pressed.emit()
 		assert(extra.find_child("FreshPosition", false, false) == null)
 		controls.get_node("Skip").pressed.emit()
 		var offer: Button = extra.find_child("FreshPosition", false, false)
@@ -646,7 +780,7 @@ func fresh_family_flow(lang: String, family: String) -> void:
 	var game_before: String = table.app.view()
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
-	table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
+	table._family_button(family).pressed.emit()
 	var extra: Node = table.get_node("TrainingWindow/Content/FocusControls")
 	assert(extra.find_child("FreshPosition", false, false) == null)
 	table.get_node("TrainingWindow/Content/Controls/Skip").pressed.emit()
@@ -877,7 +1011,7 @@ func more_settings(path: String) -> void:
 	level.item_selected.emit(2)
 	table.get_node("%DebriefModel").button_pressed = true
 	var debrief: bool = table.debrief_model
-	table.get_node("%ShowSeed").button_pressed = true
+	table.get_node("%Developer").button_pressed = true
 	for step in [{"kind": 1}, {"games": 7}, {"seed": "42"}]:
 		if step.has("kind"):
 			table.get_node("%SeriesKind").select(1)
@@ -910,7 +1044,7 @@ func more_settings(path: String) -> void:
 		assert(view["config"]["series"] == "Free" and int(view["config"]["seed"]) == 42)
 		assert(view["coach"]["settings"]["focus"] == "RemainingTrumpf")
 		assert(view["assist"]["settings"]["retrieval"] and view["assist"]["settings"]["assistance"] == "AnswerBeforeReveal")
-		assert(table.show_seed and table.get_node("%Seed").visible and table.get_node("%Seed").text == "42")
+		assert(table.developer and table.get_node("%Seed").visible and table.get_node("%Seed").text == "42")
 		assert(table.get_node("%SeedStatus").text == table.texts.tr_key("status-seed", {"seed": "42"}))
 		assert(table.get_node("%CoachFocus").get_item_text(4) == table.texts.tr_key("coach-concept-remaining-trumpf"))
 		assert(table.get_node("%CoachFocus").get_item_text(0) == table.texts.tr_key("coach-focus-none"))
@@ -918,7 +1052,7 @@ func more_settings(path: String) -> void:
 		assert(table.get_node("%RetrievalLevel").get_item_text(2) == table.texts.tr_key("retrieval-answer"))
 		assert(table.get_node("%DebriefModel").text == table.texts.tr_key("setting-debrief-model"))
 		assert(table.get_node("%SeriesKind").get_item_text(1) == table.texts.tr_key("series-free"))
-		assert(table.get_node("%ShowSeed").text == table.texts.tr_key("setting-show-seed"))
+		assert(table.get_node("%Developer").text == table.texts.tr_key("setting-developer"))
 		await invalid_seed(table, lang)
 		table.queue_free()
 		await process_frame
@@ -2704,6 +2838,9 @@ func bidding_advice_flow(lang: String) -> void:
 	# No bot level, bot rule or hidden card in the learner text.
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
+	for entry_size in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry_size, "bidding advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "bidding %s %s" % [lang, entry_size])
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
@@ -2787,6 +2924,10 @@ func declaration_advice_flow(lang: String) -> void:
 		assert(not text.contains(banned), banned)
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "declaration advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "declaration %s %s" % [lang, entry_size])
+		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await scroll_to(shown)
@@ -2943,6 +3084,10 @@ func live_discard_flow(lang: String) -> void:
 	assert(coach_text.contains(table._discard_game(suggestion)))
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "discard advice %s %s" % [lang, entry_size])
+		await check_advice_pages(table, table.get_node("%CoachAdvice"), table.get_node("%CoachAdvicePages"), "discard %s %s" % [lang, entry_size])
+		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-discard.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await scroll_to(table.get_node("%CoachAdvice"))
@@ -2950,7 +3095,7 @@ func live_discard_flow(lang: String) -> void:
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
 	var start: Button = entry.get_node("Discard")
-	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible)
+	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible, str([entry.visible, start.visible, entry.get_node("Guided").visible, entry.get_node("HandValue").visible]))
 	assert(start.text == texts.tr_key("godot-live-discard-start"))
 	start.pressed.emit()
 	var asked = JSON.parse_string(table.app.live_abstich())
@@ -3344,22 +3489,49 @@ func coach_text_flow(lang: String) -> void:
 	assert(debrief.contains(t.tr_key("coach-moment-chosen-weak", {"action": table._card(0), "best": table._card(9)})))
 	assert(table._debriefing_lines({"Ready": []})[1] == t.tr_key("coach-debriefing-none"))
 	assert(table._debriefing_lines({"Computing": {"remaining": 2, "moments": []}})[1] == t.tr_key("coach-debriefing-computing", {"count": 2}))
-	# Exercise the serialized post-play card result through the real widget.
+	# Exercise the serialized post-game review through the real widget (#735).
 	var card_context := {"tricks": [], "action": {"Play": 0}, "bid": 18, "hand_game": false}
-	var card_reviews := [{"context": card_context, "result": {"Better": {"card": 9, "reason": "DrawTrump"}}}]
-	view["coach"]["card_reviews"] = card_reviews
+	var item := {"actions": 7, "context": card_context, "better": 9, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.25}
+	var second := {"actions": 11, "context": card_context, "better": 3, "reason": null, "detector": "card-gap", "cost": 12.0}
+	view["coach"]["post_game"] = {"items": [item, second], "analysed": 8, "clear": 2}
 	table._show_coach_text(view)
 	var card_text: String = table.get_node("%CoachNote").text
-	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(9)))
-	assert(card_text.contains(t.tr_key("coach-card-draw")) and not card_text.contains("coach-card-"))
-	card_reviews[0]["result"] = "Unclear"
-	table._show_coach_text(view)
-	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-card-unclear", {"trick": 1, "chosen": table._card(0)})))
-	card_reviews[0]["result"] = {"Better": {"card": 9, "reason": {"NullKeepGuard": {"guard": 0, "high": 1}}}}
+	assert(card_text.contains(t.tr_key("coach-post-game-title", {"shown": 2, "clear": 2, "analysed": 8})))
+	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(9)) and (card_text.contains("24.2") or card_text.contains("24.3")))
+	assert(card_text.contains(t.tr_key("coach-card-draw")) and card_text.contains(t.tr_key("coach-card-reason-unknown")))
+	assert(not card_text.contains("coach-card-") and not card_text.contains("coach-post-game"))
+	assert(card_text.find(table._card(9)) < card_text.find(table._card(3)), "costliest first")
+	var links: Node = table.get_node("%PostGameLinks")
+	assert(links.visible and links.get_child_count() == 2)
+	assert(links.get_child(0).text == t.tr_key("coach-post-game-link", {"rank": 1, "trick": 1}))
+	var bid_context := {"tricks": [], "action": "Hold", "bid": 18, "hand_game": false}
+	var discard_context := {"tricks": [], "action": {"Discard": 3}, "bid": 18, "hand_game": false}
+	var bid_item := {"actions": 2, "context": bid_context, "alternative": "Pass", "bid_reason": {"Points": {"this": -10.0, "other": 10.0}}, "cost": 20.0}
+	var discard_item := {"actions": 4, "context": discard_context, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 15.0}
+	view["coach"]["post_game"] = {"items": [bid_item, discard_item], "analysed": 8, "clear": 2}
 	table._show_coach_text(view)
 	card_text = table.get_node("%CoachNote").text
-	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(1)) and card_text.contains(table._card(9)))
-	assert(card_text.contains(t.tr_key("coach-card-null-guard", {"guard": table._card(0), "high": table._card(1)})))
+	assert(card_text.contains(t.tr_key("coach-post-game-bid-reason")))
+	assert(card_text.contains(t.tr_key("coach-reason-points-less", {"other": t.tr_key("button-pass")})))
+	assert(card_text.contains(t.tr_key("coach-discard-points", {"points": 14})))
+	assert(links.get_child(0).text == t.tr_key("coach-post-game-bid-link", {"rank": 1}))
+	assert(links.get_child(1).text == t.tr_key("coach-post-game-discard-link", {"rank": 2}))
+	assert(table.get_node("%PostGameDismiss").visible)
+	# The view here is synthetic; the real finished-game button is exercised
+	# in debrief_visual.gd.
+	table.post_game_dismissed = true
+	table._show_coach_text(view)
+	assert(not table.get_node("%PostGameDismiss").visible and not links.visible)
+	assert(not table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-bid-reason")))
+	table.post_game_dismissed = false
+	view["coach"]["post_game"] = {"items": [], "analysed": 8, "clear": 0}
+	table._show_coach_text(view)
+	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-none", {"analysed": 8})))
+	assert(not links.visible)
+	view["coach"]["post_game"] = {"items": [], "analysed": 0, "clear": 0}
+	table._show_coach_text(view)
+	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-unavailable")))
+	view["coach"].erase("post_game")
 	hints["null_advice"] = {"card": 9, "under": null, "reason": {"NullShedHigh": {"low": 0}}}
 	var null_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
 	assert(null_text.contains(table._card(9)) and null_text.contains(table._card(0)))
@@ -3368,7 +3540,6 @@ func coach_text_flow(lang: String) -> void:
 	hints["null_unclear"] = true
 	assert("\n".join(table._advice_lines(view, {"Ready": hints})).contains(t.tr_key("coach-null-unclear")))
 	hints.erase("null_unclear")
-	view["coach"].erase("card_reviews")
 	# Live: ask for hints at a human decision; the help button follows the
 	# stage and the advice arrives from the worker.
 	var selector = table.get_node("%CoachLevel")
@@ -3510,6 +3681,8 @@ func play_series(lang: String) -> void:
 		if view["last_trick"] != null:
 			saw_last_trick = true
 		if not saw_augen and int(view["tricks_played"]) > 0:
+			table.get_node("%AugenSection").folded = false
+			await process_frame
 			var button: Button = table.get_node("%AugenReveal")
 			var label: Label = table.get_node("%Augen")
 			button.grab_focus()
@@ -3625,6 +3798,7 @@ func play_series(lang: String) -> void:
 			if OS.has_environment("GODOT_SHEET_SCREENSHOTS"):
 				table.texts.load_language(lang)
 				table._show()
+				table.get_node("%SheetSection").folded = false
 				await process_frame
 				await scroll_to(table.get_node("%Sheet"))
 				await process_frame
@@ -3826,7 +4000,7 @@ func table_parity_flow(lang: String) -> void:
 	var view: Dictionary = JSON.parse_string(table.app.view())
 	assert(int(view["config"]["series"]["Fixed"]) == 3 and int(view["config"]["seed"]) == 1)
 	assert(not end.visible)
-	table.get_node("%ShowSeed").button_pressed = true
+	table.get_node("%Developer").button_pressed = true
 	assert(table.texts.tr_key("status-seed", {"seed": "1"}) in table.get_node("%GameStatus").text)
 	table.get_node("%SeriesKind").select(1)
 	table.get_node("%SeriesKind").item_selected.emit(1)
@@ -4277,6 +4451,7 @@ func validation_flow(lang: String) -> void:
 	table.settings_path = "user://interaction-validation-settings.cfg"
 	table.learning_path = history
 	root.add_child(table)
+	table.developer = true  # these flows check the research text; developer_text_flow checks it hidden
 	assert(table.texts.load_language(lang))
 	table._show()
 	var window: Window = table.get_node("TrainingWindow")
@@ -4358,6 +4533,7 @@ func learning_flow(lang: String) -> void:
 	table.settings_path = "user://interaction-learning-settings.cfg"
 	table.learning_path = history
 	root.add_child(table)
+	table.developer = true  # these flows check the research text; developer_text_flow checks it hidden
 	assert(table.texts.load_language(lang))
 	table._show()
 	assert(table.get_node("%LearningButtons/Training").text == table.texts.tr_key("training-open"))
@@ -4372,6 +4548,9 @@ func learning_flow(lang: String) -> void:
 	assert(table.training_active and table.app.training_view() == "")
 	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
 	assert(text.text.contains(table.texts.tr_key("training-intro")))
+	# The introduction is one short line (#734); `table_screenshots.gd` checks that the
+	# embedded window needs no scroll bar at 1280 × 820 at 150 % (developer text is off there).
+	assert(text.text.ends_with(table.texts.tr_key("training-intro")) and table.texts.tr_key("training-intro").length() < 100)
 	assert(not table.get_node("TrainingWindow/Content/Controls").visible)
 	for topic in ["Trumpf", "Voids"]:
 		table.get_node("TrainingWindow/Content/Topics/" + topic).pressed.emit()
@@ -4415,10 +4594,10 @@ func learning_flow(lang: String) -> void:
 	var registered: Array = JSON.parse_string(table.app.focus_families()).map(func(e): return e["family"])
 	assert(registered.size() == table.FOCUS_FAMILIES.size())
 	for family in registered:
-		assert(table.get_node("TrainingWindow/Content/Families").has_node(family))
+		assert(table._family_button(family) != null)
 		assert(table.texts.tr_key(table.FOCUS_FAMILIES[family]) != table.FOCUS_FAMILIES[family])
 		table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
-		table.get_node("TrainingWindow/Content/Families/" + family).pressed.emit()
+		table._family_button(family).pressed.emit()
 		var focus: Dictionary = JSON.parse_string(table.app.focus_view())
 		assert(focus["family"] == family and focus["feedback"] == null)
 		assert(text.text.contains(table.texts.tr_key(table.FOCUS_FAMILIES[family])))
@@ -4615,7 +4794,7 @@ func learning_flow(lang: String) -> void:
 	assert(observed_steps == 17, "proven void, side card, partner overtaking, next lead, Null overtaking, Null defender, the three Trumpf-bound, the three beat-or-hold, the three suit-reading and the two Augen families offer the step; remaining Trumpf does not")
 	# Skip and Help belong to the step while it is open; the answer is untouched.
 	table.get_node("TrainingWindow/Content/ChooseTopic").pressed.emit()
-	table.get_node("TrainingWindow/Content/Families/NullDefender").pressed.emit()
+	table._family_button("NullDefender").pressed.emit()
 	table.get_node("TrainingWindow/Content/Controls/Retry").pressed.emit()
 	table.get_node("TrainingWindow/Content/FocusControls").get_child(0).pressed.emit()
 	table.get_node("TrainingWindow/Content/Controls/Help").pressed.emit()

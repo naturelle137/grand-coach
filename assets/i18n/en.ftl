@@ -15,7 +15,7 @@ deck-french4 = French, four colours (tournament)
 deck-french2 = French, two colours
 deck-german = German suits (Altenburg pattern)
 setting-developer = Developer options
-setting-show-seed = Show seed
+setting-developer-description = Shows research and developer details: seeds, generator versions, validation tooling and the explanatory notes about what practice does and does not prove. Off by default.
 
 ## New series
 
@@ -160,6 +160,8 @@ button-re = Re
 button-kein-re = No Re
 hint-play = Your turn: play a card.
 button-next-game = Next game
+coach-page-previous = Previous
+coach-page-next = Next
 
 ## Tricks
 
@@ -936,7 +938,7 @@ training-title = COUNTING TRAINING
 training-banner = COUNTING TRAINING · { $topic } · Position { $position } of { $count } · Round { $presentation }
 training-isolation = Outside the game: your running game waits unchanged. Nothing here counts for the score sheet or is saved as a game.
 training-return = Back to the game
-training-intro = Practise counting on fixed, legal positions. You only see what the given player saw: their hand, their own discard and the tricks so far.
+training-intro = Practise counting on fixed positions, seen from one player's seat.
 training-start-trumpf = Practise remaining Trumpf
 training-start-voids = Practise proven voids
 training-note-trumpf = Farbspiel and Grand. Null has no Trumpf and is not included.
@@ -1186,6 +1188,7 @@ godot-focus-news-note = Only this finding is asked. The question recommends no c
 godot-focus-fresh-offer = Fresh position in another trump suit
 godot-focus-fresh-note = Optional: a new position from a fresh deal in a trump suit this session did not use. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
 godot-focus-fresh-position = Fresh position (seed { $seed }, generator revision { $number }). It counts neither as catalogue exposure nor as an unseen changed case.
+godot-focus-fresh-position-learner = Fresh position.
 godot-focus-fresh-none = No suitable fresh position was found. The game and the catalogue session stay unchanged.
 godot-focus-why-news-none = The trick proved nothing new: no new void, and no Trumpf range moved beyond the Trumpf played in it.
 godot-focus-why-news-void = { $seat } did not follow { $class }: that hand now holds none of it.
@@ -1559,6 +1562,7 @@ godot-live-range-choice-partner-largest = Partner: at most
 godot-live-range-amount = Number of Trumpf
 godot-live-response-range-other = Differs from the exact count over every fitting distribution
 godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
+coach-questions = Questions from the coach
 godot-live-hand-value-start = Work out Spitzen and game value
 godot-live-hand-value-title = Live question at Reizen: Spitzen and game value
 godot-live-hand-value-intro = A deliberately chosen practice question about your own ten cards: you count the Spitzen and the game value yourself. For a bid limit, game and Hand, use “Bidding advice for my hand”.
@@ -1636,6 +1640,9 @@ coach-lead-undecided = The analysis cannot rank these cards reliably, so the coa
 coach-lead-through = Plan: lead { $suit } through. The declarer sits directly behind you and must follow before your partner.
 coach-lead-to-partner = Plan: lead { $suit } toward your partner. Your partner plays directly after you, the declarer last.
 coach-lead-partner-sure = Your partner takes the trick in every possible distribution of the hidden cards.
+coach-lead-top-unseen = Your partner can take over behind the declarer with the { $top } if they hold it; it has not been played yet.
+coach-lead-top-unseen-short = Your partner can take over right after you with the { $top } if they hold it; it has not been played yet.
+coach-lead-fork = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet, and the declarer plays directly behind you.
 coach-play-feed = Plan: feed the trick. Your partner leads with { $table }; { $card } adds the most Augen without overtaking them.
 coach-play-feed-sure = You play last: the trick is your partner's.
 coach-play-feed-open = Someone still plays after you; { $table } can still be overtaken.
@@ -1700,6 +1707,26 @@ godot-bidding-advice-partial = Not every planned trial distribution finished; th
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
 
+coach-post-game-title = Post-game review, costliest decisions first: { $clear } of { $analysed } compared decisions show a clear gap in the model; the worst { $shown } are listed.
+coach-post-game-item = { $rank }. Trick { $trick }: you played { $chosen }; the model prefers { $best }, about { $cost } points more in sampled lines. { $reason }
+coach-post-game-none = No clear mistake in the { $analysed } decisions compared.
+coach-post-game-unavailable = No reliable decision comparison is available for this game.
+coach-post-game-discard-item = { $rank }. You chose { $chosen }; the model finds about { $cost } more points for the other choice in sampled lines.
+coach-post-game-discard-link = { $rank }. Show discard in the recording
+coach-post-game-bid-item = { $rank }. You chose { $chosen }; the model prefers { $best }, about { $cost } points more in sampled lines.
+coach-post-game-bid-reason = The model continues bidding using a fixed bid limit.
+coach-post-game-bid-link = { $rank }. Show bidding in the recording
+coach-post-game-dismiss = Close review
+coach-post-game-link = { $rank }. Show in the recording (trick { $trick })
+coach-post-game-pre-bid-over-limit = { $rank }. You bid { $chosen }; this hand carries { $game } only up to { $limit }. Better: stop bidding at { $limit }, about { $cost } points more in sampled lines.
+coach-post-game-pre-bid-over-limit-none = { $rank }. You bid { $chosen }; in the sampled lines this hand reaches no bid safely. Better: pass, about { $cost } points more in sampled lines.
+coach-post-game-pre-bid-passed-playable = { $rank }. You passed; this hand carries { $game } up to { $limit }. Better: keep bidding up to { $limit }, about { $cost } points more in sampled lines.
+coach-post-game-pre-hand-missed = { $rank }. You picked up the Skat; with this hand { $game } plays better as Hand, about { $cost } points more in sampled lines.
+coach-post-game-pre-hand-unneeded = { $rank }. You played Hand; with this hand { $game } plays better after picking up the Skat, about { $cost } points more in sampled lines.
+coach-post-game-pre-declaration-game = { $rank }. You declared { $chosen }; better: { $best }, about { $cost } points more in sampled lines.
+coach-post-game-pre-declaration-announcement = { $rank }. You declared { $chosen }; better: { $best } (Schneider, Schwarz and Ouvert change the stake), about { $cost } points more in sampled lines.
+coach-post-game-pre-hand-link = { $rank }. Show Hand decision in the recording
+coach-post-game-pre-declaration-link = { $rank }. Show declaration in the recording
 godot-declaration-advice-start = Declaration advice for my game
 godot-declaration-advice-computing = Working out the declaration from trial deals with random opposing cards …
 godot-declaration-advice-unavailable = The declaration advice could not be worked out. Ask again.
@@ -1738,6 +1765,9 @@ coach-card-cut = In many model lines it trumps the side suit.
 coach-card-guard = In many model lines it keeps the guard for your { $card }.
 coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
 coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.
+coach-card-lead-through = Lead { $card } through the declarer (long way): he plays in the middle, your partner behind him can take over with the { $top } if they hold it. In many model lines your partner takes the trick.
+coach-card-short-way = Lead { $card } the short way to your partner: they play right after you and can take over with the { $top } if they hold it, the declarer plays last. In many model lines your partner takes the trick.
+coach-card-lead-into = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet and the declarer plays directly behind your { $card }. In many model lines he takes the trick.
 
 ## Table header, seat roles and card state (#726)
 
@@ -1767,3 +1797,10 @@ coach-card-null-under = This stays under the { $higher } already played and avoi
 coach-null-recommend = Play { $card }; the model prefers this card.
 coach-null-unclear = It is unclear which card is better here.
 coach-null-under = This stays under the { $card } already played; further cards can still change the trick.
+training-group-Hand = Hand and game value
+training-group-Trumpf = Trumpf
+training-group-Reading = Reading the opponents
+training-group-Defence = Defence and leads
+training-group-Null = Null
+training-group-Augen = Augen
+training-group-More = More

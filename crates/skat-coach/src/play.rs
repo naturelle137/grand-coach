@@ -64,6 +64,12 @@ pub struct PlayRecommendation {
     pub ten: Option<Card>,
     /// A legal card retained for later, when the plan cites one.
     pub kept_card: Option<Card>,
+    /// Highest unseen card of the led suit ([`PlayPlan::LeadThrough`],
+    /// [`PlayPlan::LeadToPartner`]); position only, not where it lies.
+    pub top_unseen: Option<Card>,
+    /// Ass and Zehn of another suit, both unseen, with the declarer playing
+    /// directly behind ([`PlayPlan::LeadThrough`]): a suit to avoid leading.
+    pub fork: Option<[Card; 2]>,
     /// Every card was seen in the analysis (God Mode); the cited cards are
     /// still only the permitted view.
     pub known: bool,
@@ -182,6 +188,8 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         sure,
         ten,
         kept_card,
+        top_unseen,
+        fork,
         ..
     }) = play::facts(view, card)
     else {
@@ -229,6 +237,8 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         sure,
         ten,
         kept_card,
+        top_unseen,
+        fork,
         known: explanation.basis.known,
     })))
 }

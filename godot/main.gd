@@ -26,7 +26,7 @@ var retrieval := false
 var assistance := "VisibleAid"
 var series_free := false
 var series_games := 3
-var show_seed := false
+var developer := false
 # Legacy bot-rule dialogue is available only in explicitly opted-in developer runs.
 var developer_guided := false
 var seed_value := 1
@@ -39,6 +39,7 @@ var compare_open := false  # UI only; the session owns the comparison
 var quiz_id := ""
 var pending_setting := {}
 var comparison_shown := false
+var post_game_dismissed := false
 var replay_active := false
 var replay_index := 0
 var replay_total := 0
@@ -120,7 +121,8 @@ func _ready() -> void:
 		var saved_games = settings.get_value("game", "series_games", 3)
 		if saved_games is int and saved_games >= 3 and saved_games <= 72:
 			series_games = saved_games
-		show_seed = settings.get_value("developer", "show_seed", false) == true
+		# "show_seed" is the former single developer switch.
+		developer = settings.get_value("developer", "enabled", settings.get_value("developer", "show_seed", false)) == true
 		var saved_seed = settings.get_value("game", "seed", 1)
 		if saved_seed is int and saved_seed >= 0:
 			seed_value = saved_seed
@@ -195,10 +197,10 @@ func _ready() -> void:
 	%SeriesGames.value = series_games
 	%SeriesGames.editable = not series_free
 	%SeriesGames.value_changed.connect(_series_games_changed)
-	%ShowSeed.button_pressed = show_seed
-	%ShowSeed.toggled.connect(_show_seed_changed)
+	%Developer.button_pressed = developer
+	%Developer.toggled.connect(_developer_changed)
 	%Seed.text = str(seed_value)
-	%Seed.visible = show_seed
+	%Seed.visible = developer
 	%Seed.text_submitted.connect(_seed_submitted)
 	%CoachBox/Controls/Proceed.pressed.connect(_act.bind("ProceedAnyway"))
 	%CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
@@ -206,6 +208,13 @@ func _ready() -> void:
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
+	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
+		var label: Label = pair[0]
+		var controls: HBoxContainer = pair[1]
+		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
+		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
+		label.resized.connect(_update_advice_pages.bind(label, controls))
+	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
 	%DialogueEntry/HandValue.pressed.connect(_act.bind("StartLiveHandValue"))
@@ -283,11 +292,7 @@ func _ready() -> void:
 	$TrainingWindow/Content/Controls/Next.pressed.connect(_training_command.bind("Next"))
 	for entry in JSON.parse_string(app.focus_families()):
 		FOCUS_FAMILIES[entry["family"]] = entry["text"]
-	for family in FOCUS_FAMILIES:
-		var button := Button.new()
-		button.name = family
-		button.pressed.connect(_focus_start.bind(family))
-		$TrainingWindow/Content/Families.add_child(button)
+	_build_catalogue()
 	for window in [$ConfirmRestart, $History, $RecordingFile, $RecordingConsent, $RecordingError, $Replay, $Comparison, $TrainingWindow]:
 		window.about_to_popup.connect(_remember_focus.bind(window))
 		window.visibility_changed.connect(_restore_focus.bind(window))
@@ -411,19 +416,22 @@ func _training_show() -> void:
 	window.get_node("Content/Close").text = texts.tr_key("training-return")
 	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
+	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
+	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
 	var choosing := not focus_active and not mistakes_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
 	window.get_node("Content/Topics").visible = choosing and not validating and not failed
 	window.get_node("Content/Families").visible = choosing and not validating and not failed
-	window.get_node("Content/ValidationEntry").visible = choosing and not validating and not failed
+	# Research tooling is reachable only with the developer option (#734).
+	window.get_node("Content/ValidationEntry").visible = developer and choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
 	var own := app.mistake_count()
 	var mistakes_entry: Button = window.get_node("Content/MistakesEntry")
 	mistakes_entry.visible = choosing and not validating and not failed
 	mistakes_entry.text = texts.tr_key("mistakes-entry", {"count": own})
 	mistakes_entry.disabled = own == 0
-	mistakes_entry.tooltip_text = texts.tr_key("mistakes-none") if own == 0 else ""
+	mistakes_entry.tooltip_text = texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")
 	window.get_node("Content/ValidationChooser").visible = validating
 	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
 	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
@@ -444,7 +452,9 @@ func _training_show() -> void:
 	controls.get_node("Retry").text = texts.tr_key("training-retry")
 	controls.get_node("Next").text = texts.tr_key("training-next")
 	for family in FOCUS_FAMILIES:
-		window.get_node("Content/Families/" + family).text = texts.tr_key(FOCUS_FAMILIES[family])
+		_family_button(family).text = texts.tr_key(FOCUS_FAMILIES[family])
+	for fold in window.get_node("Content/Families").get_children():
+		fold.title = texts.tr_key("training-group-" + str(fold.name).substr(5))
 	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active
 	if mistakes_active:
 		controls.visible = false
@@ -465,9 +475,9 @@ func _training_show() -> void:
 	controls.visible = view is Dictionary
 	var text := window.get_node("Content/Scroll/Text")
 	if not view is Dictionary:
-		text.text = "\n".join([texts.tr_key("training-isolation"), texts.tr_key("training-intro"),
-			texts.tr_key("training-note-trumpf"), texts.tr_key("training-note-voids"), texts.tr_key("training-practice-only"),
-			texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")])
+		# One short line; the topic notes and the mistakes explanation sit in
+		# tooltips so the intro never needs a scroll bar (#734).
+		text.text = "\n".join(_dev_lines(["training-isolation", "training-practice-only"]) + [texts.tr_key("training-intro")])
 		return
 	var settled = view["feedback"] != null
 	controls.get_node("Answer").disabled = settled
@@ -491,10 +501,11 @@ func _training_show() -> void:
 		tricks.append(", ".join(played))
 	var lines: Array[String] = [
 		texts.tr_key("training-banner", {"topic": texts.tr_key(LEARNING_TOPICS[view["topic"]]), "position": int(view["position"][0]), "count": int(view["position"][1]), "presentation": int(view["presentation"])}),
-		texts.tr_key("training-isolation"),
 		texts.tr_key("training-contract", {"game": game, "bid": int(view["bid"]), "declarer": declarer}),
 		texts.tr_key("training-role-declarer" if view["seat"] == view["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}),
 		texts.tr_key("training-hand") + ": " + ", ".join(hand)]
+	for line in _dev_lines(["training-isolation"]):
+		lines.insert(1, line)
 	if view["own_skat"] != null:
 		var skat: Array[String] = []
 		for card in view["own_skat"]:
@@ -513,7 +524,7 @@ func _training_show() -> void:
 		lines.append_array(_feedback_lines(view["feedback"]))
 		if view["assisted"]:
 			lines.append(texts.tr_key("training-was-assisted"))
-	lines.append(texts.tr_key("training-fixture-note", {"version": int(view["task"]["version"])}))
+	lines.append_array(_dev_lines(["training-fixture-note"], {"version": int(view["task"]["version"])}))
 	text.text = "\n".join(lines)
 	var shown: Array = view["hand"].duplicate()
 	if view["own_skat"] != null:
@@ -568,7 +579,6 @@ func _mistakes_show() -> void:
 	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
 	var lines: Array[String] = [
 		texts.tr_key("mistakes-banner", {"number": int(view["number"]), "count": int(view["count"])}),
-		texts.tr_key("training-isolation"),
 		texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}),
 		texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer})]
 	for trick in pos["tricks"]:
@@ -582,6 +592,8 @@ func _mistakes_show() -> void:
 		lines.append(texts.tr_key("training-skat-unknown"))
 	else:
 		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
+	for line in _dev_lines(["training-isolation"]):
+		lines.insert(1, line)
 	var tail := lines.slice(1)
 	lines = [lines[0]]
 	if not settled:
@@ -594,7 +606,7 @@ func _mistakes_show() -> void:
 			lines.append(texts.tr_key("mistakes-correct" if feedback["correct"] else "mistakes-other", {"given": _card(int(feedback["given"])), "better": _card(int(feedback["better"]))}))
 		lines.append(texts.tr_key("mistakes-original", {"chosen": _card(int(feedback["chosen"])), "better": _card(int(feedback["better"]))}))
 		lines.append(_card_reason(feedback["reason"]))
-		lines.append(texts.tr_key("mistakes-limits"))
+		lines.append_array(_dev_lines(["mistakes-limits"]))
 	lines.append_array(tail)
 	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
 
@@ -678,6 +690,56 @@ func _observation_label(option: Variant, skat: Array = []) -> String:
 		var key := "godot-focus-observe-skat-card" if skat.any(func(c): return int(c) == card) else "godot-focus-observe-card"
 		return texts.tr_key(key, {"card": _card(card)})
 	return texts.tr_key({"OwnHand": "godot-focus-observe-hand", "TrumpfCount": "godot-focus-observe-trumpf", "SeatOrder": "godot-focus-observe-seats"}[option])
+
+# The catalogue by topic (#734): one collapsible group per theme instead of a
+# wall of buttons. A family the table does not list lands in "More".
+const FAMILY_GROUPS := [
+	["Hand", ["HandStructure", "GameValue", "Druecken"]],
+	["Trumpf", ["RemainingTrumpf", "TrumpfStanding", "OpposingTrumpf", "TrumpfRange"]],
+	["Reading", ["ProvenVoid", "PublicReading", "TrickNews", "FollowSuit"]],
+	["Defence", ["SideCardVulnerability", "PartnerOvertaking", "PartnerLead", "TrickSafety", "NextLead"]],
+	["Null", ["NullOvertaking", "NullDefender", "NullExposure"]],
+	["Augen", ["AugenBalance", "AugenTarget"]],
+]
+
+func _build_catalogue() -> void:
+	var box := $TrainingWindow/Content/Families
+	var listed := []
+	for group in FAMILY_GROUPS:
+		listed.append_array(group[1])
+	var groups: Array = FAMILY_GROUPS.duplicate()
+	var more := []
+	for family in FOCUS_FAMILIES:
+		if not family in listed:
+			more.append(family)
+	if not more.is_empty():
+		groups.append(["More", more])
+	for index in groups.size():
+		var group: Array = groups[index]
+		var fold := FoldableContainer.new()
+		fold.name = "Group" + group[0]
+		fold.folded = index != 0
+		var flow := HFlowContainer.new()
+		for family in group[1]:
+			if not FOCUS_FAMILIES.has(family):
+				continue
+			var button := Button.new()
+			button.name = family
+			button.pressed.connect(_focus_start.bind(family))
+			flow.add_child(button)
+		fold.add_child(flow)
+		box.add_child(fold)
+
+func _family_button(family: String) -> Button:
+	return $TrainingWindow/Content/Families.find_child(family, true, false)
+
+# Research and disclaimer paragraphs: shown only with the developer option.
+func _dev_lines(keys: Array, args := {}) -> Array[String]:
+	var out: Array[String] = []
+	if developer:
+		for key in keys:
+			out.append(texts.tr_key(key, args))
+	return out
 
 func _focus_show() -> void:
 	var view: Dictionary = JSON.parse_string(app.focus_view())
@@ -772,7 +834,7 @@ func _focus_show() -> void:
 		button.pressed.connect(_fresh_start)
 		extra.add_child(button)
 	var lines: Array[String] = [texts.tr_key(FOCUS_FAMILIES[view["family"]]),
-		texts.tr_key("validation-position" if validation_active else "focus-position", {"number": int(view["number"]), "count": int(view["count"])}) if fresh == null else texts.tr_key("godot-focus-fresh-position", {"seed": int(fresh["seed"]), "number": int(fresh["revision"])})]
+		texts.tr_key("validation-position" if validation_active else "focus-position", {"number": int(view["number"]), "count": int(view["count"])}) if fresh == null else (texts.tr_key("godot-focus-fresh-position", {"seed": int(fresh["seed"]), "number": int(fresh["revision"])}) if developer else texts.tr_key("godot-focus-fresh-position-learner"))]
 	if validation_active:
 		lines.append_array([texts.tr_key("validation-title"), "%s@%d" % [entry["task"]["id"], int(entry["task"]["version"])],
 			texts.tr_key("validation-build", {"build": validation["build"]}), texts.tr_key("validation-exposure-note")])
@@ -783,8 +845,7 @@ func _focus_show() -> void:
 			return
 		lines.append(texts.tr_key("training-isolation"))
 	else:
-		lines.append_array([texts.tr_key("focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice"),
-			texts.tr_key("focus-limits"), texts.tr_key("training-isolation")])
+		lines.append_array(_dev_lines(["focus-unseen" if entry["eligible"] and not entry["assisted"] else "focus-practice", "focus-limits", "training-isolation"]))
 	lines.append(texts.tr_key({"VisibleAid": "retrieval-visible", "RevealOnRequest": "retrieval-request", "AnswerBeforeReveal": "retrieval-answer"}[entry["assistance"]]))
 	if offer:
 		lines.append(texts.tr_key("godot-focus-fresh-note" if side else "godot-focus-fresh-family-note"))
@@ -2103,10 +2164,10 @@ func _debrief_changed(enabled: bool) -> void:
 	_save_setting("coach", "debrief_model", debrief_model)
 	_show()
 
-func _show_seed_changed(enabled: bool) -> void:
-	show_seed = enabled
-	_save_setting("developer", "show_seed", show_seed)
-	%Seed.visible = show_seed
+func _developer_changed(enabled: bool) -> void:
+	developer = enabled
+	_save_setting("developer", "enabled", developer)
+	%Seed.visible = developer
 	%SeedError.hide()
 	_show()
 
@@ -2590,7 +2651,7 @@ func _show_table_info(view: Dictionary) -> void:
 	parts.append(texts.tr_key("status-dealer", {"player": _player(int(view["dealer"]))}))
 	if view["acting"] != null:
 		parts.append(texts.tr_key("status-turn", {"player": _player(int(view["acting"]))}))
-	if show_seed:
+	if developer:
 		parts.append(texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}))
 	%GameStatus.text = " · ".join(parts)
 	var basis: Array[String] = []
@@ -2763,12 +2824,12 @@ func _show() -> void:
 	%SeriesGames.suffix = texts.tr_key("series-games")
 	%SeriesGames.tooltip_text = texts.tr_key("series-fixed")
 	%SeriesGames.accessibility_name = %SeriesGames.tooltip_text
-	%ShowSeed.text = texts.tr_key("setting-show-seed")
-	%ShowSeed.tooltip_text = texts.tr_key("seed-description")
+	%Developer.text = texts.tr_key("setting-developer")
+	%Developer.tooltip_text = texts.tr_key("setting-developer-description")
 	%Seed.tooltip_text = texts.tr_key("seed-description")
 	%Seed.accessibility_name = texts.tr_key("series-seed")
-	%SeedStatus.visible = show_seed
-	%SeedStatus.text = texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}) if show_seed else ""
+	%SeedStatus.visible = developer
+	%SeedStatus.text = texts.tr_key("status-seed", {"seed": str(int(view["config"]["seed"]))}) if developer else ""
 	%Mode.tooltip_text = texts.tr_key("mode-levels")
 	%Mode.accessibility_name = %Mode.tooltip_text
 	for j in range(MODES.size()):
@@ -2939,9 +3000,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _fit() -> void:
 	var compact := size.x < COMPACT_WIDTH
 	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else 340.0
-	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
+	var side_width := (260.0 if size.x < 900 else clampf(size.x * 0.22, 180, 250)) if compact else 320.0
 	%CoachColumn.custom_minimum_size.x = coach_width
 	%SideColumn.custom_minimum_size.x = side_width
+	# At the smallest supported logical window, the trick leaves little height
+	# for the seats in the centre. Use the side column's unused space instead.
+	var seats_home: Node = %SideItems if size.x < 900 else %CentreItems
+	if %Seats.get_parent() != seats_home:
+		%Seats.reparent(seats_home, false)
+		seats_home.move_child(%Seats, 0 if seats_home == %SideItems else 3)
 	var home: Node = $Layout if compact else %Centre
 	if %HandArea.get_parent() != home:
 		var focused := get_viewport().gui_get_focus_owner()
@@ -2976,11 +3043,17 @@ func _fit() -> void:
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
 	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
-			picture.custom_minimum_size = Vector2.ONE * (32 if size.x < 700 else (40 if compact else 56))
+			picture.custom_minimum_size = Vector2.ONE * (24 if size.x < 900 else (40 if compact else 56))
 	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else 18)
+	for row in %SeatRows.get_children():
+		var line: Label = row.get_node("Line")
+		if size.x < 900:
+			line.add_theme_font_size_override("font_size", maxi(12, ceili(15.0 / get_window().content_scale_factor)))
+		else:
+			line.remove_theme_font_size_override("font_size")
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
 		var open: bool = strip.get_meta("open")
-		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.7 if size.x < 700 else 1.0)
+		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.6 if size.x < 900 else 1.0)
 		for picture in strip.get_children():
 			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
 		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
@@ -3259,10 +3332,10 @@ func _show_coach_text(view: Dictionary) -> void:
 	var lines := _advice_lines(view, coach["advice"])
 	lines.append_array(_lead_lines(view, lead))
 	lines.append_array(_kontra_lines(kontra))
-	%CoachAdvice.text = "\n".join(lines)
+	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
 	%CoachAdvice.visible = not lines.is_empty()
 	var bidding := _bidding_advice_lines(view)
-	%BiddingAdvice.text = "\n".join(bidding)
+	_set_advice_text(%BiddingAdvice, %BiddingAdvicePages, "\n".join(bidding))
 	%BiddingAdvice.visible = not bidding.is_empty()
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
@@ -3273,20 +3346,53 @@ func _show_coach_text(view: Dictionary) -> void:
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
 			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
-	var card_reviews: Array = coach.get("card_reviews", [])
 	var kontra_reviews: Array = coach.get("kontra_reviews", [])
+	var post_game = coach.get("post_game")
+	if post_game == null:
+		post_game_dismissed = false
+	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
-	if not card_reviews.is_empty() or not kontra_reviews.is_empty():
+	if (shown_post_game is Dictionary and not shown_post_game["items"].is_empty()) or not kontra_reviews.is_empty():
 		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
-	note_lines.append_array(_card_review_lines(card_reviews))
+	note_lines.append_array(_post_game_lines(shown_post_game))
 	note_lines.append_array(_kontra_review_lines(kontra_reviews))
+	_post_game_links(shown_post_game)
+	%PostGameDismiss.visible = shown_post_game is Dictionary
+	%PostGameDismiss.text = texts.tr_key("coach-post-game-dismiss")
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
 	%CoachNote.text = "\n".join(note_lines)
 	%CoachNote.visible = not note_lines.is_empty()
 	_debriefing_practice(coach["debriefing"])
+
+# Keep every line of requested advice available without making the table
+# column scroll. Label wraps at the real column width, including after resize.
+func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> void:
+	if label.text != value:
+		label.text = value
+		label.lines_skipped = 0
+	_update_advice_pages.call_deferred(label, controls)
+
+func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
+	var count := label.get_line_count()
+	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
+	controls.visible = label.visible and count > label.max_lines_visible
+	var previous: Button = controls.get_node("Previous")
+	var next: Button = controls.get_node("Next")
+	previous.text = texts.tr_key("coach-page-previous")
+	next.text = texts.tr_key("coach-page-next")
+	previous.disabled = label.lines_skipped == 0
+	next.disabled = label.lines_skipped + label.max_lines_visible >= count
+
+func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
+	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
+	_update_advice_pages(label, controls)
+
+func _dismiss_post_game() -> void:
+	post_game_dismissed = true
+	_show()
 
 # Bidding advice (#731, D-80): bid limit, game, Hand or pickup, the named
 # losers and one reason, worded from the plain data of the permitted analysis.
@@ -3474,8 +3580,14 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-discarded", {"cards": _card_list(r["discarded_trumpf"])}))
 	elif plan == "LeadThrough":
 		lines.append(texts.tr_key("coach-lead-through", {"suit": suit_of}))
+		if r.get("top_unseen") != null:
+			lines.append(texts.tr_key("coach-lead-top-unseen", {"top": _card(int(r["top_unseen"]))}))
+		if r.get("fork") != null:
+			lines.append(texts.tr_key("coach-lead-fork", {"ass": _card(int(r["fork"][0])), "ten": _card(int(r["fork"][1]))}))
 	elif plan == "LeadToPartner":
 		lines.append(texts.tr_key("coach-lead-to-partner", {"suit": suit_of}))
+		if r.get("top_unseen") != null:
+			lines.append(texts.tr_key("coach-lead-top-unseen-short", {"top": _card(int(r["top_unseen"]))}))
 		if r["sure"]:
 			lines.append(texts.tr_key("coach-lead-partner-sure"))
 	elif plan == "FeedPartner":
@@ -3817,33 +3929,80 @@ func _debriefing_lines(debriefing: Variant) -> Array[String]:
 		lines.append("• %s: %s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)])
 	return lines
 
-# Comparisons use only the historical permitted view. Reasons describe
-# patterns in hypothetical lines, never the actual hidden hands.
-func _card_review_lines(reviews: Array) -> Array[String]:
+# Post-game review (#735): the costliest clear card gaps, ranked by the
+# session. Reasons describe patterns in hypothetical lines, never the hidden
+# hands; counts and costs are sampled model figures, no claim about mastery.
+func _post_game_lines(post_game: Variant) -> Array[String]:
 	var lines: Array[String] = []
-	# Prioritize actionable comparisons; limit the text to three decisions.
-	var ordered: Array = []
-	for entry in reviews:
-		if entry["result"] is Dictionary:
-			ordered.append(entry)
-	for entry in reviews:
-		if entry["result"] is String:
-			ordered.append(entry)
-	for entry in ordered.slice(0, 3):
-		var context: Dictionary = entry["context"]
-		var result = entry["result"]
-		var trick := int(context["tricks"].size()) + 1
+	if not post_game is Dictionary:
+		return lines
+	var items: Array = post_game["items"]
+	if items.is_empty():
+		if int(post_game["analysed"]) > 0:
+			lines.append(texts.tr_key("coach-post-game-none", {"analysed": int(post_game["analysed"])}))
+		else:
+			lines.append(texts.tr_key("coach-post-game-unavailable"))
+		return lines
+	lines.append(texts.tr_key("coach-post-game-title", {"shown": items.size(), "clear": int(post_game["clear"]), "analysed": int(post_game["analysed"])}))
+	var rank := 0
+	for item in items:
+		rank += 1
+		var context: Dictionary = item["context"]
 		var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
-		if result is String:
-			lines.append(texts.tr_key("coach-card-unclear", {"trick": trick, "chosen": chosen}))
+		if item.get("advice") is Dictionary:
+			lines.append_array(_pre_play_item_lines(rank, item, item["advice"]))
 			continue
-		if not result is Dictionary or not result.has("Better"):
+		if item.get("alternative") != null:
+			var other := _label(item["alternative"], int(context["bid"]), context["hand_game"])
+			lines.append(texts.tr_key("coach-post-game-bid-item", {"rank": rank, "chosen": chosen, "best": other, "cost": "%.1f" % float(item["cost"])}))
+			var contrast = item.get("bid_reason")
+			if contrast is Dictionary and not contrast.is_empty():
+				var kind: String = contrast.keys()[0]
+				var suffix: String = {"WinChance": "win", "Points": "points", "ThrownIn": "thrown-in"}.get(kind, "")
+				if suffix != "":
+					suffix += "-more" if float(contrast[kind]["this"]) > float(contrast[kind]["other"]) else "-less"
+					lines.append("%s %s" % [chosen, texts.tr_key("coach-reason-" + suffix, {"other": other})])
+			lines.append(texts.tr_key("coach-post-game-bid-reason"))
 			continue
-		var better: Dictionary = result["Better"]
-		var detail := _card_reason(better["reason"])
-		lines.append(texts.tr_key("coach-card-better", {"trick": trick, "chosen": chosen,
-			"best": _card(int(better["card"])), "reason": detail}))
+		if item.get("discard") is Dictionary:
+			lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "cost": "%.1f" % float(item["cost"])}))
+			lines.append_array(_discard_advice_lines({"best": item["discard"], "alternative": null, "samples": 0}).slice(0, 2))
+			continue
+		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
+			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"])}))
 	return lines
+
+# A clear bidding, Hand or declaration gap (#760): the chosen and the better
+# bid limit, Hand decision or announcement, then the reason and the losers
+# the advice of the hand names while bidding and declaring.
+func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Array[String]:
+	var context: Dictionary = item["context"]
+	var params := {"rank": rank, "chosen": _label(context["action"], int(context["bid"]), context["hand_game"]),
+		"cost": "%.1f" % float(item["cost"])}
+	var detector: String = item["detector"]
+	var lines: Array[String] = []
+	if advice.has("Bidding"):
+		var a: Dictionary = advice["Bidding"]
+		params["game"] = _game_name(a["game"])
+		params["limit"] = int(a["limit"])
+		var key := "coach-post-game-pre-" + detector
+		if detector == "bid-over-limit":
+			# The bid value reached, not the button label.
+			params["chosen"] = int(context["action"]["Bid"]) if context["action"] is Dictionary else int(context["bid"])
+			if int(a["limit"]) == 0:
+				key += "-none"
+		lines.append(texts.tr_key(key, params))
+		lines.append_array(_bidding_advice_lines({"bidding_advice": {"Ready": a}, "phase": "Reizen"}).slice(3, 5))
+	else:
+		var a: Dictionary = advice["Declaration"]
+		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
+		params["best"] = _announcement_name(item["alternative"]["Announce"], a["hand"])
+		lines.append(texts.tr_key("coach-post-game-pre-" + detector, params))
+		lines.append_array(_declaration_advice_lines(a).slice(2, 4))
+	return lines
+
+func _post_game_trick(item: Dictionary) -> int:
+	return int(item["context"]["tricks"].size()) + 1
 
 # Format supported model patterns for both review and requested advice.
 func _card_reason(reason: Variant) -> String:
@@ -3858,6 +4017,15 @@ func _card_reason(reason: Variant) -> String:
 			detail = texts.tr_key("coach-card-guard", {"card": _card(int(reason["GuardTen"]["ten"]))})
 		elif reason.has("SaveAce"):
 			detail = texts.tr_key("coach-card-save-ace", {"card": _card(int(reason["SaveAce"]["ace"]))})
+		elif reason.has("LeadThrough"):
+			detail = texts.tr_key("coach-card-lead-through", {"card": _card(int(reason["LeadThrough"]["card"])),
+				"top": _card(int(reason["LeadThrough"]["top"]))})
+		elif reason.has("ShortWay"):
+			detail = texts.tr_key("coach-card-short-way", {"card": _card(int(reason["ShortWay"]["card"])),
+				"top": _card(int(reason["ShortWay"]["top"]))})
+		elif reason.has("LeadInto"):
+			detail = texts.tr_key("coach-card-lead-into", {"card": _card(int(reason["LeadInto"]["card"])),
+				"ass": _card(int(reason["LeadInto"]["ass"])), "ten": _card(int(reason["LeadInto"]["ten"]))})
 		elif reason.has("CountPoints"):
 			detail = texts.tr_key("coach-card-count", {"target": int(reason["CountPoints"]["target"]),
 				"needed": int(reason["CountPoints"]["needed"])})
@@ -3871,6 +4039,53 @@ func _card_reason(reason: Variant) -> String:
 		elif reason.has("NullStayUnder"):
 			detail = texts.tr_key("coach-card-null-under", {"higher": _card(int(reason["NullStayUnder"]["higher"]))})
 	return detail
+
+# One link per listed decision: opens the finished game's recording at it.
+func _post_game_links(post_game: Variant) -> void:
+	var box := %PostGameLinks
+	var items: Array = post_game["items"] if post_game is Dictionary else []
+	var key := texts.language
+	for item in items:
+		key += "|%d" % int(item["actions"])
+	if box.has_meta("key") and box.get_meta("key") == key:
+		return
+	box.set_meta("key", key)
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	var rank := 0
+	for item in items:
+		rank += 1
+		var link := Button.new()
+		link.name = "PostGameLink%d" % rank
+		if item.get("advice") is Dictionary:
+			var link_key: String = {"bid-over-limit": "coach-post-game-bid-link", "bid-passed-playable": "coach-post-game-bid-link",
+				"hand-missed": "coach-post-game-pre-hand-link", "hand-unneeded": "coach-post-game-pre-hand-link",
+				"declaration-game": "coach-post-game-pre-declaration-link",
+				"declaration-announcement": "coach-post-game-pre-declaration-link"}[str(item["detector"])]
+			link.text = texts.tr_key(link_key, {"rank": rank})
+		elif item.get("alternative") != null:
+			link.text = texts.tr_key("coach-post-game-bid-link", {"rank": rank})
+		elif item.get("discard") is Dictionary:
+			link.text = texts.tr_key("coach-post-game-discard-link", {"rank": rank})
+		else:
+			link.text = texts.tr_key("coach-post-game-link", {"rank": rank, "trick": _post_game_trick(item)})
+		link.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		link.pressed.connect(_post_game_open.bind(int(item["actions"])))
+		box.add_child(link)
+	box.visible = box.get_child_count() > 0
+
+func _post_game_open(actions: int) -> void:
+	var error: String = app.open_current_recording(actions)
+	if error != "":
+		$RecordingError.dialog_text = texts.tr_key("record-error-io")
+		$RecordingError.popup_centered.call_deferred()
+		return
+	replay_active = true
+	replay_index = actions
+	_replay_show()
+	_replay_coach_show()
+	$Replay.popup_centered.call_deferred()
 
 # The model's judgement of the chosen option, unrated when there is none.
 func _chosen_line(review: Dictionary) -> String:
@@ -4008,6 +4223,10 @@ func _show_dialogue(view: Dictionary, holding: bool) -> bool:
 	var entry: bool = not view["opponent_to_move"] and not holding \
 		and not view["legal_actions"].is_empty() and guided == null and abstich == null
 	%DialogueEntry.visible = entry
+	# The questions sit in a folded group so the coach column keeps its message
+	# and advice in view without a scroll bar (#734).
+	%EntryFold.visible = entry
+	%EntryFold.title = texts.tr_key("coach-questions")
 	%DialogueEntry/Guided.text = texts.tr_key("guided-start")
 	# The declarer's Farbspiel opening lead has the requested recommendation
 	# instead of the developer-only bot-rule dialogue (#720, #725).
