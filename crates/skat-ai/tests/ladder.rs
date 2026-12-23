@@ -45,7 +45,7 @@ fn dir(name: &str) -> PathBuf {
 
 #[test]
 fn interrupted_run_equals_uninterrupted_run() {
-    let engines = ["rookie", "easy", "easyb=easy"];
+    let engines = ["rookie", "easy=easy-rules", "easyb=easy-rules"];
     let (full, cut) = (dir("full"), dir("cut"));
     let p = plan(&engines, 2);
     ladder_core::init_run(&p, &full).unwrap();
@@ -85,7 +85,7 @@ fn interrupted_run_equals_uninterrupted_run() {
 #[test]
 fn engine_change_is_refused_and_pilot_estimates() {
     let d = dir("fp");
-    let p = plan(&["rookie", "easy"], 1);
+    let p = plan(&["rookie", "easy=easy-rules"], 1);
     ladder_core::init_run(&p, &d).unwrap();
     let other = plan(&["rookie", "easyb=easy"], 1);
     assert!(ladder_core::init_run(&other, &d).is_err());
@@ -103,7 +103,7 @@ fn engine_change_is_refused_and_pilot_estimates() {
 #[test]
 fn timeouts_are_counted_not_dropped() {
     let d = dir("limit");
-    let mut p = plan(&["rookie", "easy"], 1);
+    let mut p = plan(&["rookie", "easy=easy-rules"], 1);
     p.limit = Some(std::time::Duration::ZERO);
     ladder_core::init_run(&p, &d).unwrap();
     ladder_core::run(&p, &d, None, false);
@@ -155,7 +155,7 @@ fn kontra_re_row_of_a_constructed_tally() {
 #[test]
 fn report_has_a_kontra_and_re_table_per_engine() {
     let d = dir("kontra");
-    let p = plan(&["rookie", "easy"], 2);
+    let p = plan(&["rookie", "easy=easy-rules"], 2);
     ladder_core::init_run(&p, &d).unwrap();
     ladder_core::run(&p, &d, None, false);
     let (md, json) = ladder_core::report(&p, &d);
@@ -171,7 +171,7 @@ fn report_has_a_kontra_and_re_table_per_engine() {
 
 #[test]
 fn only_pair_restricts_the_ladder() {
-    let mut p = plan(&["rookie", "easy", "easyb=easy"], 1);
+    let mut p = plan(&["rookie", "easy=easy-rules", "easyb=easy-rules"], 1);
     assert_eq!(p.pairs().len(), 3);
     p.only_pairs = vec![("easyb".into(), "rookie".into())];
     assert_eq!(p.pairs(), vec![(0, 2)]);

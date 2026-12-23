@@ -503,7 +503,7 @@ impl TeacherProfile {
     /// Strong (`Budget::INTERACTIVE`), the default teacher.
     pub const STRONG: TeacherProfile = TeacherProfile {
         name: "strong",
-        profile: Level::Strong.profile(),
+        profile: Level::Strong.profile().without_plan(),
     };
 
     /// Strong whose analysis also decides Kontra
@@ -514,7 +514,7 @@ impl TeacherProfile {
         name: "strong-ak",
         profile: Profile {
             search_kontra: true,
-            ..Level::Strong.profile()
+            ..Level::Strong.profile().without_plan()
         },
     };
 
@@ -528,7 +528,7 @@ impl TeacherProfile {
             384 => "strong-s384",
             _ => return None,
         };
-        let mut profile = Level::Strong.profile();
+        let mut profile = Level::Strong.profile().without_plan();
         profile.budget = profile.budget.map(|b| Budget { samples, ..b });
         Some(TeacherProfile { name, profile })
     }
@@ -634,7 +634,11 @@ pub fn play_deal(seed: RunSeed, profile: Profile, table: Table, deal: u64) -> Ve
         seed: seed.teacher_seed(deal, s),
     });
     let players = |player: Player, seat: Seat| Opponent {
-        profile: player.level().expect("a non-teacher player").profile(),
+        profile: player
+            .level()
+            .expect("a non-teacher player")
+            .profile()
+            .without_plan(),
         seed: seed.player_seed(deal, seat),
     };
     let seating = table

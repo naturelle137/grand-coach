@@ -87,30 +87,92 @@ pub fn bidding_cards(view: &PlayerView, world: &World, seat: Seat) -> CardSet {
     cards
 }
 
-/// Weight of `world` for the viewer of `view`: the product of the factors
-/// of every other seat whose bidding does not fit its cards.
-pub fn weight(view: &PlayerView, world: &World) -> f64 {
+/// One bidding observation that can down-weight a distribution: a seat
+/// that bid above its policy limit, or one that passed below it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Factor {
+    /// `seat` bid or held more than its cards would reach.
+    Bid(Seat),
+    /// `seat` passed although its cards would have gone on.
+    Pass(Seat),
+}
+
+impl Factor {
+    /// Number of distinct factors (two per seat).
+    pub const COUNT: usize = 6;
+
+    /// Position of this factor in [`applied`].
+    pub fn index(self) -> usize {
+        match self {
+            Factor::Bid(seat) => seat.index() * 2,
+            Factor::Pass(seat) => seat.index() * 2 + 1,
+        }
+    }
+
+    /// The factor at `index`.
+    pub fn from_index(index: usize) -> Factor {
+        let seat = Seat::from_index(index / 2);
+        if index.is_multiple_of(2) {
+            Factor::Bid(seat)
+        } else {
+            Factor::Pass(seat)
+        }
+    }
+
+    /// The weight factor it contributes when it applies.
+    pub fn value(self) -> f64 {
+        match self {
+            Factor::Bid(_) => BID_MISMATCH,
+            Factor::Pass(_) => PASS_MISMATCH,
+        }
+    }
+}
+
+/// Which factors down-weight `world` for the viewer of `view`.
+pub fn applied(view: &PlayerView, world: &World) -> [bool; Factor::COUNT] {
     let signals = signals(&view.bidding);
-    let mut w = 1.0;
+    let mut out = [false; Factor::COUNT];
     for seat in Seat::ALL {
         if seat == view.seat {
             continue;
         }
         let (_, limit) = choose_game(bidding_cards(view, world, seat));
         let signal = signals[seat.index()];
-        if signal.shown > limit {
-            w *= BID_MISMATCH;
-        }
-        if signal.refused.is_some_and(|r| limit >= r) {
-            w *= PASS_MISMATCH;
-        }
+        out[Factor::Bid(seat).index()] = signal.shown > limit;
+        out[Factor::Pass(seat).index()] = signal.refused.is_some_and(|r| limit >= r);
     }
-    w
+    out
+}
+
+/// Weight of a distribution whose applied factors are `applied`.
+pub fn weight_of(applied: &[bool; Factor::COUNT]) -> f64 {
+    (0..Factor::COUNT)
+        .filter(|&i| applied[i])
+        .map(|i| Factor::from_index(i).value())
+        .product()
+}
+
+/// Weight of `world` for the viewer of `view`: the product of the factors
+/// of every other seat whose bidding does not fit its cards.
+pub fn weight(view: &PlayerView, world: &World) -> f64 {
+    weight_of(&applied(view, world))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn factor_indices_round_trip_and_weights_multiply() {
+        for i in 0..Factor::COUNT {
+            assert_eq!(Factor::from_index(i).index(), i);
+        }
+        let mut applied = [false; Factor::COUNT];
+        assert_eq!(weight_of(&applied), 1.0);
+        applied[Factor::Bid(Seat::Vorhand).index()] = true;
+        applied[Factor::Pass(Seat::Hinterhand).index()] = true;
+        assert_eq!(weight_of(&applied), BID_MISMATCH * PASS_MISMATCH);
+    }
 
     #[test]
     fn signals_from_history() {

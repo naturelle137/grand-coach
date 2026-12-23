@@ -37,6 +37,7 @@ use crate::evidence;
 use crate::knowledge::{Knowledge, TrumpfSets};
 use crate::policy;
 use crate::preplay::{self, GameValues, Structure};
+use crate::reading::{self, CardReading};
 use crate::sampling::{Diagnostic, HiddenCards, Place, World};
 use crate::two_stage::{self, OptionStage, SkipReason, StageOutcome, StageReport, TwoStage};
 
@@ -59,6 +60,10 @@ pub struct Analysis {
     /// What the weighted distributions say about hidden cards (opponent
     /// model): inferred, not known, unless marked certain.
     pub inferences: Vec<Inference>,
+    /// Where single hidden cards probably are, most valuable to know first
+    /// ([`crate::reading`]); empty if too few distributions were evaluated.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub readings: Vec<CardReading>,
     /// Work done and uncertainty.
     pub effort: Effort,
 }
@@ -377,6 +382,7 @@ pub(crate) fn analyze_inner(
             observations,
             assumptions,
             inferences: Vec::new(),
+            readings: Vec::new(),
             effort: Effort {
                 planned: 0,
                 finished: 0,
@@ -460,6 +466,7 @@ pub(crate) fn analyze_inner(
             observations,
             assumptions,
             inferences,
+            readings: Vec::new(),
             effort: Effort {
                 planned: worlds.len() as u32,
                 finished: table.complete.iter().filter(|&&c| c).count() as u32,
@@ -545,7 +552,39 @@ pub(crate) fn analyze_inner(
             screen_nodes,
         }
     });
-    Ok((finish(&table, observations, assumptions), report))
+    let mut analysis = finish(&table, observations, assumptions);
+    if !known && view.phase != Phase::Druecken {
+        let weights = finished_weights(&table);
+        let defender = view.declarer.is_some_and(|d| d != view.seat);
+        let utilities: Vec<Vec<Option<f64>>> = table
+            .outcomes
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|o| {
+                        o.map(|o| {
+                            if defender {
+                                f64::from(o.score) - f64::from(o.game_points) / 2.0
+                            } else {
+                                f64::from(o.score)
+                            }
+                        })
+                    })
+                    .collect()
+            })
+            .collect();
+        analysis.readings = reading::read(
+            view,
+            &hidden,
+            &reading::Evaluated {
+                worlds: &worlds,
+                weights: &weights,
+                utilities: &utilities,
+            },
+            seed,
+        );
+    }
+    Ok((analysis, report))
 }
 
 /// Two-stage card play ([`crate::two_stage`]): every option on the first

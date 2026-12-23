@@ -128,7 +128,7 @@ fn dataset(games: u64) -> Batch {
         value: Vec::new(),
     };
     for deal in 0..games {
-        let players = [0, 1, 2].map(|s| Opponent::new(Level::Easy, s));
+        let players = [0, 1, 2].map(|s| Opponent::rules_declaring(Level::Easy, s));
         let mut game = Game::new(deal, rules);
         let mut rows = Vec::new();
         while let Some(seat) = game.current_seat() {
@@ -1472,7 +1472,7 @@ fn outcome_druecken(args: &[String]) {
     );
     let samples = u32::try_from(num("--samples", 8)).expect("--samples");
     assert!(samples > 0, "--samples must be positive");
-    let easy = [0, 1, 2].map(|s| Opponent::new(Level::Easy, s));
+    let easy = [0, 1, 2].map(|s| Opponent::rules_declaring(Level::Easy, s));
     let frozen = [&easy[0] as &dyn Player, &easy[1], &easy[2]];
     let rows = skat_ai::outcome::discard_dataset(&easy[0], frozen, first, deals, samples, seed);
     let fresh = if let Some(i) = flag("--holdout-seed") {
@@ -1507,7 +1507,7 @@ fn outcome_druecken(args: &[String]) {
         "{} Drücken rows from {deals} deals ({samples} samples each) -> {out}",
         rows.len()
     );
-    let strong = Opponent::new(Level::Strong, 0);
+    let strong = Opponent::rules_declaring(Level::Strong, 0);
     let mut players: Vec<(String, Box<dyn Player>)> = vec![
         ("easy".into(), Box::new(easy[0])),
         ("strong".into(), Box::new(strong)),
@@ -1518,7 +1518,7 @@ fn outcome_druecken(args: &[String]) {
             .unwrap_or_else(|e| panic!("{path}: {e:?}"));
         let neural = NeuralOpponent::new(
             Ok(std::sync::Arc::new(model)),
-            Opponent::new(Level::Easy, 0),
+            Opponent::rules_declaring(Level::Easy, 0),
         );
         players.push(("model".into(), Box::new(neural)));
     }

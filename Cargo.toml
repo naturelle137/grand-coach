@@ -49,3 +49,15 @@ opt-level = 1
 # File and line in backtraces, without full debuginfo: about a quarter
 # less compile time and much smaller CI caches (docs/testing.md).
 debug = "line-tables-only"
+
+# The Godot headless interaction run uses the dev build and plays hundreds of
+# deals whose Classic opponents evaluate their pre-play double-dummy (#777);
+# the analysis stack is optimised there, the GUI crates stay debuggable.
+[profile.dev.package.skat-core]
+opt-level = 3
+[profile.dev.package.skat-nn]
+opt-level = 3
+[profile.dev.package.skat-analysis]
+opt-level = 3
+[profile.dev.package.skat-ai]
+opt-level = 3

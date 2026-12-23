@@ -15,9 +15,9 @@ use skat_analysis::lesson::{
 use skat_analysis::sampling::Place;
 use skat_analysis::{Analysis, Budget, Cancel, CardClass, Observation, Status, analyze, utility};
 use skat_coach::{
-    Amount, Concept, Consideration, Decision, Explanation, Judgement, MomentKind, Note, Objective,
-    Reason, Reliability, Role, Situation, Stage, Teaching, Verdict, WEAK_POINTS, decision_seed,
-    explain, hints, lesson_content, moments, review, teach,
+    Concept, Consideration, Decision, Explanation, Judgement, MomentKind, Note, Objective, Reason,
+    Reliability, Role, Situation, Stage, Teaching, Verdict, WEAK_POINTS, decision_seed, explain,
+    hints, lesson_content, moments, review, teach,
 };
 use skat_core::{
     Action, Announcement, Card, CardSet, Deal, Follow, Game, GameType, PlayerView, Rank,
@@ -117,18 +117,15 @@ fn known(e: &Explanation) -> Vec<Observation> {
         .iter()
         .filter_map(|c| match c {
             Consideration::Known(o) => Some(*o),
-            Consideration::Inferred(_) => None,
+            Consideration::Reading(_) => None,
         })
         .collect()
 }
 
-fn inferred(e: &Explanation, holder: Place) -> skat_coach::Inferred {
-    e.considerations
+fn inferred(a: &Analysis, holder: Place) -> skat_analysis::Inference {
+    *a.inferences
         .iter()
-        .find_map(|c| match c {
-            Consideration::Inferred(i) if i.inference.holder == holder => Some(*i),
-            _ => None,
-        })
+        .find(|i| i.holder == holder)
         .unwrap_or_else(|| panic!("no inference for {holder:?}"))
 }
 
@@ -143,12 +140,9 @@ fn assert_traceable(view: &PlayerView, a: &Analysis, e: &Explanation) {
     for c in &e.considerations {
         match c {
             Consideration::Known(o) => assert!(a.observations.contains(o), "{o:?}"),
-            Consideration::Inferred(i) => {
-                assert!(a.inferences.contains(&i.inference), "{i:?}");
-                assert_eq!(i.amount, Amount::of(i.inference.expected));
-                if i.inference.certain {
-                    assert_eq!(i.inference.min, i.inference.max);
-                }
+            Consideration::Reading(r) => {
+                assert!(a.readings.contains(r), "{r:?}");
+                assert!(r.stake >= skat_coach::reading::DECISIVE_POINTS);
             }
         }
     }
@@ -334,7 +328,7 @@ fn bidding_early_uncertainty() {
         samples: 2,
         ..SMALL
     };
-    let (_, e) = coach(&view, budget, 1);
+    let (a, e) = coach(&view, budget, 1);
     assert_eq!(
         (e.decision, e.role, e.objective),
         (Decision::Bid, Role::Bidder, Objective::Undecided)
@@ -346,10 +340,10 @@ fn bidding_early_uncertainty() {
         Place::Seat(Seat::Hinterhand),
         Place::Skat,
     ] {
-        let i = inferred(&e, holder);
-        assert_eq!(i.inference.class, CardClass::Jacks);
-        assert!(!i.inference.certain);
-        total += i.inference.expected;
+        let i = inferred(&a, holder);
+        assert_eq!(i.class, CardClass::Jacks);
+        assert!(!i.certain);
+        total += i.expected;
     }
     assert!((total - 4.0).abs() < 1e-9);
     assert!(!e.basis.enumerated);
@@ -521,7 +515,7 @@ fn grand_declarer_late_deductions() {
         samples: 1000,
         ..SMALL
     };
-    let (_, e) = coach(&current_view(&g), budget, 5);
+    let (a, e) = coach(&current_view(&g), budget, 5);
     assert_eq!(
         (e.decision, e.role, e.objective),
         (
@@ -537,12 +531,9 @@ fn grand_declarer_late_deductions() {
             .any(|o| matches!(o, Observation::AugenWon { .. }))
     );
     for seat in [Seat::Mittelhand, Seat::Hinterhand] {
-        let i = inferred(&e, Place::Seat(seat));
-        assert_eq!(
-            (i.inference.class, i.amount),
-            (CardClass::Trumps, Amount::Hardly)
-        );
-        assert!(i.inference.certain && i.inference.max == 0);
+        let i = inferred(&a, Place::Seat(seat));
+        assert_eq!(i.class, CardClass::Trumps);
+        assert!(i.certain && i.max == 0);
     }
     assert!(e.basis.enumerated);
     for o in &e.options {
@@ -560,7 +551,7 @@ fn grand_defender_early_estimates() {
     run(&mut g, &[Action::Play(c("CJ"))]);
     let view = current_view(&g);
     assert_eq!(view.seat, Seat::Mittelhand);
-    let (_, e) = coach(&view, SMALL, 6);
+    let (a, e) = coach(&view, SMALL, 6);
     assert_eq!(
         (e.decision, e.role, e.objective),
         (
@@ -580,10 +571,10 @@ fn grand_defender_early_estimates() {
         Place::Skat,
     ]
     .iter()
-    .map(|&h| inferred(&e, h).inference.expected)
+    .map(|&h| inferred(&a, h).expected)
     .sum();
     assert!((total - 3.0).abs() < 1e-9);
-    assert!(!inferred(&e, Place::Seat(Seat::Vorhand)).inference.certain);
+    assert!(!inferred(&a, Place::Seat(Seat::Vorhand)).certain);
     assert!(!e.basis.enumerated);
 }
 
@@ -595,7 +586,7 @@ fn suit_game_defender_sees_proven_void() {
     let mut g = game(standard_deal(), false);
     hand_game(&mut g, Announcement::plain(GameType::Farbe(Suit::Kreuz)));
     play_until(&mut g, Seat::Mittelhand, 1);
-    let (_, e) = coach(&current_view(&g), SMALL, 7);
+    let (a, e) = coach(&current_view(&g), SMALL, 7);
     assert_eq!(
         (e.role, e.objective),
         (Role::Defender, Objective::Augen { target: 61 })
@@ -604,9 +595,9 @@ fn suit_game_defender_sees_proven_void() {
         seat: Seat::Hinterhand,
         follow: Follow::Trumpf
     }));
-    let hh = inferred(&e, Place::Seat(Seat::Hinterhand));
-    assert!(hh.inference.certain && hh.inference.max == 0);
-    assert!(!inferred(&e, Place::Seat(Seat::Vorhand)).inference.certain);
+    let hh = inferred(&a, Place::Seat(Seat::Hinterhand));
+    assert!(hh.certain && hh.max == 0);
+    assert!(!inferred(&a, Place::Seat(Seat::Vorhand)).certain);
 }
 
 #[test]
@@ -614,16 +605,12 @@ fn null_objective_without_trumps() {
     // VH plays Null Hand: no trumps to count; the goal is no trick.
     let mut g = game(standard_deal(), false);
     hand_game(&mut g, Announcement::plain(GameType::Null));
-    let (_, e) = coach(&current_view(&g), SMALL, 8);
+    let (a, e) = coach(&current_view(&g), SMALL, 8);
     assert_eq!(
         (e.decision, e.role, e.objective),
         (Decision::Card, Role::Declarer, Objective::NoTrick)
     );
-    assert!(
-        e.considerations
-            .iter()
-            .all(|c| !matches!(c, Consideration::Inferred(_)))
-    );
+    assert!(a.inferences.is_empty(), "no trumps to count in Null");
     assert!(
         known(&e)
             .iter()
