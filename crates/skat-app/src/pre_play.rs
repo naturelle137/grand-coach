@@ -230,6 +230,7 @@ mod tests {
             counting_differs: false,
             partial: false,
             samples: 32,
+            series: None,
         }
     }
 

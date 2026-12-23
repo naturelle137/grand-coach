@@ -3498,6 +3498,10 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key("godot-bidding-advice-title"))
 	lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
 		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
+	var game_name := _game_name(a["game"])
+	if a["hand"]:
+		game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
+	lines.append_array(_series_advice_lines(a["series"], game_name, int(a["win_percent"])))
 	if is_null:
 		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
 	else:
@@ -3549,6 +3553,7 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	var game = announcement["game"]
 	var is_null: bool = str(game) == "Null"
 	lines.append(texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
+	lines.append_array(_series_advice_lines(a["series"], _announcement_name(announcement, a["hand"]), int(a["win_percent"])))
 	var reason = a["reason"]
 	if reason is String:
 		lines.append(texts.tr_key("godot-declaration-advice-reason-null-safe"))
@@ -3593,6 +3598,26 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	lines.append(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-declaration-advice-partial"))
+	return lines
+
+# Series standing behind advice that differs from the single game (#778): the
+# gap to first place, the games left, one reason and the chance in words. Null
+# (free series, practice, or no difference) adds nothing.
+func _series_advice_lines(series: Variant, game: String, win: int) -> Array[String]:
+	var lines: Array[String] = []
+	if series == null:
+		return lines
+	var gap = series["gap"]
+	var games := int(series["games_left"])
+	if gap is Dictionary and gap.has("Behind"):
+		lines.append(texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": games}))
+	elif gap is Dictionary:
+		lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games}))
+	else:
+		lines.append(texts.tr_key("godot-series-advice-level", {"games": games}))
+	lines.append(texts.tr_key("godot-series-advice-" + str(series["reason"]).to_lower(),
+		{"game": game, "win": win, "single": int(series["single_win_percent"])}))
+	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
 	return lines
 
 func _declaration_value_line(low: Variant, high: Variant, bid: Variant) -> String:

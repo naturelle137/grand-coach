@@ -875,7 +875,15 @@ impl Session {
         let key = self.human_decision().filter(|&k| self.bidding.due(k))?;
         let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
         let seed = skat_coach::decision_seed(self.coach.seed ^ BIDDING_STREAM, &view);
-        Some(BiddingAdviceJob::new(key, view, self.coach.budget, seed))
+        let standing = crate::SeriesContext::from_session(self)
+            .and_then(|context| context.standing(PlayerId::HUMAN));
+        Some(BiddingAdviceJob::new(
+            key,
+            view,
+            self.coach.budget,
+            seed,
+            standing,
+        ))
     }
 
     /// Takes a finished bidding-advice analysis; stale results are rejected.

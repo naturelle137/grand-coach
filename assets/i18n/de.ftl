@@ -1754,6 +1754,25 @@ godot-declaration-advice-other = Stattdessen { $game }: { $low } bis { $high } w
 godot-declaration-advice-other-close = Das ist knapp: { $game } ist { $low } bis { $high } wert und gewinnt { $win } %. Die Schätzung trennt beide nicht verlässlich.
 godot-declaration-advice-basis = Grundlage: { $samples } Probeverteilungen der Gegnerkarten, nur aus deinen Karten, dem Reizen und deinem Skat.
 godot-declaration-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
+godot-series-advice-behind = Serie: Du liegst { $gap } Punkte zurück, noch { $games } { $games ->
+    [one] Spiel
+   *[other] Spiele
+  }.
+godot-series-advice-ahead = Serie: Du führst mit { $gap } Punkten, noch { $games } { $games ->
+    [one] Spiel
+   *[other] Spiele
+  }.
+godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games ->
+    [one] Spiel
+   *[other] Spiele
+  }.
+godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
+godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
+    [good] gut
+    [open] offen
+   *[low] gering
+  }.
 
 coach-card-unclear = Stich { $trick }: Bei { $chosen } ist nicht klar, ob eine andere Karte besser war.
 coach-card-better = Stich { $trick }: Nach { $chosen } wäre { $best } im Modell besser. { $reason }

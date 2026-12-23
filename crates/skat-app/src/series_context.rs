@@ -84,6 +84,24 @@ impl SeriesContext {
         })
     }
 
+    /// The standing seen from `own` for the series-aware advice (#778): the
+    /// totals by seat of the game in progress and the games after it.
+    /// `None` if no game is in progress.
+    pub fn standing(&self, own: PlayerId) -> Option<skat_analysis::series_odds::Standing> {
+        if self.remaining == 0 {
+            return None;
+        }
+        let mut totals = [0; 3];
+        for player in PlayerId::ALL {
+            totals[player.seat(self.dealer).index()] = self.totals[player.0 as usize];
+        }
+        Some(skat_analysis::series_odds::Standing {
+            totals,
+            own: own.seat(self.dealer),
+            after: self.remaining - 1,
+        })
+    }
+
     /// Dealer of the `k`-th remaining game (0 = the game in progress).
     pub fn dealer_of(&self, k: u32) -> PlayerId {
         PlayerId(((u32::from(self.dealer.0) + k) % 3) as u8)
@@ -303,6 +321,55 @@ mod tests {
             opponents: Opponents::Levels([crate::Level::Easy; 2]),
             ..SessionConfig::default()
         })
+    }
+
+    fn at_human_decision(mut s: Session) -> Session {
+        for _ in 0..40 {
+            s.run_opponents();
+            let view = s.view();
+            if view.phase == crate::Phase::Reizen && !view.legal_actions.is_empty() {
+                return s;
+            }
+            while !s.view().legal_actions.is_empty() || s.view().opponent_to_move {
+                let view = s.view();
+                if view.legal_actions.is_empty() {
+                    s.run_opponents();
+                } else {
+                    s.execute(crate::Command::Act(view.legal_actions[0]))
+                        .unwrap();
+                }
+            }
+            s.execute(crate::Command::NextGame).unwrap();
+        }
+        panic!("no human Reizen decision");
+    }
+
+    #[test]
+    fn series_standing_is_by_seat_of_the_game_in_progress() {
+        let mut c = ctx([-60, 40, 0], 3);
+        c.dealer = PlayerId(1);
+        // Dealer 1: player 2 is Vorhand, player 0 Mittelhand, player 1 Hinterhand.
+        let s = c.standing(PlayerId(0)).unwrap();
+        assert_eq!(s.totals, [0, -60, 40]);
+        assert_eq!(s.own, skat_core::Seat::Mittelhand);
+        assert_eq!(s.after, 2);
+        // No game in progress, no standing.
+        c.remaining = 0;
+        assert_eq!(c.standing(PlayerId(0)), None);
+    }
+
+    #[test]
+    fn series_advice_job_carries_the_standing_only_in_a_fixed_series() {
+        let ask = |series| {
+            let mut s = at_human_decision(session(1, series));
+            s.execute(crate::Command::RequestBiddingAdvice).unwrap();
+            let standing = s.bidding_advice_job().expect("due").standing();
+            (standing, s.sheet().records.len() as u32)
+        };
+        let (fixed, done) = ask(SeriesLength::Fixed(4));
+        let fixed = fixed.expect("a fixed series has a standing");
+        assert_eq!(fixed.after, 3 - done);
+        assert_eq!(ask(SeriesLength::Free).0, None);
     }
 
     #[test]
