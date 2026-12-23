@@ -53,7 +53,41 @@ grep -q "PackedStringArray(\"${VERSION%.*}\")" godot/project.godot || {
 }
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+export XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
+gdpid=
+# Own session per Godot call where setsid exists (Linux); Git Bash on Windows has none, so run without it.
+session=()
+if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]] && command -v setsid >/dev/null 2>&1; then
+    session=(setsid)
+fi
+cleanup() {
+    trap - EXIT
+    # Own session per Godot call: kill that whole group (timeout alone does not reach it).
+    if [ -n "$gdpid" ]; then
+        if [ ${#session[@]} -gt 0 ]; then
+            kill -TERM -- "-$gdpid" 2>/dev/null && sleep 2
+            kill -KILL -- "-$gdpid" 2>/dev/null || true
+        else
+            kill -TERM "$gdpid" 2>/dev/null && sleep 2
+            kill -KILL "$gdpid" 2>/dev/null || true
+        fi
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+# Bounded Godot call (timeout --kill-after) in its own session. Run in the background and waited for, so a
+# signal reaches the trap at once instead of after Godot ends.
+gd() {
+    local limit=$1
+    shift
+    "${session[@]}" timeout --kill-after=10 "$limit" "$godot" "$@" &
+    gdpid=$!
+    local rc=0
+    wait "$gdpid" || rc=$?
+    gdpid=
+    return "$rc"
+}
 cache=${GODOT_CACHE:-$work/cache}
 mkdir -p "$cache"
 
@@ -102,8 +136,10 @@ if [ -z "$godot" ]; then
     godot=$work/bin/${editor_console:-$editor}
     chmod +x "$godot"
 fi
-if [[ $("$godot" --version) != "${VERSION/-/.}"* ]]; then
+gd 60 --version >"$work/version.txt" 2>&1 || true
+if [[ $(tr -d '\r' <"$work/version.txt") != "${VERSION/-/.}"* ]]; then
     echo "Godot version does not match $VERSION" >&2
+    cat "$work/version.txt" >&2
     exit 1
 fi
 fetch "$TEMPLATES_ARCHIVE" "$TEMPLATES_SHA512"
@@ -136,12 +172,12 @@ sed 's#res://\.\./target/\(debug\|release\)/#res://lib/#' godot/grand_coach.gdex
 # Load the extension before the first scan to avoid Godot's headless editor shutdown race.
 mkdir -p "$stage/.godot"
 printf 'res://grand_coach.gdextension\n' >"$stage/.godot/extension_list.cfg"
-"$godot" --headless --editor --path "$stage" --import --quit >"$work/import.log" 2>&1 || {
+gd 600 --headless --editor --path "$stage" --import --quit >"$work/import.log" 2>&1 || {
     cat "$work/import.log"
     exit 1
 }
 rm -f "$out/$executable" "$out/grand-coach.console.exe"
-"$godot" --headless --path "$stage" --export-release "$platform" "$out/$executable" >"$work/export.log" 2>&1 || {
+gd 600 --headless --path "$stage" --export-release "$platform" "$out/$executable" >"$work/export.log" 2>&1 || {
     cat "$work/export.log"
     exit 1
 }
@@ -156,7 +192,7 @@ cp THIRD-PARTY-NOTICES "$out/"
 status=0
 smoke_executable=$executable
 if [ "$platform" = Windows ]; then smoke_executable=grand-coach.console.exe; fi
-(cd "$out" && timeout 120 "./$smoke_executable" --headless -- --smoke) >"$work/smoke.log" 2>&1 || status=$?
+(cd "$out" && timeout --kill-after=10 120 "./$smoke_executable" --headless -- --smoke) >"$work/smoke.log" 2>&1 || status=$?
 cat "$work/smoke.log"
 if [ "$status" -ne 0 ] || grep -q 'SCRIPT ERROR\|SMOKE failed' "$work/smoke.log" ||
     ! grep -q '^SMOKE ok ' "$work/smoke.log"; then

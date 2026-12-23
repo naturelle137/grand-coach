@@ -136,6 +136,35 @@ moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
 pattern ids, `bidding-gap`, or a gap id without a supported pattern) and
 cost in tenths of a point.
 
+### Bidding, Hand and declaration items (#760)
+
+The review also lists clear pre-play mistakes, ranked with the card items by
+sampled cost. Each own Reizen, Hand-or-pickup and Ansage decision is queued
+as a second deferred review job (after the card and discard jobs, on the
+permitted view, also in God Mode) that evaluates the same plans as the advice
+of #731/#741 (`skat-app::pre_play`, 32 to 64 distributions). A gap is clear
+under the card threshold: at least 10 points and above two combined standard
+errors, on a complete plan.
+
+- Hand or pickup (`hand-missed`, `hand-unneeded`): the best mode of the hand
+  against the chosen mode; the item names the better decision, the game, the
+  Hand reason and the losers of the advice.
+- Declaration (`declaration-game`, `declaration-announcement`): the
+  announcement with the best expected points against the chosen one, with the
+  reason, standing cards and losers of the declaration advice; a different
+  game is `declaration-game`, the same game with another Schneider, Schwarz or
+  Ouvert level `declaration-announcement`.
+- Bidding: the generic comparison above stays the judge of "clear". When the
+  hand's bid limit explains it, the item is relabelled `bid-over-limit` (bid or
+  hold above the limit, better: stop at the limit or pass) or
+  `bid-passed-playable` (passed although the limit carries the better bid) and
+  carries the advice with game and losers. Other bidding gaps stay
+  `bidding-gap`.
+
+Every item links to the recording at the decision and is stored as a labelled
+moment like the card items. Uncertain cases (incomplete plan, thin evidence)
+are neither listed nor counted as compared.
+
 ## Counting aid and quiz (D-64)
 
 Two independent settings, both off by default and separate from the coach

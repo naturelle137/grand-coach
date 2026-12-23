@@ -21,7 +21,8 @@ MESA_URL=https://github.com/pal1000/mesa-dist-win/releases/download/26.2.6/mesa3
 MESA_SHA256=da0f71d9181b672c1918f3c342f11118c687f6059a46b16502845160733cc388
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'pkill -TERM -P $$ 2>/dev/null && sleep 2; pkill -KILL -P $$ 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM HUP
 export XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
 rm -f "$out"
 capture_ok() {
@@ -34,7 +35,7 @@ capture_ok() {
 status=0
 case "$(uname -s)" in
     Linux*)
-        (cd "$export_dir" && timeout 120 xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" \
+        (cd "$export_dir" && timeout --kill-after=10 120 xvfb-run -a -s "-screen 0 ${WIDTH}x${HEIGHT}x24" \
             ./grand-coach.x86_64 --rendering-method gl_compatibility --rendering-driver opengl3 --resolution "${WIDTH}x${HEIGHT}" -- --smoke "--capture=$out") >"$work/run.log" 2>&1 || status=$?
         cat "$work/run.log"
         ;;
@@ -52,7 +53,7 @@ case "$(uname -s)" in
         for renderer in "--rendering-method gl_compatibility --rendering-driver opengl3" "--rendering-method forward_plus --rendering-driver d3d12"; do
             status=0
             # shellcheck disable=SC2086
-            (cd "$work/app" && timeout 120 ./grand-coach.console.exe $renderer --resolution "${WIDTH}x${HEIGHT}" \
+            (cd "$work/app" && timeout --kill-after=10 120 ./grand-coach.console.exe $renderer --resolution "${WIDTH}x${HEIGHT}" \
                 -- --smoke "--capture=$(cygpath -w "$out")") >"$work/run.log" 2>&1 || status=$?
             echo "== $renderer (exit $status)"
             cat "$work/run.log"
