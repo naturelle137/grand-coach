@@ -25,7 +25,7 @@
 
 use serde::{Deserialize, Serialize};
 use skat_ai::{Budget, Decision, Level, Opponent, OptionValue, Profile, Status};
-use skat_core::{Action, Game, Phase, PlayerView, RuleConfig, Seat};
+use skat_core::{Action, Game, GameType, Phase, PlayerView, RuleConfig, Seat};
 
 /// Version of the record format; bumped on every incompatible change.
 /// Format 2 adds the optional [`DecisionRecord::played`] and
@@ -264,7 +264,17 @@ pub enum Table {
     /// Every card-play role is Easy, Medium or the teacher, each with
     /// probability 1/3, independently (27 lineups).
     LevelMix,
+    /// Teacher at every seat on Null-suitable deals (#753): the deal is
+    /// searched so that a seat holds a hand with at most one risky suit, the
+    /// opponents of that seat pass, the seat wins the bidding and declares a
+    /// plain Null (recorded as [`DecisionRecord::played`] where the teacher
+    /// chose otherwise). Card play is the teacher's at all seats, so these
+    /// rows teach Null card play; train them without `--all-phases`.
+    NullTeacher,
 }
+
+/// Deal seeds tried per deal of [`Table::NullTeacher`].
+const NULL_DEAL_TRIES: u64 = 4096;
 
 /// Weights of the role lineups of [`Table::EasyMix`], by the `bits` of
 /// [`Roles::from_bits`]. Every lineup with exactly one Easy player weighs 2,
@@ -276,12 +286,13 @@ pub const EASY_MIX_WEIGHTS: [u32; 8] = [1, 2, 2, 1, 2, 1, 1, 1];
 
 impl Table {
     /// All tables.
-    pub const ALL: [Table; 5] = [
+    pub const ALL: [Table; 6] = [
         Table::Teacher,
         Table::EasyMix,
         Table::RookieMix,
         Table::MediumMix,
         Table::LevelMix,
+        Table::NullTeacher,
     ];
 
     /// Name in the manifest and on the command line.
@@ -292,6 +303,7 @@ impl Table {
             Table::RookieMix => "rookie-mix",
             Table::MediumMix => "medium-mix",
             Table::LevelMix => "level-mix",
+            Table::NullTeacher => "null-teacher",
         }
     }
 
@@ -300,11 +312,26 @@ impl Table {
         Table::ALL.into_iter().find(|t| t.name() == name)
     }
 
+    /// Seed of the cards of deal `deal` of run `seed` at this table: the
+    /// plain deal seed, except at [`Table::NullTeacher`], whose deals are
+    /// searched for a Null-suitable hand (the last candidate without one).
+    pub fn deal_seed(self, seed: RunSeed, deal: u64) -> u64 {
+        let plain = seed.deal_seed(deal);
+        if self != Table::NullTeacher {
+            return plain;
+        }
+        let candidate = |a: u64| if a == 0 { plain } else { mix(plain, a) };
+        (0..NULL_DEAL_TRIES)
+            .map(candidate)
+            .find(|&d| null_seat(d).is_some())
+            .unwrap_or_else(|| candidate(NULL_DEAL_TRIES - 1))
+    }
+
     /// The card-play roles for the draw `draw` (uniform `u64`); `None` for
     /// a teacher-only table.
     pub fn roles(self, draw: u64) -> Option<Roles> {
         match self {
-            Table::Teacher => None,
+            Table::Teacher | Table::NullTeacher => None,
             Table::EasyMix => {
                 let total: u32 = EASY_MIX_WEIGHTS.iter().sum();
                 let mut pick = (draw % u64::from(total)) as u32;
@@ -334,6 +361,39 @@ impl Table {
                 })
             }
         }
+    }
+}
+
+/// The seat of the deal `deal_seed` that [`Table::NullTeacher`] makes the
+/// Null declarer: the first with at most one risky suit.
+pub fn null_seat(deal_seed: u64) -> Option<Seat> {
+    let game = Game::new(deal_seed, RULES);
+    Seat::ALL
+        .into_iter()
+        .find(|&s| skat_analysis::hand::null_risks(game.view(s).hand) <= 1)
+}
+
+/// The action [`Table::NullTeacher`] forces in `view` for the Null seat
+/// `seat`: its opponents pass, it bids until it wins and declares a plain
+/// Null. `None`: the teacher decides.
+pub fn null_force(seat: Seat, view: &PlayerView) -> Option<Action> {
+    match view.phase {
+        Phase::Reizen if view.seat != seat => view
+            .legal_actions
+            .iter()
+            .copied()
+            .find(|&a| a == Action::Pass),
+        Phase::Reizen => view
+            .legal_actions
+            .iter()
+            .copied()
+            .find(|&a| a != Action::Pass),
+        Phase::Ansage if view.seat == seat => {
+            view.legal_actions.iter().copied().find(
+                |&a| matches!(a, Action::Announce(x) if x.game == GameType::Null && !x.ouvert),
+            )
+        }
+        _ => None,
     }
 }
 
@@ -506,9 +566,22 @@ pub fn teach(view: &PlayerView, teacher: &Opponent) -> Option<(Action, Teacher)>
 ///
 /// If a teacher or player chooses no action or an illegal one.
 pub fn play(
+    game: Game,
+    teachers: &[Opponent; 3],
+    seating: Option<(Roles, MakePlayer<'_>)>,
+    deal: u64,
+    split: Split,
+) -> (Vec<DecisionRecord>, Game) {
+    play_forced(game, teachers, seating, None, deal, split)
+}
+
+/// [`play`] with a Null seat (see [`Table::NullTeacher`]): `null` forces its
+/// declaration through [`null_force`].
+pub fn play_forced(
     mut game: Game,
     teachers: &[Opponent; 3],
     seating: Option<(Roles, MakePlayer<'_>)>,
+    null: Option<Seat>,
     deal: u64,
     split: Split,
 ) -> (Vec<DecisionRecord>, Game) {
@@ -517,7 +590,11 @@ pub fn play(
         let view = game.view(seat);
         let (action, teacher) = teach(&view, &teachers[seat.index()]).expect("seat to move");
         let lineup = lineup(&view, seating.map(|(r, _)| r));
+        let forced = null
+            .and_then(|n| null_force(n, &view))
+            .filter(|&a| a != action);
         let played = match (lineup, seating) {
+            _ if forced.is_some() => forced,
             (Some(l), Some((_, players))) if l[seat.index()] != Player::Teacher => Some(
                 players(l[seat.index()], seat)
                     .decide(&view, None)
@@ -551,7 +628,7 @@ pub fn play(
 /// Plays deal `deal` of run `seed` at `table` with teachers of `profile`
 /// and returns its records.
 pub fn play_deal(seed: RunSeed, profile: Profile, table: Table, deal: u64) -> Vec<DecisionRecord> {
-    let deal_seed = seed.deal_seed(deal);
+    let deal_seed = table.deal_seed(seed, deal);
     let teachers = Seat::ALL.map(|s| Opponent {
         profile,
         seed: seed.teacher_seed(deal, s),
@@ -563,10 +640,14 @@ pub fn play_deal(seed: RunSeed, profile: Profile, table: Table, deal: u64) -> Ve
     let seating = table
         .roles(seed.table_draw(deal))
         .map(|r| (r, &players as MakePlayer));
-    play(
+    let null = (table == Table::NullTeacher)
+        .then(|| null_seat(deal_seed))
+        .flatten();
+    play_forced(
         Game::new(deal_seed, RULES),
         &teachers,
         seating,
+        null,
         deal,
         Split::of(deal_seed),
     )
@@ -585,7 +666,9 @@ pub fn check_record(r: &DecisionRecord) -> Result<(), String> {
     {
         return Err(format!("illegal played action {played:?}"));
     }
-    if r.played.is_some() != (r.player() != Player::Teacher) {
+    // A Null table forces the bidding and declaration of a teacher seat.
+    let forced = r.lineup.is_none() && matches!(r.view.phase, Phase::Reizen | Phase::Ansage);
+    if r.played.is_some() != (r.player() != Player::Teacher) && !(forced && r.played.is_some()) {
         return Err("played action and lineup disagree".into());
     }
     if r.view

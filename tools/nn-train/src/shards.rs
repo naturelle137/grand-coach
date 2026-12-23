@@ -301,7 +301,11 @@ pub fn replay_deal(
     rows: &[DecisionRecord],
     mut visit: impl FnMut(&DecisionRecord, &Game) -> Result<(), String>,
 ) -> Result<Game, String> {
-    let mut game = Game::new(RunSeed(manifest.seed).deal_seed(deal), manifest.rules);
+    let table = manifest.table()?;
+    let mut game = Game::new(
+        table.deal_seed(RunSeed(manifest.seed), deal),
+        manifest.rules,
+    );
     for r in rows {
         if game.current_seat().is_none() {
             return Err(format!("extra decision in deal {deal}"));
@@ -319,8 +323,11 @@ fn check_games(manifest: &Manifest, shard: u64, records: &[DecisionRecord]) -> R
     let table = manifest.table()?;
     let mut rest = records;
     for deal in manifest.shard_range(shard) {
-        let split = crate::selfplay::Split::of(RunSeed(manifest.seed).deal_seed(deal));
+        let split = crate::selfplay::Split::of(table.deal_seed(RunSeed(manifest.seed), deal));
         let roles = table.roles(RunSeed(manifest.seed).table_draw(deal));
+        let null = (table == Table::NullTeacher)
+            .then(|| crate::selfplay::null_seat(table.deal_seed(RunSeed(manifest.seed), deal)))
+            .flatten();
         let len = rest.iter().take_while(|r| r.deal == deal).count();
         let (rows, next) = rest.split_at(len);
         let game = replay_deal(manifest, deal, rows, |r, game| {
@@ -330,6 +337,16 @@ fn check_games(manifest: &Manifest, shard: u64, records: &[DecisionRecord]) -> R
             }
             if r.lineup != lineup(&r.view, roles) {
                 return Err(format!("lineup differs from the run's draw in deal {deal}"));
+            }
+            if roles.is_none() {
+                let forced = null.and_then(|seat| crate::selfplay::null_force(seat, &r.view));
+                if forced.is_some_and(|action| r.applied() != action)
+                    || (forced.is_none() && r.played.is_some())
+                {
+                    return Err(format!(
+                        "forced action differs from the table in deal {deal}"
+                    ));
+                }
             }
             crate::selfplay::check_record(r)
         })?;
