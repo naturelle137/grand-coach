@@ -115,6 +115,8 @@ pub struct Tally {
     /// Sum of the absolute Seeger-Fabian points of this seat's declarer
     /// games with Kontra (the size of the swing, win or loss).
     pub kontra_declarer_swing: i64,
+    /// Declarer games lost by overbidding (ISkO 5.4, `ueberreizt`).
+    pub overbid: u32,
 }
 
 impl Tally {
@@ -145,6 +147,7 @@ impl Tally {
             self.ouvert += u32::from(contract.ouvert);
             self.declarer_games += 1;
             self.declarer_won += u32::from(result.won);
+            self.overbid += u32::from(result.ueberreizt);
             self.declarer_points += points;
             self.kontra_faced += u32::from(game.kontra_by().is_some());
             self.re_said += u32::from(game.kontra() == KontraLevel::Re);
@@ -161,7 +164,7 @@ impl Tally {
     }
 
     /// Number of values in [`Tally::to_fields`].
-    pub const FIELDS: usize = 26;
+    pub const FIELDS: usize = 27;
 
     /// Every counter in declaration order (the contract bins in place), for
     /// lossless storage of partial results; see [`Tally::from_fields`].
@@ -196,6 +199,7 @@ impl Tally {
             .chain([
                 i64::from(self.kontra_declarer_won),
                 self.kontra_declarer_swing,
+                i64::from(self.overbid),
             ]);
         for (slot, value) in out.iter_mut().zip(all) {
             *slot = value;
@@ -232,6 +236,7 @@ impl Tally {
             re_said: u(23)?,
             kontra_declarer_won: u(24)?,
             kontra_declarer_swing: f[25],
+            overbid: u(26)?,
         })
     }
 
@@ -260,6 +265,7 @@ impl Tally {
         self.re_said += other.re_said;
         self.kontra_declarer_won += other.kontra_declarer_won;
         self.kontra_declarer_swing += other.kontra_declarer_swing;
+        self.overbid += other.overbid;
     }
 
     /// Reizen actions: denominator for bid, hold and pass action rates.
