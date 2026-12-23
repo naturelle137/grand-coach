@@ -2,6 +2,7 @@
 use super::*;
 
 fn ordinary() -> Session {
+    crate::session::RULES_PREPLAY.set(true);
     let mut s = Session::new(SessionConfig {
         seed: 4,
         series: SeriesLength::Fixed(3),

@@ -18,7 +18,7 @@ fn main() {
         last = Some(deal);
         let run = RunSeed(value["run_seed"].as_u64().unwrap());
         let view: PlayerView = serde_json::from_value(value["view"].clone()).unwrap();
-        let mut profile = Level::Strong.profile();
+        let mut profile = Level::Strong.profile().without_plan();
         profile.search_declaring = true;
         profile.budget = Some(Budget {
             samples: 1,

@@ -82,7 +82,7 @@ fn main() {
             "incorrect test split"
         );
         let view: PlayerView = serde_json::from_value(value["view"].clone()).unwrap();
-        let mut profile = Level::Strong.profile();
+        let mut profile = Level::Strong.profile().without_plan();
         profile.search_declaring = true;
         profile.budget = Some(Budget {
             samples: 1,
@@ -92,14 +92,14 @@ fn main() {
             profile,
             seed: run.teacher_seed(deal, view.seat),
         };
-        let classic = Opponent::new(Level::Strong, run.teacher_seed(deal, view.seat));
+        let classic = Opponent::rules_declaring(Level::Strong, run.teacher_seed(deal, view.seat));
         let decisions = [
             classic.decide(&view, None).unwrap(),
             searched.decide(&view, None).unwrap(),
         ];
         teacher_fallbacks += u32::from(decisions[1].fallback);
         let players = skat_core::Seat::ALL
-            .map(|seat| Opponent::new(Level::Easy, run.teacher_seed(deal, seat)));
+            .map(|seat| Opponent::rules_declaring(Level::Easy, run.teacher_seed(deal, seat)));
         let hidden = HiddenCards::from_view(&view).expect("consistent permitted view");
         let mut rng = ChaCha8Rng::seed_from_u64(seed ^ deal);
         let mut sums = [0i64; 2];
@@ -164,7 +164,8 @@ mod tests {
     #[test]
     fn sampled_hand_views_replay_and_play_reproducibly() {
         let run = RunSeed(7);
-        let players = Seat::ALL.map(|seat| Opponent::new(Level::Easy, run.teacher_seed(0, seat)));
+        let players =
+            Seat::ALL.map(|seat| Opponent::rules_declaring(Level::Easy, run.teacher_seed(0, seat)));
         let mut game = Game::new(run.deal_seed(0), nn_train::selfplay::RULES);
         let view = loop {
             let seat = game.current_seat().unwrap();

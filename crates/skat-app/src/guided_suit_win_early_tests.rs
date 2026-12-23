@@ -230,6 +230,7 @@ fn suit_win_early_complete_dialogue_both_positive_hidden_pairs_and_god_mode() {
 }
 
 fn ordinary() -> Session {
+    crate::session::RULES_PREPLAY.set(true);
     let mut s = Session::new(SessionConfig {
         seed: 0,
         series: SeriesLength::Fixed(3),
