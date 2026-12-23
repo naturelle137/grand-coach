@@ -141,3 +141,44 @@ fn learner_coach_fluent_messages_do_not_teach_bot_rules() {
         assert!(checked > 100, "coach messages not scanned");
     }
 }
+
+/// New card-debrief reasons (#791) speak plainly: no model or sampling
+/// vocabulary and no decimals.
+#[test]
+fn card_reason_texts_use_plain_language() {
+    for language in ["de.ftl", "en.ftl"] {
+        let text = fs::read_to_string(root().join("assets/i18n").join(language)).unwrap();
+        let mut checked = 0;
+        for line in text.lines() {
+            let Some((id, body)) = line.split_once(" = ") else {
+                continue;
+            };
+            if ![
+                "take-trick",
+                "partner-trick",
+                "spare-augen",
+                "keep-card",
+                "better-trick",
+                "later-trick",
+                "null-avoid-trick",
+                "null-force-trick",
+            ]
+            .iter()
+            .any(|name| {
+                id == format!("coach-card-{name}") || id == format!("series-pattern-{name}")
+            }) {
+                continue;
+            }
+            checked += 1;
+            let lower = body.to_lowercase();
+            for forbidden in ["modell", "stichprobe", "model", "sample", "%"] {
+                assert!(!lower.contains(forbidden), "{language}: {line}");
+            }
+            assert!(
+                !body.contains(|c: char| c.is_ascii_digit()),
+                "{language}: {line}"
+            );
+        }
+        assert_eq!(checked, 16, "{language}");
+    }
+}

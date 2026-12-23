@@ -1787,6 +1787,14 @@ coach-card-count = In many model lines it reaches { $target } card points; { $ne
 coach-card-lead-through = Lead { $card } through the declarer (long way): he plays in the middle, your partner behind him can take over with the { $top } if they hold it. In many model lines your partner takes the trick.
 coach-card-short-way = Lead { $card } the short way to your partner: they play right after you and can take over with the { $top } if they hold it, the declarer plays last. In many model lines your partner takes the trick.
 coach-card-lead-into = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet and the declarer plays directly behind your { $card }. In many model lines he takes the trick.
+coach-card-take-trick = With { $card } you usually win this trick instead of leaving it to the opponents.
+coach-card-partner-trick = With { $card } your partner usually takes the trick instead of the declarer.
+coach-card-spare-augen = The opponents take the trick either way; with { $card } you usually give them fewer points.
+coach-card-keep-card = If you keep { $card }, it usually wins a later trick for you.
+coach-card-better-trick = With { $card } this trick usually turns out better for you.
+coach-card-later-trick = With { $card } the difference usually pays off in a later trick.
+coach-card-null-avoid-trick = With { $card } you usually do not have to take a later trick.
+coach-card-null-force-trick = With { $card } the declarer usually has to take a trick.
 
 ## Table header, seat roles and card state (#726)
 
@@ -1833,6 +1841,14 @@ series-pattern-count-points = Card-point target missed
 series-pattern-lead-through = Not led through the declarer
 series-pattern-short-way = Not led the short way to the partner
 series-pattern-lead-into = Led into the fork
+series-pattern-take-trick = Trick not taken
+series-pattern-partner-trick = Trick not left to the partner
+series-pattern-spare-augen = Points given to the opponents
+series-pattern-keep-card = Card played too early
+series-pattern-better-trick = Trick played worse
+series-pattern-later-trick = Card with later benefit missed
+series-pattern-null-avoid-trick = Null: later trick not avoided
+series-pattern-null-force-trick = Null: declarer not forced to take a trick
 series-pattern-bidding-gap = Bidding: clearly weaker decision
 series-pattern-bid-over-limit = Bid above the limit of the hand
 series-pattern-bid-passed-playable = Passed a playable hand
