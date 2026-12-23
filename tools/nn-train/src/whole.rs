@@ -1538,6 +1538,7 @@ fn update(
             net = optim.step(hyper.learning_rate, net, grads);
         }
     }
+    let null_tower = net.has_null_tower();
     let null_rows: Vec<&WholeStep> = steps
         .iter()
         .chain(warm)
@@ -1559,7 +1560,14 @@ fn update(
         for chunk in order.chunks(hyper.batch.max(1)) {
             let rows: Vec<&WholeStep> = chunk.iter().map(|&i| null_rows[i]).collect();
             let b = batch(&rows, &vec![0.0; rows.len()], hyper, device);
-            let log_p = log_softmax(net.forward_all(b.features).policy + b.mask, 1);
+            // With a Null tower only its weights get a gradient, so
+            // these epochs cannot move the ordinary card play.
+            let logits = if null_tower {
+                net.null_logits(b.features)
+            } else {
+                net.forward_all(b.features).policy
+            };
+            let log_p = log_softmax(logits + b.mask, 1);
             let ce = (b.anchor * log_p).sum_dim(1).neg().mean();
             let grads = GradientsParams::from_grads(ce.backward(), &net);
             let scale = if hyper.null_card_lr_scale > 0.0 {
@@ -1608,6 +1616,37 @@ pub fn update_model(
         device,
     );
     whole_model_file(net.valid(), &header)
+}
+
+/// The model file `model` with a copy of the network `expert` as its Null
+/// tower ([`PolicyValueNet::set_null_tower`]): from then on `model` plays the
+/// cards of Null and Null Ouvert games with `expert`'s weights and everything
+/// else as before.
+///
+/// # Errors
+///
+/// If either file is unusable, their encoder versions or layer counts
+/// differ, `expert` has a tower of its own or the result would reach
+/// [`MAX_MODEL_BYTES`].
+pub fn graft_null(model: &[u8], expert: &[u8]) -> io::Result<Vec<u8>> {
+    let header = read_header(model).map_err(|e| io::Error::other(format!("{e:?}")))?;
+    let other = read_header(expert).map_err(|e| io::Error::other(format!("{e:?}")))?;
+    if header.encoder_version != other.encoder_version
+        || header.shape.layers != other.shape.layers
+        || other.shape.null_width != 0
+    {
+        return Err(io::Error::other(
+            "the Null expert needs the model's encoder and layer count and no tower of its own",
+        ));
+    }
+    let device = Device::flex();
+    let mut net = load_net(model, &device)?;
+    net.set_null_tower(&load_net(expert, &device)?);
+    let header = ModelHeader {
+        shape: header.shape.with_null(other.shape.hidden),
+        ..header
+    };
+    whole_model_file(net, &header)
 }
 
 /// The exported model file: every phase, below [`MAX_MODEL_BYTES`].

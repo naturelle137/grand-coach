@@ -14,7 +14,7 @@ use nn_train::rl::{PoolKind, RlLimits, RlStop, parse_pool};
 use nn_train::selfplay::RULES;
 use nn_train::whole::{
     KINDS, MAX_MODEL_BYTES, SPARSE_TRIES, Sparse, WholeHyper, WholeLog, decision_kind,
-    gauntlet_model, play_one, play_warm, recipe, run, sparse_deal, update_model,
+    gauntlet_model, graft_null, play_one, play_warm, recipe, run, sparse_deal, update_model,
 };
 use skat_ai::arena::play_with;
 use skat_ai::{Level, NeuralOpponent, Opponent, Player, Profile};
@@ -611,4 +611,55 @@ fn a_finished_model_gets_the_same_strong_gauntlet_on_any_number_of_deals() {
     assert_eq!(more.games, 12);
     assert_eq!(more.seat_games, 18);
     assert!(more.contracts.declared >= g.contracts.declared);
+}
+
+#[test]
+fn null_card_epochs_train_only_the_grafted_null_tower() {
+    let grafted = graft_null(&learner(), &fixture_model(3, Phases::ALL)).expect("graft");
+    let rows: Vec<_> = (0..40)
+        .flat_map(|g| {
+            play_warm(&null_curriculum(), &grafted, &reference(), 0, g)
+                .expect("game")
+                .steps
+        })
+        .collect();
+    let (null_rows, others): (Vec<_>, Vec<_>) = rows
+        .iter()
+        .cloned()
+        .partition(|s| s.kind == 4 && s.null_weight > 0.0);
+    assert!(null_rows.len() > 5 && !others.is_empty());
+    let hyper = WholeHyper {
+        passes: 0,
+        null_card_epochs: 30,
+        ..surrogate_only()
+    };
+    let trained =
+        update_model(&grafted, &rows, &hyper, 0, &Device::flex().autodiff()).expect("update");
+
+    let load = |m: &[u8]| NeuralModel::load(m, &sha256(m)).expect("loads");
+    let (before, after) = (load(&grafted), load(&trained));
+    // Bidding, discard, declaration, value: bit for bit the same.
+    for s in &others {
+        let [a, b] = [&before, &after].map(|m| m.forward_all(s.features.clone()));
+        assert_eq!(a.logits, b.logits);
+        assert_eq!(a.value, b.value);
+    }
+    let mut moved = 0;
+    for s in &null_rows {
+        let [a, b] = [&before, &after].map(|m| m.forward_all(s.features.clone()));
+        assert_eq!(a.value, b.value, "the shared layers are untouched");
+        moved += usize::from(a.logits != b.logits);
+    }
+    assert_eq!(moved, null_rows.len());
+}
+
+#[test]
+fn a_null_expert_must_fit_the_model_it_is_grafted_into() {
+    let grafted = graft_null(&learner(), &fixture_model(3, Phases::ALL)).expect("graft");
+    assert!(grafted.len() < MAX_MODEL_BYTES);
+    assert!(
+        graft_null(&learner(), &grafted).is_err(),
+        "expert with a tower"
+    );
+    assert!(graft_null(&learner(), b"no model").is_err());
 }
