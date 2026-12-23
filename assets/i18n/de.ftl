@@ -1753,7 +1753,6 @@ godot-declaration-advice-plain = Kein Schneider, Schwarz oder Ouvert: Mehr anzus
 godot-declaration-advice-weak = Das Spiel ist schwach: Auch diese Wahl gewinnt nur { $win } % der Probespiele.
 godot-declaration-advice-other = Stattdessen { $game }: { $low } bis { $high } wert, gewinnt { $win } % der Probespiele.
 godot-declaration-advice-other-close = Das ist knapp: { $game } ist { $low } bis { $high } wert und gewinnt { $win } %. Die Schätzung trennt beide nicht verlässlich.
-godot-declaration-advice-basis = Grundlage: { $samples } Probeverteilungen der Gegnerkarten, nur aus deinen Karten, dem Reizen und deinem Skat.
 godot-declaration-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
 godot-series-advice-behind = Serie: Du liegst { $gap } Punkte zurück, noch { $games } { $games ->
     [one] Spiel
