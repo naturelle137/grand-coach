@@ -695,6 +695,9 @@ pub(crate) struct CoachState {
     pub(crate) reviews: Vec<Reviewed>,
     /// Finished pre-play comparisons of this game (#760).
     pre_reviews: Vec<PreReviewed>,
+    /// Discard comparison the player saw at the move, kept at once so the
+    /// debrief shows it before the deferred review finishes (#732).
+    live_discard: Option<skat_coach::DiscardAdvice>,
     /// The last own move of this game.
     pub(crate) last_move: Option<(DecisionKey, LastMove)>,
 }
@@ -718,6 +721,7 @@ impl CoachState {
             pre_queue: Vec::new(),
             reviews: Vec::new(),
             pre_reviews: Vec::new(),
+            live_discard: None,
             last_move: None,
         }
     }
@@ -729,6 +733,7 @@ impl CoachState {
         self.pre_queue.clear();
         self.reviews.clear();
         self.pre_reviews.clear();
+        self.live_discard = None;
         self.last_move = None;
     }
 
@@ -870,6 +875,9 @@ impl CoachState {
             if let Some(Ok(explanation)) = self.result(key).map(|r| &r.outcome)
                 && let Some(previous) = review(explanation, action)
             {
+                if matches!(action, Action::Discard(_)) {
+                    self.live_discard = previous.discard_advice.clone();
+                }
                 last.note = Some(previous.note());
                 last.lesson = previous
                     .lesson_for(self.settings.focus)
@@ -1306,6 +1314,7 @@ impl CoachState {
                     self.reviews
                         .iter()
                         .find_map(|r| r.review.discard_advice.clone())
+                        .or_else(|| self.live_discard.clone())
                 })
                 .flatten(),
             settings: self.settings,
