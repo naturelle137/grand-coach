@@ -59,6 +59,8 @@ var validation_failed := false
 var validation_attempt: Variant = null
 # Lines per page of the advice labels (main.tscn) and of the note beside them.
 const ADVICE_PAGE_LINES := 3
+# The note alone pages beyond this: a long card-play note would not fit.
+const NOTE_PAGE_LINES := 8
 const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
@@ -4129,9 +4131,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	# Beside requested bidding or declaration advice the note pages like the
-	# advice, so the column needs no scroll bar (#734); otherwise it stays whole.
-	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else -1
+	# The note pages so the column needs no scroll bar (#734): beside requested
+	# bidding or declaration advice like the advice, alone once it is long.
+	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else NOTE_PAGE_LINES
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])
