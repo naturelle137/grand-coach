@@ -39,6 +39,7 @@ var compare_open := false  # UI only; the session owns the comparison
 var quiz_id := ""
 var pending_setting := {}
 var comparison_shown := false
+var trick_cards_shown := 0
 var post_game_dismissed := false
 var replay_active := false
 var replay_index := 0
@@ -82,6 +83,10 @@ const ENGINES := ["Classic", "Neural", "PrePlay", "Hybrid"]
 const LEARNING_TOPICS := {"TrumpfOutside": "learning-topic-trumpf", "ProvenVoids": "learning-topic-voids", "AugenWon": "learning-topic-augen", "ClassPlayed": "learning-topic-played"}
 const ENGINE_KEYS := ["engine-classic", "mode-neural", "mode-pre-play", "mode-hybrid"]
 const COMPACT_WIDTH := 1200
+const PHONE_WIDTH := 560
+# Raster scale of the card SVGs (200 × 300 units): 120 × 180 px, sharp up to 80 px wide at 150 %.
+const CARD_SCALE := 0.6
+const NARROW_WIDTH := 700
 const MIN_CARD := 44.0
 # Slot of each physical player (0 own seat below, 1 left, 2 right) in the trick
 # triangle, in card widths; the own card overlaps the lower inner corners.
@@ -2588,7 +2593,7 @@ func _face(index: int) -> Texture2D:
 		var path := _asset("cards/%s/%s.svg" % [deck, name])
 		var image := Image.new()
 		faces[index] = null
-		if image.load_svg_from_string(FileAccess.get_file_as_string(path), 0.4) == OK:
+		if image.load_svg_from_string(FileAccess.get_file_as_string(path), CARD_SCALE) == OK:
 			faces[index] = ImageTexture.create_from_image(image)
 	return faces[index]
 
@@ -2596,7 +2601,7 @@ func _back() -> Texture2D:
 	if not faces.has("back"):
 		var image := Image.new()
 		faces["back"] = null
-		if image.load_svg_from_string(FileAccess.get_file_as_string(_asset("cards/back.svg")), 0.4) == OK:
+		if image.load_svg_from_string(FileAccess.get_file_as_string(_asset("cards/back.svg")), CARD_SCALE) == OK:
 			faces["back"] = ImageTexture.create_from_image(image)
 	return faces["back"]
 
@@ -2811,11 +2816,12 @@ func _portrait(key: String) -> Texture2D:
 	return portraits[key]
 
 func _show_cast() -> void:
-	var box: HFlowContainer = %Cast
+	var box: Control = %Cast
 	_clear(box)
 	for seat in [1, 2]:
-		# Picture and name stay together when the row wraps.
+		# Picture and name stay together; the right seat is the mirror image.
 		var pair := HBoxContainer.new()
+		pair.layout_direction = Control.LAYOUT_DIRECTION_LTR if seat == 1 else Control.LAYOUT_DIRECTION_RTL
 		box.add_child(pair)
 		var picture := TextureRect.new()
 		picture.texture = _portrait(cast_keys[seat])
@@ -2824,9 +2830,16 @@ func _show_cast() -> void:
 		# Keep the figure square when the row beside it grows taller.
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		picture.add_child(_round_frame())
 		pair.add_child(picture)
 		var name_label := Label.new()
 		name_label.text = _player(seat)
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if seat == 1 else HORIZONTAL_ALIGNMENT_RIGHT
+		name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.clip_text = true
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_on_felt(name_label, true)
 		pair.add_child(name_label)
 
 func _call_text(call: Variant) -> String:
@@ -2877,24 +2890,30 @@ func _show_table_info(view: Dictionary) -> void:
 # Seat rows (#726): name, role, cards and tricks, last call, and one card back
 # per remaining card of each opponent (faces when the view carries open cards).
 func _show_seats(view: Dictionary) -> void:
-	var rows: VBoxContainer = %SeatRows
+	var rows: Control = %SeatRows
 	_clear(rows)
 	var declarer: Variant = view["declarer"]
 	for info in view["players"]:
 		var player := int(info["player"])
 		var row := VBoxContainer.new()
 		row.name = "Seat%d" % player
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rows.add_child(row)
 		var line := "%s: %s" % [_player(player), texts.tr_key("label-cards-tricks", {"cards": int(info["cards"]), "tricks": int(info["tricks"])})]
+		var detail: Array[String] = []
 		if declarer != null:
-			line += " · " + texts.tr_key("role-declarer" if int(declarer) == player else "role-defender")
+			detail.append(texts.tr_key("role-declarer" if int(declarer) == player else "role-defender"))
 		var call := _call_text(info["last_call"])
 		if call != "":
-			line += " · " + call
+			detail.append(call)
+		if not detail.is_empty():
+			line += (" · " if player == 0 else "\n") + " · ".join(detail)
 		var label := Label.new()
 		label.name = "Line"
 		label.text = line
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.horizontal_alignment = [HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT][player]
+		_on_felt(label, false)
 		row.add_child(label)
 		if player == 0:
 			continue
@@ -2905,7 +2924,8 @@ func _show_seats(view: Dictionary) -> void:
 			open = view["declarer_cards"]
 		var strip := HBoxContainer.new()
 		strip.name = "Cards"
-		strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if player == 1 else Control.SIZE_SHRINK_END
 		strip.set_meta("open", open != null)
 		var count: int = open.size() if open != null else int(info["cards"])
 		for i in range(count):
@@ -2917,8 +2937,59 @@ func _show_seats(view: Dictionary) -> void:
 			if open != null:
 				picture.tooltip_text = _card(int(open[i]))
 				picture.accessibility_name = picture.tooltip_text
+			picture.add_child(_card_shadow())
 			strip.add_child(picture)
 		row.add_child(strip)
+
+# Text on the felt: a translucent plate keeps it readable on the green.
+func _on_felt(label: Label, outline_only: bool) -> void:
+	label.add_theme_color_override("font_color", Color(0.97, 0.95, 0.88))
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 1)
+	if not outline_only:
+		var plate := StyleBoxFlat.new()
+		plate.bg_color = Color(0, 0, 0, 0.32)
+		plate.set_corner_radius_all(8)
+		plate.content_margin_left = 8
+		plate.content_margin_right = 8
+		plate.content_margin_top = 3
+		plate.content_margin_bottom = 3
+		label.add_theme_stylebox_override("normal", plate)
+
+# Soft shadow of a card lying on the felt: a rounded dark panel behind it,
+# shifted down and to the right, blurred by the stylebox shadow.
+func _card_shadow() -> Panel:
+	var shadow := Panel.new()
+	shadow.name = "Shadow"
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0.45)
+	style.set_corner_radius_all(6)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(2, 3)
+	shadow.add_theme_stylebox_override("panel", style)
+	shadow.show_behind_parent = true
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shadow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	return shadow
+
+# Thin ring around a round portrait picture.
+func _round_frame() -> Panel:
+	var frame := Panel.new()
+	frame.name = "Frame"
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0)
+	style.border_color = Color(0.93, 0.8, 0.45)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(64)
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(1, 2)
+	frame.add_theme_stylebox_override("panel", style)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	return frame
 
 func _show_sheet(view: Dictionary) -> void:
 	_update_cast(view)
@@ -3147,12 +3218,14 @@ func _show() -> void:
 	for card in view["hand"]:
 		var node := _card_node(int(card), _card(int(card)))
 		node.disabled = true
+		node.add_child(_card_shadow())
 		%Hand.add_child(node)
 	_fill_trick(%Trick, view["current_trick"], func(card: int, label: String) -> Control:
 		var node := _card_node(card, label)
 		node.disabled = true
 		return node)
 	%Trick.visible = str(view["phase"]) == "Spiel"
+	_show_skat(view)
 	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array else [])
 	%Status.text = texts.tr_key("status-waiting", {"player": texts.tr_key(["player-human", "player-left", "player-right"][int(view["acting"])])}) if view["opponent_to_move"] and view["acting"] != null else ""
 	_clear(%Actions)
@@ -3192,6 +3265,7 @@ func _show() -> void:
 	_mark_legal(view, holding)
 	%Status.visible = %Status.text != ""
 	_fit()
+	_settle_trick(view)
 
 # Contract header (#726): during play the game with its announcements, the
 # declarer, the bid and "Stich n/10"; during bidding the current bid and who
@@ -3281,69 +3355,178 @@ func _unhandled_input(event: InputEvent) -> void:
 		_settings_show(false)
 		get_viewport().set_input_as_handled()
 
-# Below COMPACT_WIDTH the hand area leaves the centre and spans the window;
-# cards shrink to one row and wrap only below MIN_CARD.
+# Column widths follow the window; the table inside the centre column scales
+# its cards by the window height and by the width left for the felt. Below
+# PHONE_WIDTH the coach and side columns move under the table.
 func _fit() -> void:
 	var compact := size.x < COMPACT_WIDTH
+	var phone := size.x < PHONE_WIDTH
+	var narrow := size.x < NARROW_WIDTH
 	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else 340.0
-	var side_width := (260.0 if size.x < 900 else clampf(size.x * 0.22, 180, 250)) if compact else 320.0
-	%CoachColumn.custom_minimum_size.x = coach_width
-	%SideColumn.custom_minimum_size.x = side_width
-	# At the smallest supported logical window, the trick leaves little height
-	# for the seats in the centre. Use the side column's unused space instead.
-	var seats_home: Node = %SideItems if size.x < 900 else %CentreItems
-	if %Seats.get_parent() != seats_home:
-		%Seats.reparent(seats_home, false)
-		seats_home.move_child(%Seats, 0 if seats_home == %SideItems else 3)
-	var home: Node = $Layout if compact else %Centre
-	if %HandArea.get_parent() != home:
-		var focused := get_viewport().gui_get_focus_owner()
-		var keep: bool = focused != null and %HandArea.is_ancestor_of(focused)
-		%HandArea.reparent(home, false)
-		if keep:
-			focused.grab_focus.call_deferred()
-	# Layout margins and the two column separations.
-	var width := size.x - 16 if compact else size.x - 16 - coach_width - side_width - 2 * 4
+	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
+	%CoachColumn.custom_minimum_size.x = 0.0 if phone else coach_width
+	%SideColumn.custom_minimum_size.x = 0.0 if (phone or narrow) else side_width
+	_stack_columns(phone, narrow)
+	# Table card sizes (logical pixels): by window height, limited by the felt width.
+	var tall := size.y >= 800
+	var medium := size.y >= 600
+	var table_width: float = (size.x - 16.0) if phone else (size.x - 16 - coach_width - 4 - (0.0 if narrow else side_width + 4))
+	var small := size.y < 600
+	var lean := small or phone   # no card backs of the opponents on small windows
+	var tiny := size.y < 480 and not phone   # and no portraits or Skat
+	%Cast.visible = not tiny
+	%Skat.visible = not (small or (phone and %Trick.visible))
+	%Felt.margin = 6.0 if tiny else (10.0 if (phone or small) else 14.0)
+	%Felt.rim = 7.0 if tiny else (10.0 if (phone or small) else 14.0)
+	%Table.inset = %Felt.felt_inset() + (0.0 if tiny else (2.0 if small else (4.0 if not tall else 8.0)))
+	var felt_width := maxf(table_width - 2.0 * %Table.inset, 100.0)
+	var hand_card := 80.0 if tall else (56.0 if medium else (44.0 if size.y >= 480 else 36.0))
+	hand_card = clampf(minf(hand_card, felt_width / 4.3), 34.0, 80.0)
+	var trick_card := 72.0 if tall else (54.0 if medium else (40.0 if size.y >= 480 else 32.0))
+	# Room for both opponents beside the trick, if the felt allows a card of at least 38.
+	var seat_need := 100.0 if lean else (28.0 * (1.0 if tall else 0.85) * 5.5)
+	var beside_card := (felt_width - 2.0 * seat_need - 16.0) / 2.5
+	if beside_card >= 32.0:
+		trick_card = minf(trick_card, beside_card)
+	if phone:
+		trick_card = 36.0
+		hand_card = minf(hand_card, 44.0)
+	trick_card = clampf(minf(trick_card, felt_width / 3.2), 30.0, 72.0)
 	var cards: Array = %Hand.get_children()
-	var count := maxi(cards.size(), 1)
-	var natural := MIN_CARD if size.x < 700 else (64.0 if compact else 80.0)
-	_size_cards(cards, clampf(floorf((width - (count - 1) * 4) / count), MIN_CARD, natural))
+	_size_cards(cards, hand_card)
 	# At the smallest logical width the text alternatives for playing cards
 	# otherwise occupy several rows below the window. Their physical font is
 	# still at least 15 px at the offered 150% display scale.
 	for button in %Actions.get_children():
 		if button is Button:
-			if size.x < 700:
+			if size.x < 700 and not phone:
 				button.add_theme_font_size_override("font_size", 10)
+			elif small and not phone:
+				button.add_theme_font_size_override("font_size", ceili(15.0 / get_window().content_scale_factor))
 			else:
 				button.remove_theme_font_size_override("font_size")
-	# Keep the trick visible while the centre details scroll on small screens.
-	if %Trick.get_parent() != %Centre:
-		%Trick.reparent(%Centre, false)
-		%Centre.move_child(%Trick, 1)
-	_place_trick(%Trick, 46.0 if size.x < 700 else (48.0 if compact else 72.0))
+	_place_trick(%Trick, trick_card)
+	_place_skat(trick_card * 0.62)
 	_size_cards(%LastTrick.get_children(), 48.0 if compact else 72.0)
 	var skat := %HandArea.get_node_or_null("OwnSkat")
 	if skat != null:
 		skat.alignment = FlowContainer.ALIGNMENT_CENTER
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
+	var portrait := 30.0 if phone else (56.0 if tall else (44.0 if medium else 32.0))
 	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
-			picture.custom_minimum_size = Vector2.ONE * (24 if size.x < 900 else (40 if compact else 56))
-	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else 18)
-	for row in %SeatRows.get_children():
-		var line: Label = row.get_node("Line")
-		if size.x < 900:
-			line.add_theme_font_size_override("font_size", maxi(12, ceili(15.0 / get_window().content_scale_factor)))
-		else:
-			line.remove_theme_font_size_override("font_size")
+			picture.custom_minimum_size = Vector2.ONE * portrait
+	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else (12 if size.x < 900 else (16 if size.x < 1000 else 18)))
+	# Plate text stays at least 15 physical pixels at every display scale.
+	var plate_font := maxi(14 if phone else (15 if tall else (14 if medium else 12)), ceili(15.0 / get_window().content_scale_factor))
+	for line in %SeatRows.find_children("Line", "Label", true, false):
+		line.add_theme_font_size_override("font_size", plate_font)
+	for name_label in %Cast.find_children("*", "Label", true, false):
+		name_label.add_theme_font_size_override("font_size", plate_font + (0 if phone else 1))
+	# Small windows leave out the own name plate; the header names declarer and bid.
+	for row in %SeatRows.get_children().slice(0, 1):
+		row.visible = not small
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
+		strip.visible = not lean
 		var open: bool = strip.get_meta("open")
-		var back_width := (40.0 if open else 28.0) * (0.8 if compact else 1.0) * (0.6 if size.x < 900 else 1.0)
+		var back_width := (40.0 if open else 28.0) * (1.0 if tall else (0.85 if medium else 0.7))
 		for picture in strip.get_children():
 			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
 		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
 	_wrap(%CoachItems)
+	%HandArea.add_theme_constant_override("separation", 0 if lean else 4)
+	%Table.update_minimum_size()
+	%Table.queue_sort()
+	# The status lines keep their natural height; only tiny windows and phones
+	# squeeze them into a short scrolled strip.
+	var info_font := 13 if size.y < 700 else (14 if not tall else 16)
+	for label in [%GameStatus, %CoachBasis, %ModeNote, %OpenCards, %Series]:
+		label.add_theme_font_size_override("font_size", info_font)
+	var strip: bool = tiny or phone
+	%CentreScroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if strip else ScrollContainer.SCROLL_MODE_DISABLED
+	%CentreScroll.custom_minimum_size.y = 24.0 if tiny else (30.0 if phone else 0.0)
+
+# Phones: coach and side sections below the table in one scrolled list.
+func _stack_columns(phone: bool, narrow: bool) -> void:
+	var lower: ScrollContainer = $Layout.get_node_or_null("Lower")
+	if lower == null:
+		lower = ScrollContainer.new()
+		lower.name = "Lower"
+		lower.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		lower.size_flags_stretch_ratio = 0.6
+		lower.custom_minimum_size.y = 64.0
+		lower.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var stack := VBoxContainer.new()
+		stack.name = "Stack"
+		stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lower.add_child(stack)
+		$Layout.add_child(lower)
+	lower.visible = phone
+	var stack: VBoxContainer = lower.get_node("Stack")
+	var coach: ScrollContainer = %CoachColumn
+	var side: ScrollContainer = %SideColumn
+	if phone and coach.get_parent() != stack:
+		coach.reparent(stack, false)
+		side.reparent(stack, false)
+		for column in [coach, side]:
+			column.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		%Columns.size_flags_stretch_ratio = 1.4
+	elif not phone:
+		if coach.get_parent() != %Columns:
+			coach.reparent(%Columns, false)
+			%Columns.move_child(coach, 0)
+			coach.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			coach.size_flags_horizontal = Control.SIZE_FILL
+			%Columns.size_flags_stretch_ratio = 1.0
+		# Narrow windows: the side sections follow the coach inside its column.
+		var home: Node = %CoachItems if narrow else %Columns
+		if side.get_parent() != home:
+			side.reparent(home, false)
+			side.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if narrow else ScrollContainer.SCROLL_MODE_AUTO
+			side.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_FILL
+
+# The Skat: two cards face down in the middle at the top of the felt; empty
+# outlines while the declarer holds it in hand.
+func _place_skat(width: float) -> void:
+	var box: Control = %Skat
+	var gap := maxf(width * 0.12, 3.0)
+	box.custom_minimum_size = Vector2(width * 2.0 + gap, width * 1.5)
+	var x := 0.0
+	for node in box.get_children():
+		node.position = Vector2(x, 0)
+		node.size = Vector2(width, width * 1.5)
+		x += width + gap
+
+func _show_skat(view: Dictionary) -> void:
+	var box: Control = %Skat
+	_clear(box)
+	var held := str(view["phase"]) == "Druecken"
+	for i in range(2):
+		if held:
+			var slot := Panel.new()
+			slot.name = "SkatSlot%d" % i
+			slot.add_theme_stylebox_override("panel", _slot_style())
+			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_child(slot)
+		else:
+			var back := TextureRect.new()
+			back.name = "SkatBack%d" % i
+			back.texture = _back()
+			back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			back.add_child(_card_shadow())
+			box.add_child(back)
+
+# Faint outline of a card place on the felt (empty trick places, held Skat).
+func _slot_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0.14)
+	style.border_color = Color(1, 1, 1, 0.22)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	return style
 
 # Long coach texts and answers wrap inside the fixed column width. Rows
 # (HBox/flow) keep their natural width; the column scrolls sideways if needed.
@@ -3373,12 +3556,8 @@ func _fill_trick(box: Control, played: Array, face: Callable) -> void:
 		empty.erase(int(entry["player"]))
 	for player in empty:
 		var slot := Panel.new()
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0, 0, 0, 0.12)
-		style.border_color = Color(0.5, 0.5, 0.5)
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(4)
-		slot.add_theme_stylebox_override("panel", style)
+		slot.add_theme_stylebox_override("panel", _slot_style())
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.name = "Empty%d" % player
 		slot.tooltip_text = _player(player)
 		slot.set_meta("player", player)
@@ -3387,6 +3566,7 @@ func _fill_trick(box: Control, played: Array, face: Callable) -> void:
 		var player := int(entry["player"])
 		var node: Control = face.call(int(entry["card"]), "%s: %s" % [_player(player), _card(int(entry["card"]))])
 		node.set_meta("player", player)
+		node.add_child(_card_shadow())
 		box.add_child(node)
 
 func _place_trick(box: Control, width: float) -> void:
@@ -3396,6 +3576,21 @@ func _place_trick(box: Control, width: float) -> void:
 	for node in slots:
 		node.position = TRICK_SLOTS[node.get_meta("player")] * width
 		node.size = Vector2(width, width * 1.5)
+
+# The card that was played last settles onto the felt with a short pop.
+func _settle_trick(view: Dictionary) -> void:
+	var played: Array = view["current_trick"]
+	var count := played.size()
+	if count > trick_cards_shown and %Trick.visible and is_inside_tree():
+		var newest: Control = null
+		for node in %Trick.get_children():
+			if not node is Panel and not node.is_queued_for_deletion():
+				newest = node
+		if newest != null:
+			newest.pivot_offset = newest.size / 2.0
+			newest.scale = Vector2(1.18, 1.18)
+			newest.create_tween().tween_property(newest, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	trick_cards_shown = count
 
 # A trick triangle of plain faces for snapshots and the recording window.
 func _trick_faces(box_name: String, played: Array) -> Control:
