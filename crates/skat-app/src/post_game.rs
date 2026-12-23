@@ -84,6 +84,32 @@ pub struct PostGameMoment {
     pub detector: String,
     /// Sampled cost in tenths of a point (rounded).
     pub cost_tenths: u32,
+    /// Whether the learner declared or defended the game; none before the
+    /// game was played (bidding, Hand, declaration).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<MomentRole>,
+}
+
+/// The learner's role in the game of a labelled moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum MomentRole {
+    /// The learner was the declarer (Alleinspieler).
+    Declarer,
+    /// The learner defended.
+    Defender,
+}
+
+impl MomentRole {
+    /// The role at a decision with `declarer` known; none while unknown.
+    pub fn of(declarer: Option<crate::PlayerId>) -> Option<MomentRole> {
+        declarer.map(|d| {
+            if d == crate::PlayerId::HUMAN {
+                MomentRole::Declarer
+            } else {
+                MomentRole::Defender
+            }
+        })
+    }
 }
 
 /// The labelled moments of one game, keyed by its recording fingerprint so
@@ -97,6 +123,18 @@ pub struct PostGameRecord {
 }
 
 impl PostGameRecord {
+    /// The record of `recording` with `moments`; `None` if there are none or
+    /// more than [`MAX_POST_GAME_ITEMS`] (tests and fixtures).
+    pub fn new(
+        recording: &crate::GameRecording,
+        moments: Vec<PostGameMoment>,
+    ) -> Option<PostGameRecord> {
+        (!moments.is_empty() && moments.len() <= MAX_POST_GAME_ITEMS).then(|| PostGameRecord {
+            recording: crate::strategic::recording_fingerprint(recording),
+            moments,
+        })
+    }
+
     pub(crate) fn of(recording: u64, review: &PostGameReview) -> Option<PostGameRecord> {
         (!review.items.is_empty()).then(|| PostGameRecord {
             recording,
@@ -107,6 +145,7 @@ impl PostGameRecord {
                     actions: i.actions as u32,
                     detector: i.detector.clone(),
                     cost_tenths: (i.cost * 10.0).round().max(0.0) as u32,
+                    role: MomentRole::of(i.context.declarer),
                 })
                 .collect(),
         })

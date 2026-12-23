@@ -52,8 +52,9 @@
 //! themes; format 31 adds the live discard kind of the learner's Drücken
 //! decision and format 32 fresh positions of the hand-structure and game-value
 //! themes; format 33 adds the stored weak card moments and drill responses
-//! (#743); format 34 adds labelled post-game review moments (#735).
-//! Older files migrate unchanged; the next save writes version 34.
+//! (#743); format 34 adds labelled post-game review moments (#735); format 35 adds the
+//! role of such a moment for the series summary (#745).
+//! Older files migrate unchanged; the next save writes version 35.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -73,7 +74,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 34;
+pub const LEARNING_FORMAT: u32 = 35;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -532,6 +533,14 @@ impl LearningHistory {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 34 && !self.post_game.is_empty() {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 35
+            && self
+                .post_game
+                .iter()
+                .any(|r| r.moments.iter().any(|m| m.role.is_some()))
+        {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 7 && !self.strategic.is_empty() {
