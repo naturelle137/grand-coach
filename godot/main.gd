@@ -2945,11 +2945,12 @@ func _show_sheet(view: Dictionary) -> void:
 				var label := Label.new()
 				label.text = cell
 				grid.add_child(label)
+	# Before the practice return: a practice attempt hides the series standing.
+	%SeriesStanding.text = _series_standing_text(standing)
+	%SeriesStanding.visible = %SeriesStanding.text != ""
 	if view["practice"]:
 		return
 	_show_cast()
-	%SeriesStanding.text = _series_standing_text(standing)
-	%SeriesStanding.visible = %SeriesStanding.text != ""
 	%Series.text = _series_text(view)
 	%Series.visible = view["series_result"] != null
 	_series_mistakes_show(JSON.parse_string(app.series_mistakes()) if view["series_result"] != null else {"games": 0, "patterns": []})
@@ -3032,8 +3033,11 @@ func _series_decisions_show(box: VBoxContainer, decisions: Array) -> void:
 			lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": left}))
 		else:
 			lines.append(texts.tr_key("godot-series-advice-level", {"games": left}))
-		lines.append(texts.tr_key("series-decision-chance",
-			{"own": str(d["own"]).to_lower(), "better": str(d["better"]).to_lower()}))
+		if d["own"] == null:
+			lines.append(texts.tr_key("series-decision-chance-pass", {"better": str(d["better"]).to_lower()}))
+		else:
+			lines.append(texts.tr_key("series-decision-chance",
+				{"own": str(d["own"]).to_lower(), "better": str(d["better"]).to_lower()}))
 		_series_label(box, "\n".join(lines), "SeriesDecision%d" % index)
 		var link := Button.new()
 		link.name = "SeriesDecisionLink%d" % index

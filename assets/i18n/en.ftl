@@ -1828,6 +1828,11 @@ series-decision-chance = Chance of finishing first: { $own ->
     [open] open
    *[low] low
   } with the other choice.
+series-decision-chance-pass = Chance of finishing first with the other choice: { $better ->
+    [good] good
+    [open] open
+   *[low] low
+  }.
 series-mistakes-title = Recurring mistakes in this series
 series-mistakes-note = This counts how often the review named a decision of this pattern. It says nothing about your skill.
 series-mistake-line = { $pattern } ({ $role }): { $count }× in { $games } games

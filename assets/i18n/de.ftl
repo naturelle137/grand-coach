@@ -1828,6 +1828,11 @@ series-decision-chance = Chance auf Platz 1: so { $own ->
     [open] offen
    *[low] gering
   }.
+series-decision-chance-pass = Chance auf Platz 1 mit der anderen Wahl: { $better ->
+    [good] gut
+    [open] offen
+   *[low] gering
+  }.
 series-mistakes-title = Wiederkehrende Fehler dieser Serie
 series-mistakes-note = Gezählt wird, wie oft die Nachbesprechung eine Entscheidung dieses Musters nannte. Das sagt nichts über dein Können.
 series-mistake-line = { $pattern } ({ $role }): { $count }× in { $games } Spielen

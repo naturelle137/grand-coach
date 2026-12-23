@@ -861,6 +861,20 @@ func series_standing_flow(lang: String) -> void:
 		assert(level == "Off" and not label.text.contains(tr.tr_key("godot-series-advice-chance", {"chance": "open"})))
 	for digit in "0123456789":
 		assert(not label.text.contains("%" + digit) and not label.text.contains(digit + " %"))
+	# A practice attempt shows no series context; returning brings it back.
+	var shown_standing := label.text
+	table.get_node("%PracticeControls/Practice").pressed.emit()
+	assert(JSON.parse_string(table.app.view())["practice"])
+	assert(not label.visible and label.text == "", label.text)
+	if OS.has_environment("GODOT_796_SCREENSHOTS"):
+		table.get_node("%SheetSection").folded = false
+		for _i in 6:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_796_SCREENSHOTS").path_join("practice-" + lang + ".png")) == OK)
+	table.get_node("%PracticeControls/Return").pressed.emit()
+	assert(not JSON.parse_string(table.app.view())["practice"])
+	assert(label.visible and label.text == shown_standing, label.text)
 	# Unfolded sheet: no column scrolls in the smallest and the large window.
 	table.get_node("%SheetSection").folded = false
 	for _i in range(600):
@@ -900,6 +914,14 @@ func series_standing_flow(lang: String) -> void:
 	assert(not shown.contains("series-") and not shown.contains("Risk") and not shown.contains("Behind"))
 	assert(box.get_node("SeriesDecisionLink1").text == tr.tr_key("series-mistake-link", {"game": 3}))
 	assert(box.get_node("SeriesDecisionLink2").text == tr.tr_key("series-mistake-link", {"game": 5}))
+	# A pass has no chance "as played", only the one of the other choice.
+	table._series_mistakes_show({"games": 6, "patterns": [], "decisions": [
+		{"game": 2, "decision": {"actions": 4, "kind": "Bid", "reason": "Risk", "gap": {"Ahead": 100}, "games_left": 1, "own": null, "better": "Good"}}]})
+	var passed: String = box.get_node("SeriesDecision1").text
+	assert(passed.contains(tr.tr_key("series-decision-risk", {"game": 2, "kind": tr.tr_key("series-decision-kind-bid")})), passed)
+	assert(passed.contains(tr.tr_key("series-decision-chance-pass", {"better": "good"})), passed)
+	assert(not passed.contains("series-"), passed)
+	table._series_mistakes_show(summary)
 	if OS.has_environment("GODOT_796_SCREENSHOTS"):
 		table.get_node("%Series").text = tr.tr_key("series-finished", {"games": 6})
 		table.get_node("%Series").visible = true

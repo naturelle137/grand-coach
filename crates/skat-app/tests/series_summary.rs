@@ -142,7 +142,7 @@ fn series_decisions_are_listed_in_game_order_and_link_to_the_decision() {
         reason,
         gap,
         games_left: 4,
-        own: SeriesChance::Low,
+        own: Some(SeriesChance::Low),
         better: SeriesChance::Open,
     };
     let mut h = LearningHistory::new();

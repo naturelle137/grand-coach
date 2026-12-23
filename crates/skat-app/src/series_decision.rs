@@ -42,8 +42,9 @@ pub struct SeriesDecision {
     pub gap: Gap,
     /// Games left then, the game in progress included.
     pub games_left: u32,
-    /// Chance of finishing first with the own choice, in words.
-    pub own: Chance,
+    /// Chance of finishing first with the own choice, in words; `None` for a
+    /// pass, whose game the learner did not play and no model estimates.
+    pub own: Option<Chance>,
     /// Chance of finishing first with the better option, in words.
     pub better: Chance,
 }
@@ -55,7 +56,7 @@ pub(crate) struct Found {
     reason: SeriesReason,
     gap: Gap,
     games_left: u32,
-    own: Chance,
+    own: Option<Chance>,
     better: Chance,
 }
 
@@ -89,7 +90,7 @@ impl Found {
             ),
             gap: standing.gap(),
             games_left: standing.after + 1,
-            own: Chance::of(own),
+            own: Some(Chance::of(own)),
             better: Chance::of(better),
         })
     }
@@ -165,7 +166,7 @@ pub(crate) fn bid(
         Action::Pass => reached < series.limit && single.limit <= reached,
         _ => false,
     };
-    wrong
+    let found = wrong
         .then(|| {
             Found::new(
                 SeriesDecisionKind::Bid,
@@ -176,7 +177,16 @@ pub(crate) fn bid(
                 series.estimate.win_chance,
             )
         })
-        .flatten()
+        .flatten()?;
+    // A pass is too cautious whichever option the standing prefers.
+    Some(match action {
+        Action::Pass => Found {
+            reason: SeriesReason::Risk,
+            own: None,
+            ..found
+        },
+        _ => found,
+    })
 }
 
 fn argmax(chances: &[f64]) -> usize {
@@ -335,7 +345,7 @@ mod tests {
         assert_eq!(found.kind, SeriesDecisionKind::Declaration);
         assert_eq!(found.reason, SeriesReason::Risk);
         assert_eq!((found.gap, found.games_left), (Gap::Behind(100), 1));
-        assert_eq!((found.own, found.better), (Chance::Low, Chance::Open));
+        assert_eq!((found.own, found.better), (Some(Chance::Low), Chance::Open));
         assert_eq!(declaration(&s, &plan, grand), None);
 
         let (safe, risky) = ahead();
@@ -344,7 +354,10 @@ mod tests {
         let found = declaration(&s, &plan, grand).expect("the lead is put at stake");
         assert_eq!(found.reason, SeriesReason::Safety);
         assert_eq!(found.gap, Gap::Ahead(100));
-        assert_eq!((found.own, found.better), (Chance::Open, Chance::Good));
+        assert_eq!(
+            (found.own, found.better),
+            (Some(Chance::Open), Chance::Good)
+        );
         assert_eq!(declaration(&s, &plan, kreuz), None);
     }
 
@@ -397,5 +410,17 @@ mod tests {
         assert_eq!(found.reason, SeriesReason::Risk);
         assert_eq!(bid(&s, &plan, 20, Action::Bid(22)), None);
         assert_eq!(bid(&s, &plan, 44, Action::Pass), None, "beyond both limits");
+    }
+
+    #[test]
+    fn a_pass_is_never_too_risky_and_has_no_chance_as_played() {
+        // With the lead the safe game is the series choice (limit 24); the
+        // gamble the single game prefers never reaches a limit.
+        let (safe, risky) = ahead();
+        let plan = bidding_plan(safe, risky, 24, 0);
+        let s = standing([100, 0, 0], 0);
+        let found = bid(&s, &plan, 20, Action::Pass).expect("the safe game was there");
+        assert_eq!(found.reason, SeriesReason::Risk);
+        assert_eq!((found.own, found.better), (None, Chance::Good));
     }
 }

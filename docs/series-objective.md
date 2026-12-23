@@ -105,4 +105,6 @@ decisions).
   "Serienentscheidung": the gap and games left then, whether the choice was
   too safe or too risky for the standing, both chances in words, and a link to
   the decision in the game's recording. It is independent of the card-play
-  patterns and needs no second occurrence.
+  patterns and needs no second occurrence. A pass is
+  always worded as too safe and names only the other choice's chance: no game
+  was played as passed, and none is estimated for it.
