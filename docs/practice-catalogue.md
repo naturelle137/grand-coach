@@ -1239,5 +1239,7 @@ counting or mechanism judgement.
 - **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
   rows tagged with the theme (`theme`, absent in the general own-mistake drill
   and in older files; no format change). The learning page lists per theme
-  how many of the last ten answers (skips excluded) equalled the coach's card
-  and a "nochmal üben" button; counts only, no mastery claim.
+  "x von y zuletzt richtig" over the last ten answers (skips excluded), the
+  answers latest first as ✓/✗, and a "nochmal üben" button; counts only, no
+  mastery claim. The counting-era tables show only with the developer option
+  (#798).

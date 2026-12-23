@@ -713,6 +713,13 @@ func _theme_rows() -> void:
 		else:
 			label.text = texts.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(560, 0)
+		if int(row["answered"]) > 0:
+			var marks: Array[String] = []
+			for matched in row["latest_first"]:
+				marks.append("✓" if matched else "✗")
+			label.text += "\n" + texts.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
 		box.add_child(line)
 
 func _themes_again(theme: String) -> void:
@@ -1631,9 +1638,9 @@ func _history() -> void:
 		var kind_steps: Dictionary = summary[key[0]]
 		if kind_steps["responses"] > 0:
 			lines.append(texts.tr_key(key[1], {"responses": int(kind_steps["responses"]), "chosen": int(kind_steps["chosen"]), "matching": int(kind_steps["matching"]), "unaided": int(kind_steps["unaided_chosen"]), "unaided_matching": int(kind_steps["unaided_matching"]), "skipped": int(kind_steps["skipped"])}))
-	# The counting-era table only shows once it has something to count (or for
-	# developers): a learner who never used the quizzes sees the card-play themes.
-	var legacy: bool = developer or summary["full"] or int(totals["opportunities"]) > 0 or lines.size() > 3
+	# The counting-era tables are developer material (#798); the learner's page
+	# is the per-theme list above.
+	var legacy: bool = developer
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))
@@ -1641,7 +1648,7 @@ func _history() -> void:
 	_theme_rows()
 	$History/Body/Scroll.visible = legacy
 	$History/Body/Scroll/Summary.text = "\n".join(lines)
-	$History.popup_centered(Vector2i(1000, 640))
+	$History.popup_centered(Vector2i(1000, 640) if developer else Vector2i(800, 0))
 
 func _recording_consent() -> void:
 	$RecordingConsent.dialog_text = texts.tr_key("record-export-warning")

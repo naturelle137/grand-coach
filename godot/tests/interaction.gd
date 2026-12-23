@@ -808,7 +808,16 @@ func themes_flow(lang: String) -> void:
 				theme_name = tr.tr_key(theme[1])
 				assert(rows.find_child("Again_" + theme[0], true, false).text == tr.tr_key("theme-again"))
 		var line: String = tr.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
+		var marks: Array[String] = []
+		for matched in row["latest_first"]:
+			marks.append("✓" if matched else "✗")
+		assert(marks.size() == int(row["answered"]))
+		line += "\n" + tr.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
 		assert(rows.get_children().any(func(box): return box.get_children().any(func(c): return c is Label and c.text == line)), line)
+	# The learner's page has no counting-era table or disclaimer text (#798).
+	assert(not table.get_node("History/Body/Scroll").visible)
+	for label in rows.find_children("*", "Label", true, false):
+		assert(not label.text.contains("|"))
 	if OS.has_environment("GODOT_THEMES_SCREENSHOTS"):
 		for _i in 4:
 			await process_frame

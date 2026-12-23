@@ -1805,7 +1805,7 @@ mistakes-question = Which card do you play here? Choose one of the legal cards b
 mistakes-skipped = You asked for the answer without choosing a card.
 mistakes-correct = You chose { $given }, the card the debriefing preferred.
 mistakes-other = You chose { $given }. The debriefing preferred { $better }.
-mistakes-original = In the game you played { $chosen }; the model prefers { $better } over it.
+mistakes-original = In the game you played { $chosen }; the debrief prefers { $better } over it.
 mistakes-limits = This counts what you answered here. It is a model comparison with the card you played then, not proof that no other card is as good.
 series-mistakes-title = Recurring mistakes in this series
 series-mistakes-note = This counts how often the review named a decision of this pattern. It says nothing about your skill.
@@ -1886,8 +1886,9 @@ theme-reason-through = Lead { $card } through the declarer: your partner behind 
 theme-reason-count = You need { $target } points; before this trick you were still { $needed } short.
 theme-reason-short-way = Lead { $card } the short way: your partner plays right after you and can take over with { $top }, and the declarer plays last.
 theme-reason-save-ace = Keep your { $card } as a stopper: it wins you a trick later.
-theme-recent = { $theme }: { $matched } of { $answered } recently like the coach
+theme-recent = { $theme }: { $matched } of { $answered } recently right
 theme-recent-none = { $theme }: no answer yet
+theme-recent-latest = Latest first: { $marks }
 theme-again = practise again
 
 

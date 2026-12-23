@@ -1805,7 +1805,7 @@ mistakes-question = Welche Karte spielst du hier? Wähle eine der erlaubten Kart
 mistakes-skipped = Du hast die Antwort ohne Kartenwahl aufgedeckt.
 mistakes-correct = Du hast { $given } gewählt, die Karte, die die Nachbesprechung bevorzugte.
 mistakes-other = Du hast { $given } gewählt. Die Nachbesprechung bevorzugte { $better }.
-mistakes-original = In der Partie hast du { $chosen } gespielt; das Modell bevorzugt { $better } dagegen.
+mistakes-original = In der Partie hast du { $chosen } gespielt; die Nachbesprechung bevorzugt dagegen { $better }.
 mistakes-limits = Gezählt wird nur, was du hier geantwortet hast. Es ist ein Modellvergleich mit der damals gespielten Karte, kein Beweis, dass keine andere Karte gleich gut ist.
 series-mistakes-title = Wiederkehrende Fehler dieser Serie
 series-mistakes-note = Gezählt wird, wie oft die Nachbesprechung eine Entscheidung dieses Musters nannte. Das sagt nichts über dein Können.
@@ -1886,8 +1886,9 @@ theme-reason-through = Spiel { $card } durch den Alleinspieler: Dein Partner hin
 theme-reason-count = Du brauchst { $target } Augen; vor diesem Stich fehlten dir noch { $needed }.
 theme-reason-short-way = Spiel { $card } auf dem kurzen Weg: Dein Partner spielt direkt nach dir und kann mit { $top } übernehmen, der Alleinspieler spielt zuletzt.
 theme-reason-save-ace = Heb dein { $card } als Stopper auf: Es gewinnt dir später einen Stich.
-theme-recent = { $theme }: { $matched } von { $answered } zuletzt wie der Coach
+theme-recent = { $theme }: { $matched } von { $answered } zuletzt richtig
 theme-recent-none = { $theme }: noch keine Antwort
+theme-recent-latest = Zuletzt, neueste zuerst: { $marks }
 theme-again = nochmal üben
 
 
