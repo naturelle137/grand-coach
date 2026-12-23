@@ -601,3 +601,35 @@ fn all_phase_fixture_training_records_coverage_and_refuses_mismatched_recipe() {
             .contains("recipe phases")
     );
 }
+
+#[test]
+fn a_start_model_replaces_the_random_initial_weights() {
+    // A frozen run (learning rate 0) from a trained model returns its
+    // weights; from random weights it does not. A model of another shape
+    // is refused.
+    let base = run(&scratch("start-base"), None);
+    let frozen = |start: Option<&[u8]>, name: &str, hidden: usize| {
+        let h = Hyper {
+            hidden,
+            epochs: 1,
+            learning_rate: 0.0,
+            start: start.map(|b| nn_train::train::StartModel::new(b.to_vec())),
+            ..hyper()
+        };
+        let (recipe, data) = recipe(&h);
+        train(
+            &scratch(name),
+            &recipe,
+            &data,
+            &Device::flex().autodiff(),
+            NO_CAP,
+            |_| true,
+        )
+    };
+    let weights = |m: &[u8]| m[skat_nn::HEADER_BYTES..].to_vec();
+    let from_start = frozen(Some(&base.model), "start-frozen", 16).unwrap();
+    assert_eq!(weights(&from_start.model), weights(&base.model));
+    let random = frozen(None, "start-random", 16).unwrap();
+    assert_ne!(weights(&random.model), weights(&base.model));
+    assert!(frozen(Some(&base.model), "start-shape", 24).is_err());
+}
