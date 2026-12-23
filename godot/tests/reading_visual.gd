@@ -45,6 +45,8 @@ func run() -> void:
 			var example: Dictionary = view.duplicate(true)
 			var hints: Dictionary = example["coach"]["advice"].values()[0]
 			hints["considerations"] = readings.duplicate(true)
+			hints["lesson"] = null
+			hints["situation"] = null
 			table._show_coach_text(example)
 			await process_frame
 			await process_frame
@@ -53,11 +55,16 @@ func run() -> void:
 			assert(advice.visible and advice.text.contains(table._card(4)) and advice.text.contains(table._card(15)), advice.text)
 			assert(not advice.text.contains("coach-") and not advice.text.contains("0.9") and not advice.text.contains("%"), advice.text)
 			assert(advice.size.x <= column.size.x + 1.0 and advice.get_theme_font_size("font_size") >= 14)
-			column.ensure_control_visible(advice)
 			await process_frame
 			await RenderingServer.frame_post_draw
 			if OS.has_environment("GODOT_READING_SCREENSHOTS"):
-				var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("reading-%s-%dx%d.png" % [lang, size.x, size.y])
-				assert(root.get_texture().get_image().save_png(path) == OK)
+				# The advice is paged three lines at a time: one picture per page.
+				var pages := ceili(float(advice.get_line_count()) / advice.max_lines_visible)
+				for page in range(pages):
+					advice.lines_skipped = page * advice.max_lines_visible
+					await process_frame
+					await RenderingServer.frame_post_draw
+					var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("reading-%s-%dx%d-page%d.png" % [lang, size.x, size.y, page + 1])
+					assert(root.get_texture().get_image().save_png(path) == OK)
 	print("Card reading line: German and English")
 	quit(0)
