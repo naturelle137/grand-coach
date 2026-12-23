@@ -347,7 +347,7 @@ decision 1.5 s, all eligible decisions analysed, cancellation returns within
 2 ms (`replay_review_latency` example). Live session, scores, pending jobs and
 file bytes stay untouched.
 
-### Entered club games (D-83)
+### Entered club games (D-84)
 
 `EntryGame` (module `entry` in `skat-app`) takes the own seat and ten cards,
 then `EntryStep`s: a seat and an `EntryAction` (bid, hold, pass, Hand,

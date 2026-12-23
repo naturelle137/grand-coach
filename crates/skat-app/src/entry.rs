@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Entering a game played at a real table (#794, D-83). The learner types in
+//! Entering a game played at a real table (#794, D-84). The learner types in
 //! what they know, step by step: the own ten cards, the bidding (the whole
 //! sequence, or only its result), Hand or Skat pickup, the discard, the
 //! announcement, Kontra/Re and the tricks card by card. Every step is checked

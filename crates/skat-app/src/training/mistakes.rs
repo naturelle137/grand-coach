@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use skat_analysis::debrief::Reason;
 use skat_core::{Action, Card, Phase, PlayerView};
 
+use super::CardTheme;
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::series_summary::MistakeFilter;
 
@@ -117,6 +118,10 @@ pub struct MistakeEntry {
     pub moment: u64,
     /// The transition.
     pub action: MistakeAction,
+    /// The card-play theme drill this response belongs to (#776); absent in
+    /// the general own-mistake drill and in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<CardTheme>,
 }
 
 impl MistakeEntry {
@@ -346,6 +351,7 @@ impl MistakeSession {
             attempt,
             moment: self.moments[self.index].id,
             action: MistakeAction::Presented,
+            theme: None,
         })?;
         self.attempt = attempt;
         self.presentations += 1;
@@ -376,6 +382,7 @@ impl MistakeSession {
                 attempt: self.attempt,
                 moment: m.id,
                 action,
+                theme: None,
             })
             .map_err(MistakeError::Learning)?;
         self.settled = Some(MistakeFeedback {

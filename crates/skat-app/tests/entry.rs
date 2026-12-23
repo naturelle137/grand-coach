@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Entering a game from a real table (#794, D-83): legality per step, derived
+//! Entering a game from a real table (#794, D-84): legality per step, derived
 //! hidden cards, partial entry, the review of re-entered app games and the
 //! "entered" marker of the saved recording. Fixtures are the synthetic
 //! recordings of `fixtures/recordings/README.md`.
