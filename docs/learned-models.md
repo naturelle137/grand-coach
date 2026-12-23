@@ -577,6 +577,9 @@ Strong about 50 %. The two do not move together: a model that declares Null
 - `--null-plan`: in the Null deals the declaration is fixed to Null where the
   Null anchor applies. Planned rows are logged (`null_planned`), keep their
   anchor and get no PPO advantage.
+- `--null-card-protect`: Null-game card rows get no PPO surrogate, entropy
+  bonus or KL pull towards the reference, only the Null card anchor and the
+  supervised epochs below.
 - `--null-card-epochs N`, `--null-warm-games G`, `--null-card-lr-scale X`:
   N extra supervised epochs per iteration over the Null card rows alone, fed
   by G extra warm-up games (Null deals, free bid, planned Null) that are
@@ -652,6 +655,19 @@ pass rate 35.1 % (run-02 reference 38–41 %), gauntlet means -0.7 and 28.1 (two
 gauntlets of 12 deals). So the whole-game phase loses most of the supervised
 gain (38 % forced, 24 % in the pilot) and the 50 % goal is still not met;
 the declaration share is.
+
+Protecting the Null rows (`--null-card-protect --null-card-epochs 3
+--null-warm-games 100 --null-card-lr-scale 0.5`, same pilot recipe and start
+model): the supervised gain now survives the whole-game phase (`null-diagnose`
+after the 20 iterations: forced Null won 80/200 = 40 %, Strong 118/200;
+declared Null in 31 % of the suitable deals), but the games of the run still
+lose: last 10 iterations Null + Ouvert 4.9 % of declarations (68/1,394),
+**Null won 19 % (13/68)**, pass rate 36-37 %. So PPO erosion is not the
+cause of the 24 % in the pilot; the learner's Null declarations in ordinary
+deals (hands outside the Null-risk filter, pool opponents) lose where the
+forced Null on suitable hands wins 40 %. The 50 % goal remains unmet; next
+step is to log Null wins split by Null-risk of the declaring hand and to
+declare Null only where the filter holds.
 
 ## Target measurement record
 
