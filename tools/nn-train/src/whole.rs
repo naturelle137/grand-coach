@@ -946,7 +946,8 @@ fn play_game_as(
 }
 
 /// Game `game` of the gauntlet: Strong on both other seats, the same deals
-/// and streams at every gauntlet whatever the iteration.
+/// and streams at every gauntlet whatever the iteration. A run with
+/// [`WholeHyper::null_filter`] plays its gauntlets with the filter too.
 fn play_gauntlet_game(hyper: &WholeHyper, models: &Models, game: usize) -> io::Result<WholePlayed> {
     let key = |k: u64| mix(mix(hyper.seed ^ GAUNTLET_KEY ^ k, game as u64), 0);
     play_table(
@@ -966,7 +967,7 @@ fn play_gauntlet_game(hyper: &WholeHyper, models: &Models, game: usize) -> io::R
             null_card_anchor: 0.0,
             free_bid: false,
             plan: false,
-            null_filter: false,
+            null_filter: hyper.null_filter,
         },
     )
 }
@@ -1119,6 +1120,37 @@ fn gauntlet(hyper: &WholeHyper, models: &Models, limits: &RlLimits) -> io::Resul
     out.mean_points = out.points as f64 / out.seat_games.max(1) as f64;
     out.opponent_mean_points = opponent_points as f64 / opponent_seats.max(1) as f64;
     Ok(out)
+}
+
+/// The Strong gauntlet of the model file `model` on `games` deals (the
+/// deals of run seed `seed`, as in a run's own gauntlets: the first games
+/// are the same whatever `games`). Inspection of finished models, e.g. a
+/// larger gauntlet than a run logs. `null_filter` plays it with the Null
+/// filter of [`WholeHyper::null_filter`].
+///
+/// # Errors
+///
+/// If the model is unusable or a game cannot be played.
+pub fn gauntlet_model(
+    model: &[u8],
+    games: usize,
+    seed: u64,
+    null_filter: bool,
+    limits: &RlLimits,
+) -> io::Result<Gauntlet> {
+    let hyper = WholeHyper {
+        seed,
+        null_filter,
+        gauntlet_games: games,
+        ..WholeHyper::default()
+    };
+    let learner = load_model(model)?;
+    let models = Models {
+        learner: learner.clone(),
+        reference: learner,
+        snapshots: Vec::new(),
+    };
+    gauntlet(&hyper, &models, limits)
 }
 
 fn count_contract(contracts: &mut ContractMix, g: &WholePlayed) {
