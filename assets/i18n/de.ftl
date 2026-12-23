@@ -933,12 +933,12 @@ learning-close = Schließen
 godot-learning-locked = Eine zweite Instanz von Grand-Coach läuft bereits. Dieses Fenster speichert keinen Lernverlauf.
 
 # Focused counting training (D-71)
-training-open = Zähltraining …
-training-title = ZÄHLTRAINING
+training-open = Training …
+training-title = TRAINING
 training-banner = ZÄHLTRAINING · { $topic } · Stellung { $position } von { $count } · Durchgang { $presentation }
 training-isolation = Außerhalb der Partie: Deine laufende Partie wartet unverändert. Nichts hier zählt für die Spielliste oder wird als Spiel gespeichert.
 training-return = Zurück zur Partie
-training-intro = Übe gezielt das Zählen an festen Stellungen aus der Sicht eines Spielers.
+training-intro = Wähle ein Thema und spiele die Karte, die du für richtig hältst.
 training-start-trumpf = Resttrümpfe üben
 training-start-voids = Nachgewiesene Fehlfarben üben
 training-note-trumpf = Farbspiel und Grand. Null hat keine Trümpfe und kommt hier nicht vor.
@@ -1752,7 +1752,6 @@ godot-declaration-advice-plain = Kein Schneider, Schwarz oder Ouvert: Mehr anzus
 godot-declaration-advice-weak = Das Spiel ist schwach: Auch diese Wahl gewinnt nur { $win } % der Probespiele.
 godot-declaration-advice-other = Stattdessen { $game }: { $low } bis { $high } wert, gewinnt { $win } % der Probespiele.
 godot-declaration-advice-other-close = Das ist knapp: { $game } ist { $low } bis { $high } wert und gewinnt { $win } %. Die Schätzung trennt beide nicht verlässlich.
-godot-declaration-advice-basis = Grundlage: { $samples } Probeverteilungen der Gegnerkarten, nur aus deinen Karten, dem Reizen und deinem Skat.
 godot-declaration-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
 godot-series-advice-behind = Serie: Du liegst { $gap } Punkte zurück, noch { $games } { $games ->
     [one] Spiel
@@ -1862,6 +1861,35 @@ training-group-Defence = Verteidigung und Ausspiel
 training-group-Null = Null
 training-group-Augen = Augen
 training-group-More = Weitere
+
+theme-group-cards = Kartenspiel
+theme-draw-trumpf = Trumpf ziehen oder nicht
+theme-schmieren = Schmieren
+theme-play-through = Durch den Alleinspieler spielen
+theme-guard-ten = Zehn blank / Stopper halten
+theme-count-points = Bis 61 und 90 zählen
+theme-banner = { $theme } – Stellung { $number } von { $count }
+theme-own = Diese Stellung stammt aus einer deiner Partien.
+theme-question = Welche Karte spielst du hier? Wähle eine der erlaubten Karten unten.
+theme-correct = Richtig: { $better }.
+theme-close = Mit { $given } liegst du fast gleichauf. Der Coach spielt { $better }.
+theme-other = Der Coach spielt { $better }, nicht { $given }.
+theme-skipped = Der Coach spielt { $better }.
+theme-deciding = Entscheidend: { $cards }
+theme-played = In deiner Partie hast du { $card } gespielt.
+theme-none = Zu diesem Thema liegt gerade keine Stellung vor.
+theme-reason-draw = Zieh die Trümpfe: Du holst dir die fehlenden Trümpfe, bevor sie dir Stiche nehmen.
+theme-reason-save-trump = Heb den Trumpf auf: Er gewinnt dir später einen Stich.
+theme-reason-feed = Schmier: Dein Partner gewinnt den Stich, und die Augen bleiben bei euch.
+theme-reason-guard = Halte die Deckung für deine { $card }, bis das Ass der Farbe gefallen ist.
+theme-reason-through = Spiel { $card } durch den Alleinspieler: Dein Partner hinter ihm kann mit { $top } übernehmen, falls er sie hat.
+theme-reason-count = Du brauchst { $target } Augen; vor diesem Stich fehlten dir noch { $needed }.
+theme-reason-short-way = Spiel { $card } auf dem kurzen Weg: Dein Partner spielt direkt nach dir und kann mit { $top } übernehmen, der Alleinspieler spielt zuletzt.
+theme-reason-save-ace = Heb dein { $card } als Stopper auf: Es gewinnt dir später einen Stich.
+theme-recent = { $theme }: { $matched } von { $answered } zuletzt wie der Coach
+theme-recent-none = { $theme }: noch keine Antwort
+theme-again = nochmal üben
+
 
 # Count line of a requested card recommendation (#769)
 coach-count-win = { $who ->

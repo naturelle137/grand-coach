@@ -715,9 +715,36 @@ costs about 40 points against Strong (its card play is worse outside Null),
 and 20 iterations win back only part of it (q1 stays 16 points below its base
 without declaring any Null in the gauntlet, so Null losses are not the cause).
 Starting from the plain run-02 model keeps the gauntlet but not the Null share
-and win rate. **No pilot meets share, win rate and gauntlet together**; the
-open work is Null card play that does not cost ordinary play, e.g. a larger
-mixed supervised set (Null rows with ordinary Strong rows) before the start.
+and win rate. **No pilot meets share, win rate and gauntlet together.**
+
+**Mixed supervised start (#753).** `nn-train train` takes several data
+directories, so the start can mix Null rows with ordinary Strong rows without
+new code: `nn-train train OUT T-11-null-16k T-9-14k --start RUN02_2375.gcnn
+--hidden 384 --layers 4 --lr LR --epochs 12 --batch 512 --seed 7533` (6,700
+Null deals plus 14,368 ordinary `strong-ak` deals, 397,507 training rows, card
+rows only). Every model below played 360 deals with `--null-filter` (seed 7272,
+Strong gauntlet base: run 02 iteration 2,375 +12.5) and `null-diagnose` on 200
+suitable deals (seed 753):
+
+| Start `--lr` | Validation agreement | Forced Null won | Strong gauntlet |
+| --- | --- | --- | --- |
+| 2e-4 (22 epochs, plateau stop) | 82.5 % | 73/200 | -35.9 (unfiltered -37.2) |
+| 5e-5 (12 epochs) | 82.2 % | 50/200 | -21.0 |
+| 1.5e-5 (12 epochs) | 81.1 % | 51/200 | -7.5 |
+
+The ordinary rows do not protect ordinary play: the start imitates Strong, and
+the RL model it starts from already beats Strong by 12.5 points, so every step
+towards Strong's card play costs gauntlet points in proportion to its size
+while the forced Null win rate stays at 25-37 %. The 20-iteration pilot from
+the 1.5e-5 start (`pilot-753-m3`: run-02 pilot recipe of q2, `--null-anchor
+0.08 --null-filter`, `--cpus 4`, idle priority; last 10 iterations) gave Null +
+Ouvert 4.0 % of declarations (57/1,418; 4 Ouvert), **Null won 34 % (18/53)**,
+pass rate 30-40 %, gauntlet +6.5 on 360 deals (q2: +9.2). Share and gauntlet
+are near run 02, the Null win rate misses 50 %. Supervised imitation of Strong
+cannot lift Null card play without costing ordinary play; the next long run
+still must not start from these flags alone. Remaining options: Null rows
+labelled by the start model itself for the ordinary part (self-distillation),
+or a separate Null network head.
 
 ## Target measurement record
 
