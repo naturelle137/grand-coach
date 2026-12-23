@@ -28,7 +28,7 @@ func _child_entered(child: Node) -> void:
 func _hover(child: Control, on: bool) -> void:
 	if not is_instance_valid(child) or (on and child is BaseButton and child.disabled):
 		return
-	var tween := create_tween()
+	var tween := child.create_tween()   # ends with the card when the hand is rebuilt
 	tween.tween_method(_set_lift.bind(child), float(lifts.get(child, 0.0)), LIFT if on else 0.0, 0.12)
 
 func _set_lift(value: float, child: Control) -> void:

@@ -3646,7 +3646,7 @@ func play_series(lang: String) -> void:
 				var name := "%s-%s" % [["kreuz", "pik", "herz", "karo"][card / 8],
 					["sieben", "acht", "neun", "zehn", "bube", "dame", "koenig", "ass"][card % 8]]
 				var image := Image.new()
-				assert(image.load_svg_from_string(FileAccess.get_file_as_string(table._asset("cards/%s/%s.svg" % [table.deck, name])), 0.4) == OK)
+				assert(image.load_svg_from_string(FileAccess.get_file_as_string(table._asset("cards/%s/%s.svg" % [table.deck, name])), table.CARD_SCALE) == OK)
 				assert(node.texture_normal.get_image().get_data() == image.get_data())
 				checked_faces[card] = true
 		if not hand_nodes.is_empty() and not trick_nodes.is_empty():

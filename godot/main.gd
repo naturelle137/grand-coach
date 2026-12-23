@@ -81,6 +81,8 @@ const LEARNING_TOPICS := {"TrumpfOutside": "learning-topic-trumpf", "ProvenVoids
 const ENGINE_KEYS := ["engine-classic", "mode-neural", "mode-pre-play", "mode-hybrid"]
 const COMPACT_WIDTH := 1200
 const PHONE_WIDTH := 560
+# Raster scale of the card SVGs (200 × 300 units): 120 × 180 px, sharp up to 80 px wide at 150 %.
+const CARD_SCALE := 0.6
 const NARROW_WIDTH := 900
 const MIN_CARD := 44.0
 # Slot of each physical player (0 own seat below, 1 left, 2 right) in the trick
@@ -2381,7 +2383,7 @@ func _face(index: int) -> Texture2D:
 		var path := _asset("cards/%s/%s.svg" % [deck, name])
 		var image := Image.new()
 		faces[index] = null
-		if image.load_svg_from_string(FileAccess.get_file_as_string(path), 0.6) == OK:
+		if image.load_svg_from_string(FileAccess.get_file_as_string(path), CARD_SCALE) == OK:
 			faces[index] = ImageTexture.create_from_image(image)
 	return faces[index]
 
@@ -2389,7 +2391,7 @@ func _back() -> Texture2D:
 	if not faces.has("back"):
 		var image := Image.new()
 		faces["back"] = null
-		if image.load_svg_from_string(FileAccess.get_file_as_string(_asset("cards/back.svg")), 0.6) == OK:
+		if image.load_svg_from_string(FileAccess.get_file_as_string(_asset("cards/back.svg")), CARD_SCALE) == OK:
 			faces["back"] = ImageTexture.create_from_image(image)
 	return faces["back"]
 
@@ -3113,16 +3115,16 @@ func _fit() -> void:
 	if skat != null:
 		skat.alignment = FlowContainer.ALIGNMENT_CENTER
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
-	var portrait := 56.0 if tall else (44.0 if medium else 32.0)
+	var portrait := 30.0 if phone else (56.0 if tall else (44.0 if medium else 32.0))
 	for picture in %Cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
 			picture.custom_minimum_size = Vector2.ONE * portrait
 	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else (16 if size.x < 1000 else 18))
-	var plate_font := 15 if tall else (14 if medium else 12)
+	var plate_font := 14 if phone else (15 if tall else (14 if medium else 12))
 	for line in %SeatRows.find_children("Line", "Label", true, false):
 		line.add_theme_font_size_override("font_size", plate_font)
 	for name_label in %Cast.find_children("*", "Label", true, false):
-		name_label.add_theme_font_size_override("font_size", plate_font + 1)
+		name_label.add_theme_font_size_override("font_size", plate_font + (0 if phone else 1))
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
 		strip.visible = not lean
 		var open: bool = strip.get_meta("open")
@@ -3283,7 +3285,7 @@ func _settle_trick(view: Dictionary) -> void:
 		if newest != null:
 			newest.pivot_offset = newest.size / 2.0
 			newest.scale = Vector2(1.18, 1.18)
-			create_tween().tween_property(newest, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			newest.create_tween().tween_property(newest, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	trick_cards_shown = count
 
 # A trick triangle of plain faces for snapshots and the recording window.
