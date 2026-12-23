@@ -2041,7 +2041,7 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
 	else:
 		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 	for assumption in review["assumptions"]:
 		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
@@ -4218,6 +4218,8 @@ func _kontra_lines(kontra: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-kontra-clear"))
 		"Uncertain":
 			lines.append(texts.tr_key("coach-kontra-uncertain", {"call": call}))
+		"Favourite":
+			lines.append(texts.tr_key("coach-kontra-favourite"))
 		"Provisional":
 			lines.append(texts.tr_key("coach-kontra-provisional"))
 	if a["known"]:
@@ -4313,7 +4315,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
 		lines.append(texts.tr_key(basis_key))
-		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
