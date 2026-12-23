@@ -58,6 +58,7 @@ mod replay_coach;
 mod replay_review;
 mod series;
 mod series_context;
+mod series_summary;
 mod session;
 mod sort;
 mod strategic;
@@ -119,7 +120,8 @@ pub use neural::{
     pre_play_model_available,
 };
 pub use post_game::{
-    DETECTOR_GAP, MAX_POST_GAME_ITEMS, PostGameItem, PostGameMoment, PostGameRecord, PostGameReview,
+    DETECTOR_GAP, MAX_POST_GAME_ITEMS, MomentRole, PostGameItem, PostGameMoment, PostGameRecord,
+    PostGameReview,
 };
 pub use practice_comparison::{ComparisonRow, PracticeComparison};
 pub use pre_play::{
@@ -148,6 +150,9 @@ pub use replay_review::{
 };
 pub use series::{GameRecord, ScoreSheet, SeriesResult};
 pub use series_context::{DistributionError, Outcome, SeriesContext, first_place_probability};
+pub use series_summary::{
+    MIN_PATTERN_INSTANCES, MistakeFilter, PatternInstance, SeriesMistakes, SeriesPattern,
+};
 pub use session::{
     AppError, AppEvent, Command, InvalidEngineConfig, OpponentEngine, OpponentJob, OpponentMove,
     Opponents, PlayerId, SeriesLength, Session, SessionConfig, TableDisplay,

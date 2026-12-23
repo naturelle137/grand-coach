@@ -1650,6 +1650,15 @@ impl Session {
         )
     }
 
+    /// The recurring mistakes of this series (#745) from the labelled moments
+    /// in `history`; empty in practice.
+    pub fn series_mistakes(&self, history: &crate::LearningHistory) -> crate::SeriesMistakes {
+        if self.is_practice() {
+            return crate::SeriesMistakes::default();
+        }
+        crate::SeriesMistakes::of(history, &self.recordings)
+    }
+
     /// The finished practice attempt as a privileged in-memory recording, for
     /// [`crate::PracticeComparison`] only. `None` for a live session and
     /// while the attempt is unfinished; it is never stored or exported.
