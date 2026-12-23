@@ -54,6 +54,9 @@ issue 771).
   Strong 1.18/1.69/2.5 s; announcement Strong 0.94/1.36/1.5 s. Strong's
   card play in trick 1 measures 0.42/0.76/2.2 s with the same budget; the
   opponent runs on the worker with the cancel flag, like card play.
+- The training and assessment tools of `nn-train` use `Profile::without_plan`
+  (Hand, pickup and announcement by the rules of thumb), so teacher data,
+  resumable manifests and baselines stay as before.
 - Rookie and the Goldfish keep the rules of thumb. A plan that gives no
   estimate (cancelled, inconsistent view) falls back to the rules of thumb
   and is marked as a fallback.

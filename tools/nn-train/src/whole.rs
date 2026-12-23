@@ -636,9 +636,9 @@ fn pool_player(
 ) -> Box<dyn Player + Send + Sync> {
     let classic = |profile: Profile| Box::new(Opponent { profile, seed });
     match kind {
-        PoolKind::Easy => classic(Level::Easy.profile()),
-        PoolKind::Medium => classic(Level::Medium.profile()),
-        PoolKind::Strong => classic(Level::Strong.profile()),
+        PoolKind::Easy => classic(Level::Easy.profile().without_plan()),
+        PoolKind::Medium => classic(Level::Medium.profile().without_plan()),
+        PoolKind::Strong => classic(Level::Strong.profile().without_plan()),
         PoolKind::Reference => Box::new(NeuralOpponent::new(
             Ok(models.reference.clone()),
             rules_of_thumb(seed),
@@ -654,7 +654,7 @@ fn pool_player(
             let classic = Opponent {
                 profile: Profile {
                     search_kontra: true,
-                    ..Level::Easy.profile()
+                    ..Level::Easy.profile().without_plan()
                 },
                 seed,
             };
@@ -808,7 +808,7 @@ fn null_teacher_weight(
         && null_card_anchor > 0.0
         && view.contract.is_some_and(|c| c.game == GameType::Null)
         && let Some(i) = (Opponent {
-            profile: Level::Strong.profile(),
+            profile: Level::Strong.profile().without_plan(),
             seed: strong_seed,
         })
         .decide(view, None)

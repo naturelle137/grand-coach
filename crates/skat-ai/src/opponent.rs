@@ -114,6 +114,14 @@ pub struct Profile {
 }
 
 impl Profile {
+    /// This profile with Hand, pickup and announcement left to the rules of
+    /// thumb (no [`Profile::plan`]): the level as it was before #777. Training
+    /// and assessment tools use it so existing teacher data and baselines stay
+    /// reproducible.
+    pub const fn without_plan(self) -> Profile {
+        Profile { plan: None, ..self }
+    }
+
     /// Plain rules of thumb (level Easy).
     pub const RULES: Profile = Profile {
         budget: None,
@@ -182,6 +190,15 @@ pub struct Decision {
 }
 
 impl Opponent {
+    /// An opponent of `level` with `seed` that decides Hand, pickup and
+    /// announcement by the rules of thumb ([`Profile::without_plan`]).
+    pub const fn rules_declaring(level: Level, seed: u64) -> Opponent {
+        Opponent {
+            profile: level.profile().without_plan(),
+            seed,
+        }
+    }
+
     /// An opponent of `level` with `seed`.
     pub const fn new(level: Level, seed: u64) -> Opponent {
         Opponent {

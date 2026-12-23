@@ -481,7 +481,7 @@ struct Models {
 
 pub(crate) fn rules_of_thumb(seed: u64) -> Opponent {
     Opponent {
-        profile: Level::Easy.profile(),
+        profile: Level::Easy.profile().without_plan(),
         seed,
     }
 }
@@ -494,9 +494,9 @@ fn pool_player(
 ) -> Box<dyn Player + Send + Sync> {
     let classic = |profile: Profile| Box::new(Opponent { profile, seed });
     match kind {
-        PoolKind::Easy => classic(Level::Easy.profile()),
-        PoolKind::Medium => classic(Level::Medium.profile()),
-        PoolKind::Strong => classic(Level::Strong.profile()),
+        PoolKind::Easy => classic(Level::Easy.profile().without_plan()),
+        PoolKind::Medium => classic(Level::Medium.profile().without_plan()),
+        PoolKind::Strong => classic(Level::Strong.profile().without_plan()),
         PoolKind::Reference | PoolKind::Snapshot => {
             let model = if kind == PoolKind::Snapshot && !models.snapshots.is_empty() {
                 models.snapshots[snapshot % models.snapshots.len()].clone()

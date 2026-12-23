@@ -23,15 +23,17 @@ struct Position {
 
 fn positions(seed: RunSeed, deal: u64) -> Vec<Position> {
     let mut game = Game::new(seed.deal_seed(deal), RULES);
-    let players = Seat::ALL.map(|seat| Opponent::new(Level::Easy, seed.teacher_seed(deal, seat)));
+    let players =
+        Seat::ALL.map(|seat| Opponent::rules_declaring(Level::Easy, seed.teacher_seed(deal, seat)));
     let mut prefix = Vec::new();
     while let Some(seat) = game.current_seat() {
         let view = game.view(seat);
         if view.phase == Phase::Ansage {
-            let strong_action = Opponent::new(Level::Strong, seed.teacher_seed(deal, seat))
-                .decide(&view, None)
-                .expect("turn")
-                .action;
+            let strong_action =
+                Opponent::rules_declaring(Level::Strong, seed.teacher_seed(deal, seat))
+                    .decide(&view, None)
+                    .expect("turn")
+                    .action;
             return view
                 .legal_actions
                 .iter()
@@ -109,7 +111,7 @@ mod tests {
                 );
                 assert_eq!(
                     position.strong_action,
-                    Opponent::new(Level::Strong, seed.teacher_seed(deal, seat))
+                    Opponent::rules_declaring(Level::Strong, seed.teacher_seed(deal, seat))
                         .decide(&position.view, None)
                         .unwrap()
                         .action
