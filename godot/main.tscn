@@ -209,6 +209,17 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
+[node name="CoachNotePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachNotePages"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachNotePages"]
+layout_mode = 2
+
 [node name="DebriefPractice" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false

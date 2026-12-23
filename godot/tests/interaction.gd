@@ -16,6 +16,12 @@ func run() -> void:
 		print("Coach recommendation captures: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_741_ONLY"):
+		for lang in ["de", "en"]:
+			await declaration_advice_flow(lang)
+		print("Declaration advice: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_778_ONLY"):
 		for lang in ["de", "en"]:
 			await series_advice_flow(lang)
@@ -3009,7 +3015,7 @@ func declaration_advice_flow(lang: String) -> void:
 	assert(table.texts.load_language(lang))
 	var texts = table.texts
 	var entry = table.get_node("%DialogueEntry")
-	table.seed_value = 1
+	table.seed_value = 4  # the discard note of this deal is long (#734)
 	table._start_series()
 	var view: Dictionary = {}
 	var deadline := Time.get_ticks_msec() + 120000
@@ -3053,7 +3059,15 @@ func declaration_advice_flow(lang: String) -> void:
 	assert(text.contains(texts.tr_key("godot-declaration-advice-headline", {"game": table._announcement_name(a["announcement"], a["hand"])})))
 	assert(text.contains(table._declaration_value_line(a["value_low"], a["value_high"], a["bid"])))
 	assert(text.contains(texts.tr_key("godot-declaration-advice-win", {"win": int(a["win_percent"])})))
-	assert(text.contains(texts.tr_key("godot-declaration-advice-basis", {"samples": int(a["samples"])})))
+	# No sample counts in the learner text.
+	for sample_word in ["Probeverteilungen", "trial distributions", "Basis:", "Grundlage:"]:
+		assert(not text.contains(sample_word), sample_word)
+	# The note on the learner's last move pages beside the advice, so the coach
+	# column never scrolls however long that note is.
+	var note: Label = table.get_node("%CoachNote")
+	var note_pages: HBoxContainer = table.get_node("%CoachNotePages")
+	assert(note.max_lines_visible == table.ADVICE_PAGE_LINES)
+	assert(note.get_line_count() <= note.max_lines_visible or note_pages.visible)
 	var own: Array = view["hand"].map(func(c): return int(c))
 	for i in range(32):
 		if int(a["losers"]) & (1 << i):
