@@ -16,6 +16,12 @@ func run() -> void:
 		print("Coach recommendation captures: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_745_ONLY"):
+		for lang in ["de", "en"]:
+			await series_mistakes_flow(lang)
+		print("Series mistakes: German and English")
+		quit(0)
+		return
 	localization()
 	await deck_suit_flow()
 	await settings_persistence()
@@ -28,6 +34,7 @@ func run() -> void:
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
 		await mistakes_flow(lang)
+		await series_mistakes_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
@@ -414,7 +421,7 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		assert(not shown.intersects(area.get_global_rect()), context)
 		check_trick(table, trick, view["current_trick"], {})
 	# The centre needs no sideways scrolling (#712).
-	var centre_scroll: ScrollContainer = table.get_node("%CentreScroll")
+	var centre_scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
 	var centre_bar := centre_scroll.get_v_scroll_bar()
 	assert((entry[0] == 960 and entry[2] > 1.0) or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
@@ -695,6 +702,83 @@ func mistakes_flow(lang: String) -> void:
 	# Three answers and four presentations are stored; the file reloads.
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
 	assert(saved["mistake_entries"].size() == 7 and saved["mistakes"].size() == 3)
+	table.queue_free()
+	await process_frame
+
+# The series summary of recurring mistakes (#745) from a synthetic summary of
+# a 12-game series (the aggregation itself is tested in skat-app) with the
+# stored own moments of the fixture history behind the drill button.
+func series_mistakes_flow(lang: String) -> void:
+	var history := "user://interaction-series-mistakes-" + lang + ".json"
+	var file := FileAccess.open(history, FileAccess.WRITE)
+	file.store_string(FileAccess.get_file_as_string("res://tests/fixtures/own-mistakes-history.json"))
+	file.close()
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-series-mistakes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var tr = table.texts
+	var box: VBoxContainer = table.get_node("%SeriesMistakes")
+	table._series_mistakes_show({"games": 12, "patterns": []})
+	assert(not box.visible and box.get_child_count() == 0)
+	var instances := []
+	for game in [2, 5, 7, 11]:
+		instances.append({"game": game, "actions": 9 + game, "cost_tenths": 30})
+	var summary := {"games": 12, "patterns": [
+		{"detector": "save-trump", "role": "Declarer", "count": 4, "instances": instances},
+		{"detector": "bidding-gap", "role": null, "count": 2, "instances": [instances[0], instances[1]]}]}
+	table._series_mistakes_show(summary)
+	assert(box.visible)
+	var shown := ""
+	for child in box.get_children():
+		if child is Label:
+			shown += child.text + "\n"
+	var line: String = tr.tr_key("series-mistake-line", {"pattern": tr.tr_key("series-pattern-save-trump"), "role": tr.tr_key("series-role-declarer"), "count": 4, "games": 12})
+	assert(shown.contains(line) and shown.contains("4×") and shown.contains("12"), shown)
+	assert(shown.contains(tr.tr_key("series-mistake-line-open", {"pattern": tr.tr_key("series-pattern-bidding-gap"), "count": 2, "games": 12})))
+	assert(shown.contains(tr.tr_key("series-mistakes-title")) and shown.contains(tr.tr_key("series-mistakes-note")))
+	assert(not shown.contains("series-") and not shown.contains("mastery"))
+	var links: Node = box.get_node("SeriesLinks1")
+	assert(links.get_child_count() == 4 and box.get_node("SeriesLinks2").get_child_count() == 2)
+	assert(links.get_child(0).text == tr.tr_key("series-mistake-link", {"game": 2}))
+	assert(links.get_child(3).text == tr.tr_key("series-mistake-link", {"game": 11}))
+	# The drill button names the two matching stored moments; a pattern without
+	# stored card moments falls back to all three own moments.
+	assert(box.get_node("SeriesDrill1").text == tr.tr_key("series-mistake-drill", {"count": 2}))
+	assert(box.get_node("SeriesDrill2").text == tr.tr_key("series-mistake-drill-all", {"count": 3}))
+	if OS.has_environment("GODOT_SERIES_SCREENSHOTS"):
+		table.get_node("%Series").text = tr.tr_key("series-finished", {"games": 12})
+		table.get_node("%Series").visible = true
+		for size in [Vector2i(1152, 648), Vector2i(960, 640)]:
+			root.size = size
+			for _i in 6:
+				await process_frame
+			# The live view of a running game would clear the box again.
+			table._series_mistakes_show(summary)
+			table.get_node("%Series").visible = true
+			await process_frame
+			await process_frame
+			var scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
+			scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+			await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_SERIES_SCREENSHOTS").path_join("series-" + lang + "-%dx%d.png" % [size.x, size.y])) == OK)
+	table._series_mistakes_show(summary)
+	box.get_node("SeriesDrill1").pressed.emit()
+	await process_frame
+	assert(table.mistakes_active)
+	var view: Dictionary = JSON.parse_string(table.app.mistake_view())
+	assert(int(view["count"]) == 2 and int(view["number"]) == 1)
+	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
+	assert(text.text.contains(tr.tr_key("mistakes-banner", {"number": 1, "count": 2})))
+	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	await process_frame
+	table._series_mistakes_show(summary)
+	box.get_node("SeriesDrill2").pressed.emit()
+	await process_frame
+	assert(int(JSON.parse_string(table.app.mistake_view())["count"]) == 3)
 	table.queue_free()
 	await process_frame
 

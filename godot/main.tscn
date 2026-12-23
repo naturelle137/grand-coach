@@ -383,6 +383,11 @@ visible = false
 layout_mode = 2
 autowrap_mode = 2
 
+[node name="SeriesMistakes" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="HandArea" type="VBoxContainer" parent="Layout/Columns/Centre"]
 unique_name_in_owner = true
 layout_mode = 2
