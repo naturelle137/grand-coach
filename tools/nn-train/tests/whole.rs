@@ -657,9 +657,48 @@ fn null_card_epochs_train_only_the_grafted_null_tower() {
 fn a_null_expert_must_fit_the_model_it_is_grafted_into() {
     let grafted = graft_null(&learner(), &fixture_model(3, Phases::ALL)).expect("graft");
     assert!(grafted.len() < MAX_MODEL_BYTES);
+    let card_only = graft_null(&reference(), &learner()).expect("graft");
+    let header = skat_nn::read_header(&card_only).expect("header");
+    assert_eq!(header.phases, Phases::SPIEL, "grafting adds no phases");
     assert!(
         graft_null(&learner(), &grafted).is_err(),
         "expert with a tower"
     );
     assert!(graft_null(&learner(), b"no model").is_err());
+}
+
+#[test]
+fn the_null_bid_anchor_marks_only_low_bids_on_null_hands() {
+    let hyper = WholeHyper {
+        null_bid_anchor: 0.2,
+        ..null_curriculum()
+    };
+    // A Null warm-up deal gives a learner seat a Null hand; without the
+    // frozen bidding of the opponents the learner is asked to bid.
+    let mut marked = 0;
+    for g in 0..60 {
+        let played = play_warm(&hyper, &learner(), &reference(), 0, g).expect("game");
+        let plain = play_warm(&null_curriculum(), &learner(), &reference(), 0, g).expect("game");
+        assert_eq!(played.actions, plain.actions, "the anchor only trains");
+        for s in played
+            .steps
+            .iter()
+            .filter(|s| s.kind == 0 && s.null_weight > 0.0)
+        {
+            assert_eq!(s.null_weight, 0.2);
+            let taught = skat_nn::action_at(usize::from(s.legal[s.anchor.expect("teacher")]));
+            assert!(
+                matches!(taught, Some(Action::Hold) | Some(Action::Bid(0..=23))),
+                "{taught:?}"
+            );
+            marked += 1;
+        }
+        assert!(
+            plain
+                .steps
+                .iter()
+                .all(|s| s.kind != 0 || s.null_weight == 0.0)
+        );
+    }
+    assert!(marked > 10, "{marked}");
 }

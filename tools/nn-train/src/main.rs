@@ -31,7 +31,7 @@
 //! cargo run --locked --release -p nn-train -- evaluate MODEL DATA_DIR...
 //! cargo run --locked --release -p nn-train -- whole OUT_DIR [--start MODEL] [--games N]
 //!     [--anchor-weight X] [--pool easy=W,...] [--minutes N] [--cpus N] [--workers N]
-//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter]
+//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]] [--null-anchor X] [--null-bid-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter]
 //!     [--gauntlet-every K [--gauntlet-games N]]
 //! cargo run --locked --release -p nn-train -- graft-null MODEL NULL_MODEL OUT
 //! cargo run --locked --release -p nn-train -- rl OUT_DIR [--start MODEL]
@@ -1252,6 +1252,7 @@ fn whole(args: &[String]) {
         ),
         null_anchor: flag(args, "--null-anchor", d.null_anchor),
         null_card_anchor: flag(args, "--null-card-anchor", d.null_card_anchor),
+        null_bid_anchor: flag(args, "--null-bid-anchor", d.null_bid_anchor),
         null_deal_share: flag(args, "--null-deal-share", d.null_deal_share),
         null_free_bid: args.iter().any(|a| a == "--null-free-bid"),
         null_plan: args.iter().any(|a| a == "--null-plan"),
@@ -1767,7 +1768,7 @@ fn main() {
                  [--anchor-decay N] [--reference-weight X] [--snapshot-every N] \
                  [--pool-snapshots N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W] [--seed N] \
                  [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X] \
-                 [--declaration-floor-weight X] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter] [--gauntlet-every K] [--gauntlet-games N] \
+                 [--declaration-floor-weight X] [--null-anchor X] [--null-bid-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter] [--gauntlet-every K] [--gauntlet-games N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
             eprintln!("       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");

@@ -253,6 +253,12 @@ pub struct WholeHyper {
     /// suit); it does not decay with the anchor. 0 is off.
     #[serde(default)]
     pub null_anchor: f32,
+    /// Absolute weight of a cross-entropy towards holding or bidding up to
+    /// the Null value (23) with a hand that could carry Null (at most one
+    /// risky suit); it does not decay with the anchor. Without it a model
+    /// that stopped bidding such hands never reaches a Null again. 0 is off.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub null_bid_anchor: f32,
     /// Absolute weight of a cross-entropy towards Classic Strong's card in
     /// the learner's own Null games (from the learner's view). 0 is off.
     #[serde(default)]
@@ -313,6 +319,10 @@ pub struct WholeHyper {
     pub seed: u64,
 }
 
+fn is_off(weight: &f32) -> bool {
+    *weight == 0.0
+}
+
 impl Default for WholeHyper {
     fn default() -> WholeHyper {
         WholeHyper {
@@ -337,6 +347,7 @@ impl Default for WholeHyper {
             declaration_entropy_floor: 0.0,
             declaration_floor_weight: 0.0,
             null_anchor: 0.0,
+            null_bid_anchor: 0.0,
             null_card_anchor: 0.0,
             null_deal_share: 0.0,
             null_free_bid: false,
@@ -812,6 +823,19 @@ fn null_choice(view: &PlayerView) -> Option<usize> {
         .position(|a| matches!(a, Action::Announce(x) if x.game == GameType::Null && !x.ouvert))
 }
 
+/// Position in `view.legal_actions` of holding or bidding at most the Null
+/// value with a hand that could carry Null, else `None`.
+fn null_bid_choice(view: &PlayerView) -> Option<usize> {
+    if skat_analysis::hand::null_risks(view.hand) > 1 {
+        return None;
+    }
+    view.legal_actions.iter().position(|&a| match a {
+        Action::Bid(v) => v <= NULL_VALUE,
+        Action::Hold => view.bid <= NULL_VALUE,
+        _ => false,
+    })
+}
+
 /// The extra Null anchor of one learner decision (see
 /// [`WholeHyper::null_anchor`]): a declaration where [`null_choice`] finds a
 /// Null, or a card of a Null game (teacher: Classic Strong).
@@ -820,12 +844,16 @@ fn null_choice(view: &PlayerView) -> Option<usize> {
 fn null_teacher_weight(
     view: &PlayerView,
     kind: usize,
-    null_anchor: f32,
-    null_card_anchor: f32,
+    [null_bid_anchor, null_anchor, null_card_anchor]: [f32; 3],
     strong_seed: u64,
     anchor: &mut Option<usize>,
 ) -> f32 {
-    if kind == KIND_ANSAGE && null_anchor > 0.0 {
+    if view.phase == Phase::Reizen && null_bid_anchor > 0.0 {
+        if let Some(i) = null_bid_choice(view) {
+            *anchor = Some(i);
+            return null_bid_anchor;
+        }
+    } else if kind == KIND_ANSAGE && null_anchor > 0.0 {
         if let Some(i) = null_choice(view) {
             *anchor = Some(i);
             return null_anchor;
@@ -845,6 +873,9 @@ fn null_teacher_weight(
     }
     0.0
 }
+
+/// Game value of a plain Null, the highest bid a Null hand may hold.
+const NULL_VALUE: u16 = 23;
 
 /// Drops the Null announcements from `view.legal_actions` of an announcing
 /// seat whose ten cards hold more than one risky suit
@@ -874,8 +905,8 @@ struct Table {
     sample_key: u64,
     anchored: bool,
     referenced: bool,
-    null_anchor: f32,
-    null_card_anchor: f32,
+    /// Weights of the Null anchors: bidding, declaration, cards.
+    null_anchors: [f32; 3],
     /// The opponents pass at the bidding.
     free_bid: bool,
     /// The Null declaration is planned where the rules of thumb choose it.
@@ -936,8 +967,11 @@ fn play_game_as(
             sample_key: key(SAMPLE_KEY),
             anchored: hyper.anchor_at(iteration) > 0.0,
             referenced: hyper.reference_weight > 0.0,
-            null_anchor: hyper.null_anchor,
-            null_card_anchor: hyper.null_card_anchor,
+            null_anchors: [
+                hyper.null_bid_anchor,
+                hyper.null_anchor,
+                hyper.null_card_anchor,
+            ],
             free_bid,
             plan: free_bid && (warm || hyper.null_plan),
             null_filter: hyper.null_filter,
@@ -963,8 +997,7 @@ fn play_gauntlet_game(hyper: &WholeHyper, models: &Models, game: usize) -> io::R
             sample_key: key(SAMPLE_KEY),
             anchored: false,
             referenced: false,
-            null_anchor: 0.0,
-            null_card_anchor: 0.0,
+            null_anchors: [0.0; 3],
             free_bid: false,
             plan: false,
             null_filter: hyper.null_filter,
@@ -984,8 +1017,7 @@ fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
         sample_key,
         anchored,
         referenced,
-        null_anchor,
-        null_card_anchor,
+        null_anchors,
         free_bid,
         plan,
         null_filter,
@@ -1027,8 +1059,7 @@ fn play_table(models: &Models, t: Table) -> io::Result<WholePlayed> {
                 step.null_weight = null_teacher_weight(
                     &view,
                     step.kind,
-                    null_anchor,
-                    null_card_anchor,
+                    null_anchors,
                     mix(opponent_key, 99),
                     &mut step.anchor,
                 );
@@ -1646,7 +1677,11 @@ pub fn graft_null(model: &[u8], expert: &[u8]) -> io::Result<Vec<u8>> {
         shape: header.shape.with_null(other.shape.hidden),
         ..header
     };
-    whole_model_file(net, &header)
+    // The phases stay as they are: a card-play model must not start to bid
+    // with its untrained heads.
+    let bytes = write_model(&header, net).map_err(|e| io::Error::other(format!("{e:?}")))?;
+    check_size(bytes.len())?;
+    Ok(bytes)
 }
 
 /// The exported model file: every phase, below [`MAX_MODEL_BYTES`].
