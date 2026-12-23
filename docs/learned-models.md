@@ -577,12 +577,20 @@ Strong about 50 %. The two do not move together: a model that declares Null
 - `--null-plan`: in the Null deals the declaration is fixed to Null where the
   Null anchor applies. Planned rows are logged (`null_planned`), keep their
   anchor and get no PPO advantage.
+- `--null-card-protect`: Null-game card rows get no PPO surrogate, entropy
+  bonus or KL pull towards the reference, only the Null card anchor and the
+  supervised epochs below.
+- `--null-filter`: the learner's Null and Null Ouvert announcements are not
+  legal on a hand with more than one risky suit (the declaration is
+  restricted before sampling, so PPO sees a consistent masked policy).
 - `--null-card-epochs N`, `--null-warm-games G`, `--null-card-lr-scale X`:
   N extra supervised epochs per iteration over the Null card rows alone, fed
   by G extra warm-up games (Null deals, free bid, planned Null) that are
   neither logged nor in the PPO update.
 
 `whole.json` logs `contracts.null_won` (Null games, Ouvert included, won),
+`null_safe` / `null_safe_won` (the Null games whose declarer's hand has at
+most one risky suit, and those won),
 `null_teacher_rows` and `null_planned`. `null-diagnose` also reports the
 forced Null played greedily.
 
@@ -652,6 +660,37 @@ pass rate 35.1 % (run-02 reference 38–41 %), gauntlet means -0.7 and 28.1 (two
 gauntlets of 12 deals). So the whole-game phase loses most of the supervised
 gain (38 % forced, 24 % in the pilot) and the 50 % goal is still not met;
 the declaration share is.
+
+Protecting the Null rows (`--null-card-protect --null-card-epochs 3
+--null-warm-games 100 --null-card-lr-scale 0.5`, same pilot recipe and start
+model): the supervised gain now survives the whole-game phase (`null-diagnose`
+after the 20 iterations: forced Null won 80/200 = 40 %, Strong 118/200;
+declared Null in 31 % of the suitable deals), but the games of the run still
+lose: last 10 iterations Null + Ouvert 4.9 % of declarations (68/1,394),
+**Null won 19 % (13/68)**, pass rate 36-37 %. So PPO erosion is not the
+cause of the 24 % in the pilot; the learner's Null declarations in ordinary
+deals (hands outside the Null-risk filter, pool opponents) lose where the
+forced Null on suitable hands wins 40 %.
+
+Declaring Null only inside the filter (`--null-filter`, #753): same pilot
+recipe and start model (`pilot-753-h1`, fresh optimizer, `--cpus 4`, idle
+priority), 20 iterations, last 10 iterations:
+
+| `--null-anchor` | Null + Ouvert share | Null won | Pass rate | Strong gauntlet (4 gauntlets of 12 deals) |
+| --- | --- | --- | --- | --- |
+| 0.06 | 2.6 % (36/1,401) | 61 % (22/36) | 35.8 % | 15.9 (-5.6, 6.4, 30.1, 32.6) |
+| 0.08 | 3.9 % (54/1,397; 4 Ouvert) | 53.7 % (29/54) | 36.9 % | 13.2 (-5.6, 18.1, 30.1, 9.2) |
+| 0.1 | 3.5 % (48/1,385; 2 Ouvert) | 50.0 % (24/48) | 36.3 % | -0.6 (-5.6, -16.0, 26.8, -2.6) |
+
+Run 02's last 50 iterations: pass rate 38-41 %, gauntlet mean 22.3 (five
+gauntlets). The root cause of the lost Null games is therefore the learner's
+Null declarations on hands outside the filter: with all Null games inside it
+(`null_safe` equals `null`) the Null win rate is 50-61 % where it was 19 %.
+Null share and win rate meet the goal at `--null-anchor 0.08` and 0.1; pass
+rate is 1-2 points and the gauntlet nominally below run 02 (12-deal
+gauntlets: standard error about 15 points, so the gauntlet cannot separate
+the three pilots). Command (`--null-anchor 0.08`): the pilot recipe of the
+previous paragraph plus `--null-filter`.
 
 ## Target measurement record
 

@@ -31,7 +31,7 @@
 //! cargo run --locked --release -p nn-train -- evaluate MODEL DATA_DIR...
 //! cargo run --locked --release -p nn-train -- whole OUT_DIR [--start MODEL] [--games N]
 //!     [--anchor-weight X] [--pool easy=W,...] [--minutes N] [--cpus N] [--workers N]
-//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X]
+//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter]
 //!     [--gauntlet-every K [--gauntlet-games N]]
 //! cargo run --locked --release -p nn-train -- rl OUT_DIR [--start MODEL]
 //!     [--games N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W]
@@ -1190,6 +1190,8 @@ fn whole(args: &[String]) {
         null_card_epochs: flag(args, "--null-card-epochs", d.null_card_epochs),
         null_warm_games: flag(args, "--null-warm-games", d.null_warm_games),
         null_card_lr_scale: flag(args, "--null-card-lr-scale", d.null_card_lr_scale),
+        null_card_protect: args.iter().any(|a| a == "--null-card-protect"),
+        null_filter: args.iter().any(|a| a == "--null-filter"),
         gauntlet_every,
         gauntlet_games: flag(
             args,
@@ -1695,7 +1697,7 @@ fn main() {
                  [--anchor-decay N] [--reference-weight X] [--snapshot-every N] \
                  [--pool-snapshots N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W] [--seed N] \
                  [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X] \
-                 [--declaration-floor-weight X] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--gauntlet-every K] [--gauntlet-games N] \
+                 [--declaration-floor-weight X] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter] [--gauntlet-every K] [--gauntlet-games N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
             eprintln!("       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");
