@@ -692,6 +692,33 @@ gauntlets: standard error about 15 points, so the gauntlet cannot separate
 the three pilots). Command (`--null-anchor 0.08`): the pilot recipe of the
 previous paragraph plus `--null-filter`.
 
+**Larger gauntlet (#753).** `nn-train gauntlet MODEL --games 360 --seed 7272
+--cpus 8 [--null-filter]` plays a finished model against Strong on as many
+deals as asked (the first deals are the same whatever `--games`); with
+`--null-filter` a run's gauntlets are filtered too. The `--null-anchor 0.08`
+pilot was rerun (`pilot-753-q1`, seed 7272, reproduces 54/1,397 Null + Ouvert
+and 29 Null wins) and every model played 360 deals (540 seat-games, standard
+error about 4 points):
+
+| Model | Null + Ouvert (last 10 it.) | Null won | Gauntlet points |
+| --- | --- | --- | --- |
+| run 02, iteration 2,375 (base of the supervised start) | - | - | +12.5 |
+| run 02, final (iteration 11,709) | - | - | +16.3 |
+| supervised Null start (`--lr 2e-4`, 4,000 deals) | - | - | -26.2 |
+| q1: that start + 20 iterations, `--null-anchor 0.08 --null-filter` | 3.9 % | 53.7 % (29/54) | -3.5 (filtered -0.4) |
+| q2: run-02 iteration 2,375 + 20 iterations, same flags | 2.8 % (41/1,474) | 46 % (19/41) | +9.2 |
+| q3: as q2, `--null-anchor 0.15` | 2.7 % (39/1,466) | 41 % (16/39) | +6.5 |
+
+Pass rate in the last 10 iterations 36-37 % in all three (run 02: 38-41 %).
+The 12-deal gauntlets in the earlier table were too small: the supervised start
+costs about 40 points against Strong (its card play is worse outside Null),
+and 20 iterations win back only part of it (q1 stays 16 points below its base
+without declaring any Null in the gauntlet, so Null losses are not the cause).
+Starting from the plain run-02 model keeps the gauntlet but not the Null share
+and win rate. **No pilot meets share, win rate and gauntlet together**; the
+open work is Null card play that does not cost ordinary play, e.g. a larger
+mixed supervised set (Null rows with ordinary Strong rows) before the start.
+
 ## Target measurement record
 
 Use the exact release archive and its extracted installation on the machine

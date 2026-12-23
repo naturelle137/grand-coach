@@ -1133,6 +1133,48 @@ fn null_diagnose(args: &[String]) {
     );
 }
 
+/// A Strong gauntlet of a finished whole-game model on a chosen number of deals.
+fn gauntlet_cmd(args: &[String]) {
+    use nn_train::rl::RlLimits;
+    use std::num::NonZeroUsize;
+
+    let path = args
+        .first()
+        .expect("gauntlet MODEL [--games N] [--seed N] [--null-filter] [--cpus N]");
+    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let games = flag(args, "--games", 120);
+    assert!(games > 0, "--games must be positive");
+    let all = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let cpus = NonZeroUsize::new(flag(args, "--cpus", all)).expect("--cpus > 0");
+    let limits = RlLimits {
+        wall_time: std::time::Duration::MAX / 2,
+        iterations: usize::MAX,
+        cpus,
+        workers: cpus,
+    };
+    let g = nn_train::whole::gauntlet_model(
+        &bytes,
+        games,
+        flag(args, "--seed", 7272),
+        args.iter().any(|a| a == "--null-filter"),
+        &limits,
+    )
+    .expect("gauntlet");
+    println!("{g:#?}");
+    println!(
+        "gauntlet: {:+.1} points per seat-game over {} seat-games ({} games, Strong {:+.1}), \
+         {} thrown in, Null {} Ouvert {} of {} declared",
+        g.mean_points,
+        g.seat_games,
+        g.games,
+        g.opponent_mean_points,
+        g.thrown_in,
+        g.contracts.null,
+        g.contracts.ouvert,
+        g.contracts.declared
+    );
+}
+
 fn whole(args: &[String]) {
     use nn_train::rl::{RlLimits, parse_pool};
     use nn_train::whole::{WholeHyper, recipe, run};
@@ -1506,6 +1548,7 @@ fn main() {
         Some("rl") => rl(&args[1..]),
         Some("whole") => whole(&args[1..]),
         Some("null-diagnose") => null_diagnose(&args[1..]),
+        Some("gauntlet") => gauntlet_cmd(&args[1..]),
         Some("probe") => probe(&args[1..]),
         Some("verify") => {
             let dir = args.get(1).expect("verify DIR");
@@ -1701,6 +1744,9 @@ fn main() {
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
             eprintln!("       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");
+            eprintln!(
+                "       nn-train gauntlet MODEL [--games N] [--seed N] [--null-filter] [--cpus N]"
+            );
             eprintln!(
                 "       nn-train train OUT_DIR DATA_DIR... [--hidden N] [--batch N] [--lr X] \
                  [--epochs N] [--value-weight X] [--value-mix X] [--soft-weight X] \
