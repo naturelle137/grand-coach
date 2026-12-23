@@ -109,7 +109,7 @@ fn finish(
     seed: u64,
 ) -> io::Result<(bool, f64)> {
     let strong = Opponent {
-        profile: Level::Strong.profile(),
+        profile: Level::Strong.profile().without_plan(),
         seed,
     };
     while let Some(s) = game.current_seat() {

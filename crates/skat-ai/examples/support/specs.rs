@@ -28,6 +28,12 @@ pub fn profile(spec: &str) -> Profile {
         "goldfish" => Profile::GOLDFISH,
         "medium" => Level::Medium.profile(),
         "strong" => Level::Strong.profile(),
+        // The levels as before #777: Hand, pickup and announcement by the
+        // rules of thumb instead of the shared hand evaluation.
+        "easy-rules" | "medium-rules" | "strong-rules" => Profile {
+            plan: None,
+            ..profile(spec.trim_end_matches("-rules"))
+        },
         custom => {
             // Suffix `p`: analysis in card play only; `d`: also Hand or
             // pickup, Drücken and announcement; none: every phase.

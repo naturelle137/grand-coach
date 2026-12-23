@@ -24,7 +24,7 @@ const TEST_TEACHER: TeacherProfile = TeacherProfile {
             samples: 2,
             nodes_per_task: Budget::INTERACTIVE.nodes_per_task,
         }),
-        ..Level::Strong.profile()
+        ..Level::Strong.profile().without_plan()
     },
 };
 
@@ -95,7 +95,7 @@ fn hidden_cards_do_not_change_a_record() {
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn high_budget_teacher_uses_only_permitted_information() {
-    let strong = Level::Strong.profile();
+    let strong = Level::Strong.profile().without_plan();
     assert_eq!(strong.budget, Some(Budget::INTERACTIVE));
     assert_eq!(strong.budget.map(|b| b.samples), Some(24));
     assert!(TeacherProfile::high_budget(100).is_none());
@@ -124,10 +124,10 @@ fn kontra_teacher_analyses_kontra_from_permitted_information() {
         teacher.profile,
         Profile {
             search_kontra: true,
-            ..Level::Strong.profile()
+            ..Level::Strong.profile().without_plan()
         }
     );
-    assert!(!Level::Strong.profile().search_kontra);
+    assert!(!Level::Strong.profile().without_plan().search_kontra);
     let offers: Vec<_> = (0..4)
         .flat_map(|d| play_deal(SEED, teacher.profile, Table::Teacher, d))
         .filter(|r| r.view.legal_actions.contains(&Action::Kontra))

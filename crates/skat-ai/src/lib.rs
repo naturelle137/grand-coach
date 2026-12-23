@@ -21,6 +21,7 @@ mod mephisto;
 mod neural;
 mod opponent;
 pub mod outcome;
+mod preplan;
 mod rookie;
 
 pub use baseline::BaselineOpponent;

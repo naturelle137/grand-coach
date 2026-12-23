@@ -56,11 +56,14 @@ impl Engine {
     }
 
     /// Search engines (analysis in the loop) are slow: their pairs may run
-    /// at a reduced number of deals. Rules of thumb (Rookie, Easy; Goldfish analyses) and learned models
-    /// with a rules-of-thumb fallback are not.
+    /// at a reduced number of deals. Rules of thumb (Rookie, `easy-rules`; Easy
+    /// and Goldfish analyse) and learned models with a rules-of-thumb fallback
+    /// are not.
     pub fn is_search(&self) -> bool {
         let spec = self.spec.strip_suffix("+ak").unwrap_or(&self.spec);
-        !(["rookie", "easy"].contains(&spec) || spec.starts_with("nn:") || spec.starts_with("nnq:"))
+        !(["rookie", "easy-rules"].contains(&spec)
+            || spec.starts_with("nn:")
+            || spec.starts_with("nnq:"))
     }
 }
 
@@ -200,7 +203,7 @@ fn chunk_path(out: &Path, pair: &str, start: usize) -> PathBuf {
 }
 
 fn encode(pair: &str, start: usize, len: usize, records: &[DealRecord]) -> String {
-    let mut s = format!("ladder-chunk 2\t{pair}\t{start}\t{len}\n");
+    let mut s = format!("ladder-chunk 3\t{pair}\t{start}\t{len}\n");
     for r in records {
         match &r.outcome {
             None => {
@@ -224,7 +227,7 @@ fn encode(pair: &str, start: usize, len: usize, records: &[DealRecord]) -> Strin
 
 fn decode(text: &str, pair: &str, start: usize, len: usize) -> Option<Vec<DealRecord>> {
     let mut lines = text.lines();
-    if lines.next()? != format!("ladder-chunk 2\t{pair}\t{start}\t{len}") {
+    if lines.next()? != format!("ladder-chunk 3\t{pair}\t{start}\t{len}") {
         return None;
     }
     let mut out = Vec::new();
@@ -712,7 +715,7 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
             per(t.defender_points, t.defender_games),
         );
     }
-    md.push_str("\n## Contract mix and passes\n\nContract rates over declarer games; Schneider/Schwarz mean announced, not achieved; Hand and Ouvert overlap the contract bins. Pass rate over all Reizen actions.\n\n| Engine | Declarer games | Null | Grand | Suit | Hand | Ouvert | Schneider | Schwarz | Passes | Thrown in |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+    md.push_str("\n## Contract mix and passes\n\nContract rates over declarer games; Schneider/Schwarz mean announced, not achieved; Hand and Ouvert overlap the contract bins; Überreizt = declarer games lost by overbidding. Pass rate over all Reizen actions.\n\n| Engine | Declarer games | Null | Grand | Suit | Hand | Ouvert | Schneider | Schwarz | Überreizt | Passes | Thrown in |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     let mut engine_json = Vec::new();
     for (e, t) in tallies
         .iter()
@@ -722,7 +725,7 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
         let suit: u32 = t.contracts[..4].iter().sum();
         let _ = writeln!(
             md,
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} ({}) | {} / {} |",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} ({}) | {} / {} |",
             plan.engines[e].name,
             t.declarer_games,
             pct(t.contracts[5], t.declarer_games),
@@ -732,6 +735,7 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
             pct(t.ouvert, t.declarer_games),
             pct(t.schneider_announced, t.declarer_games),
             pct(t.schwarz_announced, t.declarer_games),
+            pct(t.overbid, t.declarer_games),
             t.passes,
             pct(t.passes, t.bidding_actions()),
             thrown[e],
@@ -796,7 +800,7 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
         "missing_pairs": missing, "ranking": rank_json, "unranked": unranked,
         "pairs": pair_json, "engines": engine_json,
         "kontra_re": kontra_json, "timed_out_deals": timed_out_json,
-        "tally_field_order": "seat_games, points, declarer_games, declarer_won, declarer_points, defender_games, defender_won, defender_points, bids, holds, passes, contracts[kreuz,pik,herz,karo,grand,null], hand, schneider_announced, schwarz_announced, ouvert, kontra_said, kontra_faced, re_said, kontra_declarer_won, kontra_declarer_swing",
+        "tally_field_order": "seat_games, points, declarer_games, declarer_won, declarer_points, defender_games, defender_won, defender_points, bids, holds, passes, contracts[kreuz,pik,herz,karo,grand,null], hand, schneider_announced, schwarz_announced, ouvert, kontra_said, kontra_faced, re_said, kontra_declarer_won, kontra_declarer_swing, overbid",
     });
     (md, json)
 }
