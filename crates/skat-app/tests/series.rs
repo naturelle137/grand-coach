@@ -19,7 +19,10 @@ fn config(seed: u64, series: SeriesLength, kontra_re: bool) -> SessionConfig {
         seed,
         series,
         kontra_re,
-        opponents: Opponents::Levels([Level::Easy; 2]),
+        // Rookie decides Hand, pickup and announcement by the rules of thumb:
+        // these tests are about the human's options and replay, and whole
+        // series with the hand evaluation of Easy take minutes (#777).
+        opponents: Opponents::Levels([Level::Rookie; 2]),
         ..SessionConfig::default()
     }
 }

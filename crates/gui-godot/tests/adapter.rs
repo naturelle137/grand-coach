@@ -1786,6 +1786,7 @@ fn kontra_and_re_dialogues_match_the_direct_session_and_never_call() {
 }
 
 #[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
 fn lead_and_null_dialogues_match_the_direct_session() {
     let lead = |s: &mut Session| {
         let v = s.view();
@@ -1958,6 +1959,7 @@ fn card_memory_and_model_comparison_match_the_direct_session() {
 }
 
 #[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
 fn kontra_re_calls_and_declines_match_the_permitted_session() {
     for action in [
         skat_app::Action::Kontra,
@@ -3429,6 +3431,7 @@ fn live_trumpf_question_travels_as_plain_data_and_hides_the_bounds_until_answere
 }
 
 #[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
 fn live_null_stay_question_travels_as_plain_data_and_hides_the_outcome_until_answered() {
     use skat_app::{Action, GameType, LiveAbstichAction, LiveKind};
     let open = |adapter: &Adapter| -> Option<skat_app::LiveAbstichView> {

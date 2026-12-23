@@ -23,7 +23,7 @@ const TEACHER: TeacherProfile = TeacherProfile {
             samples: 2,
             nodes_per_task: Budget::INTERACTIVE.nodes_per_task,
         }),
-        ..Level::Strong.profile()
+        ..Level::Strong.profile().without_plan()
     },
 };
 
