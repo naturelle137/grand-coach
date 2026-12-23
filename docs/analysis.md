@@ -234,6 +234,32 @@ part of the fact.
   evidence only multiplies down. Every estimate reports the effective
   sample size. Discards are not used as evidence yet.
 
+## Card reading (#792)
+
+`reading` reads single hidden cards from the same weighted distributions;
+the coach only selects and words them. Permitted view only.
+
+- **Likelihood**: a card's chance at its likeliest place is its weighted
+  share of 400 own distributions (`LIKELIHOOD_SAMPLES`, drawn apart from the
+  evaluation samples; all of them if fewer exist). Words: *certain* only
+  if the hard constraints leave one place (or all distributions were
+  enumerated and agree), *very probable* from 0.85, *rather* from 0.6; no
+  word below. Calibration over 2,000 seeded positions against the real deals
+  (`cargo test -p skat-coach --test reading -- --ignored`): very probable
+  right at least 85 %, rather at least 60 %.
+- **Evidence by leave-one-out**: a proven void of another seat (a hard
+  constraint) is named first. Otherwise each bidding factor (a bid above
+  or a pass below the policy limit, per seat) is removed in turn and the
+  likelihood recomputed; the one whose removal lowers it most, by at least
+  0.03, is the evidence. None: counting only.
+- **Stake**: on the evaluated distributions, how many points knowing
+  whether the card is at its likeliest place gains: the best option per
+  group (there / elsewhere) against the best option overall, counted only
+  above one point and one standard error of the paired difference, and only
+  for options evaluated on every finished distribution. Not computed in
+  Drücken, in a known deal, or with fewer than 8 finished distributions.
+  The analysis keeps the six cards with the highest stake.
+
 ## Evaluation
 
 For every distribution and every legal option the game is played to the
