@@ -3778,8 +3778,8 @@ func coach_text_flow(lang: String) -> void:
 		"considerations": [
 			{"Known": {"Void": {"seat": "Mittelhand", "follow": "Trumpf"}}},
 			{"Known": {"TrumpsOut": {"count": 3}}},
-			{"Inferred": {"inference": {"holder": {"Seat": "Hinterhand"}, "class": "Trumps", "certain": false,
-				"min": 0, "max": 2, "expected": 1.2}, "amount": "AboutOne"}}],
+			{"Reading": {"card": 4, "place": {"Seat": "Hinterhand"}, "chance": 0.9, "likelihood": "VeryLikely",
+				"stake": 6.0, "cause": {"Bid": {"seat": "Hinterhand", "value": 36}}}}],
 		"situation": {"situation": {"SeveralEqual": {"count": 2}}, "important": true, "options": [{"Play": 0}, {"Play": 9}]}}
 	var text := "\n".join(table._advice_lines(view, {"Ready": hints}))
 	for expected in [t.tr_key("coach-decision-card"), t.tr_key("coach-role-defender"),
@@ -3787,10 +3787,26 @@ func coach_text_flow(lang: String) -> void:
 			t.tr_key("coach-lesson-proven-void-question"),
 			t.tr_key("coach-fact-void", {"player": table._player(1), "class": t.tr_key("quiz-class-trumpf")}),
 			t.tr_key("coach-fact-trumps-out", {"count": 3}),
-			t.tr_key("coach-inferred-about-one", {"holder": table._player(2), "class": t.tr_key("coach-class-trumps")}),
+			t.tr_key("coach-reading-very-likely", {"card": table._card(4),
+				"where": t.tr_key("coach-reading-at-player", {"player": table._player(2)}),
+				"because": t.tr_key("coach-reading-because-bid", {"player": table._player(2), "value": 36})}),
 			t.tr_key("coach-situation-several", {"count": 2}), t.tr_key("coach-important"),
 			t.tr_key("coach-question-compare"), "• " + table._card(0), "• " + table._card(9)]:
 		assert(text.contains(expected), expected)
+	# The reading line never shows figures, counts or model wording.
+	var reading_line := ""
+	for line in table._advice_lines(view, {"Ready": hints}):
+		if line.contains(table._card(4)):
+			reading_line = line
+	assert(reading_line != "" and not reading_line.contains("0.9") and not reading_line.contains("%"), reading_line)
+	for cause in [{"Void": {"seat": "Mittelhand"}}, {"Pass": {"seat": "Mittelhand", "value": 24}}, "Counting"]:
+		for place in [{"Seat": "Vorhand"}, "Skat"]:
+			for word in ["Certain", "VeryLikely", "Rather"]:
+				var line: String = table._reading_line(view, {"card": 4, "place": place, "likelihood": word, "stake": 3.0, "cause": cause})
+				assert(line.contains(table._card(4)) and not line.contains("{"), line)
+				for forbidden in ["Stichprobe", "sample", "Modell", "model", "Prozent", "percent", "%", "."]:
+					if forbidden != ".":
+						assert(not line.to_lower().contains(forbidden.to_lower()), line)
 	hints["compare_question"] = false
 	hints["lesson"] = null
 	hints["card_contrast"] = {"Trick": {"winning": 0, "losing": 9, "current": 8, "last": false}}
@@ -3806,7 +3822,8 @@ func coach_text_flow(lang: String) -> void:
 	hints["assumptions"] = ["UniformHiddenCards"]
 	var figures_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
 	assert(figures_text.contains(t.tr_key("coach-section-figures")) and figures_text.contains("50 %"))
-	assert(figures_text.contains("1.2"))
+	# Figures never reach the card reading line, also with the figures stage.
+	assert(figures_text.contains(table._card(4)) and not figures_text.contains("0.9") and not figures_text.contains("90 %"))
 	assert(figures_text.contains(t.tr_key("coach-judgement-not-evaluated")))
 	assert(figures_text.contains(t.tr_key("coach-basis-sampled")) and figures_text.contains(t.tr_key("coach-assumption-uniform")))
 	view["coach"]["settings"]["show_figures"] = false
