@@ -3798,7 +3798,8 @@ func coach_text_flow(lang: String) -> void:
 	hints["assumptions"] = ["UniformHiddenCards"]
 	var figures_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
 	assert(figures_text.contains(t.tr_key("coach-section-figures")) and figures_text.contains("50 %"))
-	assert(figures_text.contains("1.2"))
+	# Figures never reach the card reading line, also with the figures stage.
+	assert(figures_text.contains(table._card(4)) and not figures_text.contains("0.9") and not figures_text.contains("90 %"))
 	assert(figures_text.contains(t.tr_key("coach-judgement-not-evaluated")))
 	assert(figures_text.contains(t.tr_key("coach-basis-sampled")) and figures_text.contains(t.tr_key("coach-assumption-uniform")))
 	view["coach"]["settings"]["show_figures"] = false
