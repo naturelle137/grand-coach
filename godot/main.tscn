@@ -14,10 +14,17 @@ script = ExtResource("1")
 
 [node name="History" type="AcceptDialog" parent="."]
 
-[node name="Scroll" type="ScrollContainer" parent="History"]
-custom_minimum_size = Vector2(900, 400)
+[node name="Body" type="VBoxContainer" parent="History"]
 
-[node name="Summary" type="Label" parent="History/Scroll"]
+[node name="Themes" type="VBoxContainer" parent="History/Body"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="History/Body"]
+custom_minimum_size = Vector2(900, 400)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Summary" type="Label" parent="History/Body/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 autowrap_mode = 2
@@ -773,6 +780,9 @@ size_flags_vertical = 3
 layout_mode = 2
 size_flags_horizontal = 3
 autowrap_mode = 2
+
+[node name="Themes" type="VBoxContainer" parent="TrainingWindow/Content"]
+layout_mode = 2
 
 [node name="Topics" type="HBoxContainer" parent="TrainingWindow/Content"]
 layout_mode = 2

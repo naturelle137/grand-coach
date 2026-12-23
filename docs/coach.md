@@ -79,6 +79,15 @@ on the same cards. `cargo run --release -p skat-coach --example declaration_agre
 prints the agreement with a 4x larger reference run and with plain counting;
 disagreements are listed ([report](pr-artifacts/agent-10059/declaration-agreement.md)).
 
+## Card-play theme drills (#776)
+
+The training offers five themes (draw Trumpf or not, Schmieren, lead through
+the declarer, bare ten / holding the stopper, counting to 61 and 90). Each
+position asks for a card and the feedback uses the card debrief's detectors
+(below) for the better card, the deciding cards and one reason; it is the same
+analysis, not a second evaluator. See the
+[theme drills](practice-catalogue.md#card-play-theme-drills-776).
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same
