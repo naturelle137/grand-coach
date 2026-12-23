@@ -508,6 +508,58 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// Starts the pre-play theme drill with this id (`own`: the learner's own
+    /// pre-play moments). Returns `""` on success, else an error JSON.
+    #[func]
+    fn start_pre_theme(&mut self, theme: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .start_pre_theme(&theme.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// Executes a pre-play drill command (`{"Answer": answer}`, `"Skip"`,
+    /// `"Next"`).
+    #[func]
+    fn pre_theme_command(&mut self, command: GString) -> GString {
+        let Some(adapter) = self.adapter.as_mut() else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .pre_theme_command_json(&command.to_string())
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// The current pre-play drill view, or `""`.
+    #[func]
+    fn pre_theme_view(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .and_then(Adapter::pre_theme_view_json)
+            .map(|v| GString::from(v.as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Recent answers per pre-play theme and the count of own moments as JSON.
+    #[func]
+    fn pre_theme_recent(&self) -> GString {
+        GString::from(
+            self.adapter
+                .as_ref()
+                .map_or_else(
+                    || r#"{"recent":[],"own":0}"#.to_owned(),
+                    Adapter::pre_theme_recent_json,
+                )
+                .as_str(),
+        )
+    }
+
     /// Recent answers per card-play theme as JSON (`[]` without a session).
     #[func]
     fn theme_recent(&self) -> GString {

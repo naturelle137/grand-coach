@@ -22,11 +22,13 @@ mod focus;
 mod fresh;
 mod mistakes;
 mod observation;
+mod pre_themes;
 mod themes;
 pub use focus::*;
 pub use fresh::*;
 pub use mistakes::*;
 pub use observation::*;
+pub use pre_themes::*;
 pub use themes::*;
 
 use serde::{Deserialize, Serialize};

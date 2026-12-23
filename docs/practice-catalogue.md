@@ -1238,6 +1238,54 @@ counting or mechanism judgement.
   to be close. It shows no estimate, sample count, disclaimer or bot level.
 - **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
   rows tagged with the theme (`theme`, absent in the general own-mistake drill
-  and in older files; no format change). The learning page lists per theme
+  and in older files). The learning page lists per theme
   how many of the last ten answers (skips excluded) equalled the coach's card
+  and a "nochmal üben" button; counts only, no mastery claim.
+
+## Pre-play theme drills (#797)
+
+Under "Vor dem Spiel" the training offers five themes for the decisions before
+the first card (`training/pre_themes.rs`, `PreSession`). Each position asks the
+real decision and answers like the coach; like the card themes it is not a
+registry family.
+
+| Theme (DE) | `PreTheme` | Question | Answer (`PreAnswer`) | Source of the better answer |
+| --- | --- | --- | --- | --- |
+| Reizen nach Blattwert | `BidLimit` | How high do you bid with this hand? | `Limit` (bid value or pass) | `BiddingAdvice::limit` ([#731](coach.md)) |
+| Hand oder aufnehmen | `HandOrSkat` | Hand or pick up the Skat? | `Hand(bool)` | hand plan: best mode, gap beyond the noise margin |
+| Drücken | `Discard` | Which two cards go into the Skat? | `Discard(pair)` | discard ranking: best pair, a pair clearly worse exists |
+| Null: welches Spiel? | `Null` | Which game do you play with this hand? | `Game` | best game of the hand plan, not close, not weak |
+| Kontra | `Kontra` | Kontra (Re) or not? | `Kontra(bool)` | `skat_coach::kontra` split, confidence `Clear` |
+
+- **Positions.** A drill has six positions: the learner's own stored moments of
+  the theme first (at most four, most recent first), generated ones fill up the
+  rest. "Meine Fehler" has a second entry that replays all own pre-play moments
+  of every theme.
+- **Own moments.** After a game with the coach on, the listed bidding, Hand and
+  declaration items of the post-game review (#760), the discard items with a
+  clear gap and the Kontra decisions with a clear gap are stored with the
+  permitted view of the decision (`LearningHistory::pre_moments`, learning
+  format 36, at most 40, idempotent per fingerprint). A bid-limit moment needs
+  the advice that explains the gap (detector `bid-over-limit` or
+  `bid-passed-playable`); a declaration gap is a game moment. Nothing is
+  recomputed when the drill opens.
+- **Generated positions** come from `training/pre_theme_table.json`, found
+  offline by `cargo run --release -p skat-app --example pre_theme_table -- FROM TO`
+  with the shared analysis: a seeded deal is played by the deterministic
+  baseline; at each seat's first bidding view, at the Hand decision, at the
+  discard and at each Kontra decision (Kontra rules on) the analysis must
+  complete with a clear answer. An entry stores deal seed, step, seat, better
+  answer, close answers, deciding cards and the reason data; opening it replays
+  the deal and needs no analysis, so answers appear instantly. A test
+  re-derives one entry per theme with the analysis (ignored: slow).
+- **Answer.** The drill never hints. The bid limit is chosen from the bid
+  values (a neighbouring value is "close"); Hand and Kontra are two buttons; the
+  game is one of the six games; a discard is two cards of the twelve (the first
+  press marks, the second sends). The feedback names the better answer, the
+  deciding cards (losers, standing cards, the pair, the cards that decide the
+  call) and one reason from the pre-play advice, in the same words as the
+  advice ("Probespiele", never estimates, sample counts or seeds).
+- **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
+  rows tagged `pre` (`MistakeAction::PreAnswer`). The learning page lists per
+  theme how many of the last ten answers (skips excluded) equalled the coach's
   and a "nochmal üben" button; counts only, no mastery claim.

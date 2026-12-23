@@ -47,6 +47,8 @@ var recording_save := false
 var training_active := false
 var mistakes_active := false  # the shown drill is the own-mistake drill (#743)
 var themes_active := false  # the shown drill is a card-play theme drill (#776)
+var pre_active := false  # the shown drill is a pre-play theme drill (#797)
+var pre_pick := -1  # first card of a discard answer being chosen
 var focus_active := false
 # Reserved learner validation (#54), a deliberate catalogue session.
 var validation_chooser := false
@@ -297,6 +299,7 @@ func _ready() -> void:
 		FOCUS_FAMILIES[entry["family"]] = entry["text"]
 	_build_catalogue()
 	_build_themes()
+	_build_pre_themes()
 	for window in [$ConfirmRestart, $History, $RecordingFile, $RecordingConsent, $RecordingError, $Replay, $Comparison, $TrainingWindow]:
 		window.about_to_popup.connect(_remember_focus.bind(window))
 		window.visibility_changed.connect(_restore_focus.bind(window))
@@ -324,6 +327,7 @@ func _training_open() -> void:
 	focus_active = false
 	mistakes_active = false
 	themes_active = false
+	pre_active = false
 	validation_active = false
 	validation_open = false
 	validation_failed = false
@@ -338,6 +342,7 @@ func _training_choose() -> void:
 	focus_active = false
 	mistakes_active = false
 	themes_active = false
+	pre_active = false
 	validation_chooser = false
 	validation_active = false
 	validation_open = false
@@ -355,6 +360,7 @@ func _training_close() -> void:
 	training_active = false
 	mistakes_active = false
 	themes_active = false
+	pre_active = false
 	app.stop_training()
 	$TrainingWindow.hide()
 	$TrainingWindow.exclusive = false  # a hidden exclusive window still blocks the replay's popup
@@ -378,6 +384,7 @@ func _training_start(topic: String) -> void:
 	focus_active = false
 	mistakes_active = false
 	themes_active = false
+	pre_active = false
 	if not _training_error(app.start_training(JSON.stringify(topic), JSON.stringify("AnswerBeforeReveal"))):
 		_training_show()
 
@@ -426,7 +433,7 @@ func _training_show() -> void:
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
 	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
 	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
-	var choosing := not focus_active and not mistakes_active and not themes_active and app.training_view() == ""
+	var choosing := not focus_active and not mistakes_active and not themes_active and not pre_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
 	# The counting and mechanism quizzes of the guided-dialogue era are for
@@ -435,6 +442,7 @@ func _training_show() -> void:
 	window.get_node("Content/Topics").visible = developer and choosing and not validating and not failed
 	window.get_node("Content/Families").visible = developer and choosing and not validating and not failed
 	_themes_texts()
+	_pre_texts()
 	# Research tooling is reachable only with the developer option (#734).
 	window.get_node("Content/ValidationEntry").visible = developer and choosing and not validating and not failed
 	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
@@ -467,7 +475,11 @@ func _training_show() -> void:
 		_family_button(family).text = texts.tr_key(FOCUS_FAMILIES[family])
 	for fold in window.get_node("Content/Families").get_children():
 		fold.title = texts.tr_key("training-group-" + str(fold.name).substr(5))
-	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active or themes_active
+	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active or themes_active or pre_active
+	if pre_active:
+		controls.visible = false
+		_pre_show()
+		return
 	if themes_active:
 		controls.visible = false
 		_themes_show()
@@ -578,6 +590,7 @@ func _themes_start(theme: String) -> void:
 		return
 	$TrainingWindow/Content/Error.text = ""
 	themes_active = true
+	pre_active = false
 	mistakes_active = false
 	focus_active = false
 	_training_show()
@@ -714,11 +727,266 @@ func _theme_rows() -> void:
 			label.text = texts.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		box.add_child(line)
+	_pre_rows(box)
+
+# The learning page also counts the pre-play themes (#797).
+func _pre_rows(box: VBoxContainer) -> void:
+	var title := Label.new()
+	title.text = texts.tr_key("pre-group")
+	box.add_child(title)
+	for row in JSON.parse_string(app.pre_theme_recent())["recent"]:
+		for theme in PRE_THEMES:
+			if str(row["theme"]) != theme[2]:
+				continue
+			var line := HBoxContainer.new()
+			var label := Label.new()
+			label.name = "PreTheme_" + str(theme[0])
+			var theme_name := texts.tr_key(theme[1])
+			if int(row["answered"]) == 0:
+				label.text = texts.tr_key("pre-recent-none", {"theme": theme_name})
+			else:
+				label.text = texts.tr_key("pre-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var again := Button.new()
+			again.name = "PreAgain_" + str(theme[0])
+			again.text = texts.tr_key("pre-again")
+			again.pressed.connect(_pre_again.bind(theme[0]))
+			line.add_child(label)
+			line.add_child(again)
+			box.add_child(line)
+
+func _pre_again(theme: String) -> void:
+	$History.hide()
+	_training_open()
+	_pre_start(theme)
 
 func _themes_again(theme: String) -> void:
 	$History.hide()
 	_training_open()
 	_themes_start(theme)
+
+# Pre-play theme drills (#797): bid limit, Hand or pickup, Drücken, the game and
+# Kontra, each a short drill of real decisions with the coach's answer.
+const PRE_THEMES := [["bid-limit", "pre-bid-limit", "BidLimit"], ["hand-or-skat", "pre-hand-or-skat", "HandOrSkat"],
+	["discard", "pre-discard", "Discard"], ["null", "pre-null", "Null"], ["kontra", "pre-kontra", "Kontra"]]
+
+func _build_pre_themes() -> void:
+	var fold := FoldableContainer.new()
+	fold.name = "PrePlay"
+	var flow := HFlowContainer.new()
+	for theme in PRE_THEMES:
+		var button := Button.new()
+		button.name = "Theme_" + str(theme[0])
+		button.pressed.connect(_pre_start.bind(theme[0]))
+		flow.add_child(button)
+	fold.add_child(flow)
+	$TrainingWindow/Content/Themes.add_child(fold)
+	var own := Button.new()
+	own.name = "PreMistakesEntry"
+	own.pressed.connect(_pre_start.bind("own"))
+	var content := $TrainingWindow/Content
+	content.add_child(own)
+	content.move_child(own, $TrainingWindow/Content/MistakesEntry.get_index() + 1)
+
+func _pre_texts() -> void:
+	var fold: FoldableContainer = $TrainingWindow/Content/Themes/PrePlay
+	fold.title = texts.tr_key("pre-group")
+	for theme in PRE_THEMES:
+		fold.find_child("Theme_" + str(theme[0]), true, false).text = texts.tr_key(theme[1])
+	var own: int = int(JSON.parse_string(app.pre_theme_recent())["own"])
+	var entry: Button = $TrainingWindow/Content/PreMistakesEntry
+	entry.visible = $TrainingWindow/Content/MistakesEntry.visible
+	entry.text = texts.tr_key("pre-mistakes-entry", {"count": own})
+	entry.disabled = own == 0
+	entry.tooltip_text = texts.tr_key("pre-mistakes-intro") + (" " + texts.tr_key("pre-mistakes-none") if own == 0 else "")
+
+func _pre_start(theme: String) -> void:
+	var error: String = app.start_pre_theme(theme)
+	if error != "":
+		$TrainingWindow/Content/Error.text = texts.tr_key("pre-none")
+		return
+	$TrainingWindow/Content/Error.text = ""
+	pre_active = true
+	pre_pick = -1
+	themes_active = false
+	mistakes_active = false
+	focus_active = false
+	_training_show()
+
+func _pre_command(command: Variant) -> void:
+	pre_pick = -1
+	_training_error(app.pre_theme_command(JSON.stringify(command)))
+	_training_show()
+
+# A discard answer is two cards: the first press marks a card, the second sends.
+func _pre_pick_card(card: int, hand: int) -> void:
+	if pre_pick == card:
+		pre_pick = -1
+	elif pre_pick < 0:
+		pre_pick = card
+	else:
+		_pre_command({"Answer": {"Discard": (1 << pre_pick) | (1 << card)}})
+		return
+	_training_show()
+
+func _pre_theme_text(wire: String) -> String:
+	for theme in PRE_THEMES:
+		if theme[2] == wire:
+			return texts.tr_key(theme[1])
+	return ""
+
+# One answer as the learner reads it.
+func _pre_answer(answer: Dictionary, pos: Dictionary) -> String:
+	var kind: String = answer.keys()[0]
+	var value = answer[kind]
+	match kind:
+		"Limit":
+			return texts.tr_key("pre-pass") if int(value) == 0 else str(int(value))
+		"Hand":
+			return texts.tr_key("pre-hand-yes" if value else "pre-hand-no")
+		"Discard":
+			return _focus_cards(int(value))
+		"Game":
+			return _game_name(value)
+		"Kontra":
+			var re: bool = pos["seat"] == pos["declarer"]
+			return texts.tr_key(("pre-re-" if re else "pre-kontra-") + ("yes" if value else "no"))
+	return ""
+
+func _pre_reason(reason: Dictionary, pos: Dictionary) -> Array[String]:
+	var kind: String = reason.keys()[0]
+	var d: Dictionary = reason[kind]
+	var lines: Array[String] = []
+	match kind:
+		"Limit":
+			lines.append(texts.tr_key("pre-reason-pass" if int(d["limit"]) == 0 else "pre-reason-limit", {"game": _game_name(d["game"]), "win": int(d["win_percent"]), "limit": int(d["limit"])}))
+		"Hand":
+			var hand_better: bool = int(d["hand_percent"]) >= int(d["pickup_percent"])
+			lines.append(texts.tr_key("pre-reason-hand" if hand_better else "pre-reason-pickup", {"hand": int(d["hand_percent"]), "pickup": int(d["pickup_percent"])}))
+		"Discard":
+			lines.append(texts.tr_key("pre-reason-discard", {"game": _game_name(d["game"])}))
+			if not d["reasons"].is_empty():
+				var r: Dictionary = d["reasons"][0]
+				var rk: String = r.keys()[0]
+				var data: Dictionary = r[rk]
+				match rk:
+					"Void":
+						lines.append(texts.tr_key("coach-discard-void", {"suit": _suit_name(SUITS[data["suit"]])}))
+					"SecuredPoints":
+						lines.append(texts.tr_key("coach-discard-points", {"points": int(data["points"])}))
+					"GuardedTen":
+						lines.append(texts.tr_key("coach-discard-guard", {"ten": _card(int(data["ten"])), "guard": _card(int(data["guard"]))}))
+					"LooseTen":
+						lines.append(texts.tr_key("coach-discard-loose-ten", {"ten": _card(int(data["ten"]))}))
+					"KeptTrumps":
+						lines.append(texts.tr_key("coach-discard-trumps", {"count": int(data["count"])}))
+					"NullHigher":
+						lines.append(texts.tr_key("coach-discard-null", {"card": _card(int(data["card"])), "lower": _card(int(data["lower"]))}))
+		"Game":
+			lines.append(texts.tr_key("pre-reason-game", {"game": _game_name(d["game"]), "win": int(d["win_percent"])}))
+			if d["other"] != null:
+				lines.append(texts.tr_key("pre-reason-game-other", {"game": _game_name(d["other"][0]), "win": int(d["other"][1])}))
+		"Kontra":
+			var call := texts.tr_key("pre-call-re" if d["declarer"] else "pre-call-kontra")
+			lines.append(texts.tr_key("pre-reason-kontra-say" if d["say"] else "pre-reason-kontra-no", {"call": call, "percent": int(d["declarer_percent"])}))
+	return lines
+
+func _pre_show() -> void:
+	var view: Dictionary = JSON.parse_string(app.pre_theme_view())
+	var pos: Dictionary = view["position"]
+	var feedback = view["feedback"]
+	var settled: bool = feedback != null
+	var theme: String = str(view["theme"])
+	var hand := int(pos["hand"])
+	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(hand))
+	var extra := $TrainingWindow/Content/FocusControls
+	for child in extra.get_children():
+		extra.remove_child(child)
+		child.queue_free()
+	if not settled:
+		if theme == "Discard":
+			for i in 32:
+				if hand & (1 << i):
+					var button := Button.new()
+					button.name = "Card%d" % i
+					button.text = ("[%s]" if pre_pick == i else "%s") % _card(i)
+					button.pressed.connect(_pre_pick_card.bind(i, hand))
+					extra.add_child(button)
+		else:
+			for option in view["options"]:
+				var button := Button.new()
+				var kind: String = option.keys()[0]
+				button.name = kind + str(option[kind] if not option[kind] is Dictionary else option[kind].get("Farbe", ""))
+				button.text = _pre_answer(option, pos)
+				var wire: Dictionary = option.duplicate()
+				if wire.has("Limit"):
+					wire["Limit"] = int(wire["Limit"])  # JSON numbers are floats in GDScript
+				button.pressed.connect(_pre_command.bind({"Answer": wire}))
+				extra.add_child(button)
+		var skip := Button.new()
+		skip.name = "Skip"
+		skip.text = texts.tr_key("quiz-skip")
+		skip.pressed.connect(_pre_command.bind("Skip"))
+		extra.add_child(skip)
+	else:
+		var next := Button.new()
+		next.name = "Next"
+		next.text = texts.tr_key("training-next")
+		next.pressed.connect(_pre_command.bind("Next"))
+		extra.add_child(next)
+	var lines: Array[String] = [texts.tr_key("pre-banner", {"theme": _pre_theme_text(theme), "number": int(view["number"]), "count": int(view["count"])})]
+	if view["own"]:
+		lines.append(texts.tr_key("pre-own"))
+	var seat := _seat_name(pos["seat"])
+	var tail: Array[String] = []
+	match theme:
+		"BidLimit":
+			tail.append(texts.tr_key("pre-line-seat", {"seat": seat}))
+			if int(pos["bid"]) > 0:
+				tail.append(texts.tr_key("pre-line-bid", {"bid": int(pos["bid"])}))
+		"HandOrSkat":
+			tail.append(texts.tr_key("pre-line-won", {"bid": int(pos["bid"])}))
+		"Discard":
+			tail.append(texts.tr_key("pre-line-won", {"bid": int(pos["bid"])}))
+			tail.append(texts.tr_key("pre-line-skat-taken"))
+		"Null":
+			tail.append(texts.tr_key("pre-line-seat", {"seat": seat}))
+			if pos["declarer"] != null:
+				tail.append(texts.tr_key("pre-line-won", {"bid": int(pos["bid"])}))
+		"Kontra":
+			var declarer := _seat_name(pos["declarer"])
+			var contract: Dictionary = pos["contract"]
+			var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
+			tail.append(texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}))
+			tail.append(texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}))
+			for trick in pos["tricks"]:
+				tail.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
+				tail.append(_card_list(trick["cards"]))
+			var played: Array = pos["current_trick"]["cards"].filter(func(card): return card != null)
+			tail.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
+	tail.append(texts.tr_key("training-hand") + ": " + _focus_cards(hand))
+	if not settled:
+		var question: String = {"BidLimit": "pre-question-bid-limit", "HandOrSkat": "pre-question-hand", "Discard": "pre-question-discard", "Null": "pre-question-null"}.get(theme, "")
+		if theme == "Kontra":
+			question = "pre-question-re" if pos["seat"] == pos["declarer"] else "pre-question-kontra"
+		lines.append(texts.tr_key(question))
+		if pre_pick >= 0:
+			lines.append(texts.tr_key("pre-picked", {"card": _card(pre_pick)}))
+	else:
+		lines.append(texts.tr_key("training-result"))
+		var better := _pre_answer(feedback["better"], pos)
+		if feedback["given"] == null:
+			lines.append(texts.tr_key("pre-skipped", {"better": better}))
+		else:
+			var given := _pre_answer(feedback["given"], pos)
+			lines.append(texts.tr_key("pre-correct" if feedback["correct"] else ("pre-close" if feedback["close"] else "pre-other"), {"given": given, "better": better}))
+		if not feedback["deciding"].is_empty():
+			lines.append(texts.tr_key("theme-deciding", {"cards": _card_list(feedback["deciding"])}))
+		lines.append_array(_pre_reason(feedback["reason"], pos))
+		if feedback["played"] != null:
+			lines.append(texts.tr_key("pre-played", {"answer": _pre_answer(feedback["played"], pos)}))
+	lines.append_array(tail)
+	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
 
 # "Meine Fehler" (#743): positions of the learner's own weaker card plays,
 # replayed from the exact stored permitted view.
@@ -726,6 +994,7 @@ func _mistakes_start() -> void:
 	if _training_error(app.start_mistakes()):
 		return
 	mistakes_active = true
+	pre_active = false
 	focus_active = false
 	_training_show()
 
@@ -801,6 +1070,7 @@ func _mistakes_show() -> void:
 func _focus_start(family: String) -> void:
 	mistakes_active = false
 	themes_active = false
+	pre_active = false
 	if not _training_error(app.start_focus(JSON.stringify(family))):
 		focus_active = true
 		_training_show()
