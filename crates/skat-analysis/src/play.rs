@@ -36,7 +36,7 @@
 //! Otherwise the visible trade-off is that another legal card is retained;
 //! this does not assert that keeping it wins a later trick.
 
-use skat_core::{Action, Card, CardSet, GameType, Phase, PlayerView, Rank, Seat};
+use skat_core::{Action, Card, CardSet, CompletedTrick, GameType, Phase, PlayerView, Rank, Seat};
 
 use crate::TrickState;
 use crate::knowledge::{Knowledge, TrumpfSets};
@@ -68,6 +68,80 @@ pub enum PlayPlan {
     KeepCard,
 }
 
+/// The threshold the own party is counting towards (from the fourth trick on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum CountGoal {
+    /// The game is still open: 61 Augen for the declarer, 60 for the defenders.
+    Win,
+    /// The game is decided in favour of the own party; Schneider is the
+    /// next threshold (90 Augen).
+    Schneider,
+    /// The own party cannot reach the win any more; 31 Augen keep it out of
+    /// Schneider.
+    SaveSchneider,
+    /// Out of reach of Schneider (31 Augen or more) and not winning.
+    SchneiderFree,
+    /// Everything countable is reached (90 Augen or more).
+    Done,
+}
+
+/// What the recommended card does to the count, from the cards on the table
+/// and the card alone; never a claim about later tricks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum CountEffect {
+    /// Last to play, the own party takes the trick and the count reaches the
+    /// goal with it: `after` Augen.
+    Secures {
+        /// Augen of the own party after the trick.
+        after: u8,
+    },
+    /// Last to play, the own party takes the trick: `after` Augen, the goal
+    /// is not reached yet (or none is left).
+    Gains {
+        /// Augen of the own party after the trick.
+        after: u8,
+    },
+    /// Last to play and the card cannot take the trick from the opponents.
+    Gives,
+    /// Somebody plays after the card (or it leads): taking the trick gives at
+    /// least `if_won`; losing it leaves the count as it is.
+    Open {
+        /// Augen of the own party if the own party takes the trick, counting
+        /// only the cards already on the table and the card itself.
+        if_won: u8,
+    },
+}
+
+/// The count at a card-play decision from the fourth trick on, from the
+/// permitted view only (the Skat counts for the declarer who knows it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct CountFacts {
+    /// The viewing seat plays the declarer.
+    pub declarer: bool,
+    /// Augen won so far by the own party in completed tricks (plus the known
+    /// Skat for the declarer).
+    pub own: u8,
+    /// Augen of the cards neither in the own hand, nor played, nor in the
+    /// own known Skat (the cards of the other seats, an unknown Skat included).
+    pub out: u8,
+    /// The threshold that matters now.
+    pub goal: CountGoal,
+    /// The goal's Augen (61/60, 90 or 31); 0 for [`CountGoal::SchneiderFree`]
+    /// and [`CountGoal::Done`].
+    pub target: u8,
+    /// Augen still missing for `target`.
+    pub need: u8,
+    /// Asse and Zehnen still out (up to the cited three, Ass before Zehn).
+    pub high_out: CardSet,
+    /// Cards of the trick in progress and the recommended card.
+    pub trick: CardSet,
+    /// What the card does to the count.
+    pub effect: CountEffect,
+}
+
 /// The cards of the permitted view that support a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -96,6 +170,8 @@ pub struct PlayFacts {
     /// Ass and Zehn of another suit with a legal lead, both unseen, while the
     /// declarer plays directly behind ([`PlayPlan::LeadThrough`] only).
     pub fork: Option<[Card; 2]>,
+    /// The count from the fourth trick on (#769); `None` before.
+    pub count: Option<CountFacts>,
 }
 
 /// `true` at a declarer's own first lead of a Farbspiel with a real choice
@@ -181,6 +257,7 @@ pub fn facts(view: &PlayerView, card: Card) -> Option<PlayFacts> {
         kept_card: None,
         top_unseen: None,
         fork: None,
+        count: count_facts(view, card, game, declarer, partner, &state),
     };
     let mut plan = |p: PlayPlan, sure: bool, table: Option<Card>| {
         facts.plan = Some(p);
@@ -285,4 +362,101 @@ pub fn facts(view: &PlayerView, card: Card) -> Option<PlayFacts> {
             .max_by_key(|c| c.augen());
     }
     Some(facts)
+}
+
+/// Completed tricks before the count is shown: from the fourth trick on.
+const COUNT_FROM_TRICK: usize = 3;
+/// At most this many outstanding Asse and Zehnen are cited.
+const HIGH_OUT_CITED: usize = 3;
+
+/// The count line of `card`, from the fourth trick on.
+fn count_facts(
+    view: &PlayerView,
+    card: Card,
+    game: GameType,
+    declarer: Seat,
+    partner: Option<Seat>,
+    state: &TrickState,
+) -> Option<CountFacts> {
+    if view.tricks.len() < COUNT_FROM_TRICK {
+        return None;
+    }
+    let is_declarer = view.seat == declarer;
+    let mine = |seat: Seat| seat == view.seat || Some(seat) == partner;
+    let skat = if is_declarer {
+        view.own_skat.unwrap_or(CardSet::EMPTY)
+    } else {
+        CardSet::EMPTY
+    };
+    let own: u8 = view
+        .tricks
+        .iter()
+        .filter(|t| mine(t.winner))
+        .map(CompletedTrick::augen)
+        .sum::<u8>()
+        + skat.augen();
+    let played: CardSet = view
+        .tricks
+        .iter()
+        .flat_map(|t| t.cards)
+        .chain(view.current_trick.cards.iter().flatten().copied())
+        .collect();
+    let outside = CardSet::ALL - view.hand - played - skat;
+    let out = outside.augen();
+    let (win, schneider) = if is_declarer { (61, 90) } else { (60, 90) };
+    let reach = |t: u8| own < t && own + out >= t;
+    let (goal, target) = if own >= schneider {
+        (CountGoal::Done, 0)
+    } else if reach(win) {
+        (CountGoal::Win, win)
+    } else if own >= win {
+        if reach(schneider) {
+            (CountGoal::Schneider, schneider)
+        } else {
+            (CountGoal::Done, 0)
+        }
+    } else if reach(31) {
+        (CountGoal::SaveSchneider, 31)
+    } else {
+        (CountGoal::SchneiderFree, 0)
+    };
+    let mut high: Vec<Card> = outside
+        .iter()
+        .filter(|c| matches!(c.rank(), Rank::Ass | Rank::Zehn))
+        .collect();
+    high.sort_by_key(|c| (std::cmp::Reverse(c.augen()), c.index()));
+    let high_out: CardSet = high.into_iter().take(HIGH_OUT_CITED).collect();
+    let on_table: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+    let trick: CardSet = on_table.iter().copied().chain([card]).collect();
+    let trick_augen: u8 = on_table.iter().map(|c| c.augen()).sum::<u8>() + card.augen();
+    let last = on_table.len() == 2;
+    let effect = if last {
+        let takes = state.beaten_by(game, card);
+        let wins = takes || state.best_seat.is_some_and(|s| Some(s) == partner);
+        if wins {
+            let after = own + trick_augen;
+            if target > 0 && own < target && after >= target {
+                CountEffect::Secures { after }
+            } else {
+                CountEffect::Gains { after }
+            }
+        } else {
+            CountEffect::Gives
+        }
+    } else {
+        CountEffect::Open {
+            if_won: own + trick_augen,
+        }
+    };
+    Some(CountFacts {
+        declarer: is_declarer,
+        own,
+        out,
+        goal,
+        target,
+        need: target.saturating_sub(own),
+        high_out,
+        trick,
+        effect,
+    })
 }

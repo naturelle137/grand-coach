@@ -42,8 +42,8 @@ fn seeded_legal_positions_witness_each_tactical_detector() {
             "HA",
             "DK",
             Reason::CountPoints {
-                target: 61,
-                needed: 25,
+                target: 60,
+                needed: 24,
             },
         ),
         (8, 7, Seat::Hinterhand, "HJ", "DK", Reason::SaveTrump),
