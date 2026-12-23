@@ -178,6 +178,7 @@ impl CoachJob {
                 budget: self.budget,
                 seed: self.seed,
                 card_debrief: None,
+                kontra_debrief: None,
                 null_advice: None,
                 null_decision: false,
                 pre_play: Some(crate::pre_play::compare(
@@ -208,6 +209,7 @@ impl CoachJob {
             budget: self.budget,
             seed: self.seed,
             card_debrief: None,
+            kontra_debrief: None,
             null_advice: None,
             null_decision: self
                 .view
@@ -249,6 +251,9 @@ impl CoachJob {
             .ok();
             card_debrief(explanation, action, paired.as_ref())
         });
+        let kontra_debrief = self.played.and_then(|action| {
+            skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
+        });
         let null_advice = explanation.as_ref().and_then(|e| {
             let mut advice = skat_coach::null_advice(&self.view, e)?;
             if !self.review
@@ -288,6 +293,7 @@ impl CoachJob {
             budget: self.budget,
             seed: self.seed,
             card_debrief: card_result,
+            kontra_debrief,
             null_advice,
             null_decision: self
                 .view
@@ -358,6 +364,7 @@ pub struct CoachResult {
     budget: Budget,
     seed: u64,
     card_debrief: Option<CardDebrief>,
+    kontra_debrief: Option<skat_coach::kontra::KontraDebrief>,
     null_advice: Option<skat_coach::NullAdvice>,
     null_decision: bool,
     /// The comparison of a pre-play decision (#760); only a pre-play job
@@ -413,6 +420,7 @@ impl CoachResult {
             budget: job.budget,
             seed: job.seed,
             card_debrief: None,
+            kontra_debrief: None,
             null_advice: None,
             null_decision: job
                 .view
@@ -471,6 +479,28 @@ pub enum LeadState {
 impl LeadState {
     fn is_none(&self) -> bool {
         *self == LeadState::None
+    }
+}
+
+/// The requested Kontra or Re advice (#754).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum KontraState {
+    /// Not requested for this decision.
+    #[default]
+    None,
+    /// Requested, still being computed.
+    Computing,
+    /// The coach's answer, from the shared analysis.
+    Ready(Box<skat_coach::kontra::KontraAdvice>),
+    /// The analysis cannot rank the two calls: no advice is invented.
+    Undecided,
+    /// The analysis was cancelled or failed; ask again.
+    Unavailable(Unavailable),
+}
+
+impl KontraState {
+    fn is_none(&self) -> bool {
+        *self == KontraState::None
     }
 }
 
@@ -543,6 +573,15 @@ pub enum Debriefing {
     Ready(Vec<DebriefingMoment>),
 }
 
+/// A Kontra or Re decision of the finished game whose value gap is clear.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KontraReview {
+    /// Original decision snapshot.
+    pub context: DecisionContext,
+    /// The better choice and why.
+    pub result: skat_coach::kontra::KontraDebrief,
+}
+
 /// The coach's part of the table view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CardReview {
@@ -583,6 +622,16 @@ pub struct CoachView {
     /// The requested opening-lead recommendation.
     #[serde(default, skip_serializing_if = "LeadState::is_none")]
     pub lead: LeadState,
+    /// An own Kontra or Re decision: the advice can be requested
+    /// ([`crate::Command::RequestKontraAdvice`], #754).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kontra_available: bool,
+    /// The requested Kontra or Re advice.
+    #[serde(default, skip_serializing_if = "KontraState::is_none")]
+    pub kontra: KontraState,
+    /// Post-game Kontra and Re decisions with a clear gap (#754).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kontra_reviews: Vec<KontraReview>,
     /// The stage the next [`crate::Command::RequestAdvice`] reveals; `None`
     /// if everything is shown or there is no decision.
     pub next_stage: Option<Stage>,
@@ -618,6 +667,9 @@ impl CoachView {
             lead_available: false,
             opening_lead: false,
             lead: LeadState::None,
+            kontra_available: false,
+            kontra: KontraState::None,
+            kontra_reviews: Vec::new(),
             skippable: false,
             next_stage: None,
             analysing: false,
@@ -649,6 +701,7 @@ pub(crate) struct Reviewed {
     pub(crate) review: MoveReview,
     pub(crate) context: Box<DecisionContext>,
     pub(crate) card_debrief: Option<CardDebrief>,
+    pub(crate) kontra_debrief: Option<skat_coach::kontra::KontraDebrief>,
     /// Full paired discard comparison, including good choices.
     pub(crate) discard_advice: Option<skat_coach::DiscardAdvice>,
     /// The permitted view of a card decision, kept only for the own-mistake
@@ -680,6 +733,8 @@ pub(crate) struct CoachState {
     pub(crate) requested: Option<(DecisionKey, Stage)>,
     /// The decision at which the human asked for the opening-lead card (#720).
     pub(crate) lead_requested: Option<DecisionKey>,
+    /// The decision at which the human asked for Kontra or Re advice (#754).
+    pub(crate) kontra_requested: Option<DecisionKey>,
     /// The decision whose advice the human put away.
     pub(crate) skipped: Option<DecisionKey>,
     /// An action held back.
@@ -714,6 +769,7 @@ impl CoachState {
             preview: None,
             requested: None,
             lead_requested: None,
+            kontra_requested: None,
             skipped: None,
             pending: None,
             acknowledged: Vec::new(),
@@ -743,6 +799,7 @@ impl CoachState {
         self.preview = None;
         self.requested = None;
         self.lead_requested = None;
+        self.kontra_requested = None;
         self.skipped = None;
         self.pending = None;
         self.acknowledged.clear();
@@ -773,6 +830,7 @@ impl CoachState {
             || self.pending.is_some()
             || self.requested.is_some_and(|(k, _)| k == key)
             || self.lead_requested == Some(key)
+            || self.kontra_requested == Some(key)
             || match self.settings.level {
                 CoachLevel::Off | CoachLevel::OnRequest => false,
                 CoachLevel::Important | CoachLevel::EveryMove => self.skipped != Some(key),
@@ -895,7 +953,14 @@ impl CoachState {
         }
         match self.result(key).map(|r| r.outcome.clone()) {
             Some(Ok(e)) => {
-                if let Some((note, lesson)) = self.store_review(key, &e, context, None, None) {
+                if let Some((note, lesson)) = self.store_review(
+                    key,
+                    &e,
+                    context,
+                    None,
+                    skat_coach::kontra::debrief(view, &e, action),
+                    None,
+                ) {
                     last.note = Some(note);
                     last.lesson = lesson;
                 }
@@ -921,6 +986,7 @@ impl CoachState {
         e: &Explanation,
         context: Box<DecisionContext>,
         card_debrief: Option<CardDebrief>,
+        kontra_debrief: Option<skat_coach::kontra::KontraDebrief>,
         view: Option<Box<PlayerView>>,
     ) -> Option<(Note, Option<LessonContent>)> {
         let r = review(e, context.action)?;
@@ -931,6 +997,7 @@ impl CoachState {
             review: r,
             context,
             card_debrief,
+            kontra_debrief,
             discard_advice: e.discard_advice.clone(),
             view,
         });
@@ -1047,8 +1114,15 @@ impl CoachState {
             }
             Ok(e) => {
                 let q = self.queue.remove(i);
-                self.store_review(q.key, e, q.context, result.card_debrief, Some(q.view))
-                    .unwrap_or((Note::Uncertain, None))
+                self.store_review(
+                    q.key,
+                    e,
+                    q.context,
+                    result.card_debrief,
+                    result.kontra_debrief.clone(),
+                    Some(q.view),
+                )
+                .unwrap_or((Note::Uncertain, None))
             }
         };
         if let Some((k, last)) = &mut self.last_move
@@ -1327,6 +1401,29 @@ impl CoachState {
             lead_available: false,
             opening_lead: false,
             lead: LeadState::None,
+            kontra_available: false,
+            kontra: KontraState::None,
+            kontra_reviews: if on && game_over {
+                let mut reviews: Vec<_> = self
+                    .reviews
+                    .iter()
+                    .filter_map(|r| {
+                        r.kontra_debrief.clone().map(|result| {
+                            (
+                                r.key.actions,
+                                KontraReview {
+                                    context: (*r.context).clone(),
+                                    result,
+                                },
+                            )
+                        })
+                    })
+                    .collect();
+                reviews.sort_by_key(|(index, _)| *index);
+                reviews.into_iter().map(|(_, review)| review).collect()
+            } else {
+                Vec::new()
+            },
             last_move: self
                 .last_move
                 .as_ref()
@@ -1418,7 +1515,31 @@ impl CoachState {
                 },
             };
         }
-        view.skippable = on && (view.advice != Advice::None || view.lead != LeadState::None);
+        view.kontra_available = on && skat_coach::kontra::is_requestable(player);
+        if view.kontra_available && self.kontra_requested == Some(key) {
+            let outcome = result.or_else(|| {
+                self.preview
+                    .as_ref()
+                    .filter(|r| r.key == key && r.budget == self.budget)
+            });
+            view.kontra = match outcome.map(|r| &r.outcome) {
+                None => KontraState::Computing,
+                Some(Err(reason)) => KontraState::Unavailable(*reason),
+                Some(Ok(e)) => match skat_coach::kontra::advise(player, e) {
+                    Some(advice) => KontraState::Ready(Box::new(advice)),
+                    None if e.status == skat_coach::Status::Complete
+                        || e.status == skat_coach::Status::BudgetExhausted =>
+                    {
+                        KontraState::Undecided
+                    }
+                    None => KontraState::Computing,
+                },
+            };
+        }
+        view.skippable = on
+            && (view.advice != Advice::None
+                || view.lead != LeadState::None
+                || view.kontra != KontraState::None);
         view.next_stage = self.next_stage(key).filter(|_| on);
         view.pending = self.pending.clone();
         view

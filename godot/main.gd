@@ -206,6 +206,7 @@ func _ready() -> void:
 	%CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
 	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
+	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
 	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages]]:
 		var label: Label = pair[0]
@@ -3323,9 +3324,14 @@ func _show_coach_text(view: Dictionary) -> void:
 	var lead = coach.get("lead", "None")
 	help.get_node("Lead").visible = coach.get("lead_available", false) and str(lead) == "None"
 	help.get_node("Lead").text = texts.tr_key("button-coach-lead")
-	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible
+	var kontra = coach.get("kontra", "None")
+	help.get_node("Kontra").visible = coach.get("kontra_available", false) and str(kontra) == "None"
+	help.get_node("Kontra").text = texts.tr_key("button-coach-re" if view.get("legal_actions", []).has("Re") else "button-coach-kontra")
+	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible \
+		or help.get_node("Kontra").visible
 	var lines := _advice_lines(view, coach["advice"])
 	lines.append_array(_lead_lines(view, lead))
+	lines.append_array(_kontra_lines(kontra))
 	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
 	%CoachAdvice.visible = not lines.is_empty()
 	var bidding := _bidding_advice_lines(view)
@@ -3340,15 +3346,17 @@ func _show_coach_text(view: Dictionary) -> void:
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
 			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
+	var kontra_reviews: Array = coach.get("kontra_reviews", [])
 	var post_game = coach.get("post_game")
 	if post_game == null:
 		post_game_dismissed = false
 	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
-	if shown_post_game is Dictionary and not shown_post_game["items"].is_empty():
+	if (shown_post_game is Dictionary and not shown_post_game["items"].is_empty()) or not kontra_reviews.is_empty():
 		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
 	note_lines.append_array(_post_game_lines(shown_post_game))
+	note_lines.append_array(_kontra_review_lines(kontra_reviews))
 	_post_game_links(shown_post_game)
 	%PostGameDismiss.visible = shown_post_game is Dictionary
 	%PostGameDismiss.text = texts.tr_key("coach-post-game-dismiss")
@@ -3618,6 +3626,73 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-play-unranked"))
 	if r["known"]:
 		lines.append(texts.tr_key("coach-lead-known"))
+	return lines
+
+# Requested Kontra and Re advice (#754): the call, the own cards that decide it,
+# one reason and how firm it is. Only wording happens here.
+func _kontra_call_name(call: Variant) -> String:
+	return texts.tr_key("kontra-level-kontra" if str(call) == "Kontra" else "button-re")
+
+const KONTRA_READING := {
+	"DeclarerLoses": "coach-kontra-reading-loses", "Even": "coach-kontra-reading-even",
+	"DeclarerWins": "coach-kontra-reading-wins"}
+const KONTRA_READING_OWN := {
+	"DeclarerLoses": "coach-kontra-reading-own-loses", "Even": "coach-kontra-reading-own-even",
+	"DeclarerWins": "coach-kontra-reading-own-wins"}
+
+func _kontra_reading(declarer: bool, reason: String, percent: int) -> String:
+	return texts.tr_key((KONTRA_READING_OWN if declarer else KONTRA_READING)[reason], {"percent": percent})
+
+func _kontra_lines(kontra: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if kontra is String:
+		if kontra == "Computing":
+			lines.append(texts.tr_key("coach-status-computing"))
+		elif kontra == "Undecided":
+			lines.append(texts.tr_key("coach-kontra-undecided"))
+		return lines
+	var state: String = kontra.keys()[0]
+	if state == "Unavailable":
+		lines.append(texts.tr_key("coach-unavailable-" + str(kontra[state]).to_lower()))
+		return lines
+	var a: Dictionary = kontra["Ready"]
+	var call := _kontra_call_name(a["call"])
+	var re: bool = str(a["call"]) == "Re"
+	lines.append(texts.tr_key(("coach-re-title-" if re else "coach-kontra-title-") + ("say" if a["say"] else "no")))
+	var cards: Dictionary = a["cards"]
+	if not cards["trumpf"].is_empty():
+		lines.append(texts.tr_key("coach-kontra-cards-trumpf", {"cards": _card_list(cards["trumpf"])}))
+	if not cards["heavy"].is_empty():
+		lines.append(texts.tr_key("coach-kontra-cards-heavy", {"cards": _card_list(cards["heavy"])}))
+	if not cards["null"].is_empty():
+		lines.append(texts.tr_key("coach-kontra-cards-null-risk" if a["declarer"] else "coach-kontra-cards-null-low",
+			{"cards": _card_list(cards["null"])}))
+	if not cards["strongest"].is_empty():
+		var null_game: bool = str(a["game"]) == "Null"
+		lines.append(texts.tr_key("coach-kontra-cards-null-safe" if null_game else "coach-kontra-cards-strongest",
+			{"cards": _card_list(cards["strongest"])}))
+	lines.append(_kontra_reading(a["declarer"], str(a["reason"]), int(a["declarer_percent"])))
+	lines.append(texts.tr_key("coach-kontra-figures", {"with": int(a["points_with"]),
+		"without": int(a["points_without"]), "call": call}))
+	match str(a["confidence"]):
+		"Clear":
+			lines.append(texts.tr_key("coach-kontra-clear"))
+		"Uncertain":
+			lines.append(texts.tr_key("coach-kontra-uncertain", {"call": call}))
+		"Provisional":
+			lines.append(texts.tr_key("coach-kontra-provisional"))
+	if a["known"]:
+		lines.append(texts.tr_key("coach-lead-known"))
+	return lines
+
+# A Kontra or Re decision of the finished game with a clear value gap.
+func _kontra_review_lines(reviews: Array) -> Array[String]:
+	var lines: Array[String] = []
+	for entry in reviews.slice(0, 3):
+		var r: Dictionary = entry["result"]
+		var reading := _kontra_reading(r["declarer"], str(r["reason"]), int(r["declarer_percent"]))
+		lines.append(texts.tr_key("coach-kontra-review-" + ("say" if r["better_say"] else "no"),
+			{"call": _kontra_call_name(r["call"]), "reading": reading}))
 	return lines
 
 func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
