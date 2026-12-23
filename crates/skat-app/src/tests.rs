@@ -43,6 +43,9 @@ fn hidden_cards(session: &Session) -> CardSet {
 
 #[test]
 fn human_view_never_shows_hidden_cards() {
+    // Whole series with opponents that decide by the rules of thumb: the test
+    // is about what the human sees, not about the hand evaluation (#777).
+    crate::session::RULES_PREPLAY.set(true);
     let mut checked = 0;
     for seed in 0..30 {
         let mut session = Session::new(SessionConfig {
@@ -704,6 +707,7 @@ mod open_display {
     /// Hand, Drücken, Ouvert, finished and thrown-in games.
     #[test]
     fn open_display_changes_only_the_display() {
+        crate::session::RULES_PREPLAY.set(true);
         let mut seen = Seen::default();
         for seed in 0..6 {
             lockstep(

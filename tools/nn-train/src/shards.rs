@@ -74,6 +74,13 @@ fn teacher_table() -> String {
     Table::Teacher.name().to_string()
 }
 
+/// The profile as recorded in a manifest. A teacher without a hand
+/// evaluation (`plan: None`, #777) is written as before the field existed, so
+/// datasets of earlier runs can still be resumed.
+fn profile_detail(profile: &skat_ai::Profile) -> String {
+    format!("{profile:?}").replace("plan: None, ", "")
+}
+
 impl Manifest {
     /// The manifest of a run.
     pub fn new(
@@ -90,7 +97,7 @@ impl Manifest {
             encoder_version: ENCODER_VERSION,
             engine_commit: engine_commit.to_string(),
             profile: teacher.name.to_string(),
-            profile_detail: format!("{:?}", teacher.profile),
+            profile_detail: profile_detail(&teacher.profile),
             seed,
             seed_scheme: match table {
                 Table::Teacher => {
@@ -652,7 +659,7 @@ pub fn generate(
     let start = Instant::now();
     let table = manifest.table().map_err(io::Error::other)?;
     if manifest.profile != teacher.name
-        || manifest.profile_detail != format!("{:?}", teacher.profile)
+        || manifest.profile_detail != profile_detail(&teacher.profile)
     {
         return Err(io::Error::other("manifest and teacher profile differ"));
     }

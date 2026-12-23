@@ -23,6 +23,7 @@ use skat_analysis::{
 use skat_core::{Action, CardSet, KontraLevel, Phase, PlayerView};
 
 use crate::BaselineOpponent;
+use crate::preplan;
 use crate::rookie::{self, Mistakes};
 
 /// Strength level of an opponent, from weakest to strongest. Goldfish and
@@ -54,16 +55,21 @@ impl Level {
                 mistakes: Profile::ROOKIE_MISTAKES,
                 ..Profile::RULES
             },
-            Level::Easy => Profile::RULES,
+            Level::Easy => Profile {
+                plan: Some(Profile::PLAN_EASY),
+                ..Profile::RULES
+            },
             Level::Medium => Profile {
                 budget: Some(Budget {
                     samples: 6,
                     nodes_per_task: Budget::INTERACTIVE.nodes_per_task,
                 }),
+                plan: Some(Profile::PLAN_MEDIUM),
                 ..Profile::RULES
             },
             Level::Strong => Profile {
                 budget: Some(Budget::INTERACTIVE),
+                plan: Some(Profile::PLAN_STRONG),
                 ..Profile::RULES
             },
         }
@@ -93,6 +99,11 @@ pub struct Profile {
     /// The double-dummy analysis is pessimistic for the declarer and says
     /// Kontra almost always (`docs/ai.md`).
     pub search_kontra: bool,
+    /// Budget of the shared hand evaluation (`skat-analysis::hand_plan`,
+    /// `declaration_plan`) that decides the declarer's Hand or pickup and
+    /// announcement (#777); `None` leaves them to the rules of thumb (or to
+    /// [`Profile::search_declaring`]). Bidding is not affected.
+    pub plan: Option<Budget>,
     /// Probability that a card of a completed trick other than the last
     /// one is forgotten in an analysed card-play decision (it is then
     /// believed to be still out, `skat_analysis::analyze_forgetful`).
@@ -103,6 +114,14 @@ pub struct Profile {
 }
 
 impl Profile {
+    /// This profile with Hand, pickup and announcement left to the rules of
+    /// thumb (no [`Profile::plan`]): the level as it was before #777. Training
+    /// and assessment tools use it so existing teacher data and baselines stay
+    /// reproducible.
+    pub const fn without_plan(self) -> Profile {
+        Profile { plan: None, ..self }
+    }
+
     /// Plain rules of thumb (level Easy).
     pub const RULES: Profile = Profile {
         budget: None,
@@ -110,9 +129,23 @@ impl Profile {
         search_bidding: false,
         search_declaring: false,
         search_kontra: false,
+        plan: None,
         forget: 0.0,
         mistakes: Mistakes::NONE,
     };
+
+    /// Hand-evaluation budgets of the Classic levels (#777).
+    pub const PLAN_EASY: Budget = Budget {
+        samples: 4,
+        nodes_per_task: Budget::INTERACTIVE.nodes_per_task,
+    };
+    /// See [`Profile::PLAN_EASY`].
+    pub const PLAN_MEDIUM: Budget = Budget {
+        samples: 6,
+        nodes_per_task: Budget::INTERACTIVE.nodes_per_task,
+    };
+    /// See [`Profile::PLAN_EASY`].
+    pub const PLAN_STRONG: Budget = Budget::INTERACTIVE;
 
     /// Mistakes of level Rookie.
     pub const ROOKIE_MISTAKES: Mistakes = Mistakes {
@@ -157,6 +190,15 @@ pub struct Decision {
 }
 
 impl Opponent {
+    /// An opponent of `level` with `seed` that decides Hand, pickup and
+    /// announcement by the rules of thumb ([`Profile::without_plan`]).
+    pub const fn rules_declaring(level: Level, seed: u64) -> Opponent {
+        Opponent {
+            profile: level.profile().without_plan(),
+            seed,
+        }
+    }
+
     /// An opponent of `level` with `seed`.
     pub const fn new(level: Level, seed: u64) -> Opponent {
         Opponent {
@@ -209,6 +251,17 @@ impl Opponent {
         screening: Option<TwoStage>,
     ) -> Option<(Decision, Option<Analysis>, Option<StageReport>)> {
         let mut rules = BaselineOpponent.decide(view)?;
+        let mut planned = None;
+        if let Some(budget) = self.profile.plan.filter(|_| preplan::applies(view)) {
+            let seed = mix(decision_seed(self.seed, view), 5);
+            planned = Some(match preplan::decide(view, rules, budget, seed, cancel) {
+                Ok((action, status)) => {
+                    rules = action;
+                    (Some(status), false)
+                }
+                Err(_) => (None, true),
+            });
+        }
         if !self.profile.mistakes.is_none() {
             let game_seed = mix(mix(self.seed, u64::from(view.hand.bits())), 7);
             let seed = mix(decision_seed(self.seed, view), 3);
@@ -220,6 +273,14 @@ impl Opponent {
                 action: rules,
                 status: None,
                 fallback: false,
+            };
+            return Some((decision, None, None));
+        }
+        if let Some((status, fallback)) = planned {
+            let decision = Decision {
+                action: rules,
+                status,
+                fallback,
             };
             return Some((decision, None, None));
         }
