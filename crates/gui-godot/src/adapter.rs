@@ -15,13 +15,13 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use skat_app::{
-    AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CoachResult,
-    Command, ComparisonRow, FocusAnswer, FocusCommand, GameRecording, LearningFileError,
-    LearningHistory, MistakeSession, OpponentMove, PlayerId, PracticeComparison, PriorExposure,
-    REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd,
-    RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult,
-    RetrievalEvent, Session, SessionConfig, TrainingCommand, TrainingFixture, TrainingSession,
-    TrainingTopic, ValidationEvidence, ValidationResponse,
+    AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CardTheme,
+    CoachResult, Command, ComparisonRow, FocusAnswer, FocusCommand, GameRecording,
+    LearningFileError, LearningHistory, MistakeSession, OpponentMove, PlayerId, PracticeComparison,
+    PriorExposure, REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT,
+    RecordingEnd, RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective,
+    ReplayReviewResult, RetrievalEvent, Session, SessionConfig, ThemeSession, TrainingCommand,
+    TrainingFixture, TrainingSession, TrainingTopic, ValidationEvidence, ValidationResponse,
     practice_catalogue::{Observation, PracticeFamily, ValidationSet},
 };
 
@@ -44,6 +44,8 @@ pub enum AdapterError {
     Training(skat_app::TrainingError),
     /// The own-mistake drill refused the command; it is unchanged.
     Mistake(skat_app::MistakeError),
+    /// The card-play theme drill refused the command; it is unchanged.
+    Theme(skat_app::ThemeError),
     /// The catalogue or its learning history refused the operation.
     Learning(skat_app::LearningError),
     /// The learning history could not be saved.
@@ -160,6 +162,7 @@ pub struct Adapter {
     replay_budget: Budget,
     training: Option<Training>,
     mistakes: Option<MistakeSession>,
+    themes: Option<ThemeSession>,
 }
 
 /// A focused counting training outside the game (D-71) and the learning
@@ -398,6 +401,7 @@ impl Adapter {
             replay_budget: Budget::INTERACTIVE,
             training: None,
             mistakes: None,
+            themes: None,
         })
     }
 
@@ -733,6 +737,7 @@ impl Adapter {
     pub fn stop_training(&mut self) {
         self.training = None;
         self.mistakes = None;
+        self.themes = None;
     }
 
     /// How many own weak card moments the history holds to drill (#743).
@@ -773,6 +778,52 @@ impl Adapter {
         self.mistakes
             .as_ref()
             .map(|s| serde_json::to_string(&s.view()).expect("plain data serialises"))
+    }
+
+    /// Starts the card-play theme drill `theme` (a theme id such as
+    /// `draw-trumpf`) and records its first presentation before display.
+    pub fn start_theme(&mut self, theme: &str) -> Result<(), AdapterError> {
+        let theme = CardTheme::ALL
+            .into_iter()
+            .find(|t| t.id() == theme)
+            .ok_or_else(|| AdapterError::Invalid(format!("unknown theme {theme}")))?;
+        let seed = ThemeSession::next_seed(&self.learning.history, theme);
+        let session = ThemeSession::start(&mut self.learning.history, theme, seed)
+            .map_err(AdapterError::Theme)?;
+        self.save_focus()?;
+        self.training = None;
+        self.mistakes = None;
+        self.themes = Some(session);
+        Ok(())
+    }
+
+    /// Executes one theme drill command; the stored response is saved before
+    /// it is shown.
+    pub fn theme_command_json(&mut self, json: &str) -> Result<(), AdapterError> {
+        let wire: MistakeWireCommand =
+            serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let session = self.themes.as_mut().ok_or(AdapterError::NoTraining)?;
+        let history = &mut self.learning.history;
+        match wire {
+            MistakeWireCommand::Answer(card) => session.answer(history, card),
+            MistakeWireCommand::Skip => session.skip(history),
+            MistakeWireCommand::Next => session.next(history),
+        }
+        .map_err(AdapterError::Theme)?;
+        self.save_focus()
+    }
+
+    /// The theme drill's `ThemeView` as JSON; the better card is inside only
+    /// once the position is settled.
+    pub fn theme_view_json(&self) -> Option<String> {
+        self.themes
+            .as_ref()
+            .map(|s| serde_json::to_string(&s.view()).expect("plain data serialises"))
+    }
+
+    /// Per theme the recent answers that matched the coach's card, as JSON.
+    pub fn theme_recent_json(&self) -> String {
+        serde_json::to_string(&self.learning.history.theme_recent()).expect("plain data serialises")
     }
 
     /// Keeps the weak card moments the finished debrief reviews found

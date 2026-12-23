@@ -188,9 +188,11 @@ pub use guided::{
 };
 
 pub use training::{
-    FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask, FocusView, FreshEntry,
-    FreshSource, MAX_STORED_MISTAKES, MistakeAction, MistakeEntry, MistakeError, MistakeFeedback,
-    MistakeSession, MistakeView, ObservationCounts, ObservationEntry, ObservationResponse,
-    ObservationView, PriorExposure, StoredMistake, ValidationCounts, ValidationEvidence,
-    ValidationResponse, ValidationSummary, focus_expected,
+    CardTheme, DRILL_POSITIONS, FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask,
+    FocusView, FreshEntry, FreshSource, MAX_STORED_MISTAKES, MistakeAction, MistakeEntry,
+    MistakeError, MistakeFeedback, MistakeSession, MistakeView, ObservationCounts,
+    ObservationEntry, ObservationResponse, ObservationView, PriorExposure, StoredMistake,
+    TableEntry, ThemeError, ThemeFeedback, ThemeRecent, ThemeSession, ThemeView, ValidationCounts,
+    ValidationEvidence, ValidationResponse, ValidationSummary, focus_expected, scan_deal,
+    theme_table,
 };
