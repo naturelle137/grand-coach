@@ -42,6 +42,9 @@ pub struct PostGameItem {
     pub advice: Option<crate::PrePlayAdvice>,
     /// The supported model pattern, if any.
     pub reason: Option<Reason>,
+    /// The clearly located card behind a reading mistake.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<skat_coach::CardReading>,
     /// Id of the detector behind the item.
     pub detector: String,
     /// Sampled expected loss of the chosen action against the better one, in
@@ -232,6 +235,7 @@ mod tests {
             bid_reason: None,
             advice: None,
             reason: None,
+            reading: None,
             detector: DETECTOR_GAP.to_owned(),
             cost,
         }

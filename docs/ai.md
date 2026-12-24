@@ -5,6 +5,10 @@ modes. The frontend advances computer turns through `skat-app`. Each
 ordinary opponent decides from its own legal actions and permitted history.
 Deal, opponent and coach seeds use separate streams.
 
+The sampling opponents weight distributions by the bidding only; the card
+play evidence the coach reads (#793) is not part of their decisions, whose
+strength has not been measured with it (`docs/analysis.md`).
+
 ## Levels
 
 | Level | Bidding | Hand or pickup, announcement | Kontra | Card play, Re | Budget |

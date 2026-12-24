@@ -249,7 +249,15 @@ impl CoachJob {
                 &self.view, chosen, best, budget, self.seed, cancel,
             )
             .ok();
-            card_debrief(explanation, action, paired.as_ref())
+            let mut judged = card_debrief(explanation, action, paired.as_ref());
+            if let Some(CardDebrief::Better { card, reading, .. }) = &mut judged
+                && self.all.is_none()
+            {
+                *reading = skat_analysis::reading::mistake_reading(
+                    &self.view, chosen, *card, budget, self.seed, cancel,
+                );
+            }
+            judged
         });
         let kontra_debrief = self.played.and_then(|action| {
             skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
@@ -1144,7 +1152,7 @@ impl CoachState {
             .reviews
             .iter()
             .filter_map(|r| {
-                let Some(CardDebrief::Better { card, reason }) = r.card_debrief else {
+                let Some(CardDebrief::Better { card, reason, .. }) = r.card_debrief else {
                     return None;
                 };
                 let Action::Play(chosen) = r.context.action else {
@@ -1242,6 +1250,7 @@ impl CoachState {
                         bid_reason: None,
                         advice: None,
                         reason: None,
+                        reading: None,
                         detector: advice
                             .best
                             .reasons
@@ -1287,6 +1296,7 @@ impl CoachState {
                                 .copied(),
                             advice: None,
                             reason: None,
+                            reading: None,
                             detector: "bidding-gap".to_owned(),
                             cost: chosen.gap,
                         });
@@ -1300,7 +1310,12 @@ impl CoachState {
             {
                 analysed += 1;
             }
-            let Some(CardDebrief::Better { card, reason }) = r.card_debrief else {
+            let Some(CardDebrief::Better {
+                card,
+                reason,
+                reading,
+            }) = r.card_debrief
+            else {
                 continue;
             };
             clear.push(PostGameItem {
@@ -1312,6 +1327,7 @@ impl CoachState {
                 bid_reason: None,
                 advice: None,
                 reason,
+                reading,
                 detector: reason.map_or(DETECTOR_GAP, |r| r.detector_id()).to_owned(),
                 cost: r.review.chosen.gap,
             });
@@ -1339,6 +1355,7 @@ impl CoachState {
                         bid_reason: None,
                         advice: Some(advice.clone()),
                         reason: None,
+                        reading: None,
                         detector: detector(ctx.action, advice).to_owned(),
                         cost: *cost,
                     });

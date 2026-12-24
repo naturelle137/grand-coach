@@ -232,7 +232,17 @@ part of the fact.
   limit, 0.5 for a pass below it. Weights are never zero, so evidence
   never excludes a distribution the hard constraints allow; conflicting
   evidence only multiplies down. Every estimate reports the effective
-  sample size. Discards are not used as evidence yet.
+  sample size.
+- **Play evidence** (#793, coach only): the same kind of soft weights from
+  the card play, judged by the continuation card policy (`baseline`). A
+  *signal play* of another seat is a card into a partner's trick (Schmieren,
+  or not schmiering) or a card thrown off instead of following or trumping;
+  it keeps weight 0.5 in a distribution where the policy, holding that
+  seat's hypothetical cards, would have played a card of another value
+  (trump or not, and Augen). A declarer's Skat keeps weight 0.5 if the
+  discard rule would not have put those cards away. Null plays are not
+  read. The sampling opponents keep reading the bidding only
+  (`analyze_bidding_evidence`, `docs/ai.md`).
 
 ## Card reading (#792)
 
@@ -248,9 +258,9 @@ the coach only selects and words them. Permitted view only.
   (`cargo test -p skat-coach --test reading -- --ignored`): very probable
   right at least 85 %, rather at least 60 %.
 - **Evidence by leave-one-out**: a proven void of another seat (a hard
-  constraint) is named first. Otherwise each bidding factor (a bid above
-  or a pass below the policy limit, per seat) is removed in turn and the
-  likelihood recomputed; the one whose removal lowers it most, by at least
+  constraint) is named first. Otherwise each factor (a bid above or a pass
+  below the policy limit per seat, the Skat, every signal play) is removed
+  in turn and the likelihood recomputed; the one whose removal lowers it most, by at least
   0.03, is the evidence. None: counting only.
 - **Stake**: on the evaluated distributions, how many points knowing
   whether the card is at its likeliest place gains: the best option per
@@ -259,6 +269,13 @@ the coach only selects and words them. Permitted view only.
   for options evaluated on every finished distribution. Not computed in
   Drücken, in a known deal, or with fewer than 8 finished distributions.
   The analysis keeps the six cards with the highest stake.
+- **Reading mistake** (`reading::mistake_reading`): for a weaker card the
+  debrief already found, only cards whose place was *certain* or *very
+  probable* at that decision qualify (at most eight, trumps and high Augen
+  first). On 32 distributions of the view the card is swapped to another
+  hidden place; the location is decisive if that at least halves the gap
+  between the played and the better card and shrinks it by 2 points or more.
+  The largest shrink is named. No mistake is named for unclear places.
 
 ## Evaluation
 

@@ -207,6 +207,18 @@ pub fn discard_for(game: GameType, cards: CardSet) -> CardSet {
     ranked[..2].iter().copied().collect()
 }
 
+/// Whether the discard rule could have put exactly `skat` away from the
+/// declarer's `twelve` cards with `game`: nothing it keeps ranks below them
+/// (ties included).
+pub fn would_discard(game: GameType, twelve: CardSet, skat: CardSet) -> bool {
+    let worst_put = skat.iter().map(|c| keep_score(game, twelve, c)).max();
+    let best_kept = (twelve - skat)
+        .iter()
+        .map(|c| keep_score(game, twelve, c))
+        .min();
+    worst_put <= best_kept || best_kept.is_none()
+}
+
 /// Why the discard rule ranks a card where it does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
