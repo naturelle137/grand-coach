@@ -2770,7 +2770,7 @@ func first_trick_proved_void(view: Dictionary) -> bool:
 	if int(view["tricks_played"]) != 1:
 		return false
 	var game: Variant = view["contract"]["game"]
-	var trumpf: int = {"Kreuz": 0, "Pik": 1, "Herz": 2, "Karo": 3}[game["Farbe"]] if game is Dictionary else -1
+	var trumpf: int = {"Karo": 0, "Herz": 1, "Pik": 2, "Kreuz": 3}[game["Farbe"]] if game is Dictionary else -1
 	var classes: Array = view["last_trick"]["cards"].map(func(e): return -1 if int(e["card"]) % 8 == 4 or int(e["card"]) / 8 == trumpf else int(e["card"]) / 8)
 	return range(1, 3).any(func(i): return classes[i] != classes[0] and int(view["last_trick"]["cards"][i]["player"]) != 0)
 
