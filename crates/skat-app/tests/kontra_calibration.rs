@@ -5,6 +5,7 @@
 //! those same games end when the baseline plays them out.
 
 use skat_ai::BaselineOpponent;
+use skat_analysis::sampling::Place;
 use skat_analysis::{Assumption, Budget};
 use skat_coach::advise;
 use skat_coach::kontra::{EVEN_HIGH, KontraCall, advise as advise_kontra};
@@ -79,4 +80,26 @@ fn declarer_share_matches_how_the_games_end() {
         favourites > 0 && 2 * favourites_won > favourites,
         "{favourites_won} of {favourites}"
     );
+}
+
+/// The card reading (#793) samples like the Kontra analysis (#807): the
+/// declarer who announced is the likeliest holder of nearly every hidden
+/// trump. Uniform sampling makes it so for under two thirds of them.
+#[test]
+fn card_reading_shares_the_declarer_model() {
+    let (mut trumps, mut declarers) = (0u32, 0u32);
+    for seed in 0..12 {
+        let Some((view, _)) = decision(seed) else {
+            continue;
+        };
+        let (declarer, game) = (view.declarer.unwrap(), view.contract.unwrap().game);
+        for (card, place, _, _) in skat_analysis::reading::chances(&view, 100, seed) {
+            if game.is_trump(card) {
+                trumps += 1;
+                declarers += u32::from(place == Place::Seat(declarer));
+            }
+        }
+    }
+    assert!(trumps >= 30, "{trumps}");
+    assert!(5 * declarers >= 4 * trumps, "{declarers} of {trumps}");
 }

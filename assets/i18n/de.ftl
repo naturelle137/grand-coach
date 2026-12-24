@@ -487,6 +487,13 @@ coach-reading-because-void = { $player } hat dazu nicht bedient.
 coach-reading-because-bid = { $player } hat bis { $value } gereizt.
 coach-reading-because-pass = { $player } hat bei { $value } gepasst.
 coach-reading-because-counting = Nach den Karten, die du siehst, bleibt kaum ein anderer Platz.
+coach-reading-because-schmier = { $player } hat { $played } in den Stich des Partners geschmiert.
+coach-reading-because-noschmier = { $player } hat in den Stich des Partners nur { $played } gegeben.
+coach-reading-because-discard = { $player } hat { $played } abgeworfen.
+coach-reading-because-druecken = { $player } hat gedrückt, und dabei bleiben Karten meist so liegen.
+coach-reading-past-certain = { $card } saß sicher { $where }: { $because }
+coach-reading-past-very-likely = { $card } saß sehr wahrscheinlich { $where }: { $because }
+coach-reading-mistake = Lesefehler: { $line } Darum war { $better } besser. Läge die Karte woanders, hätte { $chosen } kaum weniger gebracht.
 coach-judgement-best = am besten
 coach-judgement-equivalent = etwa gleich gut
 coach-judgement-worse = etwas schwächer
@@ -1770,6 +1777,7 @@ godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games
   }.
 godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
 godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } % der Probespiele). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
 godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
     [good] gut
     [open] offen

@@ -622,7 +622,8 @@ fn forgetful_analysis_believes_played_cards_are_out() {
         samples: 1000,
         ..SMALL
     };
-    let exact = analyze(&view, budget, 3, None).unwrap();
+    // The opponents' plain analysis reads the bidding only.
+    let exact = skat_analysis::analyze_bidding_evidence(&view, budget, 3, None).unwrap();
     assert_eq!(
         analyze_forgetful(&view, CardSet::EMPTY, budget, 3, None).unwrap(),
         exact
@@ -641,12 +642,12 @@ fn forgetful_analysis_believes_played_cards_are_out() {
     let unplayed = view.hand;
     assert_eq!(
         analyze_forgetful(&view, unplayed, budget, 3, None).unwrap(),
-        analyze(&view, budget, 3, None).unwrap()
+        skat_analysis::analyze_bidding_evidence(&view, budget, 3, None).unwrap()
     );
 
     let g = game(false);
     let view = current_view(&g);
-    let bidding = analyze(&view, SMALL, 4, None).unwrap();
+    let bidding = skat_analysis::analyze_bidding_evidence(&view, SMALL, 4, None).unwrap();
     assert_eq!(
         analyze_forgetful(&view, CardSet::ALL, SMALL, 4, None).unwrap(),
         bidding
