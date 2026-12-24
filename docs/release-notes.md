@@ -1,25 +1,33 @@
-# Release notes: 1.1.0
+# Release notes: 1.2.0
 
-Version 1.1.0 is milestone M9: Godot is the sole frontend ([roadmap](roadmap.md)).
-It is published as [`v1.1.0`](https://github.com/naturelle137/grand-coach/releases/tag/v1.1.0);
-the GitHub release identifies the source commit and carries the archives. The
-notes of the previous release are at
-[`v1.0.0`](https://github.com/naturelle137/grand-coach/blob/v1.0.0/docs/release-notes.md).
+Grand-Coach 1.2.0 turns the coach into a teacher: it names what to do and why,
+you can practise single themes, and the table looks like a Skat table. It is
+published as [`v1.2.0`](https://github.com/naturelle137/grand-coach/releases/tag/v1.2.0);
+the GitHub release identifies the source commit and carries the archives.
+Older notes:
+[1.1.0](https://github.com/naturelle137/grand-coach/blob/v1.1.0/docs/release-notes.md).
 
-## Changes since 1.0.0
+## Changes since 1.1.0
 
-- **Godot is the default portable package.** The exported Godot app replaces
-  the former frontend for all flows ([parity checklist](godot-parity.md),
-  [packaging](packaging.md)).
-- **egui is removed**, with its dependencies, tests and distribution paths.
-  Packages of the former frontend are no longer built.
-- **Shared user data.** History and recordings written by 1.0.0 open
-  unchanged; older history formats migrate on the next save. Display and game
-  settings are kept separately in the Godot user directory.
-- **More practice at the table.** Further live questions (for example on
-  Trumpf, Augen, following suit and Null), practice in fresh seeded deals and
-  an observation step after unaided answers ([coach](coach.md),
-  [practice catalogue](practice-catalogue.md)).
+- **The coach names the choice and the reason.** Before a move, on request,
+  it names the card, the bid limit, Hand or pickup, the two cards to discard,
+  the game, or Kontra/Re, with the cards that decide it. In the debrief and in
+  the review after a game it names the better choice and why. When no reason
+  is certain it says so.
+- **Card reading.** The coach says where a deciding hidden card probably sits
+  and how you can know: a suit not followed, a bid, a pass or counting.
+- **Training with ten themes.** Five card-play themes and five themes before
+  the first card, each with real decisions and the coach's answer. "Meine
+  Fehler" repeats your own weaker decisions, and the learning page shows per
+  theme how your latest answers went.
+- **New table in top view.** Felt and wooden rim, your hand on the table, the
+  trick in the middle, contract and roles at a glance, legal cards marked.
+- **Opponents** choose Hand, Null and Ouvert by the strength of their hand, so
+  you meet these games now; they stay rare.
+- **Series standings** are part of the advice. The score sheet shows your gap
+  to first, the games left and your chance of finishing first.
+- **Review a game from a real table.** Enter it card by card and get the same
+  review.
 
 ## Platforms
 
@@ -40,115 +48,100 @@ Install, launch, upgrade and removal steps are in
 the checksum, extract into a user-owned directory and run the executable.
 History (`learning-history.json`) lives outside the installation, in
 `$XDG_DATA_HOME/grand-coach` or `~/.local/share/grand-coach` on Linux and
-`%APPDATA%\Grand-Coach` on Windows (`GRAND_COACH_DATA` overrides it).
-Back up before upgrading. Uninstalling keeps history and recordings; delete
-them separately to remove personal data.
+`%APPDATA%\Grand-Coach` on Windows (`GRAND_COACH_DATA` overrides it). History
+and recordings of 1.0.0 and 1.1.0 open unchanged; the next save writes the new
+format, which older versions cannot read. Back up before upgrading.
+Uninstalling keeps history and recordings; delete them separately to remove
+personal data.
 
 ## Release evidence
 
-Published from commit `85d2be5cd27e0c80f19dd9a95b3c51c5e1858c81`:
-[RC packages 47529825535](https://github.com/naturelle137/grand-coach/actions/runs/47529825535) built and smoked both archives;
-[complete CI 47529823325](https://github.com/naturelle137/grand-coach/actions/runs/47529823325) passed `complete` on Ubuntu and
+Published from commit `fc5457ee9dae2a92666bc36d17f8424263075c90`:
+[RC packages](https://github.com/naturelle137/grand-coach/actions/runs/51644625769) built and smoked both archives;
+[complete CI](https://github.com/naturelle137/grand-coach/actions/runs/51644621217) passed `complete` on Ubuntu and
 Windows, `native`, both screenshot jobs and `ci-ok`.
 
 | Archive suffix | SHA-256 | Package smoke |
 |----------------|---------|---------------|
-| `x86_64-unknown-linux-gnu.tar.gz` | `65ec4a6f75d5c5693da0acfe35d245be8c6c6913779ec074ba3eaa5abb94cee4` | passed, also in the network-less container |
-| `x86_64-pc-windows-msvc.zip` | `9d017ac9c79dec4cef162a2d9aeeb7e74c0752be8b8e7ed7195d5e184f872e2f` | passed with the program-scoped firewall block |
+| `x86_64-unknown-linux-gnu.tar.gz` | `6fb9ec4fdbc866ed6671eda949eb9636afc65bfa97948a67defbb53219087229` | passed, also in the network-less container |
+| `x86_64-pc-windows-msvc.zip` | `ee0be9e34ea4946659d948611aa25fd42a02b6ac2a7e866cbf626a33cfe4c5b3` | passed with the program-scoped firewall block |
 
-Visual coverage of the [release test plan](release-test-plan.md) sizes:
-
-- CI renders only the 1152×648 launch scene
-  ([Linux](screenshots/release-1.1.0/ci-linux-1152x648.png),
-  [Windows](screenshots/release-1.1.0/ci-windows-1152x648.png)), none of the
-  plan sizes.
-- Local Linux captures of the same commit (pinned Godot 4.5.1 with the project
-  sources and a debug extension, not the packaged binary; Xvfb, llvmpipe)
-  covered 1600 × 1000, 1280 × 820 and 960 × 640 in German and English, 125 % and
-  150 % scale at 960 × 640, the three card faces, held Augen, training and
-  history. Inspected samples:
-  [1600 × 1000](screenshots/release-1.1.0/de-1600x1000-top.png),
-  [1280 × 820](screenshots/release-1.1.0/en-1280x820-top.png),
-  [960 × 640](screenshots/release-1.1.0/de-960x640-hand.png),
-  [150 %](screenshots/release-1.1.0/en-960x640-scale150.png),
-  [held Augen](screenshots/release-1.1.0/en-augen-held.png),
-  [French, four colours](screenshots/release-1.1.0/de-deck-french4.png),
-  [French, two colours](screenshots/release-1.1.0/de-deck-french2.png),
-  [training](screenshots/release-1.1.0/en-training.png).
-- **The [D-72](decisions.md) table layout is not met.** Instead of coach left,
-  table and hand in the centre and last trick, Augen and score sheet in side
-  sections, the app is a single scrolling column with the coach below the
-  table. The current-trick cards sit side by side, not in a trick triangle. At
-  1600 × 1000 and 1280 × 820 settings fill the lower part of the first viewport
-  and the own hand cards need scrolling. The
-  [parity checklist](godot-parity.md#checklist) records the single column as
-  functional, not pixel-exact, parity. The 1.0.0 release test plan expected the
-  side layout and trick triangle; the 1.1.0 [plan](release-test-plan.md) asks
-  for readable content reachable by scrolling instead.
-- Windows was not rendered at the plan sizes, and no long-name case was set up
-  for the captures.
-- Cosmetic, not release-blocking: the seat column wrapped narrowly in the
-  1152×648 bidding scene (strongest in English); at 960 × 640 with 150 % scale
-  the centre needed horizontal scrolling; counts read "1 tricks" / "1 Stiche".
-  All three are fixed after 1.1.0 ([#710](https://github.com/naturelle137/grand-coach/issues/710),
-  [#712](https://github.com/naturelle137/grand-coach/issues/712)).
+- **Flow check** on the installed Linux archive (Fedora, Xvfb, software
+  rendering, German, a copy of existing user data): a 3-game series with advice
+  requested at each own decision, debriefs, game review, one card and one
+  pre-play theme, both "Meine Fehler" drills and the learning page, without an
+  engine error. The installed binary also started headless on the host with the
+  existing history, which stayed byte-identical.
+- **Layout check** (after publication, project sources of the same commit, not
+  the packaged binary): the layout flow of `godot/tests/interaction.gd` passed
+  and captured German and English with all three card faces from 1600 × 1000 to
+  960 × 640, up to 150 % scale. Samples:
+  [960 × 640](screenshots/release-1.2.0/layout-de-960x640.png),
+  [1280 × 820](screenshots/release-1.2.0/layout-en-1280x820.png).
+  Windows was not rendered at these sizes and no long-name case was set up.
+- Found and fixed before the tag: packaged builds lacked the card back.
+  Open cosmetic defects: repeated practice buttons
+  ([#836](https://github.com/naturelle137/grand-coach/issues/836)), a series
+  advice line with two equal percentages
+  ([#824](https://github.com/naturelle137/grand-coach/issues/824)) and "model"
+  wording in the own-mistake drill
+  ([#823](https://github.com/naturelle137/grand-coach/issues/823)).
 
 ## Known limitations
 
-- **Single-column table (1.1.0 packages).** In 1.1.0 the coach is below the
-  table and at 1600 × 1000 and 1280 × 820 the own hand is not in the first
-  viewport ([release evidence](#release-evidence)). `main` has since delivered
-  the [D-72](decisions.md) region layout (#705,
-  [parity checklist](godot-parity.md#table-layout-d-72)) and the current-trick
-  triangle (#706); neither is released yet.
-- **Screen readers are unverified.** The accessibility tree of the Godot app
-  (localised names, roles, concealed Augen and Skat) was not checked, and
-  native screen-reader behaviour on Linux and Windows is unknown. This is an
-  accepted, recorded limitation ([parity checklist](godot-parity.md),
-  [roadmap](roadmap.md), M9).
-- **Learning is unobserved.** Human comprehension, learning efficacy and
-  transfer are not established; learner research is optional and unperformed
-  ([release test plan](release-test-plan.md), [validation54](validation54.md)).
-- **Selected review moments are not error rates.** The learning history
-  classifies selected review moments, but ordinary-game risk/error
-  prevalence remains unsupported ([roadmap](roadmap.md)); live-Abstich counts
-  cannot estimate it ([live Abstich](live-abstich.md)).
-- **Neural engines are optional and experimental.** Classic is the default;
-  a missing or incompatible model falls back to Classic. Strength ordering and
-  Classic equivalence are not established
-  ([learned models](learned-models.md#supported-phases-levels-and-limits),
-  [AI](ai.md)).
-- **No physical target-hardware measurement.** Performance figures are proxy
-  or emulated-profile measurements, not physical target hardware
-  ([learned models](learned-models.md#emulated-target-profile-423),
-  [parity checklist](godot-parity.md)).
-- **Platform evidence is CI-server evidence.** The package smoke runs the
-  engine headless and plays through app actions; it is not interactive play and
-  makes no GPU or Windows 11 claim. Linux packages are dynamically linked with
-  a glibc 2.39 baseline ([packaging](packaging.md)).
-- **Unsigned packages.** Checksums identify bytes but do not authenticate
-  a release ([packaging](packaging.md)).
-- **No coordination between instances.** Two simultaneous 1.1.0 instances
-  share the history file and the last save wins. Builds after 1.1.0 lock the
-  learning history: only the first instance saves it and a second one says so;
-  recordings and settings remain uncoordinated
-  ([packaging](packaging.md)).
+- **The coach can be wrong.** Its advice comes from sampled hidden cards, not
+  from certainty, and it does not yet read play signals such as Schmieren or
+  discards.
+- **The debrief and the review still talk like an analysis tool.** They name
+  "model" and "samples", show points with decimals and can list one decision
+  twice ([#812](https://github.com/naturelle137/grand-coach/issues/812)).
+- **The table does not show the result of a game.** Won or lost, Augen and
+  value are in the score sheet
+  ([#813](https://github.com/naturelle137/grand-coach/issues/813)).
+- **Bid and declaration advice sit under "Questions for the coach".** Open
+  that group to ask for them.
+- **As a defender, card advice assumes too weak a declarer**
+  ([#809](https://github.com/naturelle137/grand-coach/issues/809)).
+- **Opponents are not expert players.** Classic bids by simple rules, so Null
+  and Hand games are rare, and series standings do not change how opponents
+  play. Neural levels stay optional and experimental; Classic is the default
+  and the fallback ([learned models](learned-models.md#supported-phases-levels-and-limits)).
+- **Learning is unobserved.** Whether the coach and the training improve your
+  play at a real table has not been measured
+  ([release test plan](release-test-plan.md)).
+- **Screen readers are unverified** ([parity checklist](godot-parity.md)).
+- **No measurement on target hardware.** Performance figures are proxy or
+  emulated-profile measurements
+  ([learned models](learned-models.md#emulated-target-profile-423)).
+- **Platform evidence is CI-server evidence.** The package smoke runs without
+  a real display and makes no GPU or Windows 11 claim. Linux packages need
+  glibc 2.39 or newer ([packaging](packaging.md)).
+- **Unsigned packages.** Checksums identify bytes but do not authenticate a
+  release.
 
 ## Zusammenfassung (DE)
 
-Version 1.1.0 (Meilenstein M9): Godot ist die einzige Oberfläche und das
-Standard-Portable-Paket; egui wurde entfernt. Verlauf und Aufzeichnungen aus
-1.0.0 lassen sich weiter öffnen. Dazu kommen weitere Fragen während des Spiels
-und Übungen in neuen Verteilungen. Geprüft werden Linux (Ubuntu 24.04 CI) und
-Windows (Server 2025 CI); echte Windows-11-Hardware gilt nicht als
-verifiziert. Installation, Datenort und Upgrade stehen in
-[packaging](packaging.md). Bekannte Grenzen: In den 1.1.0-Paketen ist der Tisch
-eine Scroll-Spalte (Coach unter dem Tisch, eigene Hand bei 1600 × 1000 und
-1280 × 820 erst nach Scrollen). Die Bereichsaufteilung aus D-72 ist seitdem auf
-`main` samt Stich-Dreieck umgesetzt, aber noch nicht veröffentlicht
-([Paritätsliste](godot-parity.md#table-layout-d-72)).
-Screenreader-Unterstützung ist
-ungeprüft, kein Nachweis für Lernwirkung oder Transfer, ausgewählte
-Review-Momente ergeben keine Fehlerhäufigkeit, neuronale Gegner optional und
-experimentell mit Classic-Rückfall, keine Messung auf der Zielhardware, Pakete
-unsigniert.
+Grand-Coach 1.2.0:
+
+- Der Coach nennt Karte, Reizgrenze, Hand oder Aufnehmen, Drücken, Spiel und
+  Kontra/Re samt Grund und den entscheidenden Karten: vor dem Zug auf Wunsch,
+  im Rückblick nach dem Spiel.
+- Karten lesen: wo die entscheidende Karte wohl sitzt und woran man das
+  erkennt.
+- Training mit zehn Themen aus echten Entscheidungen, dazu „Meine Fehler“ und
+  eine Lernseite mit den letzten Antworten je Thema.
+- Neuer Tisch in der Draufsicht.
+- Die Gegner sagen Hand, Null und Ouvert nach ihrem Blatt an, also häufiger
+  als früher, aber weiterhin selten.
+- Der Stand der Serie fließt in den Rat ein; die Spielliste zeigt den Abstand
+  zum Ersten.
+- Ein Spiel vom echten Tisch eingeben und auswerten lassen.
+
+Bekannte Grenzen: Nachbesprechung und Rückblick sprechen noch von „Modell“ und
+„Stichproben“ mit Dezimalzahlen; das Spielende auf dem Tisch zeigt das Ergebnis
+nicht (es steht in der Spielliste); Reiz- und Ansageempfehlung liegen unter
+„Fragen an den Coach“; im Gegenspiel rechnet der Coach mit einem zu schwachen
+Alleinspieler. Der Rat beruht auf Stichproben verdeckter Karten und kann
+falsch sein; die Gegner spielen nicht wie Könner; ein Lernerfolg ist nicht
+gemessen; Screenreader sind ungeprüft; Windows ist nur auf dem Server geprüft;
+die Pakete sind unsigniert.
