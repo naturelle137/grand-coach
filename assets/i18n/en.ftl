@@ -1770,6 +1770,7 @@ godot-series-advice-level = Series: You are level, { $games } { $games ->
   } left.
 godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }% of the trial games) but is your best chance of finishing first. The safe game is not enough.
 godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }% of the trial games), and with your standing that is the surest way to stay first.
+godot-series-advice-even = { $game }: It wins about as often as the choice that ignores the series (both { $win }% of the trial games). The points for winning and losing still make it your best chance of finishing first.
 godot-series-advice-chance = Your chance of finishing first: { $chance ->
     [good] good
     [open] open

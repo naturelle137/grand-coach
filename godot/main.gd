@@ -4442,8 +4442,10 @@ func _series_advice_lines(series: Variant, game: String, win: int) -> Array[Stri
 		lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games}))
 	else:
 		lines.append(texts.tr_key("godot-series-advice-level", {"games": games}))
-	lines.append(texts.tr_key("godot-series-advice-" + str(series["reason"]).to_lower(),
-		{"game": game, "win": win, "single": int(series["single_win_percent"])}))
+	var single := int(series["single_win_percent"])
+	# Equal shares never read as "less often" or "more often" (#824).
+	var reason := "even" if win == single else str(series["reason"]).to_lower()
+	lines.append(texts.tr_key("godot-series-advice-" + reason, {"game": game, "win": win, "single": single}))
 	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
 	return lines
 
