@@ -364,11 +364,11 @@ fn a_weaker_card_is_a_reading_mistake_only_if_the_location_was_clear() {
         Some((card(Herz, Koenig), Likelihood::VeryLikely))
     );
     // Here the play itself placed the card: a partner who fed nothing.
-    let view = decision(98, 6, 1);
+    let view = decision(98, 5, 0);
     let r = mistake_reading(
         &view,
-        card(Kreuz, Ass),
-        card(Karo, Neun),
+        card(Kreuz, Acht),
+        card(Karo, Zehn),
         Budget::INTERACTIVE,
         decision_seed(1, &view),
         None,
@@ -385,4 +385,7 @@ fn a_weaker_card_is_a_reading_mistake_only_if_the_location_was_clear() {
     assert_eq!(judged(2, 5, 1, card(Herz, Ass), card(Pik, Koenig)), None);
     assert_eq!(judged(3, 6, 0, card(Kreuz, Dame), card(Pik, Neun)), None);
     assert_eq!(judged(4, 6, 1, card(Pik, Ass), card(Herz, Acht)), None);
+    // Herz-König elsewhere only halves a large gap (155 to 77 points), so the
+    // weaker card would not have cost little.
+    assert_eq!(judged(567, 7, 0, card(Kreuz, Acht), card(Kreuz, Ass)), None);
 }

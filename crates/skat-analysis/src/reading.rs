@@ -17,7 +17,7 @@
 //! choosing the best option per place of the card instead of the best option
 //! overall, counting only gains clearly beyond the paired noise.
 
-use skat_core::{Action, Card, PlayerView, Seat};
+use skat_core::{Action, Card, CardSet, PlayerView, Seat, legal_cards};
 
 use crate::analysis::{option_utilities, own_worlds_for};
 use crate::budget::{Budget, Cancel};
@@ -53,6 +53,9 @@ pub const EVIDENCE_SHIFT: f64 = 0.03;
 /// Points by which the gap between two cards must depend on a location for a
 /// reading mistake.
 pub const DECIDING_GAP: f64 = 2.0;
+/// Most points the weaker card may still lose with the card elsewhere: the
+/// review says it would then have cost little.
+pub const LITTLE_GAP: f64 = 5.0;
 
 /// Most readings one analysis keeps.
 const KEPT: usize = 6;
@@ -313,7 +316,8 @@ const MISTAKE_STREAM: u64 = 0x7265_6164_6d69_7374;
 ///
 /// The location counts as decisive if, with the card moved to another
 /// hidden place (swapped with one card there), the gap between the two cards
-/// would at most halve and shrink by [`DECIDING_GAP`] points or more. `None`
+/// would shrink by [`DECIDING_GAP`] points or more, to at most half and at
+/// most [`LITTLE_GAP`] points. `None`
 /// without such a card, outside card play, or if a solve is interrupted.
 pub fn mistake_reading(
     view: &PlayerView,
@@ -357,7 +361,7 @@ pub fn mistake_reading(
         let (mut there, mut moved, mut total) = (0.0, 0.0, 0.0);
         for (i, (world, &actual)) in worlds.iter().zip(&gaps).enumerate() {
             let w = model.weight(world);
-            let Some(other) = move_card(world, slots, reading.card, reading.place, i) else {
+            let Some(other) = move_card(view, world, slots, reading.card, reading.place, i) else {
                 continue;
             };
             there += w * actual;
@@ -370,7 +374,8 @@ pub fn mistake_reading(
         let (there, moved) = (there / total, moved / total);
         let shrink = there - moved;
         if shrink >= DECIDING_GAP
-            && moved <= there / 2.0
+            && there > 0.0
+            && moved <= (there / 2.0).min(LITTLE_GAP)
             && found.is_none_or(|(best, _)| shrink > best)
         {
             found = Some((shrink, reading));
@@ -383,8 +388,10 @@ pub fn mistake_reading(
 }
 
 /// `world` with `card` swapped from `place` to another hidden place; `None`
-/// if the card is not at `place` there or no other place holds a card.
+/// if the card is not at `place` there or no swap leaves the current trick
+/// as it can have been played.
 fn move_card(
+    view: &PlayerView,
     world: &World,
     slots: &[Slot],
     card: Card,
@@ -399,23 +406,45 @@ fn move_card(
         return None;
     }
     // Another hand before the Skat: that is where the learner would expect it.
-    let other = slots
+    let mut others: Vec<Place> = slots
         .iter()
         .map(|s| s.place)
-        .filter(|&p| p != place && !cards(world, p).is_empty())
-        .min_by_key(|&p| p == Place::Skat)?;
-    let there: Vec<Card> = cards(world, other).iter().collect();
-    let back = there[pick % there.len()];
-    let mut out = *world;
-    for (p, gone, come) in [(place, card, back), (other, back, card)] {
-        let set = match p {
-            Place::Seat(seat) => &mut out.hands[seat.index()],
-            Place::Skat => &mut out.skat,
-        };
-        set.remove(gone);
-        set.insert(come);
-    }
-    Some(out)
+        .filter(|&p| p != place)
+        .collect();
+    others.sort_by_key(|&p| p == Place::Skat);
+    others.into_iter().find_map(|other| {
+        let there: Vec<Card> = cards(world, other).iter().collect();
+        (0..there.len()).find_map(|n| {
+            let back = there[(pick + n) % there.len()];
+            let mut out = *world;
+            for (p, gone, come) in [(place, card, back), (other, back, card)] {
+                let set = match p {
+                    Place::Seat(seat) => &mut out.hands[seat.index()],
+                    Place::Skat => &mut out.skat,
+                };
+                set.remove(gone);
+                set.insert(come);
+            }
+            trick_stands(view, &out).then_some(out)
+        })
+    })
+}
+
+/// Whether every card of the current trick could be played from the hands of
+/// `world`: a seat that did not follow holds no card of the led kind.
+fn trick_stands(view: &PlayerView, world: &World) -> bool {
+    let trick = &view.current_trick;
+    let (Some(contract), Some(leader), Some(led)) = (view.contract, trick.leader, trick.cards[0])
+    else {
+        return true;
+    };
+    trick.cards.iter().enumerate().skip(1).all(|(i, played)| {
+        played.is_none_or(|played| {
+            let seat = Seat::from_index(leader.index() + i);
+            let held = world.hands[seat.index()] | CardSet::single(played);
+            legal_cards(contract.game, held, Some(led)).contains(played)
+        })
+    })
 }
 
 /// Every hidden card whose place is certain or very probable, with its
@@ -554,6 +583,8 @@ fn stake(view: &PlayerView, evaluated: &Evaluated<'_>, card: Card, likeliest: Pl
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::baseline;
+    use skat_core::{Game, Phase, RuleConfig};
 
     #[test]
     fn words_follow_the_thresholds() {
@@ -562,5 +593,52 @@ mod tests {
         assert_eq!(Likelihood::of(0.85, false), Some(Likelihood::VeryLikely));
         assert_eq!(Likelihood::of(0.7, false), Some(Likelihood::Rather));
         assert_eq!(Likelihood::of(0.59, false), None);
+    }
+
+    /// Moving a card for the reading-mistake test never hands a seat a card
+    /// it would have had to play to the current trick.
+    #[test]
+    fn a_moved_card_keeps_the_current_trick_possible() {
+        let mut moves = 0;
+        for seed in 0..200 {
+            let mut game = Game::new(seed, RuleConfig::default());
+            let mut step = seed as usize;
+            while let Some(seat) = game.current_seat() {
+                let view = game.view(seat);
+                let trick = &view.current_trick;
+                let thrown = view.contract.zip(trick.cards[0]).zip(trick.cards[1]);
+                if let Some(((contract, led), second)) = thrown
+                    && contract.game.follow(led) != contract.game.follow(second)
+                    && let Ok(hidden) = HiddenCards::from_view(&view)
+                {
+                    let (worlds, _) = own_worlds_for(&view, &hidden, 8, seed);
+                    for (n, world) in worlds.iter().enumerate() {
+                        for card in hidden.unseen() {
+                            for slot in hidden.slots() {
+                                let moved =
+                                    move_card(&view, world, hidden.slots(), card, slot.place, n);
+                                if let Some(moved) = moved {
+                                    assert!(trick_stands(&view, &moved), "seed {seed}: {card:?}");
+                                    let at = trick.leader.expect("a led trick").index() + 1;
+                                    let held = moved.hands[Seat::from_index(at).index()];
+                                    let kind = contract.game.cards_of(contract.game.follow(led));
+                                    assert!((held & kind).is_empty(), "seed {seed}: {card:?}");
+                                    moves += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                // Any legal course of bidding and declaring will do.
+                step += 7;
+                let action = if view.phase == Phase::Spiel {
+                    baseline::play(&view)
+                } else {
+                    view.legal_actions[step % view.legal_actions.len()]
+                };
+                game.apply(action).expect("legal");
+            }
+        }
+        assert!(moves > 1_000, "{moves}");
     }
 }

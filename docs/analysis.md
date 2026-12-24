@@ -298,8 +298,9 @@ the coach only selects and words them. Permitted view only.
   debrief already found, only cards whose place was *certain* or *very
   probable* at that decision qualify (at most eight, trumps and high Augen
   first). On 32 distributions of the view the card is swapped to another
-  hidden place; the location is decisive if that at least halves the gap
-  between the played and the better card and shrinks it by 2 points or more.
+  hidden place; the location is decisive if that shrinks the gap between the
+  played and the better card by 2 points or more, to at most half of it and at
+  most 5 points (the review says the card would then have cost little).
   The largest shrink is named. No mistake is named for unclear places.
 
 ## Evaluation
