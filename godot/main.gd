@@ -705,7 +705,7 @@ func _theme_reason(reason: Variant) -> String:
 # The learning page lists each card-play theme with how many of the learner's
 # recent answers matched the coach's card, and a button to practise it again.
 func _theme_rows() -> void:
-	var box: VBoxContainer = $History/Body/Themes
+	var box: VBoxContainer = $History/Body/ThemesScroll/Themes
 	for child in box.get_children():
 		box.remove_child(child)
 		child.queue_free()
@@ -733,8 +733,19 @@ func _theme_rows() -> void:
 		else:
 			label.text = texts.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(560, 0)
+		_add_recent_marks(label, row)
 		box.add_child(line)
 	_pre_rows(box)
+
+func _add_recent_marks(label: Label, row: Dictionary) -> void:
+	if int(row["answered"]) == 0:
+		return
+	var marks: Array[String] = []
+	for matched in row["latest_first"]:
+		marks.append("✓" if matched else "✗")
+	label.text += "\n" + texts.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
 
 # The learning page also counts the pre-play themes (#797).
 func _pre_rows(box: VBoxContainer) -> void:
@@ -754,6 +765,9 @@ func _pre_rows(box: VBoxContainer) -> void:
 			else:
 				label.text = texts.tr_key("pre-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.custom_minimum_size = Vector2(560, 0)
+			_add_recent_marks(label, row)
 			var again := Button.new()
 			again.name = "PreAgain_" + str(theme[0])
 			again.text = texts.tr_key("pre-again")
@@ -1923,9 +1937,9 @@ func _history() -> void:
 		var kind_steps: Dictionary = summary[key[0]]
 		if kind_steps["responses"] > 0:
 			lines.append(texts.tr_key(key[1], {"responses": int(kind_steps["responses"]), "chosen": int(kind_steps["chosen"]), "matching": int(kind_steps["matching"]), "unaided": int(kind_steps["unaided_chosen"]), "unaided_matching": int(kind_steps["unaided_matching"]), "skipped": int(kind_steps["skipped"])}))
-	# The counting-era table only shows once it has something to count (or for
-	# developers): a learner who never used the quizzes sees the card-play themes.
-	var legacy: bool = developer or summary["full"] or int(totals["opportunities"]) > 0 or lines.size() > 3
+	# The counting-era tables are developer material (#798); the learner's page
+	# is the per-theme list above.
+	var legacy: bool = developer
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))
@@ -1933,7 +1947,19 @@ func _history() -> void:
 	_theme_rows()
 	$History/Body/Scroll.visible = legacy
 	$History/Body/Scroll/Summary.text = "\n".join(lines)
-	$History.popup_centered(Vector2i(1000, 640))
+	$History.popup_centered(Vector2i(1000, 640) if developer else Vector2i(800, 0))
+	_fit_history()
+
+# The theme rows take the height they need; in a small window or at a large UI
+# scale they scroll, so the dialog and its OK button stay on screen.
+func _fit_history() -> void:
+	await get_tree().process_frame
+	var scroll: ScrollContainer = $History/Body/ThemesScroll
+	var room := get_viewport_rect().size.y * (0.35 if developer else 1.0) - (0 if developer else 130)
+	scroll.custom_minimum_size.y = minf($History/Body/ThemesScroll/Themes.get_combined_minimum_size().y, room)
+	$History.reset_size()
+	$History.size.x = maxi($History.size.x, 1000 if developer else 800)
+	$History.move_to_center()
 
 func _recording_consent() -> void:
 	$RecordingConsent.dialog_text = texts.tr_key("record-export-warning")
@@ -3422,7 +3448,7 @@ func _show() -> void:
 	%SeedError.text = texts.tr_key("seed-invalid")
 	if training_active:
 		_training_show()
-	%RecordingFiles/SaveRecording.disabled = not (view["can_next_game"] or view["series_finished"])
+	%RecordingFiles/SaveRecording.disabled = not (view.get("can_next_game", false) or view.get("series_finished", false))
 	%ScaleLabel.text = texts.tr_key("godot-display-scale")
 	%Scale.accessibility_name = texts.tr_key("godot-display-scale")
 	%Scale.tooltip_text = texts.tr_key("godot-display-scale")
@@ -4131,9 +4157,12 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	# The note pages so the column needs no scroll bar (#734): beside requested
-	# bidding or declaration advice like the advice, alone once it is long.
-	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else NOTE_PAGE_LINES
+	# The note pages so the column needs no scroll bar (#734). It arrives
+	# asynchronously with a length not known up front: while the game runs, and
+	# beside requested advice, in the short advice pages (longer ones overflow at
+	# 150 % scale); after the game in longer pages.
+	var short_pages: bool = %BiddingAdvice.visible or not (view.get("can_next_game", false) or view.get("series_finished", false))
+	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if short_pages else NOTE_PAGE_LINES
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])

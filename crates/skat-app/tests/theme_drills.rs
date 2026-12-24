@@ -190,6 +190,27 @@ fn recent_answers_count_matches_per_theme_and_skips_are_not_answers() {
 }
 
 #[test]
+fn recent_answers_are_listed_latest_first() {
+    let mut history = LearningHistory::new();
+    let mut session = ThemeSession::start(&mut history, CardTheme::Schmieren, 1).unwrap();
+    let mut given = Vec::new();
+    for _ in 0..3 {
+        let view = session.view();
+        session.answer(&mut history, view.legal[0]).unwrap();
+        given.push(session.view().feedback.unwrap().correct);
+        session.next(&mut history).unwrap();
+    }
+    given.reverse();
+    let r = history
+        .theme_recent()
+        .into_iter()
+        .find(|r| r.theme == CardTheme::Schmieren)
+        .unwrap();
+    assert_eq!(r.latest_first, given);
+    assert_eq!(r.matched as usize, given.iter().filter(|c| **c).count());
+}
+
+#[test]
 fn theme_answers_persist_and_reload() {
     let mut history = LearningHistory::new();
     let mut session = ThemeSession::start(&mut history, CardTheme::GuardTen, 1).unwrap();
@@ -471,6 +492,7 @@ fn pre_play_answers_count_per_theme_persist_and_skips_are_not_answers() {
     session.skip(&mut history).unwrap();
     let r = recent(&history);
     assert_eq!((r.answered, r.matched), (1, matched));
+    assert_eq!(r.latest_first, vec![matched == 1]);
     assert!(
         history
             .pre_recent()
