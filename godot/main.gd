@@ -87,6 +87,7 @@ const ASSISTANCE_KEYS := ["retrieval-visible", "retrieval-request", "retrieval-a
 const ENGINES := ["Classic", "Neural", "PrePlay", "Hybrid"]
 const LEARNING_TOPICS := {"TrumpfOutside": "learning-topic-trumpf", "ProvenVoids": "learning-topic-voids", "AugenWon": "learning-topic-augen", "ClassPlayed": "learning-topic-played"}
 const ENGINE_KEYS := ["engine-classic", "mode-neural", "mode-pre-play", "mode-hybrid"]
+const RECOMMEND_COLOR := Color(0.25, 0.85, 1.0)
 const COMPACT_WIDTH := 1200
 const PHONE_WIDTH := 560
 # Raster scale of the card SVGs (200 × 300 units): 120 × 180 px, sharp up to 80 px wide at 150 %.
@@ -315,6 +316,7 @@ func _ready() -> void:
 	for window in [$ConfirmRestart, $History, $RecordingFile, $RecordingConsent, $RecordingError, $Replay, $Comparison, $TrainingWindow]:
 		window.about_to_popup.connect(_remember_focus.bind(window))
 		window.visibility_changed.connect(_restore_focus.bind(window))
+	%CoachPanel.add_theme_stylebox_override("panel", _coach_panel_style())
 	for scroll in [%CoachColumn, %CentreScroll, %SideColumn, %SettingsScroll]:
 		scroll.follow_focus = true
 	%SettingsButton.pressed.connect(_settings_show.bind(true))
@@ -3228,6 +3230,7 @@ func _show_table_info(view: Dictionary) -> void:
 	if view["open_cards"] != null:
 		basis.append(texts.tr_key("status-open-display"))
 	basis.append(texts.tr_key("status-coach-real-deal" if view["coach_basis"] == "RealDeal" else "status-coach-own-view"))
+	%CoachTitle.text = texts.tr_key("coach-panel-title")
 	%CoachBasis.text = " · ".join(basis)
 	%LastTrickSection.title = texts.tr_key("trick-last")
 	var last_box := %LastTrick
@@ -3675,6 +3678,7 @@ func _show() -> void:
 				replacement.grab_focus.call_deferred()
 
 	_mark_legal(view, holding)
+	_mark_recommended(view)
 	%Status.visible = %Status.text != ""
 	_fit()
 	_settle_trick(view)
@@ -3753,6 +3757,58 @@ func _mark_legal(view: Dictionary, holding: bool) -> void:
 		node.accessibility_name = label
 		node.tooltip_text = label
 
+# The cards the coach panel recommends right now (#755): the requested card
+# (#720), the Null card and the two cards of the discard advice. Read from the
+# same view the panel words, so a played card takes its highlight with it.
+func _recommended_cards(view: Dictionary) -> Array[int]:
+	var cards: Array[int] = []
+	var lead = view["coach"].get("lead")
+	if lead is Dictionary and lead.get("Ready") is Dictionary:
+		cards.append(int(lead["Ready"]["Recommended"]["card"]))
+	var advice = view["coach"]["advice"]
+	if advice is Dictionary and not advice.has("Unavailable"):
+		var hints: Dictionary = advice.values()[0]
+		if hints.get("null_advice") is Dictionary:
+			cards.append(int(hints["null_advice"]["card"]))
+		elif hints.get("discard_advice") is Dictionary:
+			cards.append_array(_mask_indices(int(hints["discard_advice"]["best"]["cards"])))
+	return cards
+
+# A wide frame around the recommended card, which also stands higher in the fan.
+func _mark_recommended(view: Dictionary) -> void:
+	var recommended := _recommended_cards(view)
+	for node in %Hand.get_children():
+		if not node is TextureButton or node.is_queued_for_deletion():
+			continue
+		var card := int(node.name.trim_prefix("Card"))
+		if not recommended.has(card):
+			continue
+		var frame := Panel.new()
+		frame.name = "RecommendFrame"
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0, 0, 0, 0)
+		style.border_color = RECOMMEND_COLOR
+		style.set_border_width_all(5)
+		style.set_corner_radius_all(8)
+		style.set_expand_margin_all(3)
+		frame.add_theme_stylebox_override("panel", style)
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+		node.add_child(frame)
+		node.set_meta("recommended", true)
+		var label := "%s, %s" % [node.accessibility_name, texts.tr_key("card-recommended")]
+		node.accessibility_name = label
+		node.tooltip_text = label
+
+func _coach_panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.15, 0.15)
+	style.border_color = Color(1, 1, 1, 0.18)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(6)
+	return style
+
 # D-72 layout. Settings replace the table while open, so nothing behind them
 # takes focus or clicks.
 func _settings_show(open: bool) -> void:
@@ -3776,7 +3832,7 @@ func _fit() -> void:
 	var narrow := size.x < NARROW_WIDTH
 	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else 340.0
 	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
-	%CoachColumn.custom_minimum_size.x = 0.0 if phone else coach_width
+	%CoachPanel.custom_minimum_size.x = 0.0 if phone else coach_width
 	%SideColumn.custom_minimum_size.x = 0.0 if (phone or narrow) else side_width
 	_stack_columns(phone, narrow)
 	# Table card sizes (logical pixels): by window height, limited by the felt width.
@@ -3854,6 +3910,17 @@ func _fit() -> void:
 	var info_font := 13 if size.y < 700 else (14 if not tall else 16)
 	for label in [%GameStatus, %CoachBasis, %ModeNote, %OpenCards, %Series]:
 		label.add_theme_font_size_override("font_size", info_font)
+	%CoachTitle.add_theme_font_size_override("font_size", info_font + 2)
+	# Short windows: the panel's frame and header take no room from its content.
+	var short_window := size.y < 600
+	var frame: StyleBoxFlat = %CoachPanel.get_theme_stylebox("panel")
+	frame.content_margin_top = 2.0 if short_window else 6.0
+	frame.content_margin_bottom = frame.content_margin_top
+	for box in [%CoachPanel.get_node("Body"), %CoachItems, %DebriefPractice]:
+		if short_window:
+			box.add_theme_constant_override("separation", 1)
+		else:
+			box.remove_theme_constant_override("separation")
 	_fit_centre()
 
 # The lines above the table keep their natural height. Tiny windows and phones
@@ -3885,20 +3952,22 @@ func _stack_columns(phone: bool, narrow: bool) -> void:
 		$Layout.add_child(lower)
 	lower.visible = phone
 	var stack: VBoxContainer = lower.get_node("Stack")
-	var coach: ScrollContainer = %CoachColumn
+	var coach: PanelContainer = %CoachPanel
+	var coach_scroll: ScrollContainer = %CoachColumn
 	var side: ScrollContainer = %SideColumn
 	if phone and coach.get_parent() != stack:
 		coach.reparent(stack, false)
 		side.reparent(stack, false)
-		for column in [coach, side]:
+		for column in [coach_scroll, side]:
 			column.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		for column in [coach, side]:
 			column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		%Columns.size_flags_stretch_ratio = 1.4
 	elif not phone:
 		if coach.get_parent() != %Columns:
 			coach.reparent(%Columns, false)
 			%Columns.move_child(coach, 0)
-			coach.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			coach_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 			coach.size_flags_horizontal = Control.SIZE_FILL
 			%Columns.size_flags_stretch_ratio = 1.0
 		# Narrow windows: the side sections follow the coach inside its column.
@@ -4232,8 +4301,8 @@ func _show_coach_text(view: Dictionary) -> void:
 	help.get_node("Kontra").text = texts.tr_key("button-coach-re" if view.get("legal_actions", []).has("Re") else "button-coach-kontra")
 	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible \
 		or help.get_node("Kontra").visible
-	var lines := _advice_lines(view, coach["advice"])
-	lines.append_array(_lead_lines(view, lead))
+	var lines := _lead_lines(view, lead)
+	lines.append_array(_advice_lines(view, coach["advice"]))
 	lines.append_array(_kontra_lines(kontra))
 	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
 	%CoachAdvice.visible = not lines.is_empty()
@@ -4442,8 +4511,10 @@ func _series_advice_lines(series: Variant, game: String, win: int) -> Array[Stri
 		lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games}))
 	else:
 		lines.append(texts.tr_key("godot-series-advice-level", {"games": games}))
-	lines.append(texts.tr_key("godot-series-advice-" + str(series["reason"]).to_lower(),
-		{"game": game, "win": win, "single": int(series["single_win_percent"])}))
+	var single := int(series["single_win_percent"])
+	# Equal shares never read as "less often" or "more often" (#824).
+	var reason := "even" if win == single else str(series["reason"]).to_lower()
+	lines.append(texts.tr_key("godot-series-advice-" + reason, {"game": game, "win": win, "single": single}))
 	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
 	return lines
 

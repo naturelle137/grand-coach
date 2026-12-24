@@ -41,9 +41,18 @@ egui widget tests covered is covered by `skat-app` route and fixture tests
 
 ## Table layout (D-72)
 
-Coach column left; status line above the table; the table in the centre; last
+One coach panel left; status line above the table; the table in the centre; last
 trick, Augen (hold button) and score sheet right in collapsible scrolling
-sections. All settings are in a panel opened by
+sections. The coach panel (#755) is the only place for coach output: its header
+says which cards the coach sees; below it come warnings, questions, bidding,
+discard, declaration, Kontra/Re and card-play advice, debriefing lines and, at
+the end of a series, the recurring mistakes and series decisions. A recommended
+card (requested card, Null advice, the two cards of the discard advice) has a
+wide blue frame in the hand, stays raised and carries the recommendation in its
+accessibility text until the decision is made. `interaction.gd`
+`coach_panel_flow` (`GODOT_755_ONLY=1`) asserts the single panel, the highlight
+and that the panel covers neither trick nor hand at 1600 × 1000, 1280 × 820 at
+150 % and 960 × 640 in German and English. All settings are in a panel opened by
 "Settings", which replaces the table until closed (button or Escape). The
 developer option in that panel (off by default, persisted as `[developer]
 enabled`; the former `show_seed` still counts) gates research text: seed field

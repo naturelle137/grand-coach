@@ -31,8 +31,8 @@ option-open-display-description = Open display: you see every hand and the Skat 
 option-open-display-god = God Mode always shows every card.
 option-open-display-mephisto = Mephisto still sees every card, with or without open display.
 status-open-display = Open display: all cards
-status-coach-own-view = Coach: your cards only
-status-coach-real-deal = Coach: all cards (God Mode)
+status-coach-own-view = your cards only
+status-coach-real-deal = all cards (God Mode)
 coach-basis-own-view-open = The table shows every card, but the coach judges only from what you could know at a closed table.
 coach-basis-real-deal = God Mode: the coach evaluates the options in the real deal with every card.
 series-seed = Seed:
@@ -244,6 +244,7 @@ coach-status-no-lesson = The coach has no checked lesson for this decision. Hint
 button-coach-skip = Hide
 coach-moment-focus = your focus
 coach-moment-chosen-provisional = You chose { $action }. The analysis did not finish here, so the model does not rate the move.
+coach-panel-title = Your coach
 coach-title = Coach
 button-coach-considerations = What should I consider?
 button-coach-situation = What is the situation?
@@ -1780,6 +1781,7 @@ godot-series-advice-level = Series: You are level, { $games } { $games ->
   } left.
 godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }% of the trial games) but is your best chance of finishing first. The safe game is not enough.
 godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }% of the trial games), and with your standing that is the surest way to stay first.
+godot-series-advice-even = { $game }: It wins about as often as the choice that ignores the series (both { $win }% of the trial games). The points for winning and losing still make it your best chance of finishing first.
 godot-series-advice-chance = Your chance of finishing first: { $chance ->
     [good] good
     [open] open
@@ -1814,6 +1816,7 @@ header-no-bid = No bid yet
 header-trick = Trick { $number }/10
 role-declarer = Declarer
 role-defender = Defender
+card-recommended = recommended by the coach
 card-legal = playable
 card-illegal = not playable
 

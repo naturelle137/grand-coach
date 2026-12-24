@@ -103,247 +103,274 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="CoachColumn" type="ScrollContainer" parent="Layout/Columns"]
+[node name="CoachPanel" type="PanelContainer" parent="Layout/Columns"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="CoachItems" type="VBoxContainer" parent="Layout/Columns/CoachColumn"]
+[node name="Body" type="VBoxContainer" parent="Layout/Columns/CoachPanel"]
+layout_mode = 2
+
+[node name="Header" type="HBoxContainer" parent="Layout/Columns/CoachPanel/Body"]
+layout_mode = 2
+
+[node name="CoachTitle" type="Label" parent="Layout/Columns/CoachPanel/Body/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="CoachBasis" type="Label" parent="Layout/Columns/CoachPanel/Body/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+autowrap_mode = 2
+
+[node name="CoachColumn" type="ScrollContainer" parent="Layout/Columns/CoachPanel/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CoachItems" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="CoachBox" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="CoachBox" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Message" type="Label" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox"]
+[node name="Message" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachBox"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Controls" type="HFlowContainer" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox"]
+[node name="Controls" type="HFlowContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachBox"]
 layout_mode = 2
 
-[node name="Proceed" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox/Controls"]
+[node name="Proceed" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachBox/Controls"]
 layout_mode = 2
 
-[node name="Reconsider" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachBox/Controls"]
+[node name="Reconsider" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachBox/Controls"]
 layout_mode = 2
 
-[node name="QuizBox" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="QuizBox" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Question" type="Label" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox"]
+[node name="Question" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/QuizBox"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Controls" type="HFlowContainer" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox"]
+[node name="Controls" type="HFlowContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/QuizBox"]
 layout_mode = 2
 
-[node name="Value" type="SpinBox" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
+[node name="Value" type="SpinBox" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 max_value = 255.0
 rounded = true
 
-[node name="Answer" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
+[node name="Answer" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="Skip" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
+[node name="Skip" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="ShowHelp" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
+[node name="ShowHelp" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="Off" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/QuizBox/Controls"]
+[node name="Off" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/QuizBox/Controls"]
 layout_mode = 2
 
-[node name="Dialogue" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="Dialogue" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Text" type="Label" parent="Layout/Columns/CoachColumn/CoachItems/Dialogue"]
+[node name="Text" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/Dialogue"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Buttons" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/Dialogue"]
+[node name="Buttons" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/Dialogue"]
 layout_mode = 2
 
-[node name="CoachHelp" type="HFlowContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="CoachHelp" type="HFlowContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Ask" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
+[node name="Ask" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
-[node name="Lead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
+[node name="Lead" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
-[node name="Kontra" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
+[node name="Kontra" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
-[node name="Hide" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachHelp"]
+[node name="Hide" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
-[node name="CoachAdvice" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-autowrap_mode = 2
-max_lines_visible = 3
-
-[node name="CoachAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-
-[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachAdvicePages"]
-layout_mode = 2
-
-[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachAdvicePages"]
-layout_mode = 2
-
-[node name="BiddingAdvice" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="CoachAdvice" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
 max_lines_visible = 3
 
-[node name="BiddingAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="CoachAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/BiddingAdvicePages"]
+[node name="Previous" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachAdvicePages"]
 layout_mode = 2
 
-[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/BiddingAdvicePages"]
+[node name="Next" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachAdvicePages"]
 layout_mode = 2
 
-[node name="CoachNote" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="BiddingAdvice" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+max_lines_visible = 3
+
+[node name="BiddingAdvicePages" type="HBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Previous" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/BiddingAdvicePages"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/BiddingAdvicePages"]
+layout_mode = 2
+
+[node name="CoachNote" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="CoachNotePages" type="HBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="CoachNotePages" type="HBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Previous" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachNotePages"]
+[node name="Previous" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachNotePages"]
 layout_mode = 2
 
-[node name="Next" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/CoachNotePages"]
+[node name="Next" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachNotePages"]
 layout_mode = 2
 
-[node name="DebriefPractice" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="DebriefPractice" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="PostGameDismiss" type="Button" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="PostGameDismiss" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="PostGameLinks" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="PostGameLinks" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="QuizFeedback" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="SeriesMistakes" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="QuizFeedback" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Aid" type="Label" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="Aid" type="Label" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="EntryFold" type="FoldableContainer" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="EntryFold" type="FoldableContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 folded = true
 
-[node name="Body" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold"]
+[node name="Body" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold"]
 layout_mode = 2
 
-[node name="DialogueEntry" type="VBoxContainer" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body"]
+[node name="DialogueEntry" type="VBoxContainer" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Guided" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="Guided" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 layout_mode = 2
 
-[node name="Abstich" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="Abstich" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 layout_mode = 2
 
-[node name="HandValue" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="HandValue" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="BidAdvice" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="BidAdvice" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Discard" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="Discard" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Augen" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="Augen" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Safety" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="Safety" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="AugenTarget" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="AugenTarget" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="TrumpfRange" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="TrumpfRange" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Standing" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="Standing" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="PartnerLead" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="PartnerLead" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="NullExposure" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="NullExposure" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="PublicReading" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="PublicReading" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="FollowSuit" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="FollowSuit" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="TrickNews" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="TrickNews" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="Trumpf" type="Button" parent="Layout/Columns/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
+[node name="Trumpf" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/EntryFold/Body/DialogueEntry"]
 visible = false
 layout_mode = 2
 
-[node name="CompareEntry" type="Button" parent="Layout/Columns/CoachColumn/CoachItems"]
+[node name="CompareEntry" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
@@ -374,11 +401,6 @@ unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="CoachBasis" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
-unique_name_in_owner = true
-layout_mode = 2
-autowrap_mode = 2
-
 [node name="ModeNote" type="Label" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
 unique_name_in_owner = true
 visible = false
@@ -396,11 +418,6 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 2
-
-[node name="SeriesMistakes" type="VBoxContainer" parent="Layout/Columns/Centre/CentreScroll/CentreItems"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
 
 [node name="Table" type="Container" parent="Layout/Columns/Centre"]
 unique_name_in_owner = true

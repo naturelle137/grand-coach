@@ -31,8 +31,8 @@ option-open-display-description = Offene Anzeige: Du siehst beim Spielen alle H�
 option-open-display-god = Im God Mode sind immer alle Karten offen.
 option-open-display-mephisto = Mephisto sieht weiterhin alle Karten, mit oder ohne offene Anzeige.
 status-open-display = Offene Anzeige: alle Karten
-status-coach-own-view = Coach: nur deine Karten
-status-coach-real-deal = Coach: alle Karten (God Mode)
+status-coach-own-view = nur deine Karten
+status-coach-real-deal = alle Karten (God Mode)
 coach-basis-own-view-open = Der Tisch zeigt alle Karten, doch der Coach urteilt nur aus dem, was du am geschlossenen Tisch wissen konntest.
 coach-basis-real-deal = God Mode: Der Coach bewertet die Optionen im echten Blatt mit allen Karten.
 series-seed = Startwert (Seed):
@@ -244,6 +244,7 @@ coach-status-no-lesson = Zu dieser Entscheidung hat der Coach keine geprüfte Le
 button-coach-skip = Ausblenden
 coach-moment-focus = dein Schwerpunkt
 coach-moment-chosen-provisional = Du hast { $action } gewählt. Die Analyse ist hier nicht fertig geworden; das Modell bewertet den Zug deshalb nicht.
+coach-panel-title = Dein Coach
 coach-title = Coach
 button-coach-considerations = Was soll ich bedenken?
 button-coach-situation = Wie ist die Lage?
@@ -1780,6 +1781,7 @@ godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games
   }.
 godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
 godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } % der Probespiele). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
 godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
     [good] gut
     [open] offen
@@ -1814,6 +1816,7 @@ header-no-bid = Noch kein Gebot
 header-trick = Stich { $number }/10
 role-declarer = Alleinspieler
 role-defender = Gegenspieler
+card-recommended = Empfehlung des Coachs
 card-legal = spielbar
 card-illegal = nicht spielbar
 
