@@ -121,6 +121,8 @@ pub struct PrivilegedRecordingPosition {
 /// Structured validation failure. No active session is accessed or changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordingError {
+    /// A partly entered club game has no deal to practise against.
+    IncompleteEntry,
     /// Unrecognised wire format.
     UnsupportedFormat {
         /// Encountered format discriminator.

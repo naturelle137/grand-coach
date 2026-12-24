@@ -1640,6 +1640,11 @@ impl Session {
     pub fn start_practice(&self, recording: &GameRecording) -> Result<Session, RecordingError> {
         // Entire validation before anything is built (header, deal, history, end).
         recording.reconstruct_privileged(recording.actions.len())?;
+        // A partly entered club game holds placeholders for the unseen cards:
+        // there is no deal to practise against (D-84).
+        if recording.entered.is_some_and(|e| !e.complete) {
+            return Err(RecordingError::IncompleteEntry);
+        }
         let lineage = next_lineage();
         let context = &recording.context;
         let config = context.session;

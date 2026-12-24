@@ -30,6 +30,7 @@ mod budget;
 pub mod counting;
 pub mod debrief;
 pub mod declaration_plan;
+pub mod declarer;
 pub mod discard_advice;
 pub mod double_dummy;
 pub mod evidence;

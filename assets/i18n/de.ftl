@@ -516,6 +516,7 @@ coach-basis-sampled = Schätzung über zufällig gezogene Verteilungen der verde
 coach-basis-sampled-figures = Schätzung über { $finished } zufällig gezogene Verteilungen der verdeckten Karten.
 coach-assumption-uniform = Annahme: Die verdeckten Karten sind gleich wahrscheinlich verteilt, soweit die Regeln es erlauben.
 coach-assumption-bidding = Annahme: Die Gegner reizen nach Faustregeln; Verteilungen, die nicht zum Reizen passen, zählen weniger.
+coach-assumption-declarer = Annahme: Der Alleinspieler hat so stark gereizt, gedrückt und angesagt, wie es die Faustregeln tun würden.
 coach-assumption-double-dummy = Annahme: Im Kartenspiel spielen alle so, als sähen sie alle Karten.
 coach-assumption-policy = Annahme: Spätere Entscheidungen vor dem Kartenspiel folgen den Faustregeln.
 coach-assumption-known = Keine Annahme über die verdeckten Karten: Die echte Verteilung aller Karten ist bekannt.
@@ -1675,6 +1676,7 @@ coach-kontra-figures = Erwartete Spielpunkte des Alleinspielers: { $with } mit {
 coach-kontra-clear = Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis.
 coach-kontra-uncertain = Unsicher: Mit und ohne { $call } liegt innerhalb der Rechenungenauigkeit. Beides wäre kein Fehler.
 coach-kontra-provisional = Vorläufig: Das Rechenbudget reichte nicht für alle Verteilungen. Nimm es als Hinweis, nicht als Ergebnis.
+coach-kontra-favourite = Der Alleinspieler ist im Vorteil. Die Schätzung ist zu unsicher, um dagegen zu verdoppeln.
 coach-kontra-undecided = Die Analyse kann Kontra und Re hier nicht verlässlich bewerten. Der Coach gibt deshalb keine Empfehlung.
 coach-kontra-review-say = { $call } sagen wäre hier klar besser gewesen. { $reading }
 coach-kontra-review-no = Kein { $call } wäre hier klar besser gewesen. { $reading }
@@ -1787,6 +1789,14 @@ coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Aug
 coach-card-lead-through = Spiel { $card } durch den Alleinspieler (langer Weg): Er spielt in der Mitte, dein Partner dahinter kann mit { $top } übernehmen, falls er sie hat. In vielen Modellverläufen nimmt dein Partner den Stich.
 coach-card-short-way = Spiel { $card } auf dem kurzen Weg zum Partner: Er spielt direkt nach dir und kann mit { $top } übernehmen, falls er sie hat, der Alleinspieler spielt zuletzt. In vielen Modellverläufen nimmt dein Partner den Stich.
 coach-card-lead-into = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen und der Alleinspieler spielt direkt hinter deiner { $card }. In vielen Modellverläufen nimmt er den Stich.
+coach-card-take-trick = Meist gewinnst du mit { $card } diesen Stich, statt ihn den Gegnern zu überlassen.
+coach-card-partner-trick = Mit { $card } nimmt meist dein Partner den Stich statt des Alleinspielers.
+coach-card-spare-augen = Der Stich geht so oder so an die Gegner; mit { $card } schenkst du ihnen meist weniger Augen.
+coach-card-keep-card = Behältst du { $card }, gewinnt sie meist später noch einen Stich für dich.
+coach-card-better-trick = Mit { $card } fällt dieser Stich für dich meist besser aus.
+coach-card-later-trick = Mit { $card } zahlt sich der Unterschied meist in einem späteren Stich aus.
+coach-card-null-avoid-trick = Mit { $card } musst du meist keinen späteren Stich nehmen.
+coach-card-null-force-trick = Mit { $card } muss der Alleinspieler meist einen Stich nehmen.
 
 ## Table header, seat roles and card state (#726)
 
@@ -1808,11 +1818,11 @@ mistakes-correct = Du hast { $given } gewählt, die Karte, die die Nachbesprechu
 mistakes-other = Du hast { $given } gewählt. Die Nachbesprechung bevorzugte { $better }.
 mistakes-original = In der Partie hast du { $chosen } gespielt; die Nachbesprechung bevorzugt dagegen { $better }.
 mistakes-limits = Gezählt wird nur, was du hier geantwortet hast. Es ist ein Modellvergleich mit der damals gespielten Karte, kein Beweis, dass keine andere Karte gleich gut ist.
-sheet-gap = Abstand
+series-standing-gaps = Abstand zu Platz 1: { $gaps }
 series-standing-games = Noch { $games } { $games ->
     [one] Spiel
    *[other] Spiele
-  }. Abstand: Punkte hinter Platz 1.
+  }.
 series-decision-title = Serienentscheidungen
 series-decision-note = Für den Stand der Serie gab es hier eine klar bessere Wahl. Das sagt nichts über dein Können im Einzelspiel.
 series-decision-kind-bid = Dein Reizen
@@ -1820,6 +1830,7 @@ series-decision-kind-hand = Hand oder Skat aufnehmen
 series-decision-kind-declaration = Deine Ansage
 series-decision-risk = Spiel { $game }: { $kind } war für deinen Stand zu sicher.
 series-decision-safety = Spiel { $game }: { $kind } war für deinen Stand zu riskant.
+series-decision-overbid = Spiel { $game }: Du hast höher gereizt, als dein Stand es erlaubt.
 series-decision-chance = Chance auf Platz 1: so { $own ->
     [good] gut
     [open] offen
@@ -1859,6 +1870,14 @@ series-pattern-count-points = Augenziel verfehlt
 series-pattern-lead-through = Nicht durch den Alleinspieler gespielt
 series-pattern-short-way = Nicht den kurzen Weg zum Partner gespielt
 series-pattern-lead-into = In die Gabel gespielt
+series-pattern-take-trick = Stich nicht genommen
+series-pattern-partner-trick = Dem Partner den Stich nicht überlassen
+series-pattern-spare-augen = Augen an die Gegner geschenkt
+series-pattern-keep-card = Karte zu früh ausgespielt
+series-pattern-better-trick = Stich schlechter gespielt
+series-pattern-later-trick = Karte mit späterem Nutzen verfehlt
+series-pattern-null-avoid-trick = Null: späteren Stich nicht vermieden
+series-pattern-null-force-trick = Null: Alleinspieler nicht zum Stich gezwungen
 series-pattern-bidding-gap = Reizen: klar schwächere Entscheidung
 series-pattern-bid-over-limit = Über die Reizgrenze der Hand gereizt
 series-pattern-bid-passed-playable = Eine spielbare Hand gepasst
@@ -2030,3 +2049,34 @@ entry-error-nothing-to-undo = Es gibt nichts zurückzunehmen.
 entry-error-inconsistent = Die Karten passen nicht zusammen: Die Stiche widersprechen sich oder den bekannten Karten.
 entry-error-ouvert-hand-unknown = Bei einem Ouvert-Spiel, das du verteidigst, werden alle Karten des Alleinspielers gebraucht. Gib das ganze Spiel ein.
 entry-error-recording = Aus der Eingabe lässt sich keine Aufzeichnung erstellen.
+
+godot-entry-open = Spiel eingeben
+godot-entry-title = Vereinsspiel
+godot-entry-undo = Zurücknehmen
+godot-entry-new = Neues Spiel
+godot-entry-save = Speichern
+godot-entry-review = Auswerten
+godot-entry-review-partial = Rest unbekannt – auswerten
+godot-entry-close = Schließen
+godot-entry-seat = Du sitzt in:
+godot-entry-hand = Klicke deine zehn Karten an ({ $count }/10).
+godot-entry-result = Reizergebnis
+godot-entry-sequence = Reizfolge
+godot-entry-declarer = Alleinspieler:
+godot-entry-bid-result = Wer hat das Reizen gewonnen, und mit welchem Wert?
+godot-entry-pick-declarer = Wähle zuerst den Alleinspieler.
+godot-entry-bid-turn = Reizen: { $player } ist dran.
+godot-entry-skat-own = Klicke die zwei aufgenommenen Skat-Karten an, oder wähle „Handspiel“.
+godot-entry-skat-other = { $player }: Handspiel oder Skat aufgenommen?
+godot-entry-hand-game = Handspiel
+godot-entry-took-skat = Skat aufgenommen
+godot-entry-discard = Klicke die zwei gedrückten Karten an.
+godot-entry-announce = { $player }: Welches Spiel wurde angesagt?
+godot-entry-schneider = Schneider angesagt
+godot-entry-schwarz = Schwarz angesagt
+godot-entry-ouvert = Ouvert
+godot-entry-play = Stich { $trick }: Welche Karte? ({ $player } ist dran)
+godot-entry-call = Ansage: { $player } ist dran.
+godot-entry-complete = Das Spiel ist vollständig eingegeben.
+godot-entry-passed-in = Alle haben gepasst – hier gibt es nichts auszuwerten.
+godot-entry-skat = Skat: { $cards }

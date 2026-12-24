@@ -234,6 +234,30 @@ part of the fact.
   evidence only multiplies down. Every estimate reports the effective
   sample size. Discards are not used as evidence yet.
 
+### Declarer model at Kontra decisions (#807)
+
+Uniform sampling with those mild weights deals the declarer a far weaker hand
+than a player holds who bid, picked up and announced, so a defender's Kontra
+looked right nearly always (declarer win share 8 % where those games end with
+about 50 %). `declarer` therefore conditions the distributions where Kontra is
+offered or refused to a defender (concealed declarer; not Ouvert):
+
+- a uniform draw is kept with the likelihood that the continuation policy
+  declares so: the declarer's cards (twelve after a pickup) choose the
+  announced game, and it bids up to the final bid on ten of them (the share of
+  the ways to be dealt ten);
+- after a pickup the Skat is what the policy puts away, where voids and played
+  cards allow;
+- if the policy would hardly ever declare so (an overbid, a house style), the
+  most plausible rejected draws fill up.
+
+The defenders' bidding weights apply on top, the estimates name
+`DeclarerModel`, and the post-play card review of such a turn samples the same
+way. Other decisions keep the uniform sampler. `skat-app`
+`tests/kontra_calibration.rs` holds the share within 10 points of how the
+baseline's games on fixed seeds end. This calibrates against policy
+declarers, not against observed human play.
+
 ## Card reading (#792)
 
 `reading` reads single hidden cards from the same weighted distributions;

@@ -695,3 +695,20 @@ fn entry_random_games_reenter_from_every_seat_and_prefix() {
     }
     assert!(played > 20, "enough played games: {played}");
 }
+
+#[test]
+fn entry_partial_game_offers_no_practice_deal() {
+    let original = late("herz");
+    let session = Session::new(SessionConfig::default());
+    let partial = reenter(&original, original.actions.len() - 9)
+        .recording()
+        .unwrap();
+    assert_eq!(
+        session.start_practice(&partial).err(),
+        Some(RecordingError::IncompleteEntry)
+    );
+    let whole = reenter(&original, original.actions.len())
+        .recording()
+        .unwrap();
+    assert!(session.start_practice(&whole).is_ok());
+}
