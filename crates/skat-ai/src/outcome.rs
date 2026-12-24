@@ -239,7 +239,7 @@ pub fn holdout_best(rows: &[DrueckenRow], holdout: &[DrueckenRow]) -> Option<(us
         count += 1;
         sum += label.mean;
     }
-    (count > 0).then(|| (count, sum / count as f64))
+    (count > 0).then_some((count, sum / count as f64))
 }
 
 /// The hypothetical game in `world` with the public history up to the
