@@ -31,7 +31,7 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   the limit moves only with the bidding evidence.
 - **Bid limit**: the highest value of a game that promises at least the
   level's points (table above; the weaker level bids more boldly). A Null may
-  promise 45 points less (`preplan::NULL_GAMBLE`), or it was played in under
+  promise 55 points less (`preplan::NULL_GAMBLE`), or it was played in under
   4 % of declarer games.
 - **Hand**: a suit or Grand game only if it wins in at least 75 % of the
   sampled distributions without the Skat (`preplan::STANDS`); it is chosen if
