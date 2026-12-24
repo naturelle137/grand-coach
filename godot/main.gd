@@ -4998,6 +4998,16 @@ func _card_reason(reason: Variant, better: String = "") -> String:
 		elif reason.has("LeadInto"):
 			detail = texts.tr_key("coach-card-lead-into", {"card": _card(int(reason["LeadInto"]["card"])),
 				"ass": _card(int(reason["LeadInto"]["ass"])), "ten": _card(int(reason["LeadInto"]["ten"]))})
+		elif reason.has("TakeTrick") or reason.has("PartnerTrick") or reason.has("SpareAugen") \
+				or reason.has("KeepCard") or reason.has("BetterTrick") or reason.has("LaterTrick") \
+				or reason.has("NullAvoidTrick") or reason.has("NullForceTrick"):
+			var general := {"TakeTrick": "coach-card-take-trick", "PartnerTrick": "coach-card-partner-trick",
+				"SpareAugen": "coach-card-spare-augen", "KeepCard": "coach-card-keep-card",
+				"BetterTrick": "coach-card-better-trick", "LaterTrick": "coach-card-later-trick",
+				"NullAvoidTrick": "coach-card-null-avoid-trick", "NullForceTrick": "coach-card-null-force-trick"}
+			for name in general:
+				if reason.has(name):
+					detail = texts.tr_key(general[name], {"card": _card(int(reason[name]["card"]))})
 		elif reason.has("CountPoints"):
 			detail = texts.tr_key("coach-card-count" if better == "" else "coach-card-count-card",
 				{"card": better, "target": int(reason["CountPoints"]["target"]),
