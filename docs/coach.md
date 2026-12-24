@@ -131,8 +131,22 @@ Zehn are both unseen, the declarer plays directly behind and wins with one of
 them in the world). They name the lead and the highest unseen card of its suit,
 or the unseen Ass and Zehn, never where those cards lie. Null and Null Ouvert
 also check staying under a public card, keeping a low guard, shedding a high
-card, playing under a partner and leading a provably short suit. A pattern needs 75% of
-the total evidence weight; sampled results additionally need at least 20
+card, playing under a partner and leading a provably short suit.
+
+Gaps that none of these explains get card-tied trick reasons (#791), each naming
+only the better card (or the card played too early): *take the trick*, *give the
+partner the trick*, *give fewer Augen to an opponent who takes it anyway*, *keep
+the card, it wins a later trick*; Null names avoiding or forcing a trick. If
+these also fail to agree, a general reason says only that the trick now
+(*better-trick*) or a later one (*later-trick*) turns out better. Specific
+patterns win over general ones. Texts avoid model vocabulary and numbers. In 20
+seeded games with scripted weaker cards (`crates/skat-coach/tests/card_reason_share.rs`,
+run with `--ignored --nocapture`) the share of clear-gap debriefs without a reason
+fell from 86 % (69 of 80) to 1 % (1 of 80); the test fails above 20 %.
+
+A pattern needs 75% of
+the evidence weight of the worlds in which the alternative gains (worlds without
+a gap are no counter-evidence); sampled results additionally need at least 20
 effective worlds and a 95% Wilson lower bound above 50%. It is described as a
 model pattern. Equal-valued continuations can differ: the deterministic line
 is one witness, not a unique prediction. If the bounded trace fails or no
@@ -162,7 +176,7 @@ use the clear-gap reliability rules above. Selection lives in `skat-app`
 (`PostGameReview`). Each listed item is stored once per game (recording
 fingerprint) in the learning history (format 35, `post_game`) as a labelled
 moment: position, detector id (`draw-trump`, `save-trump`, `feed-partner`,
-`guard-ten`, `cut`, `save-ace`, `count-points`, `lead-through`, `short-way`, `lead-into`, the `null-*` and `discard-*`
+`guard-ten`, `cut`, `save-ace`, `count-points`, `lead-through`, `short-way`, `lead-into`, `take-trick`, `partner-trick`, `spare-augen`, `keep-card`, `better-trick`, `later-trick`, the `null-*` and `discard-*`
 pattern ids, `bidding-gap`, or a gap id without a supported pattern) and
 cost in tenths of a point and, since format 35, the learner's role (declarer or
 defender; none before the game was played).
