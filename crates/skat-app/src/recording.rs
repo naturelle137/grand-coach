@@ -11,6 +11,9 @@ use crate::{Opponents, PlayerId, SeriesLength, SessionConfig};
 
 /// Wire schema supported by this build.
 pub const RECORDING_FORMAT: u16 = 2;
+/// Wire schema of a game entered from a real table (#794): a recording whose
+/// deal was derived from the entered data, not drawn from a seed.
+pub const ENTERED_FORMAT: u16 = 3;
 /// Replay semantics, including dealing and rules. Bump on incompatible changes.
 pub const RECORDING_ENGINE: &str = "grand-coach-recording-1";
 /// Conservative bound above a complete bidding ladder and thirty card plays.
@@ -60,6 +63,21 @@ impl RecordingEnd {
     }
 }
 
+/// The "entered" marker of a game typed in from a real table (#794). Such a
+/// recording is never an app game: it has no seed, and cards nobody saw are
+/// placeholders, so it never enters app statistics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnteredInfo {
+    /// The learner entered the bid sequence. `false`: only the bidding result
+    /// was known, so the recorded bids are a synthesised sequence and are
+    /// neither reviewed nor shown as the learner's decisions.
+    pub bid_sequence: bool,
+    /// Every card of the three hands and the Skat follows from the entered
+    /// data ("Rest unbekannt" is `false`: unseen cards are placeholders).
+    pub complete: bool,
+}
+
 /// Untrusted, versioned plain data. Exporting this discloses concealed cards,
 /// seeds and choices. This is not a TableView, score entry or analysis input.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +100,9 @@ pub struct GameRecording {
     pub actions: Vec<Action>,
     /// Expected completion and settlement.
     pub end: RecordingEnd,
+    /// Present only for a game entered from a real table (format 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entered: Option<EnteredInfo>,
 }
 
 /// Data from an explicitly privileged reconstruction at an action boundary.
@@ -156,6 +177,7 @@ impl GameRecording {
             deal: Deal::from_seed(seed),
             actions: Vec::new(),
             end: RecordingEnd::InProgress,
+            entered: None,
         }
     }
 
@@ -222,6 +244,12 @@ impl GameRecording {
     }
 
     fn validate_header(&self) -> Result<(), RecordingError> {
+        if self.format == ENTERED_FORMAT {
+            return self.validate_entered_header();
+        }
+        if self.entered.is_some() {
+            return Err(RecordingError::InvalidContext);
+        }
         if self.format != 1 && self.format != RECORDING_FORMAT {
             return Err(RecordingError::UnsupportedFormat { found: self.format });
         }
@@ -282,6 +310,41 @@ impl GameRecording {
         }
         if self.deal != Deal::from_seed(self.seed) {
             return Err(RecordingError::DealMismatch);
+        }
+        Ok(())
+    }
+}
+
+impl GameRecording {
+    /// An entered game has no seed and no producer or opponent context; the
+    /// deal is whatever the entry derived, and the core replay checks every
+    /// action against it.
+    fn validate_entered_header(&self) -> Result<(), RecordingError> {
+        if self.engine != RECORDING_ENGINE {
+            return Err(RecordingError::UnsupportedEngine);
+        }
+        if self.actions.len() > MAX_RECORDING_ACTIONS {
+            return Err(RecordingError::TooManyActions {
+                count: self.actions.len(),
+            });
+        }
+        let c = &self.context;
+        if self.entered.is_none()
+            || c.neural.is_some()
+            || c.session.validate().is_err()
+            || c.session.uses_neural()
+            || c.goldfish.is_some()
+            || c.number == 0
+            || c.dealer.0 >= 3
+            || c.dealer.0 != ((u64::from(c.number) + 1) % 3) as u8
+            || matches!(c.session.series, SeriesLength::Fixed(n) if c.number > u32::from(n))
+            || c.application_version.is_empty()
+            || c.application_version.len() > 128
+        {
+            return Err(RecordingError::InvalidContext);
+        }
+        if self.rules.kontra_re != c.session.kontra_re {
+            return Err(RecordingError::RulesMismatch);
         }
         Ok(())
     }

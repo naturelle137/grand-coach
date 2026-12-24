@@ -340,7 +340,10 @@ impl ReplayCoach {
         let mut decisions = Vec::new();
         for (prefix, &action) in recording.actions.iter().enumerate() {
             let seat = game.current_seat().expect("entire history validated");
-            if PlayerId::on_seat(seat, dealer).is_human() {
+            // A bidding result entered without its bids has no learner bids.
+            let synthesized_bid =
+                recording.entered.is_some_and(|e| !e.bid_sequence) && game.phase() == Phase::Reizen;
+            if PlayerId::on_seat(seat, dealer).is_human() && !synthesized_bid {
                 let view = game.view(seat);
                 debug_assert!(view.legal_actions.contains(&action));
                 decisions.push(RecordedDecision {
@@ -444,6 +447,13 @@ impl ReplayCoach {
 
     /// Switches the perspective; drops any outstanding or shown comment.
     pub fn set_perspective(&mut self, perspective: ReplayPerspective) {
+        // The hidden cards of an entered game are placeholders: there is no
+        // hindsight, only the learner's permitted view.
+        let perspective = if self.recording.entered.is_some() {
+            ReplayPerspective::Historical
+        } else {
+            perspective
+        };
         self.invalidate();
         self.perspective = perspective;
         self.status = self.resting();
@@ -568,7 +578,7 @@ impl ReplayCoach {
         position.state.seats[self.human_seat().index()].clone()
     }
 
-    fn human_seat(&self) -> skat_core::Seat {
+    pub(crate) fn human_seat(&self) -> skat_core::Seat {
         PlayerId::HUMAN.seat(self.recording.context.dealer)
     }
 

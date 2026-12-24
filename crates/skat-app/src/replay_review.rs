@@ -199,6 +199,16 @@ impl ReviewSummary {
     }
 }
 
+/// What an entered game's finished review leaves for drills and the series
+/// summary (#794). Storing is idempotent per recording and move.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClubRecord {
+    /// The labelled weaker moments, for the series summary.
+    pub post_game: Option<crate::PostGameRecord>,
+    /// The weaker card plays with a better card, for the own-mistake drill.
+    pub mistakes: Vec<crate::StoredMistake>,
+}
+
 /// What the review part of the recording window shows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ReviewStatus {
@@ -266,7 +276,9 @@ impl ReviewState {
 impl ReplayCoach {
     /// Why the review cannot be requested, if so.
     pub fn review_unavailable(&self) -> Option<ReviewUnavailable> {
-        if self.recording.end == RecordingEnd::InProgress {
+        // An entered game may stop at "Rest unbekannt": its entered part is
+        // reviewed.
+        if self.recording.end == RecordingEnd::InProgress && self.recording.entered.is_none() {
             Some(ReviewUnavailable::Incomplete)
         } else if self.decisions.is_empty() {
             Some(ReviewUnavailable::NoDecisions)
@@ -372,7 +384,55 @@ impl ReplayCoach {
         Some(crate::StrategicReview {
             recording: crate::strategic::recording_fingerprint(&self.recording),
             exhaustive: summary.exhaustive(),
+            entered: self.recording.entered.is_some(),
             moments: summary.moments.iter().map(Into::into).collect(),
+        })
+    }
+
+    /// The moments of a finished review of an entered game, ready for the
+    /// learning history. Only weaker choices count (the review's `Bad`
+    /// moments); `None` for an app recording or an unfinished review.
+    pub fn club_record(&self) -> Option<ClubRecord> {
+        use crate::post_game::{DETECTOR_GAP, MomentRole, PostGameMoment, PostGameRecord};
+        self.recording.entered?;
+        let ReviewStatus::Done(summary) = self.review_status() else {
+            return None;
+        };
+        let human = self.human_seat();
+        let mut moments = Vec::new();
+        let mut mistakes = Vec::new();
+        for m in &summary.moments {
+            let Some(best) = &m.alternative else { continue };
+            let d = self.decisions[m.decision];
+            if m.moment.kind != skat_coach::MomentKind::Bad || best.action == d.action {
+                continue;
+            }
+            let view = self.human_view(d.prefix);
+            let role = (view.phase == skat_core::Phase::Spiel)
+                .then_some(view.declarer)
+                .flatten()
+                .map(|s| {
+                    if s == human {
+                        MomentRole::Declarer
+                    } else {
+                        MomentRole::Defender
+                    }
+                });
+            moments.push(PostGameMoment {
+                actions: d.prefix as u32,
+                detector: DETECTOR_GAP.to_owned(),
+                cost_tenths: (m.moment.review.chosen.gap * 10.0).round().max(0.0) as u32,
+                role,
+            });
+            if let (Action::Play(chosen), Action::Play(better)) = (d.action, best.action)
+                && let Some(mistake) = crate::StoredMistake::new(&view, chosen, better, None)
+            {
+                mistakes.push(mistake);
+            }
+        }
+        Some(ClubRecord {
+            post_game: PostGameRecord::new(&self.recording, moments),
+            mistakes,
         })
     }
 
