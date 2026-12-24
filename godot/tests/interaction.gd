@@ -262,6 +262,7 @@ func layout_flow() -> void:
 					table._deck_changed(deck_index)
 					for entry in LAYOUT_SIZES:
 						await check_in_viewport(table, view, entry, "%s %s deck %s %s" % [lang, phase, deck_index, entry])
+				await check_long_note(table, view, "%s %s tricks %s" % [lang, phase, view["tricks_played"]])
 			table._act({"Act": series_action(view)})
 		for phase in ["Reizen", "SkatAufnahme", "Druecken", "Ansage", "Spiel"]:
 			assert(seen.has(phase), "layout not checked in %s: %s" % [phase, seen.keys()])
@@ -461,6 +462,26 @@ func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, cont
 	while not previous.disabled:
 		previous.pressed.emit()
 	assert(label.lines_skipped == 0, context)
+
+# The note on the last move and the debriefing arrive asynchronously and can be
+# long: while the game runs they page instead of scrolling the coach column.
+func check_long_note(table: Node, view: Dictionary, context: String) -> void:
+	var moment := {"moment": {"concept": "ProvenVoid", "review": {"bid": 18, "hand_game": false, "status": "Complete",
+		"chosen": {"action": {"Play": 0}, "judgement": "Weak"}, "best": {"action": {"Play": 9}}}}}
+	var long_view: Dictionary = view.duplicate(true)
+	long_view["coach"]["last_move"] = {"action": {"Play": 0}, "bid": 18, "hand_game": false, "note": "ClearlyWeaker",
+		"lesson": {"ProvenVoid": {"game": "Null", "voids": [{"trick": 1, "seat": "Mittelhand", "card": 0, "led": 9, "follow": {"Farbe": "Kreuz"}}]}}}
+	long_view["coach"]["debriefing"] = {"Ready": [moment, moment, moment, moment]}
+	table._show_coach_text(long_view)
+	var note: Label = table.get_node("%CoachNote")
+	for entry in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry, "%s long note %s" % [context, entry])
+		assert(note.max_lines_visible > 0, context + " note unpaged")
+		assert(note.get_line_count() <= note.max_lines_visible or table.get_node("%CoachNotePages").visible, context + " note pages missing")
+		if OS.has_environment("GODOT_NOTE_SCREENSHOTS") and context.ends_with("Spiel tricks 1.0") and entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_NOTE_SCREENSHOTS").path_join("%s-%dx%d-%d.png" % [context.left(2), entry[0], entry[1], int(entry[2] * 100)]))
+	table._show()
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
@@ -854,7 +875,7 @@ func themes_flow(lang: String) -> void:
 	await process_frame
 	table._history()
 	await process_frame
-	var rows: Node = table.get_node("History/Body/Themes")
+	var rows: Node = table.get_node("History/Body/ThemesScroll/Themes")
 	var recent: Array = JSON.parse_string(table.app.theme_recent())
 	assert(recent.size() == 5)
 	for row in recent:
@@ -865,7 +886,16 @@ func themes_flow(lang: String) -> void:
 				theme_name = tr.tr_key(theme[1])
 				assert(rows.find_child("Again_" + theme[0], true, false).text == tr.tr_key("theme-again"))
 		var line: String = tr.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
+		var marks: Array[String] = []
+		for matched in row["latest_first"]:
+			marks.append("✓" if matched else "✗")
+		assert(marks.size() == int(row["answered"]))
+		line += "\n" + tr.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
 		assert(rows.get_children().any(func(box): return box.get_children().any(func(c): return c is Label and c.text == line)), line)
+	# The learner's page has no counting-era table or disclaimer text (#798).
+	assert(not table.get_node("History/Body/Scroll").visible)
+	for label in rows.find_children("*", "Label", true, false):
+		assert(not label.text.contains("|"))
 	if OS.has_environment("GODOT_THEMES_SCREENSHOTS"):
 		for _i in 4:
 			await process_frame
@@ -997,7 +1027,7 @@ func pre_themes_flow(lang: String) -> void:
 	await process_frame
 	table._history()
 	await process_frame
-	var rows: Node = table.get_node("History/Body/Themes")
+	var rows: Node = table.get_node("History/Body/ThemesScroll/Themes")
 	var recent: Array = JSON.parse_string(table.app.pre_theme_recent())["recent"]
 	assert(recent.size() == 5)
 	for row in recent:
@@ -1006,7 +1036,34 @@ func pre_themes_flow(lang: String) -> void:
 			if str(row["theme"]) == theme[2]:
 				assert(rows.find_child("PreAgain_" + theme[0], true, false).text == tr.tr_key("pre-again"))
 				var line: String = tr.tr_key("pre-recent", {"theme": tr.tr_key(theme[1]), "matched": int(row["matched"]), "answered": int(row["answered"])})
+				var marks: Array[String] = []
+				for matched in row["latest_first"]:
+					marks.append("✓" if matched else "✗")
+				assert(marks.size() == int(row["answered"]))
+				line += "\n" + tr.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
 				assert(rows.find_child("PreTheme_" + theme[0], true, false).text == line, line)
+	# Every card and pre-play row and the OK button stay on screen, at large UI
+	# scales and in the smallest window too.
+	var page: Window = table.get_node("History")
+	var original := [root.size, root.content_scale_factor]
+	for entry in [[960, 640, 1.0], [1280, 820, 1.5], [1152, 648, 1.0]]:
+		page.hide()
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		for _i in 4:
+			await process_frame
+		table._history()
+		for _i in 4:
+			await process_frame
+		var context := "%s learning page %s %s in %s" % [lang, page.position, page.size, table.size]
+		assert(page.position.y >= 0 and page.position.y + page.size.y <= table.size.y + 1, context)
+		assert(page.position.x >= 0 and page.position.x + page.size.x <= table.size.x + 1, context)
+		if OS.has_environment("GODOT_THEMES_SCREENSHOTS"):
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("learning-pre-%s-%d-%d.png" % [lang, entry[0], int(entry[2] * 100)]))
+	root.size = original[0]
+	root.content_scale_factor = original[1]
+	rows = table.get_node("History/Body/ThemesScroll/Themes")
 	rows.find_child("PreAgain_kontra", true, false).pressed.emit()
 	await process_frame
 	assert(window.visible and int(JSON.parse_string(table.app.pre_theme_view())["number"]) == 1)
