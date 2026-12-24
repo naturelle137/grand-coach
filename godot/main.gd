@@ -3911,6 +3911,16 @@ func _fit() -> void:
 	for label in [%GameStatus, %CoachBasis, %ModeNote, %OpenCards, %Series]:
 		label.add_theme_font_size_override("font_size", info_font)
 	%CoachTitle.add_theme_font_size_override("font_size", info_font + 2)
+	# Short windows: the panel's frame and header take no room from its content.
+	var short_window := size.y < 600
+	var frame: StyleBoxFlat = %CoachPanel.get_theme_stylebox("panel")
+	frame.content_margin_top = 2.0 if short_window else 6.0
+	frame.content_margin_bottom = frame.content_margin_top
+	for box in [%CoachPanel.get_node("Body"), %CoachItems, %DebriefPractice]:
+		if short_window:
+			box.add_theme_constant_override("separation", 1)
+		else:
+			box.remove_theme_constant_override("separation")
 	_fit_centre()
 
 # The lines above the table keep their natural height. Tiny windows and phones
