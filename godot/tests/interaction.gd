@@ -2422,12 +2422,16 @@ func null_declarer_decision(table: Node, before: int) -> Variant:
 	for seed in range(1, 400):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
 					and str(view["contract"]["game"]) == "Null" and plays.size() >= 2 and view["current_trick"].size() < before:
@@ -2466,12 +2470,16 @@ func lead_recommendation_flow(lang: String) -> void:
 	for seed in range(1, 300):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			if view["coach"].get("opening_lead", false):
 				break
 			var chosen: Variant = null
@@ -2604,12 +2612,16 @@ func play_recommendation_flow(lang: String) -> void:
 	for seed in range(1, 300):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			if view["coach"].get("lead_available", false) and not view["current_trick"].is_empty() \
 					and view["declarer"] != null and int(view["declarer"]) != 0:
 				break
@@ -2688,12 +2700,16 @@ func kontra_advice_flow(lang: String) -> void:
 	for seed in range(1, 300):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(400):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 400 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			if view["coach"].get("kontra_available", false):
 				break
 			if view["legal_actions"].is_empty():
@@ -3147,12 +3163,16 @@ func trick_news_flow(lang: String) -> void:
 	for seed in range(1, 400):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			var view: Dictionary = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
 					and plays.size() >= 2 and view["current_trick"].is_empty() and view["last_trick"] != null and first_trick_proved_void(view):
@@ -3293,12 +3313,16 @@ func trumpf_flow(lang: String) -> void:
 	for seed in range(1, 400):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["declarer"] != null and int(view["declarer"]) == 0 and plays.size() >= 2:
 				break
@@ -3392,12 +3416,16 @@ func trick_safety_flow(lang: String) -> void:
 	for seed in range(1, 400):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
 					and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
@@ -3483,12 +3511,16 @@ func public_reading_flow(lang: String) -> void:
 	for seed in range(1, 400):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			var view: Dictionary = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
 					and plays.size() >= 2 and view["current_trick"].is_empty() and table_card(view) >= 0:
@@ -3565,12 +3597,16 @@ func follow_suit_flow(lang: String) -> void:
 	for seed in range(1, 400):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			var view: Dictionary = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["contract"] is Dictionary and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
 					and plays.size() >= 2 and view["current_trick"].is_empty() and table._side_lead(view["contract"]["game"], plays) and table_card(view) >= 0:
@@ -3653,12 +3689,16 @@ func trumpf_standing_flow(lang: String) -> void:
 	for seed in range(1, 400):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(300):
+		# Only the learner's own steps count: opponents think over many frames.
+		var steps := 0
+		var until := Time.get_ticks_msec() + 60000
+		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
 			if view["opponent_to_move"]:
 				continue
+			steps += 1
 			var plays = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play"))
 			if view["declarer"] != null and int(view["declarer"]) == 0 and view["contract"] is Dictionary \
 					and str(view["contract"]["game"]) != "Null" and not view["contract"]["ouvert"] \
