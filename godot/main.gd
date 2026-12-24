@@ -3135,7 +3135,7 @@ func _show() -> void:
 	%SeedError.text = texts.tr_key("seed-invalid")
 	if training_active:
 		_training_show()
-	%RecordingFiles/SaveRecording.disabled = not (view["can_next_game"] or view["series_finished"])
+	%RecordingFiles/SaveRecording.disabled = not (view.get("can_next_game", false) or view.get("series_finished", false))
 	%ScaleLabel.text = texts.tr_key("godot-display-scale")
 	%Scale.accessibility_name = texts.tr_key("godot-display-scale")
 	%Scale.tooltip_text = texts.tr_key("godot-display-scale")
@@ -3844,9 +3844,11 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
-	# Beside requested bidding or declaration advice the note pages like the
-	# advice, so the column needs no scroll bar (#734); otherwise it stays whole.
-	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if %BiddingAdvice.visible else -1
+	# While the game runs the note pages like the advice, so the column needs no
+	# scroll bar (#734): it arrives asynchronously with a length not known up
+	# front. After the game it stays whole unless advice is beside it.
+	var paged: bool = %BiddingAdvice.visible or not (view.get("can_next_game", false) or view.get("series_finished", false))
+	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if paged else -1
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
 	_debriefing_practice(coach["debriefing"])
