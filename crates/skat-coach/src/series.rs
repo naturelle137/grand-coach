@@ -36,7 +36,9 @@ pub struct SeriesAdvice {
     pub single_win_percent: u8,
 }
 
-pub(crate) fn reason(gap: Gap, win_percent: u8, single_win_percent: u8) -> SeriesReason {
+/// Why the advised option differs from the single-game choice, from the
+/// standing's gap and the two options' win chances in percent.
+pub fn reason(gap: Gap, win_percent: u8, single_win_percent: u8) -> SeriesReason {
     match win_percent.cmp(&single_win_percent) {
         std::cmp::Ordering::Less => SeriesReason::Risk,
         std::cmp::Ordering::Greater => SeriesReason::Safety,

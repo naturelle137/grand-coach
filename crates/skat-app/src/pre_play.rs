@@ -66,6 +66,9 @@ pub(crate) enum Comparison {
 pub(crate) struct PrePlay {
     pub(crate) advice: PrePlayAdvice,
     pub(crate) comparison: Comparison,
+    /// The choice was clearly wrong for the standings of a fixed-length
+    /// series (#796).
+    pub(crate) series: Option<crate::series_decision::Found>,
 }
 
 /// Whether `action` at `view` is a pre-play decision the review compares.
@@ -94,6 +97,7 @@ pub(crate) fn compare(
     action: Action,
     budget: Budget,
     seed: u64,
+    standing: Option<&skat_analysis::series_odds::Standing>,
     cancel: Option<&Cancel>,
 ) -> Result<PrePlay, Unavailable> {
     let budget = Budget {
@@ -125,9 +129,13 @@ pub(crate) fn compare(
             }
             _ => Comparison::Unclear,
         };
+        let series = standing
+            .filter(|_| plan.status == PlanStatus::Complete)
+            .and_then(|s| crate::series_decision::declaration(s, &plan, chosen));
         return Ok(PrePlay {
             advice: PrePlayAdvice::Declaration(Box::new(advice)),
             comparison,
+            series,
         });
     }
     let plan = evaluate(view, budget, seed, cancel).map_err(unavailable)?;
@@ -154,9 +162,16 @@ pub(crate) fn compare(
             _ => Comparison::Unclear,
         }
     };
+    let series = standing
+        .filter(|_| plan.status == PlanStatus::Complete)
+        .and_then(|s| match view.phase {
+            Phase::Reizen => crate::series_decision::bid(s, &plan, view.bid, action),
+            _ => crate::series_decision::hand(s, &plan, action == Action::Hand),
+        });
     Ok(PrePlay {
         advice: PrePlayAdvice::Bidding(Box::new(advice)),
         comparison,
+        series,
     })
 }
 

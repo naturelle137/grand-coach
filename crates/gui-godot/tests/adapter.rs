@@ -5008,6 +5008,24 @@ fn live_discard_feedback_equals_discard_effect_for_every_game_type() {
     assert_eq!(summary["live_discard"][0]["correct"], 15);
 }
 
+#[test]
+fn series_standing_reaches_the_frontend_as_words_in_a_fixed_series_only() {
+    let adapter = Adapter::new(&json(&config(11))).unwrap();
+    let standing: serde_json::Value =
+        serde_json::from_str(&adapter.series_standing_json()).unwrap();
+    assert_eq!(standing["games_left"], 2);
+    assert_eq!(standing["gaps"], serde_json::json!([0, 0, 0]));
+    let chance = standing["chance"].as_str();
+    assert!(
+        matches!(chance, None | Some("Good" | "Open" | "Low")),
+        "{standing}"
+    );
+    let mut free = config(11);
+    free.series = SeriesLength::Free;
+    let adapter = Adapter::new(&json(&free)).unwrap();
+    assert_eq!(adapter.series_standing_json(), "null");
+}
+
 // --- Club game entry (#794) ---
 
 mod club_entry {

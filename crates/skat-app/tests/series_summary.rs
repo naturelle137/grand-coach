@@ -5,6 +5,7 @@
 //! role, every instance links to its recording position, patterns below two
 //! instances stay hidden, and the drill narrows to the pattern.
 
+use skat_app::coach_model::series::{Chance as SeriesChance, Gap as SeriesGap, SeriesReason};
 use skat_app::*;
 
 fn series() -> Session {
@@ -129,4 +130,82 @@ fn older_formats_hold_no_role_and_the_role_round_trips() {
     let old = json.replace(r#","role":"Declarer""#, "");
     let read: LearningHistory = serde_json::from_str(&old).unwrap();
     assert_eq!(read.post_game_records()[0].moments[0].role, None);
+}
+
+#[test]
+fn series_decisions_are_listed_in_game_order_and_link_to_the_decision() {
+    let s = series();
+    let recordings = s.completed_recordings_privileged();
+    let decision = |actions, kind, reason, gap| SeriesDecision {
+        actions,
+        kind,
+        reason,
+        gap,
+        games_left: 4,
+        own: Some(SeriesChance::Low),
+        better: SeriesChance::Open,
+    };
+    let mut h = LearningHistory::new();
+    for (game, decisions) in [
+        (
+            9,
+            vec![decision(
+                14,
+                SeriesDecisionKind::Declaration,
+                SeriesReason::Risk,
+                SeriesGap::Behind(120),
+            )],
+        ),
+        (
+            3,
+            vec![
+                decision(
+                    4,
+                    SeriesDecisionKind::Bid,
+                    SeriesReason::Safety,
+                    SeriesGap::Ahead(60),
+                ),
+                decision(
+                    12,
+                    SeriesDecisionKind::Hand,
+                    SeriesReason::Safety,
+                    SeriesGap::Ahead(60),
+                ),
+            ],
+        ),
+    ] {
+        let mut record =
+            PostGameRecord::new(&recordings[game - 1], vec![moment(9, "draw-trump", None)])
+                .unwrap();
+        record.series = decisions;
+        assert_eq!(h.record_post_game(&record), Ok(true));
+    }
+    let summary = s.series_mistakes(&h);
+    let listed: Vec<(u32, u32, SeriesDecisionKind)> = summary
+        .decisions
+        .iter()
+        .map(|d| (d.game, d.decision.actions, d.decision.kind))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (3, 4, SeriesDecisionKind::Bid),
+            (3, 12, SeriesDecisionKind::Hand),
+            (9, 14, SeriesDecisionKind::Declaration)
+        ],
+        "in game order, each with its recording position"
+    );
+    // The link opens the game's recording at the decision.
+    let json = serde_json::to_value(&summary).unwrap();
+    assert_eq!(json["decisions"][2]["game"], 9);
+    assert_eq!(json["decisions"][2]["decision"]["gap"]["Behind"], 120);
+    assert_eq!(json["decisions"][2]["decision"]["better"], "Open");
+    // The stored form survives a round trip, and no decisions means none shown.
+    let back: LearningHistory = serde_json::from_str(&serde_json::to_string(&h).unwrap()).unwrap();
+    assert_eq!(s.series_mistakes(&back), summary);
+    assert!(
+        s.series_mistakes(&LearningHistory::new())
+            .decisions
+            .is_empty()
+    );
 }
