@@ -78,3 +78,33 @@ context and keep the single-game advice.
 - **Not modelled.** Kontra/Re, the opponents' reaction to the standing and
   whether the learner wins the bidding at all; the advice assumes the learner
   plays the game.
+
+## Score sheet standing and series decisions (#796)
+
+Both appear only in a fixed-length series; Free series and practice attempts
+show no series context (`Session::series_standing` is `None`, the summary lists no
+decisions).
+
+- **Score sheet.** While games are left the Spielliste adds a row with each
+  player's gap to first place (0 for every leader) and says how many games
+  are left (the game in progress included). With the coach on it adds the
+  learner's chance of finishing first in words (gut / offen / gering), never
+  a number. The word comes from the later-game model of #778 over every game
+  still to settle with nothing assumed about the game in progress
+  (`SeriesContext::first_place_chance`); the thresholds are the presentation
+  limits above. With the coach off the chance is omitted.
+- **Series decisions.** The post-game comparison of own bidding, Hand or
+  pickup and declaration choices (#760) also ranks the options by the
+  probability of finishing first, with the standing at the decision. A choice
+  is a series decision when the better option adds at least `CLEAR_GAIN`
+  (0.05) first-place probability: the announcement (or the best option of the
+  chosen Hand/pickup mode) against the best option, and a bid, hold or pass
+  that lies on the other side of the series limit than the single-game limit
+  (the advice of #778 ranked another option). It is stored with the game's
+  moments (`PostGameRecord::series`) and the series summary lists it as
+  "Serienentscheidung": the gap and games left then, whether the choice was
+  too safe or too risky for the standing, both chances in words, and a link to
+  the decision in the game's recording. It is independent of the card-play
+  patterns and needs no second occurrence. A pass is
+  always worded as too safe and names only the other choice's chance: no game
+  was played as passed, and none is estimated for it.

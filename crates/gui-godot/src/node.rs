@@ -442,6 +442,15 @@ impl SkatApp {
             .unwrap_or_default()
     }
 
+    /// The series standing of the score sheet as JSON (`null`: none, #796).
+    #[func]
+    fn series_standing(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .map(|a| GString::from(a.series_standing_json().as_str()))
+            .unwrap_or_default()
+    }
+
     /// Open game `game` of the series as a recording at the decision before
     /// action `actions` (series summary link, #745).
     #[func]

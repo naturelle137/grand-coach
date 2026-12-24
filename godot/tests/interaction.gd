@@ -33,6 +33,13 @@ func run() -> void:
 		print("Series advice: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_796_ONLY"):
+		for lang in ["de", "en"]:
+			await series_standing_flow(lang)
+			await finished_summary_flow(lang)
+		print("Series standing: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_797_ONLY"):
 		for lang in ["de", "en"]:
 			await pre_themes_flow(lang)
@@ -61,6 +68,8 @@ func run() -> void:
 		await themes_flow(lang)
 		await pre_themes_flow(lang)
 		await series_mistakes_flow(lang)
+		await series_standing_flow(lang)
+		await finished_summary_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
@@ -1117,6 +1126,188 @@ func pre_themes_flow(lang: String) -> void:
 # The series summary of recurring mistakes (#745) from a synthetic summary of
 # a 12-game series (the aggregation itself is tested in skat-app) with the
 # stored own moments of the fixture history behind the drill button.
+# The score sheet of a running fixed series (#796): the gap to first for every
+# player, the games left and, with the coach on, the chance in words; no
+# column scrolls with the sheet open at both window sizes. Series decisions in
+# the summary name the standing and link to the decision.
+func series_standing_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-standing-settings.cfg"
+	table.learning_path = "user://interaction-standing-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var tr = table.texts
+	table._show()
+	var view: Dictionary = JSON.parse_string(table.app.view())
+	var standing: Dictionary = JSON.parse_string(table.app.series_standing())
+	var length := int(view["config"]["series"]["Fixed"])
+	assert(int(standing["games_left"]) == length and standing["gaps"].all(func(g): return int(g) == 0))
+	var rows: Array = table._sheet_rows(view, standing)
+	assert(rows.size() == 3, str(rows))
+	assert(rows[2][0] == tr.tr_key("sheet-gap") and rows[2][2] == "0" and rows[2][4] == "0")
+	var label: Label = table.get_node("%SeriesStanding")
+	assert(label.visible and label.text.begins_with(tr.tr_key("series-standing-games", {"games": length})), label.text)
+	var level := str(view["coach"]["settings"]["level"])
+	# The chance is a word from the standing, never a number, and only with the coach on.
+	if standing["chance"] != null:
+		assert(label.text.contains(tr.tr_key("godot-series-advice-chance", {"chance": str(standing["chance"]).to_lower()})))
+		assert(level != "Off")
+	else:
+		assert(level == "Off" and not label.text.contains(tr.tr_key("godot-series-advice-chance", {"chance": "open"})))
+	for digit in "0123456789":
+		assert(not label.text.contains("%" + digit) and not label.text.contains(digit + " %"))
+	# A practice attempt shows no series context; returning brings it back.
+	var shown_standing := label.text
+	table.get_node("%PracticeControls/Practice").pressed.emit()
+	assert(JSON.parse_string(table.app.view())["practice"])
+	assert(not label.visible and label.text == "", label.text)
+	if OS.has_environment("GODOT_796_SCREENSHOTS"):
+		table.get_node("%SheetSection").folded = false
+		for _i in 6:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_796_SCREENSHOTS").path_join("practice-" + lang + ".png")) == OK)
+	table.get_node("%PracticeControls/Return").pressed.emit()
+	assert(not JSON.parse_string(table.app.view())["practice"])
+	assert(label.visible and label.text == shown_standing, label.text)
+	# Unfolded sheet: no column scrolls in the smallest and the large window.
+	table.get_node("%SheetSection").folded = false
+	for _i in range(600):
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if not view["opponent_to_move"] and not view["legal_actions"].is_empty():
+			break
+	assert(not view["legal_actions"].is_empty())
+	for entry in [[1600, 1000, 1.0], [960, 640, 1.0]]:
+		await check_in_viewport(table, view, entry, "%s sheet standing %s" % [lang, entry])
+		var column: Control = table.get_node("%SideColumn")
+		assert(column.get_global_rect().encloses(label.get_global_rect()), "standing label outside the column")
+		if OS.has_environment("GODOT_796_SCREENSHOTS"):
+			table.get_node("%SheetSection").folded = false
+			await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_796_SCREENSHOTS").path_join("sheet-" + lang + "-%dx%d.png" % [entry[0], entry[1]])) == OK)
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+	# Series decisions in the summary of the finished series.
+	var box: VBoxContainer = table.get_node("%SeriesMistakes")
+	var summary := {"games": 6, "patterns": [], "decisions": [
+		{"game": 3, "decision": {"actions": 14, "kind": "Declaration", "reason": "Risk", "gap": {"Behind": 120}, "games_left": 3, "own": "Low", "better": "Open"}},
+		{"game": 5, "decision": {"actions": 4, "kind": "Bid", "reason": "Safety", "gap": {"Ahead": 60}, "games_left": 1, "own": "Open", "better": "Good"}}]}
+	table._series_mistakes_show(summary)
+	assert(box.visible)
+	var shown := ""
+	for child in box.get_children():
+		if child is Label:
+			shown += child.text + "\n"
+	assert(shown.contains(tr.tr_key("series-decision-title")) and shown.contains(tr.tr_key("series-decision-note")))
+	assert(shown.contains(tr.tr_key("series-decision-risk", {"game": 3, "kind": tr.tr_key("series-decision-kind-declaration")})), shown)
+	assert(shown.contains(tr.tr_key("series-decision-safety", {"game": 5, "kind": tr.tr_key("series-decision-kind-bid")})), shown)
+	assert(shown.contains(tr.tr_key("godot-series-advice-behind", {"gap": 120, "games": 3})))
+	assert(shown.contains(tr.tr_key("godot-series-advice-ahead", {"gap": 60, "games": 1})))
+	assert(shown.contains(tr.tr_key("series-decision-chance", {"own": "low", "better": "open"})))
+	assert(not shown.contains("series-") and not shown.contains("Risk") and not shown.contains("Behind"))
+	assert(box.get_node("SeriesDecisionLink1").text == tr.tr_key("series-mistake-link", {"game": 3}))
+	assert(box.get_node("SeriesDecisionLink2").text == tr.tr_key("series-mistake-link", {"game": 5}))
+	# A pass has no chance "as played", only the one of the other choice.
+	table._series_mistakes_show({"games": 6, "patterns": [], "decisions": [
+		{"game": 2, "decision": {"actions": 4, "kind": "Bid", "reason": "Risk", "gap": {"Ahead": 100}, "games_left": 1, "own": null, "better": "Good"}}]})
+	var passed: String = box.get_node("SeriesDecision1").text
+	assert(passed.contains(tr.tr_key("series-decision-risk", {"game": 2, "kind": tr.tr_key("series-decision-kind-bid")})), passed)
+	assert(passed.contains(tr.tr_key("series-decision-chance-pass", {"better": "good"})), passed)
+	assert(not passed.contains("series-"), passed)
+	table._series_mistakes_show({"games": 6, "patterns": []})
+	assert(not box.visible)
+	table.queue_free()
+	await process_frame
+
+# The summary of a really finished fixed series with series decisions and
+# recurring mistakes (#745, #796): everything stays inside the window, the
+# toolbar stays visible and every link of the summary is reachable by
+# scrolling the summary's own area.
+func finished_summary_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-summary-settings.cfg"
+	table.learning_path = "user://interaction-summary-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	assert(table.app.start(JSON.stringify({"seed": 7, "series": {"Fixed": 3}, "kontra_re": false,
+		"opponents": {"Levels": ["Easy", "Easy"]}})) == "")
+	table._show()
+	var view: Dictionary = JSON.parse_string(table.app.view())
+	var deadline := Time.get_ticks_msec() + 600000
+	while not view["series_finished"] and Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			continue
+		if view["coach"]["pending"] != null:
+			table.get_node("%CoachBox/Controls/Proceed").pressed.emit()
+		elif not view["legal_actions"].is_empty():
+			table._act({"Act": series_action(view)})
+		elif view["can_next_game"]:
+			table._act("NextGame")
+		view = JSON.parse_string(table.app.view())
+	assert(view["series_finished"], "series did not finish")
+	table._show()
+	# The finished series no longer changes; keep the table from replacing the
+	# summary below, which names more decisions than one series usually has.
+	table.set_process(false)
+	var instances := []
+	for game in [1, 2, 3]:
+		instances.append({"game": game, "actions": 9 + game, "cost_tenths": 30})
+	var decisions := []
+	for game in [1, 2, 3]:
+		decisions.append({"game": game, "decision": {"actions": 14, "kind": "Declaration", "reason": "Risk",
+			"gap": {"Behind": 120}, "games_left": 3 - game + 1, "own": "Low", "better": "Open"}})
+	table._series_mistakes_show({"games": 3, "decisions": decisions, "patterns": [
+		{"detector": "save-trump", "role": "Declarer", "count": 3, "instances": instances},
+		{"detector": "bidding-gap", "role": null, "count": 2, "instances": instances.slice(0, 2)}]})
+	var scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
+	var box: VBoxContainer = table.get_node("%SeriesMistakes")
+	var links: Array = box.find_children("*", "Button", true, false)
+	assert(links.size() == 10, str(links.size()))
+	for entry in [[1600, 1000, 1.0], [960, 640, 1.0]]:
+		var context := "%s finished summary %s" % [lang, entry]
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		scroll.scroll_vertical = 0
+		for _i in 8:
+			await process_frame
+		var screen := Rect2(Vector2.ZERO, table.size)
+		assert(absf(table.size.x - entry[0]) < 2 and absf(table.size.y - entry[1]) < 2, context + str(table.size))
+		assert(table.get_node("%Series").visible and box.visible, context)
+		var shown: Array = ["Layout", "Layout/TopBar", "Layout/TopBar/SettingsButton", "Layout/Columns",
+			"%CoachColumn", "%Centre", "%SideColumn", "%Table", "Layout/Columns/Centre/CentreScroll"]
+		for path in shown:
+			var control: Control = table.get_node(path)
+			assert(control.is_visible_in_tree() and screen.encloses(control.get_global_rect()),
+				"%s: %s %s outside %s" % [context, path, control.get_global_rect(), screen])
+		for link in links:
+			scroll.ensure_control_visible(link)
+			for _i in 2:
+				await process_frame
+			var bounds: Rect2 = link.get_global_rect()
+			assert(scroll.get_global_rect().grow(1).encloses(bounds) and screen.encloses(bounds),
+				"%s: link %s at %s outside %s" % [context, link.text, bounds, scroll.get_global_rect()])
+		if OS.has_environment("GODOT_796_SCREENSHOTS"):
+			var stem := OS.get_environment("GODOT_796_SCREENSHOTS").path_join("summary-" + lang + "-%dx%d" % [entry[0], entry[1]])
+			scroll.scroll_vertical = int(table.get_node("%Series").position.y)
+			for _i in 2:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(stem + ".png") == OK)
+			scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+			for _i in 2:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(stem + "-end.png") == OK)
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+	table.queue_free()
+	await process_frame
+
 func series_mistakes_flow(lang: String) -> void:
 	var history := "user://interaction-series-mistakes-" + lang + ".json"
 	var file := FileAccess.open(history, FileAccess.WRITE)
