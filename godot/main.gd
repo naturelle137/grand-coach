@@ -4860,7 +4860,7 @@ func _fact_line(view: Dictionary, fact: Dictionary) -> String:
 			return texts.tr_key("coach-fact-commitment", {"value": int(data["value"])})
 	return kind
 
-func _reading_line(view: Dictionary, reading: Dictionary) -> String:
+func _reading_line(view: Dictionary, reading: Dictionary, past := false) -> String:
 	var place = reading["place"]
 	var where := texts.tr_key("coach-reading-in-skat") if place is String else texts.tr_key("coach-reading-at-player", {"player": _coach_seat_player(view, place["Seat"])})
 	var cause = reading["cause"]
@@ -4876,7 +4876,14 @@ func _reading_line(view: Dictionary, reading: Dictionary) -> String:
 				because = texts.tr_key("coach-reading-because-bid", {"player": player, "value": int(data["value"])})
 			"Pass":
 				because = texts.tr_key("coach-reading-because-pass", {"player": player, "value": int(data["value"])})
+			"Druecken":
+				because = texts.tr_key("coach-reading-because-druecken", {"player": player})
+			"Play":
+				var suffix: String = {"Schmier": "schmier", "NoSchmier": "noschmier", "Discard": "discard"}[str(data["signal"])]
+				because = texts.tr_key("coach-reading-because-" + suffix, {"player": player, "played": _card(int(data["card"]))})
 	var key: String = {"Certain": "coach-reading-certain", "VeryLikely": "coach-reading-very-likely"}.get(str(reading["likelihood"]), "coach-reading-rather")
+	if past:
+		key = "coach-reading-past-certain" if str(reading["likelihood"]) == "Certain" else "coach-reading-past-very-likely"
 	return texts.tr_key(key, {"card": _card(int(reading["card"])), "where": where, "because": because})
 
 func _note_line(last: Dictionary) -> String:
@@ -4948,8 +4955,21 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "cost": "%.1f" % float(item["cost"])}))
 			lines.append_array(_discard_advice_lines({"best": item["discard"], "alternative": null, "samples": 0}).slice(0, 2))
 			continue
+		var reason := _card_reason(item["reason"], _card(int(item["better"])))
+		var mistake := ""
+		if item.get("reading") is Dictionary:
+			# The location was clear then: name it as a reading mistake (#793).
+			var seats: Array = []
+			for index in range(context["seats"].size()):
+				seats.append({"seat": context["seats"][index], "player": index})
+			mistake = texts.tr_key("coach-reading-mistake", {"line": _reading_line({"players": seats}, item["reading"], true),
+				"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))})
+			if item["reason"] == null:
+				reason = ""
 		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
-			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"], _card(int(item["better"])))}))
+			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": reason}).strip_edges())
+		if mistake != "":
+			lines.append(mistake)
 	return lines
 
 # A clear bidding, Hand or declaration gap (#760): the chosen and the better

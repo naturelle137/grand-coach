@@ -3,12 +3,15 @@
 //! Card reading (#792): calibration of the likelihood words against the
 //! real deals, and seeded positions that all produce an advice line.
 
+use skat_analysis::evidence::PlaySignal;
 use skat_analysis::policy;
-use skat_analysis::reading::{Cause, Likelihood, chances};
+use skat_analysis::reading::{Cause, Likelihood, VERY_LIKELY, chances, mistake_reading};
 use skat_analysis::sampling::Place;
 use skat_analysis::{Budget, baseline};
-use skat_coach::{Consideration, advise};
-use skat_core::{Action, Announcement, Game, GameType, Phase, PlayerView, RuleConfig, Seat};
+use skat_coach::{Consideration, advise, decision_seed};
+use skat_core::{
+    Action, Announcement, Card, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Seat, Suit,
+};
 
 /// Easy's decision for the current seat, as every opponent takes it.
 fn easy(view: &PlayerView) -> Action {
@@ -127,8 +130,8 @@ const POSITIONS_WITH_A_LINE: [(u64, Option<GameType>, &str); 30] = [
     (652, None, "suit-declarer"),
     (884, None, "suit-declarer"),
     (1595, None, "suit-declarer"),
-    (145, None, "suit-defender"),
-    (354, None, "suit-defender"),
+    (2008, None, "suit-defender"),
+    (1029, None, "suit-defender"),
     (442, None, "suit-defender"),
     (544, None, "suit-defender"),
     (1128, None, "suit-defender"),
@@ -161,7 +164,7 @@ fn readings(e: &skat_coach::Explanation) -> Vec<skat_coach::CardReading> {
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
-    let mut causes = [0u32; 4];
+    let mut causes = [0u32; 6];
     for (seed, forced, label) in POSITIONS_WITH_A_LINE {
         let game = forced_position(seed, forced).expect("a played game");
         let seat = game.current_seat().unwrap();
@@ -198,6 +201,8 @@ fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
                 Cause::Bid { .. } => 1,
                 Cause::Pass { .. } => 2,
                 Cause::Counting => 3,
+                Cause::Play { .. } => 4,
+                Cause::Druecken { .. } => 5,
             }] += 1;
         }
         let again = advise(&view, Budget::INTERACTIVE, seed, None).expect("advice");
@@ -207,7 +212,7 @@ fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
             "{label} {seed}: deterministic"
         );
     }
-    eprintln!("causes void/bid/pass/counting: {causes:?}");
+    eprintln!("causes void/bid/pass/counting/play/drücken: {causes:?}");
     assert!(causes[1] > 0, "some line cites a bid: {causes:?}");
 }
 
@@ -251,7 +256,7 @@ fn reading_texts_carry_no_figures_or_model_wording() {
             .lines()
             .filter(|l| l.starts_with("coach-reading-"))
             .collect();
-        assert_eq!(lines.len(), 9, "{file}");
+        assert_eq!(lines.len(), 16, "{file}");
         for line in lines {
             let lower = line.to_lowercase();
             for word in [
@@ -276,7 +281,11 @@ fn reading_texts_carry_no_figures_or_model_wording() {
                     .take_while(|c| c.is_alphanumeric())
                     .collect();
                 assert!(
-                    ["card", "where", "because", "player", "value"].contains(&name.as_str()),
+                    [
+                        "card", "where", "because", "player", "value", "played", "line", "better",
+                        "chosen"
+                    ]
+                    .contains(&name.as_str()),
                     "{file}: {line}"
                 );
                 rest = &rest[i + 3..];
@@ -284,4 +293,99 @@ fn reading_texts_carry_no_figures_or_model_wording() {
             assert!(!line.chars().any(|c| c.is_ascii_digit()), "{file}: {line}");
         }
     }
+}
+
+/// The decision of the seeded game with `tricks` completed tricks and `on
+/// table` cards in the current one.
+fn decision(seed: u64, tricks: usize, on_table: usize) -> PlayerView {
+    let mut game = Game::new(seed, RuleConfig::default());
+    while let Some(seat) = game.current_seat() {
+        let view = game.view(seat);
+        if view.phase == Phase::Spiel
+            && view.tricks.len() == tricks
+            && view.current_trick.len() == on_table
+        {
+            return view;
+        }
+        game.apply(easy(&view)).expect("a legal Easy action");
+    }
+    panic!("seed {seed} has no decision at {tricks}/{on_table}");
+}
+
+fn card(suit: Suit, rank: Rank) -> Card {
+    Card::new(suit, rank)
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn reading_names_the_play_that_places_the_card() {
+    // Mittelhand fed the Herz-Koenig into the partner's trick.
+    let view = decision(662, 3, 0);
+    let e = advise(&view, Budget::INTERACTIVE, decision_seed(1, &view), None).expect("advice");
+    let named = readings(&e).into_iter().any(|r| {
+        r.card == card(Suit::Herz, Rank::Neun)
+            && r.cause
+                == Cause::Play {
+                    seat: Seat::Mittelhand,
+                    card: card(Suit::Herz, Rank::Koenig),
+                    signal: PlaySignal::Schmier,
+                }
+    });
+    assert!(named, "{:?}", readings(&e));
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_weaker_card_is_a_reading_mistake_only_if_the_location_was_clear() {
+    use Rank::{Acht, Ass, Dame, Koenig, Neun, Sieben, Zehn};
+    use Suit::{Herz, Karo, Kreuz, Pik};
+    let judged = |seed, tricks, on_table, chosen, better| {
+        let view = decision(seed, tricks, on_table);
+        let base = decision_seed(1, &view);
+        let found = mistake_reading(&view, chosen, better, Budget::INTERACTIVE, base, None);
+        if let Some(r) = found {
+            // Never a guess: certain or very probable in the player's view.
+            assert_ne!(r.likelihood, Likelihood::Rather, "seed {seed}");
+            let (_, place, chance, proven) = chances(&view, 400, base)
+                .into_iter()
+                .find(|c| c.0 == r.card)
+                .expect("a hidden card");
+            assert_eq!(place, r.place, "seed {seed}");
+            assert!(proven || chance >= VERY_LIKELY, "seed {seed}: {chance}");
+        }
+        found.map(|r| (r.card, r.likelihood))
+    };
+    assert_eq!(
+        judged(23, 4, 0, card(Kreuz, Sieben), card(Kreuz, Zehn)),
+        Some((card(Pik, Koenig), Likelihood::VeryLikely))
+    );
+    assert_eq!(
+        judged(66, 4, 1, card(Herz, Ass), card(Pik, Neun)),
+        Some((card(Herz, Koenig), Likelihood::VeryLikely))
+    );
+    // Here the play itself placed the card: a partner who fed nothing.
+    let view = decision(98, 5, 0);
+    let r = mistake_reading(
+        &view,
+        card(Kreuz, Acht),
+        card(Karo, Zehn),
+        Budget::INTERACTIVE,
+        decision_seed(1, &view),
+        None,
+    )
+    .expect("a reading mistake");
+    assert!(matches!(
+        r.cause,
+        Cause::Play {
+            signal: PlaySignal::NoSchmier,
+            ..
+        }
+    ));
+    // Weaker cards that no clearly placed card explains.
+    assert_eq!(judged(2, 5, 1, card(Herz, Ass), card(Pik, Koenig)), None);
+    assert_eq!(judged(3, 6, 0, card(Kreuz, Dame), card(Pik, Neun)), None);
+    assert_eq!(judged(4, 6, 1, card(Pik, Ass), card(Herz, Acht)), None);
+    // Herz-König elsewhere only halves a large gap (155 to 77 points), so the
+    // weaker card would not have cost little.
+    assert_eq!(judged(567, 7, 0, card(Kreuz, Acht), card(Kreuz, Ass)), None);
 }
