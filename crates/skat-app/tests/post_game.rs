@@ -92,7 +92,8 @@ fn play(s: &mut Session, inject: bool) -> Vec<(usize, f64)> {
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn injected_mistakes_are_listed_costliest_first_with_links() {
     let mut verified_games = 0;
-    for seed in 0..40 {
+    // Few of these scripted games have a clearly weak option at all: search on.
+    for seed in 0..120 {
         let mut s = session(seed);
         let injected = play(&mut s, true);
         if injected.is_empty() {
