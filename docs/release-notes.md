@@ -54,6 +54,39 @@ format, which older versions cannot read. Back up before upgrading.
 Uninstalling keeps history and recordings; delete them separately to remove
 personal data.
 
+## Release evidence
+
+Published from commit `fc5457ee9dae2a92666bc36d17f8424263075c90`:
+[RC packages](https://github.com/naturelle137/grand-coach/actions/runs/51644625769) built and smoked both archives;
+[complete CI](https://github.com/naturelle137/grand-coach/actions/runs/51644621217) passed `complete` on Ubuntu and
+Windows, `native`, both screenshot jobs and `ci-ok`.
+
+| Archive suffix | SHA-256 | Package smoke |
+|----------------|---------|---------------|
+| `x86_64-unknown-linux-gnu.tar.gz` | `6fb9ec4fdbc866ed6671eda949eb9636afc65bfa97948a67defbb53219087229` | passed, also in the network-less container |
+| `x86_64-pc-windows-msvc.zip` | `ee0be9e34ea4946659d948611aa25fd42a02b6ac2a7e866cbf626a33cfe4c5b3` | passed with the program-scoped firewall block |
+
+- **Flow check** on the installed Linux archive (Fedora, Xvfb, software
+  rendering, German, a copy of existing user data): a 3-game series with advice
+  requested at each own decision, debriefs, game review, one card and one
+  pre-play theme, both "Meine Fehler" drills and the learning page, without an
+  engine error. The installed binary also started headless on the host with the
+  existing history, which stayed byte-identical.
+- **Layout check** (after publication, project sources of the same commit, not
+  the packaged binary): the layout flow of `godot/tests/interaction.gd` passed
+  and captured German and English with all three card faces from 1600 × 1000 to
+  960 × 640, up to 150 % scale. Samples:
+  [960 × 640](screenshots/release-1.2.0/layout-de-960x640.png),
+  [1280 × 820](screenshots/release-1.2.0/layout-en-1280x820.png).
+  Windows was not rendered at these sizes and no long-name case was set up.
+- Found and fixed before the tag: packaged builds lacked the card back.
+  Open cosmetic defects: repeated practice buttons
+  ([#836](https://github.com/naturelle137/grand-coach/issues/836)), a series
+  advice line with two equal percentages
+  ([#824](https://github.com/naturelle137/grand-coach/issues/824)) and "model"
+  wording in the own-mistake drill
+  ([#823](https://github.com/naturelle137/grand-coach/issues/823)).
+
 ## Known limitations
 
 - **The coach can be wrong.** Its advice comes from sampled hidden cards, not
