@@ -194,6 +194,8 @@ pub enum Observation {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Assumption {
     /// Hidden cards are distributed uniformly within the hard constraints.
+    /// Absent where [`Assumption::DeclarerModel`] or
+    /// [`Assumption::KontraModel`] replaces it.
     UniformHiddenCards,
     /// Distributions are weighted by bidding evidence (`evidence`).
     BiddingEvidence,
@@ -390,7 +392,9 @@ pub(crate) fn analyze_inner(
         Worlds::Modelled(model) => model,
         _ => HiddenModel::default(),
     };
-    if !known && model.conditions(view) {
+    // With no more distributions than samples all are enumerated, unconditioned.
+    if !known && model.conditions(view) && hidden.count() > u128::from(budget.samples.max(1)) {
+        assumptions.retain(|a| *a != Assumption::UniformHiddenCards);
         assumptions.push(if view.declarer == Some(view.seat) {
             Assumption::KontraModel
         } else {

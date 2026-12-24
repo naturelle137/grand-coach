@@ -129,9 +129,12 @@ fn card_play_names_the_model_it_conditions_on() {
     };
     let d = analyze(&game.view(defender), budget, 1, None).expect("analysis");
     assert_eq!(has(defender, &d.assumptions), (true, false, defender));
+    // The conditioned draws are not uniform, and the text must not say so.
+    assert!(!d.assumptions.contains(&Assumption::UniformHiddenCards));
     let own = analyze(&game.view(declarer), budget, 1, None).expect("analysis");
     assert_eq!(has(declarer, &own.assumptions), (false, false, declarer));
     let off = analyze_modelled(&game.view(defender), budget, 1, None, HiddenModel::Uniform)
         .expect("analysis");
     assert_eq!(has(defender, &off.assumptions), (false, false, defender));
+    assert!(off.assumptions.contains(&Assumption::UniformHiddenCards));
 }
