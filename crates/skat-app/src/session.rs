@@ -951,6 +951,13 @@ impl Session {
         self.coach.mistakes()
     }
 
+    /// The own pre-play decisions of the finished game with a clear gap, as
+    /// drill positions for the learning history (#797). Empty while the coach
+    /// is off, in God Mode and for incomplete reviews.
+    pub fn coach_pre_moments(&self) -> Vec<crate::PreMoment> {
+        self.coach.pre_moments()
+    }
+
     /// The finished coach analysis of the human's current decision, with
     /// the full ranking. For tools and tests only: frontends show the
     /// [`crate::CoachView`], which never names the best option before the

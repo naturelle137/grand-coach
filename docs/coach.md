@@ -102,6 +102,13 @@ position asks for a card and the feedback uses the card debrief's detectors
 analysis, not a second evaluator. See the
 [theme drills](practice-catalogue.md#card-play-theme-drills-776).
 
+The pre-play themes (#797) do the same for the decisions before the first card:
+the better bid limit, Hand or pickup, discard pair, game or Kontra call comes
+from the bidding, declaration and discard advice and the Kontra split of this
+document, computed when the position is generated or when the learner's game
+is reviewed, never while a drill is shown. See
+[pre-play theme drills](practice-catalogue.md#pre-play-theme-drills-797).
+
 ## Card debrief (#724)
 
 After the game, card decisions use the frozen permitted view and the same

@@ -718,6 +718,8 @@ pub(crate) struct Reviewed {
 #[derive(Clone, Debug)]
 pub(crate) struct PreReviewed {
     pub(crate) key: DecisionKey,
+    /// The permitted view of the decision, kept for the pre-play drills (#797).
+    pub(crate) view: Box<PlayerView>,
     pub(crate) context: Box<DecisionContext>,
     pub(crate) pre: crate::pre_play::PrePlay,
 }
@@ -967,7 +969,7 @@ impl CoachState {
                     context,
                     None,
                     skat_coach::kontra::debrief(view, &e, action),
-                    None,
+                    skat_coach::kontra::is_requestable(view).then(|| Box::new(view.clone())),
                 ) {
                     last.note = Some(note);
                     last.lesson = lesson;
@@ -1106,6 +1108,7 @@ impl CoachState {
                     let q = self.pre_queue.remove(i);
                     self.pre_reviews.push(PreReviewed {
                         key: q.key,
+                        view: q.view,
                         context: q.context,
                         pre: pre.clone(),
                     });
@@ -1166,6 +1169,45 @@ impl CoachState {
             .collect();
         found.sort_by_key(|(index, _)| *index);
         found.into_iter().map(|(_, m)| m).collect()
+    }
+
+    /// The own pre-play decisions of the finished game with a clear gap, as
+    /// positions for the pre-play drills (#797): the listed bidding, Hand,
+    /// declaration and discard items of the post-game review and the Kontra
+    /// decisions with a clear gap, each with the permitted view it was
+    /// decided from. Empty while the coach is off or the review is incomplete.
+    pub(crate) fn pre_moments(&self) -> Vec<crate::PreMoment> {
+        use crate::training::{discard_moment, kontra_moment_of_debrief, post_game_moment};
+        if !self.post_game_ready() {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        for item in self.post_game().items {
+            let pre = self
+                .pre_reviews
+                .iter()
+                .find(|r| r.key.actions == item.actions);
+            let review = self.reviews.iter().find(|r| r.key.actions == item.actions);
+            let moment = match (&item.advice, item.discard.as_ref()) {
+                (Some(advice), _) => pre.and_then(|r| post_game_moment(&item, advice, &r.view)),
+                (None, Some(_)) => review.and_then(|r| {
+                    let Action::Discard(chosen) = r.context.action else {
+                        return None;
+                    };
+                    discard_moment(r.view.as_deref()?, r.discard_advice.as_ref()?, Some(chosen))
+                }),
+                _ => None,
+            };
+            found.extend(moment);
+        }
+        for r in &self.reviews {
+            if let (Some(d), Some(view)) = (&r.kontra_debrief, r.view.as_deref())
+                && let Some(m) = kontra_moment_of_debrief(view, d)
+            {
+                found.push(m);
+            }
+        }
+        found
     }
 
     /// The debriefing of a finished game.

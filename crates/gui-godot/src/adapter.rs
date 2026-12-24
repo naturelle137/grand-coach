@@ -18,10 +18,11 @@ use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CardTheme,
     CoachResult, Command, ComparisonRow, FocusAnswer, FocusCommand, GameRecording,
     LearningFileError, LearningHistory, MistakeSession, OpponentMove, PlayerId, PracticeComparison,
-    PriorExposure, REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT,
-    RecordingEnd, RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective,
-    ReplayReviewResult, RetrievalEvent, Session, SessionConfig, ThemeSession, TrainingCommand,
-    TrainingFixture, TrainingSession, TrainingTopic, ValidationEvidence, ValidationResponse,
+    PreAnswer, PreSession, PreTheme, PriorExposure, REPLAY_COACH_TIME_LIMIT,
+    REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError,
+    ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session,
+    SessionConfig, ThemeSession, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
+    ValidationEvidence, ValidationResponse,
     practice_catalogue::{Observation, PracticeFamily, ValidationSet},
 };
 
@@ -46,6 +47,8 @@ pub enum AdapterError {
     Mistake(skat_app::MistakeError),
     /// The card-play theme drill refused the command; it is unchanged.
     Theme(skat_app::ThemeError),
+    /// The pre-play theme drill refused the command; it is unchanged.
+    PreTheme(skat_app::PreThemeError),
     /// The catalogue or its learning history refused the operation.
     Learning(skat_app::LearningError),
     /// The learning history could not be saved.
@@ -163,6 +166,7 @@ pub struct Adapter {
     training: Option<Training>,
     mistakes: Option<MistakeSession>,
     themes: Option<ThemeSession>,
+    pre_themes: Option<PreSession>,
 }
 
 /// A focused counting training outside the game (D-71) and the learning
@@ -402,6 +406,7 @@ impl Adapter {
             training: None,
             mistakes: None,
             themes: None,
+            pre_themes: None,
         })
     }
 
@@ -738,6 +743,7 @@ impl Adapter {
         self.training = None;
         self.mistakes = None;
         self.themes = None;
+        self.pre_themes = None;
     }
 
     /// How many own weak card moments the history holds to drill (#743).
@@ -821,6 +827,69 @@ impl Adapter {
             .map(|s| serde_json::to_string(&s.view()).expect("plain data serialises"))
     }
 
+    /// Starts the pre-play theme drill `theme` (a theme id such as
+    /// `bid-limit`), or with `own` the drill of the learner's own pre-play
+    /// moments, and records its first presentation before display.
+    pub fn start_pre_theme(&mut self, theme: &str) -> Result<(), AdapterError> {
+        let history = &mut self.learning.history;
+        let session = if theme == "own" {
+            PreSession::start_own(history)
+        } else {
+            let theme = PreTheme::of_id(theme)
+                .ok_or_else(|| AdapterError::Invalid(format!("unknown theme {theme}")))?;
+            let seed = PreSession::next_seed(history, theme);
+            PreSession::start(history, theme, seed)
+        }
+        .map_err(AdapterError::PreTheme)?;
+        self.save_focus()?;
+        self.training = None;
+        self.mistakes = None;
+        self.themes = None;
+        self.pre_themes = Some(session);
+        Ok(())
+    }
+
+    /// Executes one pre-play drill command (`{"Answer": answer}`, `"Skip"`,
+    /// `"Next"`); the stored response is saved before it is shown.
+    pub fn pre_theme_command_json(&mut self, json: &str) -> Result<(), AdapterError> {
+        #[derive(Deserialize)]
+        enum Wire {
+            Answer(PreAnswer),
+            Skip,
+            Next,
+        }
+        let wire: Wire =
+            serde_json::from_str(json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let session = self.pre_themes.as_mut().ok_or(AdapterError::NoTraining)?;
+        let history = &mut self.learning.history;
+        match wire {
+            Wire::Answer(answer) => session.answer(history, answer),
+            Wire::Skip => session.skip(history),
+            Wire::Next => session.next(history),
+        }
+        .map_err(AdapterError::PreTheme)?;
+        self.save_focus()
+    }
+
+    /// The pre-play drill's `PreView` as JSON; the better answer is inside
+    /// only once the position is settled.
+    pub fn pre_theme_view_json(&self) -> Option<String> {
+        self.pre_themes
+            .as_ref()
+            .map(|s| serde_json::to_string(&s.view()).expect("plain data serialises"))
+    }
+
+    /// Per pre-play theme the recent matching answers, and the number of the
+    /// learner's own pre-play moments, as JSON.
+    pub fn pre_theme_recent_json(&self) -> String {
+        let history = &self.learning.history;
+        serde_json::json!({
+            "recent": history.pre_recent(),
+            "own": PreSession::own_available(history, None),
+        })
+        .to_string()
+    }
+
     /// Per theme the recent answers that matched the coach's card, as JSON.
     pub fn theme_recent_json(&self) -> String {
         serde_json::to_string(&self.learning.history.theme_recent()).expect("plain data serialises")
@@ -835,6 +904,9 @@ impl Adapter {
         let mut changed = false;
         for moment in self.session.coach_mistakes() {
             changed |= self.learning.history.record_mistake(&moment) == Ok(true);
+        }
+        for moment in self.session.coach_pre_moments() {
+            changed |= self.learning.history.record_pre_moment(&moment) == Ok(true);
         }
         if changed && let Some(path) = self.learning.target() {
             let _ = self.learning.history.save_local(path);
