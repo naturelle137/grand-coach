@@ -23,6 +23,13 @@ func _ready() -> void:
 				return _fail("missing card %s/%d" % [deck, card])
 	table.deck = selected
 	table.faces.clear()
+	# Every other bundled picture the table draws; a missing one leaves a blank
+	# rectangle, not an error.
+	if table._back() == null:
+		return _fail("missing card back")
+	for key in JSON.parse_string(table.app.figure_keys()):
+		if table._portrait(str(key)) == null:
+			return _fail("missing portrait " + str(key))
 	table._show()
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--capture="):
