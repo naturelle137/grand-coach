@@ -105,7 +105,8 @@ spdx() {
     local missing=() f
     while IFS= read -r f; do
         [ -f "$f" ] || continue
-        head -n 5 "$f" | grep -q 'SPDX-License-Identifier' || missing+=("$f")
+        # No pipe: under pipefail an early grep exit can fail head with SIGPIPE.
+        grep -q 'SPDX-License-Identifier' <(head -n 5 "$f") || missing+=("$f")
     done < <(git ls-files -- '*.rs' '*.toml' '*.sh' '*.py' '*.yml' '*.yaml' '.githooks/*')
     if [ ${#missing[@]} -gt 0 ]; then
         printf 'missing SPDX header: %s\n' "${missing[@]}" >&2
