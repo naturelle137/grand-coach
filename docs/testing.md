@@ -57,8 +57,8 @@ manual and RC complete suites on both platforms run every ignored case.
 No test or assertion is removed or reclassified by this change. Randomized
 core tests (10,000 games) still run in FAST; ignored analysis/AI strength,
 GUI full-series/variant/coach-soak cases move to those complete owners.
-The ignored AI fairness and app-series async/stale-move/privileged tests remain
-mandatory in Ubuntu PRs. Anything that takes minutes belongs in `deep`, with
+The ignored AI fairness, app-series async/stale-move/privileged and nn-train
+fixture regeneration tests remain mandatory in Ubuntu PRs. Anything that takes minutes belongs in `deep`, with
 a small default run in `complete`.
 
 **Features.** One `cargo test --workspace` with every feature except GPU
@@ -77,7 +77,8 @@ training is verified by hand (`nn-train smoke vulkan`).
 
 - `pr`: clippy all-target/all-feature, feature-off clippy, complete FAST
   workspace with the existing CPU test feature set, plus ignored
-  `skat-ai --test fairness` privacy and `skat-app --test series` integration. No package filtering. Fixed rules,
+  `skat-ai --test fairness` privacy, `skat-app --test series` integration and
+  `nn-train --test fixture` teacher-record regeneration. No package filtering. Fixed rules,
   scoring, permitted-view and coach/app regressions run before merge.
 - `native`: `cargo check --workspace --all-targets --all-features` and
   per-feature-package `cargo check --all-targets` without features, then
@@ -128,7 +129,10 @@ runs `series::opponent_jobs_match_advance_and_reject_stale_moves` and
 existing slow markers. The PR also runs ignored `skat-ai --test fairness`
 cases `goldfish_is_fair_and_covers_every_phase`,
 `medium_is_fair_and_covers_every_phase` and
-`strong_is_fair_and_covers_every_phase`. Whole-workspace execution covers
+`strong_is_fair_and_covers_every_phase`, and
+`nn-train --test fixture` `fixture_regenerates_identically`: the teacher labels
+with the shared analysis, so an analysis change can stale the fixture (#820).
+Whole-workspace execution covers
 transitive dependents.
 
 Native Windows executes all non-ignored `skat-nn --test model` and
