@@ -13,9 +13,9 @@ Kreuz nicht bedienen? Welche Trümpfe sind noch draußen? Im Rückblick kannst
 du nachvollziehen, wann dein Kreuz-Ass in Gefahr war und woran du das schon
 vor dem Ausspiel erkennen konntest.
 
-Geplant sind gezielte Trainingseinheiten, etwa zur Trumpfführung oder zum
-Zusammenspiel im Gegenspiel. Du übst ein Thema an wechselnden Blättern,
-bis du die entscheidende Situation auch am echten Tisch selbst erkennst.
+Im Training übst du ein Thema an wechselnden Blättern, etwa Trumpfführung
+oder Zusammenspiel im Gegenspiel, bis du die entscheidende Situation auch am
+echten Tisch selbst erkennst.
 [Produktvision und Lernkonzept](docs/vision.md)
 
 ### Spielumfang
@@ -25,14 +25,13 @@ Seeger-Fabian. Wähle die Gegnerstärke je Sitz oder einen Sondertisch:
 Goldfisch, Mephisto, God Mode, Experimentell oder KI-Netz (Test). Im God Mode
 siehst du auch die verdeckten Karten. Mit der offenen Anzeige siehst du an
 jedem normalen Tisch alle Hände und den Skat, während Gegner und Coach nur
-ihre üblichen Informationen nutzen. Der Coach bietet gestufte Hinweise,
-sechs Lektionen, einen Lernfokus und einen Rückblick auf bis zu drei
-Entscheidungen. Eine optionale Zählhilfe und Zählfragen im Spiel zeigen
-exakte Fakten aus deiner Sicht. Oberfläche und Kartenbilder sind umschaltbar.
+ihre üblichen Informationen nutzen. Der Coach nennt auf Wunsch Karte,
+Reizgrenze, Drücken oder Spiel samt Grund und blickt nach dem Spiel auf deine
+teuersten Entscheidungen zurück. Das Training hat zehn Themen und „Meine
+Fehler“; auch Spiele vom echten Tisch kannst du eingeben und auswerten lassen.
+Oberfläche und Kartenbilder sind umschaltbar.
 
 Der KI-Netz-Tisch verwendet das mitgelieferte überwacht trainierte v1-Modell.
-v2 befindet sich im Reinforcement Learning. Abrufübungen mit abnehmender
-Hilfe, gespeicherte Replays und Trainingsmodus sind geplant.
 [Projektstand](docs/roadmap.md) · [Modelle und Training](docs/learned-models.md)
 
 ### Systemvoraussetzungen
@@ -103,9 +102,9 @@ opponents. Who failed to follow Kreuz? Which trumps are still out? In the
 review you can see when your Kreuz-Ass was at risk and what you could have
 known before leading it.
 
-Planned training sessions let you choose a theme such as managing trumps
-or working with your partner in defence. You practise on different deals so
-you can recognise the moment for yourself at a real table.
+In training you practise one theme, such as managing trumps or working with
+your partner in defence, on different deals so you can recognise the moment
+for yourself at a real table.
 [Product vision and teaching approach](docs/vision.md)
 
 ### Playable features
@@ -114,14 +113,14 @@ Play a fixed series or free play with optional Kontra/Re and Seeger-Fabian
 scoring. Set the strength per opponent or select Goldfish, Mephisto, God
 Mode, Experimental or Neural net (test). God Mode reveals the concealed
 cards. The open display shows every hand and the Skat at an ordinary table,
-while opponents and coach keep their usual information. The coach offers staged hints, six lessons, a learning focus and a
-review of up to three decisions. An optional counting aid and in-game
-counting questions show exact facts from your view. Language and card faces
-are switchable.
+while opponents and coach keep their usual information. On request the coach
+names the card, bid limit, discard or game with the reason, and after a game it
+reviews your costliest decisions. Training has ten themes and your own
+mistakes; you can also enter a game from a real table and have it reviewed.
+Language and card faces are switchable.
 
-The neural table uses the bundled supervised v1 model. v2 is undergoing
-reinforcement learning. Retrieval practice with fading assistance, saved
-replays and training mode are planned. [Project status](docs/roadmap.md) ·
+The neural table uses the bundled supervised v1 model.
+[Project status](docs/roadmap.md) ·
 [Models and training](docs/learned-models.md)
 
 ### Requirements
