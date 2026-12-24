@@ -559,6 +559,12 @@ coach level must not be off (`AppError::CoachOff`).
   declarer's win share (`DeclarerLoses` below 45 %, `Even`, `DeclarerWins`
   above 55 %) with the expected game points. Only own cards are named; no
   hidden holding is inferred.
+- **Declarer's hand:** the distributions assume the declarer bid, put away and
+  announced like a player ([analysis](analysis.md#declarer-model-at-kontra-decisions-807)).
+- **Clear favourite:** a lost game counts double, so expected points favour
+  Kontra up to a declarer win share of two thirds. Above 55 % (`EVEN_HIGH`)
+  the coach still advises no Kontra, says why (`Favourite`), and the debrief
+  praises or blames neither call.
 - **Uncertainty:** a gap within `max(TIE_POINTS, margin)` is `Uncertain` and
   says so ("neither would be a mistake"); an exhausted budget is `Provisional`;
   a pair the analysis cannot rank gives `KontraState::Undecided`. No bot level,

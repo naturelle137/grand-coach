@@ -19,7 +19,7 @@
 
 use skat_core::{Action, Card, PlayerView, Seat};
 
-use crate::analysis::{option_utilities, own_worlds};
+use crate::analysis::{option_utilities, own_worlds_for};
 use crate::budget::{Budget, Cancel};
 use crate::evidence::{self, Evidence, Factor, PlaySignal};
 use crate::sampling::{HiddenCards, Place, Slot, World};
@@ -167,7 +167,8 @@ pub(crate) fn read(
     evaluated: &Evaluated<'_>,
     seed: u64,
 ) -> Vec<CardReading> {
-    let (worlds, enumerated) = own_worlds(hidden, LIKELIHOOD_SAMPLES, seed ^ READING_STREAM);
+    let (worlds, enumerated) =
+        own_worlds_for(view, hidden, LIKELIHOOD_SAMPLES, seed ^ READING_STREAM);
     let applied: Vec<u64> = worlds.iter().map(|w| model.applied(w)).collect();
     let mut out = read_all(
         view, model, hidden, evaluated, &worlds, &applied, enumerated,
@@ -340,7 +341,7 @@ pub fn mistake_reading(
     if candidates.is_empty() {
         return None;
     }
-    let (worlds, _) = own_worlds(&hidden, MISTAKE_WORLDS, seed ^ MISTAKE_STREAM);
+    let (worlds, _) = own_worlds_for(view, &hidden, MISTAKE_WORLDS, seed ^ MISTAKE_STREAM);
     let model = Evidence::new(view);
     let gap = |world: &World| {
         let u = option_utilities(view, world, &options, budget.nodes_per_task, cancel)?;
@@ -421,7 +422,8 @@ fn move_card(
 /// cause; the stake is not computed.
 fn certain_readings(view: &PlayerView, hidden: &HiddenCards, seed: u64) -> Vec<CardReading> {
     let model = Evidence::new(view);
-    let (worlds, enumerated) = own_worlds(hidden, LIKELIHOOD_SAMPLES, seed ^ READING_STREAM);
+    let (worlds, enumerated) =
+        own_worlds_for(view, hidden, LIKELIHOOD_SAMPLES, seed ^ READING_STREAM);
     let applied: Vec<u64> = worlds.iter().map(|w| model.applied(w)).collect();
     let empty = Evaluated {
         worlds: &[],
@@ -440,7 +442,7 @@ pub fn chances(view: &PlayerView, samples: usize, seed: u64) -> Vec<(Card, Place
     let Ok(hidden) = HiddenCards::from_view(view) else {
         return Vec::new();
     };
-    let (worlds, enumerated) = own_worlds(&hidden, samples, seed ^ READING_STREAM);
+    let (worlds, enumerated) = own_worlds_for(view, &hidden, samples, seed ^ READING_STREAM);
     let model = Evidence::new(view);
     let weights: Vec<f64> = worlds.iter().map(|w| model.weight(w)).collect();
     let total: f64 = weights.iter().sum();

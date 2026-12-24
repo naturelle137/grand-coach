@@ -32,6 +32,7 @@ use skat_core::{
 };
 
 use crate::budget::{Budget, Cancel, Interrupted, Meter};
+use crate::declarer;
 use crate::double_dummy::{DdValue, Position, Solver, Stakes};
 use crate::evidence::{self, Evidence};
 use crate::knowledge::{Knowledge, TrumpfSets};
@@ -196,6 +197,9 @@ pub enum Assumption {
     UniformHiddenCards,
     /// Distributions are weighted by bidding evidence (`evidence`).
     BiddingEvidence,
+    /// The declarer's cards are conditioned on its bid, discard and
+    /// announcement ([`crate::declarer`]).
+    DeclarerModel,
     /// Card play is double-dummy: every seat plays as if it saw all cards.
     DoubleDummyPlay,
     /// Later decisions before card play follow the continuation policy.
@@ -395,7 +399,10 @@ pub(crate) fn analyze_inner(
     ctx.experimental = matches!(source, Worlds::Experimental(_));
     let observations = observations(view);
     let known = matches!(source, Worlds::Known(_));
-    let assumptions = assumptions(view.phase, known);
+    let mut assumptions = assumptions(view.phase, known);
+    if !known && declarer::applies(view) {
+        assumptions.push(Assumption::DeclarerModel);
+    }
     let distributions = hidden.count() as f64;
     if view.legal_actions.is_empty() {
         let report = screening.map(|_| StageReport {
@@ -437,7 +444,7 @@ pub(crate) fn analyze_inner(
             (vec![world], true)
         }
         Worlds::Sampled | Worlds::Forgetful(_) | Worlds::Experimental(_) => {
-            let (mut worlds, enumerated) = own_worlds(&hidden, samples, seed);
+            let (mut worlds, enumerated) = own_worlds_for(view, &hidden, samples, seed);
             if let Worlds::Forgetful(forgotten) = source {
                 let mut rng = ChaCha8Rng::seed_from_u64(seed ^ FORGET_STREAM);
                 let voids = Knowledge::from_view(view).voids;
@@ -483,7 +490,7 @@ pub(crate) fn analyze_inner(
         let squares: f64 = weights.iter().map(|w| w * w).sum();
         let inferences = if known {
             // What the seat could deduce from its own view, not the known deal.
-            let (own, enumerated) = own_worlds(&hidden, samples, seed);
+            let (own, enumerated) = own_worlds_for(view, &hidden, samples, seed);
             let weights: Vec<f64> = own.iter().map(|w| model.weight(w)).collect();
             inferences(view, &hidden, &own, &weights, enumerated)
         } else {
@@ -712,6 +719,22 @@ pub(crate) fn own_worlds(hidden: &HiddenCards, samples: usize, seed: u64) -> (Ve
                 false,
             )
         }
+    }
+}
+
+/// [`own_worlds`] for the decision of `view`: at a defender's Kontra
+/// decision the draws are conditioned on the declarer's play
+/// ([`declarer`]).
+pub(crate) fn own_worlds_for(
+    view: &PlayerView,
+    hidden: &HiddenCards,
+    samples: usize,
+    seed: u64,
+) -> (Vec<World>, bool) {
+    if declarer::applies(view) && hidden.count() > samples as u128 {
+        (declarer::sample(view, hidden, samples, seed), false)
+    } else {
+        own_worlds(hidden, samples, seed)
     }
 }
 
