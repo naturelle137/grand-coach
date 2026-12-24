@@ -3345,6 +3345,7 @@ func _show_sheet(view: Dictionary) -> void:
 	%Series.text = _series_text(view)
 	%Series.visible = view["series_result"] != null
 	_series_mistakes_show(JSON.parse_string(app.series_mistakes()) if view["series_result"] != null else {"games": 0, "patterns": []})
+	_fit_centre()
 
 # The recurring mistakes of the finished series (#745): counts per pattern and
 # role, one link per instance into its recording, and the drill on exactly
@@ -3820,9 +3821,19 @@ func _fit() -> void:
 	var info_font := 13 if size.y < 700 else (14 if not tall else 16)
 	for label in [%GameStatus, %CoachBasis, %ModeNote, %OpenCards, %Series]:
 		label.add_theme_font_size_override("font_size", info_font)
-	var strip: bool = tiny or phone
-	%CentreScroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if strip else ScrollContainer.SCROLL_MODE_DISABLED
-	%CentreScroll.custom_minimum_size.y = 24.0 if tiny else (30.0 if phone else 0.0)
+	_fit_centre()
+
+# The lines above the table keep their natural height. Tiny windows and phones
+# squeeze them into a short scrolled strip; the summary of a finished series
+# (#745, #796) scrolls in the room the table leaves, so it never pushes the
+# toolbar off the window.
+func _fit_centre() -> void:
+	var phone := size.x < PHONE_WIDTH
+	var tiny := size.y < 480 and not phone
+	var summary: bool = %Series.visible
+	%CentreScroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if tiny or phone or summary else ScrollContainer.SCROLL_MODE_DISABLED
+	%CentreScroll.size_flags_vertical = Control.SIZE_EXPAND_FILL if summary else Control.SIZE_FILL
+	%CentreScroll.custom_minimum_size.y = 24.0 if tiny else (30.0 if phone else (120.0 if summary else 0.0))
 
 # Phones: coach and side sections below the table in one scrolled list.
 func _stack_columns(phone: bool, narrow: bool) -> void:

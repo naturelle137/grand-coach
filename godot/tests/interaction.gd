@@ -36,6 +36,7 @@ func run() -> void:
 	if OS.has_environment("GODOT_796_ONLY"):
 		for lang in ["de", "en"]:
 			await series_standing_flow(lang)
+			await finished_summary_flow(lang)
 		print("Series standing: German and English")
 		quit(0)
 		return
@@ -68,6 +69,7 @@ func run() -> void:
 		await pre_themes_flow(lang)
 		await series_mistakes_flow(lang)
 		await series_standing_flow(lang)
+		await finished_summary_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
 		await assist_flow(lang)
@@ -1171,21 +1173,95 @@ func series_standing_flow(lang: String) -> void:
 	assert(passed.contains(tr.tr_key("series-decision-risk", {"game": 2, "kind": tr.tr_key("series-decision-kind-bid")})), passed)
 	assert(passed.contains(tr.tr_key("series-decision-chance-pass", {"better": "good"})), passed)
 	assert(not passed.contains("series-"), passed)
-	table._series_mistakes_show(summary)
-	if OS.has_environment("GODOT_796_SCREENSHOTS"):
-		table.get_node("%Series").text = tr.tr_key("series-finished", {"games": 6})
-		table.get_node("%Series").visible = true
-		for size in [Vector2i(1600, 1000), Vector2i(960, 640)]:
-			root.size = size
-			for _i in 6:
-				await process_frame
-			table._series_mistakes_show(summary)
-			table.get_node("%Series").visible = true
-			await process_frame
-			await RenderingServer.frame_post_draw
-			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_796_SCREENSHOTS").path_join("summary-" + lang + "-%dx%d.png" % [size.x, size.y])) == OK)
 	table._series_mistakes_show({"games": 6, "patterns": []})
 	assert(not box.visible)
+	table.queue_free()
+	await process_frame
+
+# The summary of a really finished fixed series with series decisions and
+# recurring mistakes (#745, #796): everything stays inside the window, the
+# toolbar stays visible and every link of the summary is reachable by
+# scrolling the summary's own area.
+func finished_summary_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-summary-settings.cfg"
+	table.learning_path = "user://interaction-summary-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	assert(table.app.start(JSON.stringify({"seed": 7, "series": {"Fixed": 3}, "kontra_re": false,
+		"opponents": {"Levels": ["Easy", "Easy"]}})) == "")
+	table._show()
+	var view: Dictionary = JSON.parse_string(table.app.view())
+	var deadline := Time.get_ticks_msec() + 600000
+	while not view["series_finished"] and Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			continue
+		if view["coach"]["pending"] != null:
+			table.get_node("%CoachBox/Controls/Proceed").pressed.emit()
+		elif not view["legal_actions"].is_empty():
+			table._act({"Act": series_action(view)})
+		elif view["can_next_game"]:
+			table._act("NextGame")
+		view = JSON.parse_string(table.app.view())
+	assert(view["series_finished"], "series did not finish")
+	table._show()
+	# The finished series no longer changes; keep the table from replacing the
+	# summary below, which names more decisions than one series usually has.
+	table.set_process(false)
+	var instances := []
+	for game in [1, 2, 3]:
+		instances.append({"game": game, "actions": 9 + game, "cost_tenths": 30})
+	var decisions := []
+	for game in [1, 2, 3]:
+		decisions.append({"game": game, "decision": {"actions": 14, "kind": "Declaration", "reason": "Risk",
+			"gap": {"Behind": 120}, "games_left": 3 - game + 1, "own": "Low", "better": "Open"}})
+	table._series_mistakes_show({"games": 3, "decisions": decisions, "patterns": [
+		{"detector": "save-trump", "role": "Declarer", "count": 3, "instances": instances},
+		{"detector": "bidding-gap", "role": null, "count": 2, "instances": instances.slice(0, 2)}]})
+	var scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
+	var box: VBoxContainer = table.get_node("%SeriesMistakes")
+	var links: Array = box.find_children("*", "Button", true, false)
+	assert(links.size() == 10, str(links.size()))
+	for entry in [[1600, 1000, 1.0], [960, 640, 1.0]]:
+		var context := "%s finished summary %s" % [lang, entry]
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		scroll.scroll_vertical = 0
+		for _i in 8:
+			await process_frame
+		var screen := Rect2(Vector2.ZERO, table.size)
+		assert(absf(table.size.x - entry[0]) < 2 and absf(table.size.y - entry[1]) < 2, context + str(table.size))
+		assert(table.get_node("%Series").visible and box.visible, context)
+		var shown: Array = ["Layout", "Layout/TopBar", "Layout/TopBar/SettingsButton", "Layout/Columns",
+			"%CoachColumn", "%Centre", "%SideColumn", "%Table", "Layout/Columns/Centre/CentreScroll"]
+		for path in shown:
+			var control: Control = table.get_node(path)
+			assert(control.is_visible_in_tree() and screen.encloses(control.get_global_rect()),
+				"%s: %s %s outside %s" % [context, path, control.get_global_rect(), screen])
+		for link in links:
+			scroll.ensure_control_visible(link)
+			for _i in 2:
+				await process_frame
+			var bounds: Rect2 = link.get_global_rect()
+			assert(scroll.get_global_rect().grow(1).encloses(bounds) and screen.encloses(bounds),
+				"%s: link %s at %s outside %s" % [context, link.text, bounds, scroll.get_global_rect()])
+		if OS.has_environment("GODOT_796_SCREENSHOTS"):
+			var stem := OS.get_environment("GODOT_796_SCREENSHOTS").path_join("summary-" + lang + "-%dx%d" % [entry[0], entry[1]])
+			scroll.scroll_vertical = int(table.get_node("%Series").position.y)
+			for _i in 2:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(stem + ".png") == OK)
+			scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+			for _i in 2:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(stem + "-end.png") == OK)
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
 	table.queue_free()
 	await process_frame
 
