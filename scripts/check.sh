@@ -105,7 +105,8 @@ spdx() {
     local missing=() f
     while IFS= read -r f; do
         [ -f "$f" ] || continue
-        head -n 5 "$f" | grep -q 'SPDX-License-Identifier' || missing+=("$f")
+        # No pipe: under pipefail an early grep exit can fail head with SIGPIPE.
+        grep -q 'SPDX-License-Identifier' <(head -n 5 "$f") || missing+=("$f")
     done < <(git ls-files -- '*.rs' '*.toml' '*.sh' '*.py' '*.yml' '*.yaml' '.githooks/*')
     if [ ${#missing[@]} -gt 0 ]; then
         printf 'missing SPDX header: %s\n' "${missing[@]}" >&2
@@ -211,6 +212,9 @@ portable() {
     # Retain deterministic async/stale-move and privileged-seat integration pre-merge.
     mapfile -t features < <(test_features skat-app)
     step cargo test --locked -p skat-app --test series "${features[@]}" -- --ignored
+    # Teacher records follow the shared analysis: a stale fixture fails pre-merge.
+    mapfile -t features < <(test_features nn-train)
+    step cargo test --locked -p nn-train --test fixture "${features[@]}" -- --ignored
 }
 
 case $tier in

@@ -614,6 +614,70 @@ fn from_view(
     }
 }
 
+/// Existing training session with either legacy counting or catalogue mode.
+/// Neither mode owns a live game, score sheet, file or separate evaluator.
+#[derive(Clone, Debug)]
+pub struct TrainingSession {
+    mode: TrainingMode,
+}
+
+#[derive(Clone, Debug)]
+enum TrainingMode {
+    Counting(CountingSession),
+    Catalogue(FocusSession),
+}
+
+impl TrainingSession {
+    /// Enter one of the original four-fixture counting topics.
+    pub fn new(topic: TrainingTopic, assistance: AssistanceLevel) -> Self {
+        Self {
+            mode: TrainingMode::Counting(CountingSession::new(topic, assistance)),
+        }
+    }
+
+    /// Legacy counting commands. Catalogue mode uses `execute_focus`.
+    pub fn execute(&mut self, command: TrainingCommand) -> Result<(), TrainingError> {
+        match &mut self.mode {
+            TrainingMode::Counting(s) => s.execute(command),
+            TrainingMode::Catalogue(_) => Err(TrainingError::InvalidFixture),
+        }
+    }
+
+    /// Legacy counting view. Use `focus_view` for catalogue mode.
+    /// Panics if called for a catalogue session.
+    pub fn view(&self) -> TrainingView {
+        match &self.mode {
+            TrainingMode::Counting(s) => s.view(),
+            TrainingMode::Catalogue(_) => panic!("catalogue mode uses focus_view"),
+        }
+    }
+
+    /// Legacy events; catalogue transitions are recorded directly in the history.
+    pub fn take_events(&mut self) -> Vec<RetrievalEvent> {
+        match &mut self.mode {
+            TrainingMode::Counting(s) => s.take_events(),
+            TrainingMode::Catalogue(_) => Vec::new(),
+        }
+    }
+
+    /// Legacy attempt kind. Catalogue views carry their allocated history ID.
+    /// Panics if called for a catalogue session.
+    pub fn attempt_kind(&self) -> AttemptKind {
+        match &self.mode {
+            TrainingMode::Counting(s) => s.attempt_kind(),
+            TrainingMode::Catalogue(_) => panic!("catalogue mode carries its attempt ID"),
+        }
+    }
+
+    /// Legacy fixture/presentation identity. Panics in catalogue mode.
+    pub fn presentation(&self) -> (TrainingFixture, u32) {
+        match &self.mode {
+            TrainingMode::Counting(s) => s.presentation(),
+            TrainingMode::Catalogue(_) => panic!("catalogue mode carries its task ID"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -686,70 +750,6 @@ mod tests {
                     assert_eq!(run(view.clone()), run(other_view.clone()), "{fixture:?}");
                 }
             }
-        }
-    }
-}
-
-/// Existing training session with either legacy counting or catalogue mode.
-/// Neither mode owns a live game, score sheet, file or separate evaluator.
-#[derive(Clone, Debug)]
-pub struct TrainingSession {
-    mode: TrainingMode,
-}
-
-#[derive(Clone, Debug)]
-enum TrainingMode {
-    Counting(CountingSession),
-    Catalogue(FocusSession),
-}
-
-impl TrainingSession {
-    /// Enter one of the original four-fixture counting topics.
-    pub fn new(topic: TrainingTopic, assistance: AssistanceLevel) -> Self {
-        Self {
-            mode: TrainingMode::Counting(CountingSession::new(topic, assistance)),
-        }
-    }
-
-    /// Legacy counting commands. Catalogue mode uses `execute_focus`.
-    pub fn execute(&mut self, command: TrainingCommand) -> Result<(), TrainingError> {
-        match &mut self.mode {
-            TrainingMode::Counting(s) => s.execute(command),
-            TrainingMode::Catalogue(_) => Err(TrainingError::InvalidFixture),
-        }
-    }
-
-    /// Legacy counting view. Use `focus_view` for catalogue mode.
-    /// Panics if called for a catalogue session.
-    pub fn view(&self) -> TrainingView {
-        match &self.mode {
-            TrainingMode::Counting(s) => s.view(),
-            TrainingMode::Catalogue(_) => panic!("catalogue mode uses focus_view"),
-        }
-    }
-
-    /// Legacy events; catalogue transitions are recorded directly in the history.
-    pub fn take_events(&mut self) -> Vec<RetrievalEvent> {
-        match &mut self.mode {
-            TrainingMode::Counting(s) => s.take_events(),
-            TrainingMode::Catalogue(_) => Vec::new(),
-        }
-    }
-
-    /// Legacy attempt kind. Catalogue views carry their allocated history ID.
-    /// Panics if called for a catalogue session.
-    pub fn attempt_kind(&self) -> AttemptKind {
-        match &self.mode {
-            TrainingMode::Counting(s) => s.attempt_kind(),
-            TrainingMode::Catalogue(_) => panic!("catalogue mode carries its attempt ID"),
-        }
-    }
-
-    /// Legacy fixture/presentation identity. Panics in catalogue mode.
-    pub fn presentation(&self) -> (TrainingFixture, u32) {
-        match &self.mode {
-            TrainingMode::Counting(s) => s.presentation(),
-            TrainingMode::Catalogue(_) => panic!("catalogue mode carries its task ID"),
         }
     }
 }

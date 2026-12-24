@@ -487,6 +487,13 @@ coach-reading-because-void = { $player } did not follow suit.
 coach-reading-because-bid = { $player } bid up to { $value }.
 coach-reading-because-pass = { $player } passed at { $value }.
 coach-reading-because-counting = From the cards you can see, there is hardly another place for it.
+coach-reading-because-schmier = { $player } fed { $played } into the partner's trick.
+coach-reading-because-noschmier = { $player } put only { $played } into the partner's trick.
+coach-reading-because-discard = { $player } threw off { $played }.
+coach-reading-because-druecken = { $player } discarded, and that is how cards usually end up.
+coach-reading-past-certain = { $card } was certainly { $where }: { $because }
+coach-reading-past-very-likely = { $card } was very probably { $where }: { $because }
+coach-reading-mistake = Reading mistake: { $line } That is why { $better } was better. With the card elsewhere, { $chosen } would have cost little.
 coach-judgement-best = best
 coach-judgement-equivalent = about as good
 coach-judgement-worse = somewhat weaker
@@ -1770,6 +1777,7 @@ godot-series-advice-level = Series: You are level, { $games } { $games ->
   } left.
 godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }% of the trial games) but is your best chance of finishing first. The safe game is not enough.
 godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }% of the trial games), and with your standing that is the surest way to stay first.
+godot-series-advice-even = { $game }: It wins about as often as the choice that ignores the series (both { $win }% of the trial games). The points for winning and losing still make it your best chance of finishing first.
 godot-series-advice-chance = Your chance of finishing first: { $chance ->
     [good] good
     [open] open
