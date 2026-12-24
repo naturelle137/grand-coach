@@ -28,7 +28,7 @@ pub const STANDS: f64 = 0.75;
 /// How many points less than any other game a Null bid may promise. Null hands
 /// are rare and often outbid; without this gamble the levels played Null in
 /// fewer than 4 % of declarer games (`docs/ai.md`).
-pub const NULL_GAMBLE: f64 = 35.0;
+pub const NULL_GAMBLE: f64 = 45.0;
 
 /// Most distributions of the hand evaluation in the auction and the Hand
 /// decision: it solves every game with and without the Skat, twice the work of

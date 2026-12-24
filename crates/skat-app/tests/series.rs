@@ -747,7 +747,7 @@ fn trajectory_digest(seed: u64) -> u64 {
 fn the_cast_changes_neither_cards_nor_opponent_decisions() {
     for (seed, digest) in [
         (3, 0xc509_c355_0e8f_b64a),
-        (21, 0xb503_de7b_508a_6069),
+        (21, 0x8cdd_401d_20ff_8761),
         (1134, 0xa689_e3da_8ebf_1f5a),
     ] {
         assert_eq!(trajectory_digest(seed), digest, "seed {seed}");

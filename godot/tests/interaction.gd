@@ -4131,14 +4131,14 @@ func null_stay_flow(lang: String) -> void:
 	var entry = table.get_node("%DialogueEntry")
 	var dialogue = table.get_node("%Dialogue")
 	var view: Variant = null
-	# Seed 73 of a twelve-game series with Kontra/Re has an opponent's Null
-	# (found with the adapter test of the same question).
+	# Seed 0 of a twelve-game series with Kontra/Re has an opponent's Null in its
+	# first game when the learner passes every bid.
 	table.series_free = false
 	table.series_games = 12
 	table.kontra_re = true
 	table.mode = "Levels"
 	table.levels = ["Easy", "Easy"]
-	for seed in [73]:
+	for seed in [0]:
 		table.seed_value = seed
 		table._start_series()
 		var deadline := Time.get_ticks_msec() + 60000
@@ -6041,8 +6041,8 @@ func kontra_actions_flow(lang: String) -> void:
 		table.queue_free()
 		await process_frame
 
-# Null lead dialogue (seed 73 of skat-app: the learner leads a Null game; odd
-# seeds defend, even seeds declare), card memory after the worked answer and the
+# Null lead dialogue (series seed 0: the learner leads an opponent's or an own
+# Null game in the first game), card memory after the worked answer and the
 # separately requested model comparison after the observation.
 func lead_null_memory_figures_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
@@ -6055,7 +6055,7 @@ func lead_null_memory_figures_flow(lang: String) -> void:
 	var text = dialogue.get_node("Text")
 	table.get_node("%ShowFigures").button_pressed = true
 	assert(table.show_figures)
-	var error: String = table.app.start(JSON.stringify({"seed": 73, "series": {"Fixed": 12},
+	var error: String = table.app.start(JSON.stringify({"seed": 0, "series": {"Fixed": 12},
 		"kontra_re": true, "opponents": {"Levels": ["Easy", "Easy"]}}))
 	assert(error == "", error)
 	table._send_coach()
