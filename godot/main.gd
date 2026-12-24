@@ -225,7 +225,9 @@ func _ready() -> void:
 		var controls: HBoxContainer = pair[1]
 		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
 		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
-		label.resized.connect(_update_advice_pages.bind(label, controls))
+		# Deferred: `resized` fires before the Label has rewrapped, so the line
+		# count read inside the signal still belongs to the old width.
+		label.resized.connect(_update_advice_pages.bind(label, controls), CONNECT_DEFERRED)
 	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
