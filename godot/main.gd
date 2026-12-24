@@ -225,7 +225,9 @@ func _ready() -> void:
 		var controls: HBoxContainer = pair[1]
 		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
 		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
-		label.resized.connect(_update_advice_pages.bind(label, controls))
+		# Deferred: `resized` fires before the Label has rewrapped, so the line
+		# count read inside the signal still belongs to the old width.
+		label.resized.connect(_update_advice_pages.bind(label, controls), CONNECT_DEFERRED)
 	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
@@ -2354,7 +2356,7 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
 	else:
 		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 	for assumption in review["assumptions"]:
 		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
@@ -4622,6 +4624,8 @@ func _kontra_lines(kontra: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-kontra-clear"))
 		"Uncertain":
 			lines.append(texts.tr_key("coach-kontra-uncertain", {"call": call}))
+		"Favourite":
+			lines.append(texts.tr_key("coach-kontra-favourite"))
 		"Provisional":
 			lines.append(texts.tr_key("coach-kontra-provisional"))
 	if a["known"]:
@@ -4717,7 +4721,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
 		lines.append(texts.tr_key(basis_key))
-		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
