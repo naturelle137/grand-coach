@@ -144,6 +144,8 @@ lint() {
     if have python3; then
         step python3 scripts/i18n/check_address.py
         step python3 scripts/i18n/test_address.py
+        step python3 scripts/i18n/check_learner_words.py
+        step python3 scripts/i18n/test_learner_words.py
         step python3 scripts/ci/test_route.py
         step python3 scripts/markdown-links/test_check.py
         step python3 scripts/markdown-links/check.py

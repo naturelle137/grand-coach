@@ -182,3 +182,31 @@ fn card_reason_texts_use_plain_language() {
         assert_eq!(checked, 16, "{language}");
     }
 }
+
+/// Every card-debrief reason of the analysis has its own branch in the
+/// table's `_card_reason`; without one the learner reads "reason unknown"
+/// although the analysis found it (#791).
+#[test]
+fn every_card_reason_is_rendered_by_the_table() {
+    let source = fs::read_to_string(root().join("crates/skat-analysis/src/debrief.rs")).unwrap();
+    let body = source.split_once("pub enum Reason {").unwrap().1;
+    let body = body.split_once("\n}").unwrap().0;
+    let variants: Vec<&str> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("    "))
+        .filter(|line| line.starts_with(|c: char| c.is_ascii_uppercase()))
+        .map(|line| line.split(|c: char| !c.is_alphanumeric()).next().unwrap())
+        .collect();
+    assert!(variants.len() >= 20, "enum scanner broken: {variants:?}");
+    let script = fs::read_to_string(root().join("godot/main.gd")).unwrap();
+    let function = script.split_once("func _card_reason(").unwrap().1;
+    let function = function.split_once("\nfunc ").unwrap().0;
+    let missing: Vec<&str> = variants
+        .into_iter()
+        .filter(|name| !function.contains(&format!("\"{name}\"")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "reasons shown as unknown by _card_reason: {missing:?}"
+    );
+}
