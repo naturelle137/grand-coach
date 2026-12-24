@@ -75,5 +75,6 @@ func _notification(what: int) -> void:
 		node.size = card
 		node.pivot_offset = Vector2(card.x / 2.0, card.y * 2.2)
 		node.rotation = deg_to_rad(spread * t)
-		var lift := float(lifts.get(node, 0.0))
+		# The coach's recommended card (#755) stays raised.
+		var lift := maxf(float(lifts.get(node, 0.0)), LIFT if node.has_meta("recommended") else 0.0)
 		node.position = Vector2(left + step * i, LIFT + ARC * t * t - lift)

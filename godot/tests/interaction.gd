@@ -16,6 +16,12 @@ func run() -> void:
 		print("Coach recommendation captures: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_755_ONLY"):
+		for lang in ["de", "en"]:
+			await coach_panel_flow(lang)
+		print("Coach panel: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_LAYOUT_ONLY"):
 		await layout_flow()
 		print("Table layout: German and English at every layout size")
@@ -64,6 +70,8 @@ func run() -> void:
 	await settings_persistence()
 	await layout_flow()
 	await developer_text_flow()
+	for lang in ["de", "en"]:
+		await coach_panel_flow(lang)
 	await accessibility_flow()
 	await keyboard_reachability_flow()
 	for lang in ["de", "en"]:
@@ -290,6 +298,154 @@ func layout_flow() -> void:
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
 
+# The recommended card (#755): exactly these hand cards carry the frame, stand
+# higher than the others and say so to assistive technology.
+func check_highlight(table: Node, expected: Array, context: String) -> void:
+	var marked := []
+	for node in table.get_node("%Hand").get_children():
+		if node.is_queued_for_deletion():
+			continue
+		var frame: Node = node.get_node_or_null("RecommendFrame")
+		assert((frame != null) == node.tooltip_text.contains(table.texts.tr_key("card-recommended")), context)
+		if frame != null:
+			marked.append(int(node.name.trim_prefix("Card")))
+	marked.sort()
+	var wanted := expected.duplicate()
+	wanted.sort()
+	assert(marked == wanted, "%s: highlighted %s, recommended %s" % [context, marked, wanted])
+
+# The panel beside the table (#755): it covers neither the trick nor the hand at
+# the three window sizes of the acceptance, and the raised card stays on screen.
+func check_panel_clear(table: Node, recommended: Array, context: String, shot: String) -> void:
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		for _i in 8:
+			await process_frame
+		var at := "%s %s" % [context, entry]
+		var screen := Rect2(Vector2.ZERO, table.size)
+		assert(absf(table.size.x - entry[0] / entry[2]) < 2, at + str(table.size))
+		var panel: Control = table.get_node("%CoachPanel")
+		var covered: Rect2 = panel.get_global_rect()
+		assert(panel.is_visible_in_tree() and screen.encloses(covered), "%s: panel %s outside %s" % [at, covered, screen])
+		var trick: Control = table.get_node("%Trick")
+		assert(not trick.is_visible_in_tree() or not covered.intersects(trick.get_global_rect()), at + ": panel over the trick")
+		var raised: Array = []
+		var others: Array = []
+		for card in table.get_node("%Hand").get_children():
+			var bounds: Rect2 = card.get_global_transform() * Rect2(Vector2.ZERO, card.size)
+			assert(not covered.intersects(bounds), at + ": panel over the hand")
+			assert(screen.encloses(bounds), "%s: card %s outside %s" % [at, bounds, screen])
+			(raised if card.get_node_or_null("RecommendFrame") != null else others).append(card)
+		assert(raised.size() == recommended.size(), at)
+		# The arc drops the outer cards by at most ARC; a raised card clears its own place.
+		var fan: Node = table.get_node("%Hand")
+		for card in raised:
+			var index: int = card.get_index()
+			var count: int = fan.get_child_count()
+			var half := (count - 1) / 2.0
+			var t: float = (index - half) / maxf(half, 1.0)
+			assert(card.position.y <= fan.LIFT + fan.ARC * t * t - fan.LIFT + 0.5, at + ": card not raised")
+		var bar: VScrollBar = table.get_node("%CoachColumn").get_v_scroll_bar()
+		assert((entry[0] == 960 and entry[2] > 1.0) or bar.max_value <= bar.page + 1, "%s: coach panel scrolls (%s of %s)" % [at, bar.max_value, bar.page])
+		if OS.has_environment("GODOT_755_SCREENSHOTS"):
+			await RenderingServer.frame_post_draw
+			var file := "%s-%s-%dx%d-%d.png" % [shot, table.texts.language, entry[0], entry[1], int(entry[2] * 100)]
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_755_SCREENSHOTS").path_join(file)) == OK)
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+
+# One coach panel and the highlight of a recommendation (#755): the discard
+# advice of the declarer and the requested card with a trick on the table.
+func coach_panel_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-panel.cfg"
+	table.learning_path = "user://interaction-panel-history-" + lang + ".json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	check_regions(table)
+	var view: Dictionary = {}
+	# The first seed on which the human wins the bidding and picks up the Skat.
+	for seed in range(1, 300):
+		table.seed_value = seed
+		table._start_series()
+		view = await play_to(table, ["Druecken"])
+		if str(view["phase"]) == "Druecken":
+			break
+	assert(str(view["phase"]) == "Druecken", lang + ": the Drücken decision was never reached")
+	check_highlight(table, [], lang + " before the discard advice")
+	var discards := await discard_recommendation(table)
+	table._show()
+	check_highlight(table, discards, lang + " discard advice")
+	await check_panel_clear(table, discards, lang + " discard", "discard")
+	view = await play_to(table, ["Spiel"])
+	assert(str(view["phase"]) == "Spiel" and view["current_trick"].size() > 0, lang + ": no card decision with a trick on the table")
+	var deadline := Time.get_ticks_msec() + 120000
+	check_highlight(table, [], lang + " before the request")
+	table.get_node("%CoachHelp/Lead").pressed.emit()
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if view["coach"].get("lead") is Dictionary:
+			break
+	assert(view["coach"].get("lead") is Dictionary and view["coach"]["lead"]["Ready"] is Dictionary, "no card recommendation arrived")
+	await process_frame
+	var card := int(view["coach"]["lead"]["Ready"]["Recommended"]["card"])
+	table._show()
+	check_highlight(table, [card], lang + " requested card")
+	var advice: Label = table.get_node("%CoachAdvice")
+	assert(advice.is_visible_in_tree() and advice.lines_skipped == 0 and advice.text.begins_with(
+		table.texts.tr_key("coach-play-title" if view["current_trick"].size() > 0 else "coach-lead-title", {"card": table._card(card)})))
+	await check_panel_clear(table, [card], lang + " card", "card")
+	table._act({"Act": {"Play": card}})
+	check_highlight(table, [], lang + " after the play")
+	table.queue_free()
+	await process_frame
+
+# Bids 18, takes the Skat and plays on until the human decides in one of
+# `phases` (in card play: with a trick on the table) or the deal offers no such
+# decision.
+func play_to(table: Node, phases: Array) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + 120000
+	var view: Dictionary = {}
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		view = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			continue
+		var phase := str(view["phase"])
+		if phases.has(phase) and (phase != "Spiel" or (view["coach"].get("lead_available", false) and view["current_trick"].size() > 0)):
+			return view
+		# Someone else declares: a deal for the Skat decision is of no use.
+		if view["legal_actions"].is_empty() or (phases.has("Druecken") and view["declarer"] != null and int(view["declarer"]) != 0):
+			return view
+		var chosen: Variant = view["legal_actions"][0]
+		for want in [{"Bid": 18}, "TakeSkat", "Hold", "Pass"]:
+			if view["legal_actions"].has(want):
+				chosen = want
+				break
+		table._act({"Act": chosen})
+	assert(false, "timeout on the way to %s" % [phases])
+	return view
+
+# Asks the coach at Drücken and returns the two cards of its discard advice.
+func discard_recommendation(table: Node) -> Array:
+	var deadline := Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		var advice = view["coach"]["advice"]
+		if advice is Dictionary and not advice.has("Unavailable"):
+			var hints: Dictionary = advice.values()[0]
+			if hints.get("discard_advice") is Dictionary:
+				return table._mask_indices(int(hints["discard_advice"]["best"]["cards"]))
+		var ask: Button = table.get_node("%CoachHelp/Ask")
+		if ask.is_visible_in_tree():
+			ask.pressed.emit()
+	assert(false, "no discard advice arrived")
+	return []
+
 # Visible text of a subtree, as a user would read it.
 func visible_text(node: Node) -> String:
 	var out: Array[String] = []
@@ -385,8 +541,12 @@ func developer_text_flow() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func check_regions(table: Node) -> void:
-	for name in ["CoachHelp", "CoachAdvice", "CoachNote", "DialogueEntry", "Dialogue", "QuizBox", "CoachBox", "Aid"]:
-		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
+	# One coach panel (#755): every coach output is inside it.
+	var panels: Array = table.find_children("CoachPanel", "PanelContainer", true, false)
+	assert(panels.size() == 1 and panels[0] == table.get_node("%CoachPanel"), str(panels))
+	for name in ["CoachBasis", "CoachHelp", "CoachAdvice", "BiddingAdvice", "CoachNote", "DebriefPractice", "PostGameLinks",
+			"SeriesMistakes", "DialogueEntry", "Dialogue", "QuizBox", "QuizFeedback", "CoachBox", "Aid", "CompareEntry"]:
+		assert(panels[0].is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["GameStatus", "ContractHeader", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Felt", "Cast", "SeatRows", "Skat", "Trick", "HandArea"]:
@@ -1278,7 +1438,7 @@ func finished_summary_flow(lang: String) -> void:
 	table._series_mistakes_show({"games": 3, "decisions": decisions, "patterns": [
 		{"detector": "save-trump", "role": "Declarer", "count": 3, "instances": instances},
 		{"detector": "bidding-gap", "role": null, "count": 2, "instances": instances.slice(0, 2)}]})
-	var scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
+	var scroll: ScrollContainer = table.get_node("%CoachColumn")
 	var box: VBoxContainer = table.get_node("%SeriesMistakes")
 	var links: Array = box.find_children("*", "Button", true, false)
 	assert(links.size() == 10, str(links.size()))
@@ -1307,7 +1467,7 @@ func finished_summary_flow(lang: String) -> void:
 				"%s: link %s at %s outside %s" % [context, link.text, bounds, scroll.get_global_rect()])
 		if OS.has_environment("GODOT_796_SCREENSHOTS"):
 			var stem := OS.get_environment("GODOT_796_SCREENSHOTS").path_join("summary-" + lang + "-%dx%d" % [entry[0], entry[1]])
-			scroll.scroll_vertical = int(table.get_node("%Series").position.y)
+			scroll.scroll_vertical = 0
 			for _i in 2:
 				await process_frame
 			await RenderingServer.frame_post_draw
@@ -1418,7 +1578,7 @@ func series_mistakes_flow(lang: String) -> void:
 			table.get_node("%Series").visible = true
 			await process_frame
 			await process_frame
-			var scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
+			var scroll: ScrollContainer = table.get_node("%CoachColumn")
 			scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 			await process_frame
 			await RenderingServer.frame_post_draw
@@ -2366,6 +2526,7 @@ func lead_recommendation_flow(lang: String) -> void:
 			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
+	check_highlight(table, [int(shown["Recommended"]["card"])], lang + " lead")
 	var enabled = table.get_node("%Hand").get_children().filter(
 		func(node): return not node.is_queued_for_deletion() and not node.disabled)
 	assert(enabled.size() >= 2)
@@ -2381,6 +2542,7 @@ func lead_recommendation_flow(lang: String) -> void:
 		await process_frame
 	view = JSON.parse_string(table.app.view())
 	assert(not view["coach"].has("lead"))
+	check_highlight(table, [], lang + " after the play")
 	table.queue_free()
 
 # The requested card at a later card-play decision, here as defender (#744):
