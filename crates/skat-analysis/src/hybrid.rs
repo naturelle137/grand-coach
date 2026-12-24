@@ -11,7 +11,9 @@ use skat_core::{Action, Phase, PlayerView};
 use skat_nn::{Fallback, ModelError, NeuralModel};
 
 use crate::sampling::{Diagnostic, HiddenCards};
-use crate::{Analysis, Budget, Cancel, Effort, Estimate, Status, analyze, baseline, utility};
+use crate::{
+    Analysis, Budget, Cancel, Effort, Estimate, Status, analyze_bidding_evidence, baseline, utility,
+};
 
 /// Why the ordinary all-option analysis ran instead of proposal screening.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,9 +141,11 @@ pub fn analyze_hybrid(
     cancel: Option<&Cancel>,
 ) -> Result<HybridAnalysis, Vec<Diagnostic>> {
     let classic = |reason| {
-        analyze(view, budget, seed, cancel).map(|analysis| HybridAnalysis::Classic {
-            analysis: Box::new(analysis),
-            reason,
+        analyze_bidding_evidence(view, budget, seed, cancel).map(|analysis| {
+            HybridAnalysis::Classic {
+                analysis: Box::new(analysis),
+                reason,
+            }
         })
     };
     if view.phase != Phase::Spiel
@@ -184,7 +188,7 @@ pub fn analyze_hybrid(
             .collect(),
         ..view.clone()
     };
-    let verified = analyze(&restricted, budget, seed, cancel)?;
+    let verified = analyze_bidding_evidence(&restricted, budget, seed, cancel)?;
     let options = evaluation
         .policy
         .iter()
