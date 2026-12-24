@@ -33,6 +33,12 @@ func run() -> void:
 		print("Series advice: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_797_ONLY"):
+		for lang in ["de", "en"]:
+			await pre_themes_flow(lang)
+		print("Pre-play themes: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
@@ -53,6 +59,7 @@ func run() -> void:
 		await fresh_themes_flow(lang)
 		await mistakes_flow(lang)
 		await themes_flow(lang)
+		await pre_themes_flow(lang)
 		await series_mistakes_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
@@ -868,6 +875,142 @@ func themes_flow(lang: String) -> void:
 	await process_frame
 	assert(window.visible and int(JSON.parse_string(table.app.theme_view())["number"]) == 1)
 	assert(text.text.contains(tr.tr_key("theme-schmieren")))
+	table.queue_free()
+	await process_frame
+
+# Pre-play theme drills (#797): the catalogue lists the five themes under
+# "Vor dem Spiel"; each drill asks the real decision (bid limit, Hand, two
+# discard cards, game, Kontra); feedback names the coach's answer, the
+# deciding cards and one reason; the learning page counts recent answers.
+func pre_themes_flow(lang: String) -> void:
+	var history := "user://interaction-pre-themes-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-pre-themes-settings.cfg"
+	table.learning_path = history
+	root.size = Vector2i(1152, 648)
+	root.add_child(table)
+	assert(not table.developer)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var tr = table.texts
+	var window: Node = table.get_node("TrainingWindow")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	var extra: Node = window.get_node("Content/FocusControls")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	var group: Node = window.get_node("Content/Themes/PrePlay")
+	assert(group.title == tr.tr_key("pre-group"))
+	# "Meine Fehler" also offers the own pre-play moments (none yet).
+	var own: Button = window.get_node("Content/PreMistakesEntry")
+	assert(own.visible and own.disabled and own.text == tr.tr_key("pre-mistakes-entry", {"count": 0}))
+	var forbidden := ["Modell", "Mechanismus", "Stichprobe", "model", "mechanism", "sample", "seed", "Seed"]
+	for theme in table.PRE_THEMES:
+		var button: Button = group.find_child("Theme_" + theme[0], true, false)
+		assert(button != null and button.text == tr.tr_key(theme[1]))
+	for theme in table.PRE_THEMES:
+		group.find_child("Theme_" + theme[0], true, false).pressed.emit()
+		await process_frame
+		var view: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+		var count := int(view["count"])
+		assert(count >= 5 and count <= 8 and window.get_node("Content/Error").text == "")
+		for number in range(1, count + 1):
+			view = JSON.parse_string(table.app.pre_theme_view())
+			assert(int(view["number"]) == number and view["feedback"] == null and str(view["theme"]) == theme[2])
+			for word in forbidden:
+				assert(not text.text.contains(word), word)
+			var shot: bool = OS.has_environment("GODOT_PRE_THEMES_SCREENSHOTS") and number == 1
+			if shot:
+				for _i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("question-" + theme[0] + "-" + lang + ".png")) == OK)
+			if theme[2] == "BidLimit":
+				assert(view["options"].any(func(o): return int(o["Limit"]) == 264))
+			# Every Reizwert is offered; the buttons stay inside the window and
+			# leave the position readable. Headless has no real window sizes.
+			if theme[2] == "BidLimit" and DisplayServer.get_name() != "headless":
+				for _i in 4:
+					await process_frame
+				var area := Rect2(Vector2.ZERO, Vector2(window.size))
+				for child in extra.get_children():
+					assert(area.encloses(child.get_global_rect()), "off screen: " + str(child.name))
+				assert(window.get_node("Content/Scroll").size.y >= 150, "position hidden: %d px" % window.get_node("Content/Scroll").size.y)
+			if theme[2] == "Discard":
+				# Two cards make the answer; the first one is only marked.
+				var cards: Array = table._mask_indices(int(view["position"]["hand"]))
+				extra.find_child("Card%d" % int(cards[0]), false, false).pressed.emit()
+				await process_frame
+				assert(JSON.parse_string(table.app.pre_theme_view())["feedback"] == null)
+				assert(text.text.contains(tr.tr_key("pre-picked", {"card": table._card(int(cards[0]))})))
+				extra.find_child("Card%d" % int(cards[1]), false, false).pressed.emit()
+			else:
+				var options: Array = view["options"]
+				var picked := 0
+				var first: Button = null
+				for child in extra.get_children():
+					if child is OptionButton:
+						# The higher bid values: item 0 is the label.
+						for item in range(1, child.item_count):
+							assert(child.get_item_id(item) == int(options[picked]["Limit"]))
+							picked += 1
+					elif child.name != "Skip":
+						assert(child.text == table._pre_answer(options[picked], view["position"]))
+						if first == null:
+							first = child
+						picked += 1
+				assert(picked == options.size())
+				first.pressed.emit()
+			await process_frame
+			var settled: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+			var feedback: Dictionary = settled["feedback"]
+			assert(feedback["given"] != null)
+			assert(text.text.contains(table._pre_answer(feedback["better"], settled["position"])))
+			for line in table._pre_reason(feedback["reason"], settled["position"]):
+				assert(text.text.contains(line))
+			if not feedback["deciding"].is_empty():
+				assert(text.text.contains(tr.tr_key("theme-deciding", {"cards": table._card_list(feedback["deciding"])})))
+			for word in forbidden:
+				assert(not text.text.contains(word), word)
+			assert(extra.find_child("Next", false, false) != null and extra.find_child("Skip", false, false) == null)
+			if shot:
+				for _i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("feedback-" + theme[0] + "-" + lang + ".png")) == OK)
+			extra.find_child("Next", false, false).pressed.emit()
+			await process_frame
+		table._training_choose()
+		await process_frame
+	group.find_child("Theme_bid-limit", true, false).pressed.emit()
+	await process_frame
+	var higher: OptionButton = extra.get_node("Higher")
+	assert(higher.get_item_text(0) == tr.tr_key("pre-higher"))
+	higher.item_selected.emit(higher.get_item_index(264))
+	await process_frame
+	assert(int(JSON.parse_string(table.app.pre_theme_view())["feedback"]["given"]["Limit"]) == 264)
+	assert(text.text.contains("264"))
+	table._training_choose()
+	await process_frame
+	# Learning page: per theme the recent matching answers and a repeat.
+	table._training_close()
+	await process_frame
+	table._history()
+	await process_frame
+	var rows: Node = table.get_node("History/Body/Themes")
+	var recent: Array = JSON.parse_string(table.app.pre_theme_recent())["recent"]
+	assert(recent.size() == 5)
+	for row in recent:
+		assert(int(row["answered"]) >= 5)
+		for theme in table.PRE_THEMES:
+			if str(row["theme"]) == theme[2]:
+				assert(rows.find_child("PreAgain_" + theme[0], true, false).text == tr.tr_key("pre-again"))
+				var line: String = tr.tr_key("pre-recent", {"theme": tr.tr_key(theme[1]), "matched": int(row["matched"]), "answered": int(row["answered"])})
+				assert(rows.find_child("PreTheme_" + theme[0], true, false).text == line, line)
+	rows.find_child("PreAgain_kontra", true, false).pressed.emit()
+	await process_frame
+	assert(window.visible and int(JSON.parse_string(table.app.pre_theme_view())["number"]) == 1)
+	assert(text.text.contains(tr.tr_key("pre-kontra")))
 	table.queue_free()
 	await process_frame
 

@@ -105,6 +105,12 @@ pub enum MistakeAction {
         /// `given` is `better`.
         correct: bool,
     },
+    /// The learner answered a pre-play question (#797); `correct` is that the
+    /// answer equals the coach's.
+    PreAnswer {
+        /// The answer equals the coach's.
+        correct: bool,
+    },
     /// The learner asked for the answer without naming a card.
     Skipped,
 }
@@ -122,6 +128,10 @@ pub struct MistakeEntry {
     /// the general own-mistake drill and in older files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<CardTheme>,
+    /// The pre-play theme drill this response belongs to (#797); absent in
+    /// older files and card drills.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre: Option<super::PreTheme>,
 }
 
 impl MistakeEntry {
@@ -352,6 +362,7 @@ impl MistakeSession {
             moment: self.moments[self.index].id,
             action: MistakeAction::Presented,
             theme: None,
+            pre: None,
         })?;
         self.attempt = attempt;
         self.presentations += 1;
@@ -383,6 +394,7 @@ impl MistakeSession {
                 moment: m.id,
                 action,
                 theme: None,
+                pre: None,
             })
             .map_err(MistakeError::Learning)?;
         self.settled = Some(MistakeFeedback {

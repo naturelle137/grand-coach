@@ -8,8 +8,9 @@ use skat_analysis::declaration_plan::declare;
 use skat_analysis::hand_plan::evaluate;
 use skat_app::coach_model::{Judgement, Status};
 use skat_app::{
-    Action, Budget, CoachLevel, CoachSettings, Command, Level, Opponents, Phase, PrePlayAdvice,
-    ReplayCoach, SeriesLength, Session, SessionConfig,
+    Action, Budget, CoachLevel, CoachSettings, Command, Level, Opponents, Phase, PreAnswer,
+    PrePlayAdvice, PreTheme, ReplayCoach, SeriesLength, Session, SessionConfig,
+    pre_theme_of_detector,
 };
 
 const LATE: Budget = Budget {
@@ -130,6 +131,27 @@ fn links_and_moments(s: &Session, item: &skat_app::PostGameItem) {
             .iter()
             .any(|m| m.actions as usize == item.actions && m.detector == item.detector)
     );
+    // The same gap is a pre-play drill position (#797): the learner's own
+    // answer, the better one and the permitted view of the decision.
+    let theme = pre_theme_of_detector(&item.detector).expect("a pre-play detector has a theme");
+    let moment = s
+        .coach_pre_moments()
+        .into_iter()
+        .find(|m| m.theme == theme && m.chosen.is_some())
+        .unwrap_or_else(|| panic!("no {theme:?} drill position for {item:?}"));
+    assert_ne!(moment.chosen, Some(moment.better));
+    match (theme, item.alternative) {
+        (PreTheme::HandOrSkat, Some(Action::Hand)) => {
+            assert_eq!(moment.better, PreAnswer::Hand(true))
+        }
+        (PreTheme::HandOrSkat, Some(Action::TakeSkat)) => {
+            assert_eq!(moment.better, PreAnswer::Hand(false))
+        }
+        (PreTheme::Null, Some(Action::Announce(a))) => {
+            assert_eq!(moment.better, PreAnswer::Game(a.game))
+        }
+        _ => {}
+    }
 }
 
 #[test]
