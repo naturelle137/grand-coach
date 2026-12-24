@@ -86,6 +86,52 @@ pub enum Reason {
         /// The deciding player's ace.
         ace: Card,
     },
+    /// The alternative wins the current trick for the deciding player,
+    /// the played card lets an opponent take it (#791).
+    TakeTrick {
+        /// The better card.
+        card: Card,
+    },
+    /// The alternative gives the partner the current trick instead of the
+    /// declarer (#791).
+    PartnerTrick {
+        /// The better card.
+        card: Card,
+    },
+    /// An opponent takes the trick either way; the alternative gives him
+    /// fewer Augen (#791).
+    SpareAugen {
+        /// The better card.
+        card: Card,
+    },
+    /// The played card is still needed: with the alternative it wins a later
+    /// trick for the deciding side (#791).
+    KeepCard {
+        /// The card that was played too early.
+        card: Card,
+    },
+    /// The alternative gives the deciding side a better result in the
+    /// current trick (#791). General fallback for the trick patterns.
+    BetterTrick {
+        /// The better card.
+        card: Card,
+    },
+    /// The alternative pays off only in a later trick (#791). General
+    /// fallback.
+    LaterTrick {
+        /// The better card.
+        card: Card,
+    },
+    /// Null declarer: the alternative avoids a later forced trick (#791).
+    NullAvoidTrick {
+        /// The better card.
+        card: Card,
+    },
+    /// Null defender: the alternative forces the declarer to take a trick (#791).
+    NullForceTrick {
+        /// The better card.
+        card: Card,
+    },
     /// The alternative reaches a point threshold in this model line.
     CountPoints {
         /// Scoring threshold.
@@ -96,6 +142,18 @@ pub enum Reason {
 }
 
 impl Reason {
+    /// A broad fallback that is offered only when no specific pattern
+    /// explains the gap (#791).
+    pub const fn is_general(&self) -> bool {
+        matches!(
+            self,
+            Reason::BetterTrick { .. }
+                | Reason::LaterTrick { .. }
+                | Reason::NullAvoidTrick { .. }
+                | Reason::NullForceTrick { .. }
+        )
+    }
+
     /// Stable id of the detector that found this pattern; stored with a
     /// post-game moment in the learning history (#735).
     pub const fn detector_id(&self) -> &'static str {
@@ -112,6 +170,14 @@ impl Reason {
             Reason::Cut => "cut",
             Reason::SaveAce { .. } => "save-ace",
             Reason::CountPoints { .. } => "count-points",
+            Reason::TakeTrick { .. } => "take-trick",
+            Reason::PartnerTrick { .. } => "partner-trick",
+            Reason::SpareAugen { .. } => "spare-augen",
+            Reason::KeepCard { .. } => "keep-card",
+            Reason::BetterTrick { .. } => "better-trick",
+            Reason::LaterTrick { .. } => "later-trick",
+            Reason::NullAvoidTrick { .. } => "null-avoid-trick",
+            Reason::NullForceTrick { .. } => "null-force-trick",
             Reason::LeadThrough { .. } => "lead-through",
             Reason::ShortWay { .. } => "short-way",
             Reason::LeadInto { .. } => "lead-into",
@@ -276,12 +342,35 @@ pub fn detect_pattern(p: &PatternInput<'_>) -> Option<Reason> {
             0
         }
     };
-    if gain(alternative) <= gain(chosen)
-        || p.alternative_line.iter().map(&gain).sum::<i16>()
-            <= p.chosen_line.iter().map(&gain).sum::<i16>()
+    if p.alternative_line.iter().map(&gain).sum::<i16>()
+        <= p.chosen_line.iter().map(&gain).sum::<i16>()
     {
         return None;
     }
+    if gain(alternative) > gain(chosen)
+        && let Some(reason) = detect_trick_pattern(p, index, chosen, alternative)
+    {
+        return Some(reason);
+    }
+    detect_generic(p, index, chosen, alternative)
+}
+
+/// The specific tactical patterns, valid when the alternative gains in the
+/// first differing trick.
+fn detect_trick_pattern(
+    p: &PatternInput<'_>,
+    index: usize,
+    chosen: &CompletedTrick,
+    alternative: &CompletedTrick,
+) -> Option<Reason> {
+    let ours = |winner: Seat| (winner == p.declarer) == (p.seat == p.declarer);
+    let gain = |t: &CompletedTrick| {
+        if ours(t.winner) {
+            i16::from(t.augen())
+        } else {
+            0
+        }
+    };
     let chosen_trump = p.game.is_trump(p.chosen);
     let alt_trump = p.game.is_trump(p.alternative);
     if index == 0
@@ -389,6 +478,73 @@ pub fn detect_pattern(p: &PatternInput<'_>) -> Option<Reason> {
     None
 }
 
+/// Card-tied reasons for the remaining clear gaps (#791). Each names only
+/// the cards of the decision; the trick outcome behind it is the first
+/// differing trick of the paired lines.
+fn detect_generic(
+    p: &PatternInput<'_>,
+    index: usize,
+    chosen: &CompletedTrick,
+    alternative: &CompletedTrick,
+) -> Option<Reason> {
+    let ours = |winner: Seat| (winner == p.declarer) == (p.seat == p.declarer);
+    if index == 0 {
+        if !ours(chosen.winner) && ours(alternative.winner) {
+            return Some(if alternative.winner == p.seat {
+                Reason::TakeTrick {
+                    card: p.alternative,
+                }
+            } else {
+                Reason::PartnerTrick {
+                    card: p.alternative,
+                }
+            });
+        }
+        if !ours(chosen.winner)
+            && chosen.winner == alternative.winner
+            && alternative.augen() < chosen.augen()
+        {
+            return Some(Reason::SpareAugen {
+                card: p.alternative,
+            });
+        }
+    }
+    let played_by_us = |t: &CompletedTrick, card: Card| {
+        t.cards
+            .iter()
+            .enumerate()
+            .any(|(i, &c)| c == card && t.seat_of(i) == p.seat)
+    };
+    p.alternative_line
+        .iter()
+        .skip(1)
+        .any(|t| ours(t.winner) && played_by_us(t, p.chosen))
+        .then_some(Reason::KeepCard { card: p.chosen })
+}
+
+/// `true` if the paired lines show the alternative better for the deciding
+/// side: more Augen won by it (suit, Grand) or the declarer's Null result
+/// improved (Null).
+pub fn alternative_improves(p: &PatternInput<'_>) -> bool {
+    if p.game == GameType::Null {
+        let chosen_loses = p.chosen_line.iter().any(|t| t.winner == p.declarer);
+        let alternative_loses = p.alternative_line.iter().any(|t| t.winner == p.declarer);
+        return if p.seat == p.declarer {
+            chosen_loses && !alternative_loses
+        } else {
+            !chosen_loses && alternative_loses
+        };
+    }
+    let ours = |winner: Seat| (winner == p.declarer) == (p.seat == p.declarer);
+    let total = |line: &[CompletedTrick]| -> i16 {
+        line.iter()
+            .filter(|t| ours(t.winner))
+            .map(|t| i16::from(t.augen()))
+            .sum()
+    };
+    total(p.alternative_line) > total(p.chosen_line)
+}
+
 fn detect_null(p: &PatternInput<'_>) -> Option<Reason> {
     // Null ends immediately when the declarer wins a trick. A shorter
     // continuation is therefore meaningful; comparing Augen is not.
@@ -482,6 +638,43 @@ fn detect_null(p: &PatternInput<'_>) -> Option<Reason> {
     None
 }
 
+/// The broad fallback of a gap that no specific detector explains (#791).
+/// Only the better card is named, never a hidden card.
+pub fn detect_general(p: &PatternInput<'_>) -> Option<Reason> {
+    if p.chosen == p.alternative
+        || !p.own.contains(p.chosen)
+        || !p.own.contains(p.alternative)
+        || !alternative_improves(p)
+    {
+        return None;
+    }
+    if p.game == GameType::Null {
+        return Some(if p.seat == p.declarer {
+            Reason::NullAvoidTrick {
+                card: p.alternative,
+            }
+        } else {
+            Reason::NullForceTrick {
+                card: p.alternative,
+            }
+        });
+    }
+    let first = p
+        .chosen_line
+        .iter()
+        .zip(p.alternative_line)
+        .position(|(a, b)| a.winner != b.winner || a.augen() != b.augen())?;
+    Some(if first == 0 {
+        Reason::BetterTrick {
+            card: p.alternative,
+        }
+    } else {
+        Reason::LaterTrick {
+            card: p.alternative,
+        }
+    })
+}
+
 /// A weighted distribution of the first divergent trick in paired worlds.
 /// The bucket index is relative to the decision (zero is its current trick).
 #[derive(Clone, Debug, PartialEq)]
@@ -496,15 +689,22 @@ pub struct SampledDivergences {
     pub by_trick: [f64; 10],
     /// Whether all consistent worlds were enumerated.
     pub enumerated: bool,
+    /// Sum of the evidence weights of the worlds in which the alternative
+    /// is better for the deciding side (#791). A pattern explains these
+    /// worlds; the others show no gap to explain.
+    pub gain_weight: f64,
+    /// Sum of squared evidence weights of those worlds.
+    pub gain_squared: f64,
     /// Weighted model support for each observed tactical pattern.
     pub patterns: Vec<(Reason, f64)>,
 }
 
 impl SampledDivergences {
-    /// Selects a pattern only with at least 75% weighted support. Sampled
-    /// (non-exhaustive) results also need 20 effective worlds and a 95%
-    /// Wilson lower bound above 50%. This is evidence for a model pattern,
-    /// not a guarantee or proof of real-world causation.
+    /// Selects a pattern only with at least 75% weighted support among the
+    /// worlds where the alternative gains. Sampled (non-exhaustive) results
+    /// also need 20 effective worlds and a 95% Wilson lower bound above 50%.
+    /// A specific pattern wins over a general one. This is evidence for a
+    /// model pattern, not a guarantee or proof of real-world causation.
     pub fn supported_pattern(&self) -> Option<Reason> {
         if self.total_weight <= 0.0 || self.squared_weight <= 0.0 {
             return None;
@@ -513,23 +713,38 @@ impl SampledDivergences {
         if !self.enumerated && effective < 20.0 {
             return None;
         }
-        self.patterns
-            .iter()
-            .filter_map(|&(reason, weight)| {
-                let p = weight / self.total_weight;
-                if p < 0.75 || p > 1.0 + 1e-10 {
-                    return None;
-                }
-                let p = p.min(1.0);
-                let z = 1.96_f64;
-                let lower = (p + z * z / (2.0 * effective)
-                    - z * ((p * (1.0 - p) / effective + z * z / (4.0 * effective * effective))
-                        .sqrt()))
-                    / (1.0 + z * z / effective);
-                (self.enumerated || lower > 0.5).then_some((reason, weight))
-            })
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(reason, _)| reason)
+        // The reason has to explain the worlds in which the alternative
+        // gains; worlds without a gap are no counter-evidence.
+        let (base, effective) = if self.gain_weight > 0.0 && self.gain_squared > 0.0 {
+            (
+                self.gain_weight,
+                self.gain_weight.powi(2) / self.gain_squared,
+            )
+        } else {
+            (self.total_weight, effective)
+        };
+        let supported = |general: bool| {
+            self.patterns
+                .iter()
+                .filter(|(reason, _)| reason.is_general() == general)
+                .filter_map(|&(reason, weight)| {
+                    let p = weight / base;
+                    if p < 0.75 || p > 1.0 + 1e-10 {
+                        return None;
+                    }
+                    let p = p.min(1.0);
+                    let z = 1.96_f64;
+                    let lower = (p + z * z / (2.0 * effective)
+                        - z * ((p * (1.0 - p) / effective
+                            + z * z / (4.0 * effective * effective))
+                            .sqrt()))
+                        / (1.0 + z * z / effective);
+                    (self.enumerated || lower > 0.5).then_some((reason, weight))
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(reason, _)| reason)
+        };
+        supported(false).or_else(|| supported(true))
     }
 }
 
@@ -580,6 +795,8 @@ pub fn sampled_divergences(
         squared_weight: 0.0,
         by_trick: [0.0; 10],
         enumerated,
+        gain_weight: 0.0,
+        gain_squared: 0.0,
         patterns: Vec::new(),
     };
     for world in worlds {
@@ -651,10 +868,14 @@ pub fn sampled_divergences(
         });
         result.total_weight += weight;
         result.squared_weight += weight * weight;
+        if alternative_improves(&input) {
+            result.gain_weight += weight;
+            result.gain_squared += weight * weight;
+        }
         if let Some(d) = divergence {
             result.by_trick[d.trick] += weight;
         }
-        if let Some(pattern) = pattern {
+        for pattern in pattern.into_iter().chain(detect_general(&input)) {
             if let Some((_, sum)) = result.patterns.iter_mut().find(|(p, _)| *p == pattern) {
                 *sum += weight;
             } else {

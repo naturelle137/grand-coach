@@ -34,6 +34,7 @@ impl Localization {
     pub fn entry_error(
         &self,
         language: &str,
+        german_deck: bool,
         error: &skat_app::EntryError,
     ) -> Result<String, String> {
         use serde_json::json;
@@ -66,9 +67,12 @@ impl Localization {
                 }
                 EntryArg::Card(card) => {
                     let suit = match card.suit() {
+                        Suit::Kreuz if german_deck => "suit-eichel",
+                        Suit::Pik if german_deck => "suit-laub",
+                        Suit::Karo if german_deck => "suit-schellen",
+                        Suit::Herz => "suit-herz",
                         Suit::Kreuz => "suit-kreuz",
                         Suit::Pik => "suit-pik",
-                        Suit::Herz => "suit-herz",
                         Suit::Karo => "suit-karo",
                     };
                     let rank = match card.rank() {
@@ -170,6 +174,19 @@ mod tests {
     }
 
     #[test]
+    fn entry_errors_name_cards_by_the_shown_deck() {
+        let texts = Localization::default();
+        let error = skat_app::EntryError::CardUsedTwice {
+            card: skat_app::Card::new(skat_app::Suit::Kreuz, skat_app::Rank::Ass),
+        };
+        for (language, german, french) in [("de", "Eichel", "Kreuz"), ("en", "Acorns", "Clubs")] {
+            let shown = |deck| texts.entry_error(language, deck, &error).unwrap();
+            assert!(shown(true).contains(german) && !shown(true).contains(french));
+            assert!(shown(false).contains(french));
+        }
+    }
+
+    #[test]
     fn every_entry_error_has_a_message_in_both_languages() {
         use skat_app::{Card, EntryError, Rank, RuleError, Seat, Suit};
         let card = Card::new(Suit::Herz, Rank::Ass);
@@ -211,20 +228,20 @@ mod tests {
         for error in &errors {
             for language in ["de", "en"] {
                 let (key, _) = error.message();
-                let text = texts.entry_error(language, error).unwrap();
+                let text = texts.entry_error(language, false, error).unwrap();
                 assert_ne!(text, key, "{language}: {key} is missing");
                 assert!(!text.contains('$'), "{text}");
             }
         }
         assert!(
             texts
-                .entry_error("de", &errors[4])
+                .entry_error("de", false, &errors[4])
                 .unwrap()
                 .contains("Herz-Ass")
         );
         assert!(
             texts
-                .entry_error("en", &errors[2])
+                .entry_error("en", false, &errors[2])
                 .unwrap()
                 .contains("Forehand")
         );

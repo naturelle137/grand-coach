@@ -1789,6 +1789,14 @@ coach-card-count = In many model lines it reaches { $target } card points; { $ne
 coach-card-lead-through = Lead { $card } through the declarer (long way): he plays in the middle, your partner behind him can take over with the { $top } if they hold it. In many model lines your partner takes the trick.
 coach-card-short-way = Lead { $card } the short way to your partner: they play right after you and can take over with the { $top } if they hold it, the declarer plays last. In many model lines your partner takes the trick.
 coach-card-lead-into = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet and the declarer plays directly behind your { $card }. In many model lines he takes the trick.
+coach-card-take-trick = With { $card } you usually win this trick instead of leaving it to the opponents.
+coach-card-partner-trick = With { $card } your partner usually takes the trick instead of the declarer.
+coach-card-spare-augen = The opponents take the trick either way; with { $card } you usually give them fewer points.
+coach-card-keep-card = If you keep { $card }, it usually wins a later trick for you.
+coach-card-better-trick = With { $card } this trick usually turns out better for you.
+coach-card-later-trick = With { $card } the difference usually pays off in a later trick.
+coach-card-null-avoid-trick = With { $card } you usually do not have to take a later trick.
+coach-card-null-force-trick = With { $card } the declarer usually has to take a trick.
 
 ## Table header, seat roles and card state (#726)
 
@@ -1810,11 +1818,11 @@ mistakes-correct = You chose { $given }, the card the debriefing preferred.
 mistakes-other = You chose { $given }. The debriefing preferred { $better }.
 mistakes-original = In the game you played { $chosen }; the debrief prefers { $better } over it.
 mistakes-limits = This counts what you answered here. It is a model comparison with the card you played then, not proof that no other card is as good.
-sheet-gap = Gap
+series-standing-gaps = Gap to first place: { $gaps }
 series-standing-games = { $games } { $games ->
     [one] game
    *[other] games
-  } left. Gap: points behind first place.
+  } left.
 series-decision-title = Series decisions
 series-decision-note = For the standings of the series there was a clearly better choice here. This says nothing about your skill in a single game.
 series-decision-kind-bid = Your bidding
@@ -1822,6 +1830,7 @@ series-decision-kind-hand = Hand or picking up the Skat
 series-decision-kind-declaration = Your announcement
 series-decision-risk = Game { $game }: { $kind } was too safe for your standing.
 series-decision-safety = Game { $game }: { $kind } was too risky for your standing.
+series-decision-overbid = Game { $game }: You bid higher than your standing allows.
 series-decision-chance = Chance of finishing first: { $own ->
     [good] good
     [open] open
@@ -1861,6 +1870,14 @@ series-pattern-count-points = Card-point target missed
 series-pattern-lead-through = Not led through the declarer
 series-pattern-short-way = Not led the short way to the partner
 series-pattern-lead-into = Led into the fork
+series-pattern-take-trick = Trick not taken
+series-pattern-partner-trick = Trick not left to the partner
+series-pattern-spare-augen = Points given to the opponents
+series-pattern-keep-card = Card played too early
+series-pattern-better-trick = Trick played worse
+series-pattern-later-trick = Card with later benefit missed
+series-pattern-null-avoid-trick = Null: later trick not avoided
+series-pattern-null-force-trick = Null: declarer not forced to take a trick
 series-pattern-bidding-gap = Bidding: clearly weaker decision
 series-pattern-bid-over-limit = Bid above the limit of the hand
 series-pattern-bid-passed-playable = Passed a playable hand
@@ -2032,3 +2049,34 @@ entry-error-nothing-to-undo = There is nothing to take back.
 entry-error-inconsistent = The cards do not fit together: the tricks contradict each other or the known cards.
 entry-error-ouvert-hand-unknown = For an Ouvert game you defend, every card of the declarer is needed. Enter the whole game.
 entry-error-recording = No recording can be made from this entry.
+
+godot-entry-open = Enter a game
+godot-entry-title = Club game
+godot-entry-undo = Undo
+godot-entry-new = New game
+godot-entry-save = Save
+godot-entry-review = Review
+godot-entry-review-partial = Rest unknown – review
+godot-entry-close = Close
+godot-entry-seat = You sit at:
+godot-entry-hand = Click your ten cards ({ $count }/10).
+godot-entry-result = Bidding result
+godot-entry-sequence = Bid sequence
+godot-entry-declarer = Declarer:
+godot-entry-bid-result = Who won the bidding, and at which value?
+godot-entry-pick-declarer = Choose the declarer first.
+godot-entry-bid-turn = Bidding: { $player } to call.
+godot-entry-skat-own = Click the two Skat cards you picked up, or choose “Hand game”.
+godot-entry-skat-other = { $player }: Hand game or Skat picked up?
+godot-entry-hand-game = Hand game
+godot-entry-took-skat = Skat picked up
+godot-entry-discard = Click the two cards you discarded.
+godot-entry-announce = { $player }: which game was announced?
+godot-entry-schneider = Schneider announced
+godot-entry-schwarz = Schwarz announced
+godot-entry-ouvert = Ouvert
+godot-entry-play = Trick { $trick }: which card? ({ $player } to play)
+godot-entry-call = Call: { $player } to decide.
+godot-entry-complete = The whole game is entered.
+godot-entry-passed-in = Everybody passed – there is nothing to review.
+godot-entry-skat = Skat: { $cards }
