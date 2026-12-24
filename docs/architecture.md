@@ -389,8 +389,11 @@ historical: placeholders are never shown as hindsight.
 a `PostGameRecord` (series summary) and `StoredMistake`s (own-mistake drill);
 storing is idempotent per recording. The Godot adapter exposes `entry_start`,
 `entry_bid_result`, `entry_step`, `entry_undo`, `entry_view`,
-`entry_error_text`, `entry_save` and `entry_open_review`; the click screen
-follows in #774.
+`entry_error_text`, `entry_save` and `entry_open_review`. `godot/entry.gd` is
+the click screen on top of them (#795): one click is one step, and steps without
+a choice (another player's discard, the only card left to play) are entered with
+it and taken back with it. A partly entered game has placeholder cards, so
+`Session::start_practice` refuses it (`IncompleteEntry`).
 
 ## Learning history (D-70)
 

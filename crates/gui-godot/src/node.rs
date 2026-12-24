@@ -653,12 +653,12 @@ impl SkatApp {
     /// The translated message of an entry error (the `Entry` payload as
     /// JSON), empty if it is not one.
     #[func]
-    fn entry_error_text(&self, language: GString, error: GString) -> GString {
+    fn entry_error_text(&self, language: GString, german_deck: bool, error: GString) -> GString {
         serde_json::from_str::<skat_app::EntryError>(&error.to_string())
             .ok()
             .and_then(|e| {
                 self.localization
-                    .entry_error(&language.to_string(), &e)
+                    .entry_error(&language.to_string(), german_deck, &e)
                     .ok()
             })
             .map(|text| GString::from(text.as_str()))
