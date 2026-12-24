@@ -166,6 +166,8 @@ struct Worth {
     value: u16,
     /// Expected points at that value.
     points: f64,
+    /// Won in every sampled distribution.
+    certain: bool,
 }
 
 /// Every game and mode of the plan, valued for the bidding.
@@ -202,6 +204,7 @@ fn worths(view: &PlayerView, plan: &HandPlan) -> Vec<Worth> {
                     hand,
                     value,
                     points: expected_points(win, value),
+                    certain: mode.win_chance >= 1.0,
                 });
             }
         }
@@ -232,7 +235,9 @@ fn bid(
 }
 
 /// Hand if the best Hand game that reaches the bid promises more than the
-/// best game with pickup that does.
+/// best game with pickup that does, or wins in every sampled distribution and
+/// promises about as much ([`hand_plan::CLOSE_MARGIN`]): the estimate cannot
+/// tell them apart and the Hand game is worth more.
 fn pickup_by_value(
     view: &PlayerView,
     budget: Budget,
@@ -245,11 +250,21 @@ fn pickup_by_value(
         worths
             .iter()
             .filter(|w| w.hand == hand && w.value >= view.bid)
-            .map(|w| w.points)
-            .max_by(f64::total_cmp)
+            .max_by(|a, b| a.points.total_cmp(&b.points))
     };
     let action = match (best(true), best(false)) {
-        (Some(h), Some(p)) if h > p => Action::Hand,
+        (Some(h), Some(p)) => {
+            let margin = if h.certain {
+                hand_plan::CLOSE_MARGIN
+            } else {
+                0.0
+            };
+            if h.points > p.points - margin {
+                Action::Hand
+            } else {
+                Action::TakeSkat
+            }
+        }
         (Some(_), None) => Action::Hand,
         _ => Action::TakeSkat,
     };
