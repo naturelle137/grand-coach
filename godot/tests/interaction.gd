@@ -6275,7 +6275,7 @@ func entry_table(lang: String) -> Node:
 	table._show()
 	await process_frame
 	entry_clicks = 0
-	var open: Button = table.get_node("%RecordingFiles/EnterGame")
+	var open: Button = table.get_node("%EnterGame")
 	assert(open.text == table.texts.tr_key("godot-entry-open"))
 	entry_clicks += 1
 	open.pressed.emit()
@@ -6512,7 +6512,7 @@ func entry_partial_game(lang: String) -> void:
 	# Leaving and reopening keeps the entry.
 	entry_press(table, "Close")
 	assert(not entry.visible and table.get_node("Layout").visible)
-	table.get_node("%RecordingFiles/EnterGame").pressed.emit()
+	table.get_node("%EnterGame").pressed.emit()
 	assert(entry.view["tricks"].size() == 3)
 	entry_press(table, "Review")
 	# Unseen cards are placeholders: no practice deal from a partial entry.

@@ -85,7 +85,8 @@ layout_mode = 2
 [node name="OpenRecording" type="Button" parent="Layout/TopBar/RecordingFiles"]
 layout_mode = 2
 
-[node name="EnterGame" type="Button" parent="Layout/TopBar/RecordingFiles"]
+[node name="EnterGame" type="Button" parent="Layout/TopBar"]
+unique_name_in_owner = true
 layout_mode = 2
 
 [node name="SettingsButton" type="Button" parent="Layout/TopBar"]

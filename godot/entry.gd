@@ -83,7 +83,7 @@ func open() -> void:
 func close() -> void:
 	hide()
 	table.get_node("Layout").show()
-	table.get_node("%RecordingFiles/EnterGame").grab_focus.call_deferred()
+	table.get_node("%EnterGame").grab_focus.call_deferred()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
