@@ -614,9 +614,12 @@ and `null_planned`. `nn-train gauntlet MODEL --games 360 --seed 7272
 as asked (540 seat-games, standard error about 4 points; the 12-deal gauntlets
 of a run are too small to compare models).
 
-**Current recipe (#814).** Start: the #753 pilot checkpoint (run-02 at
-iteration 11,729 with the Null network and eight pool snapshots), then 32
-iterations against a pool that includes Strong, with the Null network frozen:
+**Current recipe (#814).** Three `whole` stages, each continuing the
+checkpoint of the one before, with Null experts grafted in between. All stages
+pass the same `--start` file: the #753 start model (run-02 at iteration 11,709
+with a Null network grafted in), whose hash the recipe stores. `whole` refuses
+to resume with other flags, so each change of stage was made by hand in the run
+directory (below). The command of the last pilot stage is:
 
 ```sh
 nn-train whole RUN --start START --games 240 --batch 512 --passes 2 \
@@ -627,13 +630,44 @@ nn-train whole RUN --start START --games 240 --batch 512 --passes 2 \
   --declaration-entropy-floor 0.3 --declaration-floor-weight 1.0 \
   --null-deal-share 0.35 --null-free-bid --null-bid-anchor 0.1 \
   --null-anchor 0 --null-card-anchor 0.001 --null-filter --null-card-protect \
-  --null-card-epochs 0 --null-warm-games 0 --gauntlet-every 10 --gauntlet-games 12
+  --null-card-epochs 0 --null-warm-games 0 --null-card-lr-scale 0.5 \
+  --gauntlet-every 10 --gauntlet-games 12 --iterations N
 ```
 
-The expert above is then grafted in (`graft-null`). Without `--contract-norm`
-the pool's results reach the declaration unscaled; in these 32 iterations the
-learner declared Null in 262 of 4,128 games and won 157 (60 %, against the
-mixed pool).
+The earlier stages differ from it only in these flags:
+
+| Flag | #753 pilot | Stage A | Stage B |
+| --- | --- | --- | --- |
+| Iterations (from, to) | 20 (11,709 to 11,729) | 63 (to 11,792) | 32 (to 11,824) |
+| `--pool` `strong=` | none | 3 | 3 |
+| `--contract-norm` | set | set | not set |
+| `--null-deal-share` | 0.25 | 0.25 | 0.35 |
+| `--null-bid-anchor` | 0.3 | 0.3 | 0.1 |
+| `--null-anchor` | 0.08 | 0.02 | 0 |
+| `--null-card-anchor` | 3 | 3 | 0.001 |
+| `--null-card-epochs` | 3 | 4 | 0 |
+| `--null-warm-games` | 100 | 300 | 0 |
+| `--gauntlet-every` | 5 | 10 | 10 |
+
+The first expert (`E1`) is the training command above on T-10 and the 2,700
+T-11 deals only, with `--epochs 40 --patience 3` and neither `--lr-decay` nor
+`--lr-decays`. The hand-overs:
+
+1. #753 pilot to stage A: `graft-null` `E1` into the pilot's `model.gcnn`.
+2. Stage A to stage B: `graft-null` `E1` into stage A's `model.gcnn` again,
+   which discards the Null network stage A had trained.
+3. After stage B: `graft-null` the current expert (the training command above)
+   into stage B's `model.gcnn`.
+
+To continue a run with a grafted model or other flags, copy its directory and,
+in the copy, write the model file without its first 24 bytes to
+`checkpoint/<name>/weights.bpk` (`<name>` is `checkpoint[0]` in
+`checkpoint/state.json`), put that file's SHA-256 into `checkpoint[1][0]`, and
+change the flags' fields under `recipe.hyper` in the same JSON.
+
+Without `--contract-norm` the pool's results reach the declaration unscaled; in
+stage B the learner declared Null in 262 of 4,128 games and won 157 (60 %,
+against the mixed pool).
 
 | Check | #753 pilot | Current |
 | --- | --- | --- |
@@ -653,8 +687,8 @@ rate is what the evaluation below measures.
 **Long run `whole-run-03` and its evaluation**, fixed before the run:
 
 - Start: the pilot state above with a Null expert retrained the same way with
-  16,000 further deals (`T-13-null-16k`, seed 8143); its forced Null is checked
-  on seeds 753 and 81425.
+  16,000 further deals (`T-13-null-16k`, seed 8143), put into stage B's run as
+  described above; its forced Null is checked on seeds 753 and 81425.
 - Purpose: see whether the recipe gains points against Strong and keeps Null
   and Hand. Runtime: median 50 s per iteration in the pilot, so about 14 h or
   more for the run. Stop rule: iteration 12,824 (1,000 iterations), no other.
