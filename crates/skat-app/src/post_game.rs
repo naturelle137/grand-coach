@@ -17,6 +17,9 @@ use crate::context::DecisionContext;
 /// Most decisions the review lists.
 pub const MAX_POST_GAME_ITEMS: usize = 3;
 
+/// Most series decisions stored per game (bid, Hand, declaration).
+pub const MAX_SERIES_DECISIONS: usize = 3;
+
 /// Detector id of a clear gap without a supported tactical pattern.
 pub const DETECTOR_GAP: &str = "card-gap";
 
@@ -123,6 +126,10 @@ pub struct PostGameRecord {
     pub recording: u64,
     /// The listed moments, costliest first.
     pub moments: Vec<PostGameMoment>,
+    /// Own decisions clearly wrong for the series standings (#796), in game
+    /// order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub series: Vec<crate::SeriesDecision>,
 }
 
 impl PostGameRecord {
@@ -135,12 +142,18 @@ impl PostGameRecord {
         (!moments.is_empty() && moments.len() <= MAX_POST_GAME_ITEMS).then(|| PostGameRecord {
             recording: crate::strategic::recording_fingerprint(recording),
             moments,
+            series: Vec::new(),
         })
     }
 
-    pub(crate) fn of(recording: u64, review: &PostGameReview) -> Option<PostGameRecord> {
-        (!review.items.is_empty()).then(|| PostGameRecord {
+    pub(crate) fn of(
+        recording: u64,
+        review: &PostGameReview,
+        series: Vec<crate::SeriesDecision>,
+    ) -> Option<PostGameRecord> {
+        (!review.items.is_empty() || !series.is_empty()).then(|| PostGameRecord {
             recording,
+            series: series.into_iter().take(MAX_SERIES_DECISIONS).collect(),
             moments: review
                 .items
                 .iter()
@@ -191,7 +204,10 @@ impl crate::LearningHistory {
         }
         let mut seen = std::collections::HashSet::new();
         for r in &self.post_game {
-            if r.moments.len() > MAX_POST_GAME_ITEMS || !seen.insert(r.recording) {
+            if r.moments.len() > MAX_POST_GAME_ITEMS
+                || r.series.len() > MAX_SERIES_DECISIONS
+                || !seen.insert(r.recording)
+            {
                 return Err(crate::LearningError::InvalidProvenance);
             }
         }
@@ -252,13 +268,13 @@ mod tests {
         assert_eq!((review.analysed, review.clear), (7, 4));
         let none = PostGameReview::select(Vec::new(), 5);
         assert!(none.items.is_empty() && none.clear == 0);
-        assert!(PostGameRecord::of(1, &none).is_none());
+        assert!(PostGameRecord::of(1, &none, Vec::new()).is_none());
     }
 
     #[test]
     fn moments_are_stored_once_per_game_with_their_detector() {
         let review = PostGameReview::select(vec![item(3, 30.04), item(7, 20.0)], 4);
-        let record = PostGameRecord::of(42, &review).unwrap();
+        let record = PostGameRecord::of(42, &review, Vec::new()).unwrap();
         assert_eq!(record.moments[0].cost_tenths, 300);
         assert_eq!(record.moments[1].detector, DETECTOR_GAP);
         let mut history = crate::LearningHistory::new();
