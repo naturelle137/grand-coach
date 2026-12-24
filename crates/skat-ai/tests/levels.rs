@@ -21,7 +21,17 @@ fn profiles_are_ordered_as_documented() {
     assert!(Level::ALL.windows(2).all(|w| w[0] < w[1]));
     assert_eq!(Level::default(), Level::Medium);
     let [rookie, easy, medium, strong] = Level::ALL.map(Level::profile);
-    assert_eq!(easy, Profile::RULES);
+    assert_eq!(easy.plan, Some(Profile::PLAN_EASY));
+    assert_eq!(
+        easy,
+        Profile {
+            plan: Some(Profile::PLAN_EASY),
+            ..Profile::RULES
+        }
+    );
+    assert_eq!(rookie.plan, None);
+    assert_eq!(medium.plan, Some(Profile::PLAN_MEDIUM));
+    assert_eq!(strong.plan, Some(Profile::PLAN_STRONG));
     assert_eq!(rookie.budget, None);
     assert!(!rookie.mistakes.is_none());
     assert_eq!(easy.budget, None);

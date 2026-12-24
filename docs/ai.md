@@ -7,12 +7,59 @@ Deal, opponent and coach seeds use separate streams.
 
 ## Levels
 
-| Level | Before card play | Kontra | Card play, Re | Budget |
-|-------|------------------|--------|---------------|--------|
-| Rookie | rules of thumb with mistakes | rules of thumb with mistakes | rules of thumb with mistakes | no search |
-| Easy | rules of thumb | rules of thumb | rules of thumb | no search |
-| Medium | rules of thumb | rules of thumb | `analyze` | 6 samples, 10⁸ nodes per task |
-| Strong | rules of thumb | rules of thumb | `analyze` | `Budget::INTERACTIVE` (24 samples) |
+| Level | Bidding | Hand or pickup, announcement | Kontra | Card play, Re | Budget |
+|-------|---------|------------------------------|--------|---------------|--------|
+| Rookie | rules of thumb with mistakes | rules of thumb with mistakes | rules of thumb with mistakes | rules of thumb with mistakes | no search |
+| Easy | rules of thumb | hand evaluation, 4 samples | rules of thumb | rules of thumb | no card search |
+| Medium | rules of thumb | hand evaluation, 6 samples | rules of thumb | `analyze` | 6 samples, 10⁸ nodes per task |
+| Strong | rules of thumb | hand evaluation, 24 samples | rules of thumb | `analyze` | `Budget::INTERACTIVE` (24 samples) |
+
+### Hand, pickup and announcement from the hand evaluation (#777)
+
+Easy, Medium and Strong decide the declarer's Hand or pickup and the
+announcement from the plans the coach verbalises
+(`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`, module
+`skat-ai::preplan`), not from the counting rule. The Drücken and the bidding
+limits stay with the rules of thumb (bidding by hand value is a later order of
+issue 771).
+
+- **Hand** if the best Hand game reaches the bid in at least 80 % of the
+  sampled Skats and scores more than the best pickup game plus a 5-point rules
+  bonus; a Hand game must also win in at least 75 % of the distributions and
+  cover the bid in all of them.
+- **Announcement**: the option with the best expected points, with the same
+  5-point bonus for the rules' announcement. Options that overbid are excluded.
+  Null, Null Hand, Ouvert, Schneider and Schwarz must win in at least 75 % of
+  the sampled distributions (`preplan::STANDS`).
+- The plans are double-dummy: the declarer sees the defenders' cards, which
+  flatters games that depend on guessing (Null, Hand with an unseen Skat).
+  Without the 75 % bar the evaluation chose Null games that lost about 60
+  points each, so only games that stand are taken from it.
+- **Contract mix** (ladder pilot, validation suite, Kontra/Re on, Strong
+  444 declarer games over 150 deals): Null 0.9 %, Grand 9.9 %, suit 89.2 %,
+  Hand 3.4 %, Ouvert 0.9 %, announced Schneider 0.2 %, overbid losses 0.0 %.
+  Medium: Null 0.9 %, Hand 3.8 %; Easy: Null 1.3 %, Hand 6.0 % (the rules of
+  thumb alone: no Null, no Hand). The bidding rules hand the declarer role
+  almost only to suit-strong hands, so Null hands and Hand-worthy hands are
+  rare among declarers; a higher share needs bidding by hand value (#771).
+  No reference band is recorded (no cited source).
+- **Strength**: new − old Strong +1.31 points per seat-game, 95 % interval
+  [−2.72, +5.35] (100 deals, 600 games); Medium +2.20 [−4.16, +8.56], Easy
+  +6.15 [−1.76, +14.05] (50 deals each). Easy < Medium stays clear (−11.94
+  [−20.53, −3.34]); Medium − Strong is −2.72 [−8.78, +3.34], inconclusive as
+  before. The intervals are too wide at this size to show a lower bound
+  above −1 for any change that is not large.
+- **Latency** (`latency` example, 10 positions per kind, release, 20
+  cores): pickup median/p90/max Easy 0.51/0.65/1.9 s, Medium 0.57/0.89/2.1 s,
+  Strong 1.18/1.69/2.5 s; announcement Strong 0.94/1.36/1.5 s. Strong's
+  card play in trick 1 measures 0.42/0.76/2.2 s with the same budget; the
+  opponent runs on the worker with the cancel flag, like card play.
+- The training and assessment tools of `nn-train` use `Profile::without_plan`
+  (Hand, pickup and announcement by the rules of thumb), so teacher data,
+  resumable manifests and baselines stay as before.
+- Rookie and the Goldfish keep the rules of thumb. A plan that gives no
+  estimate (cancelled, inconsistent view) falls back to the rules of thumb
+  and is marked as a fallback.
 
 - The rules of thumb are `BaselineOpponent`: the shared continuation
   policy of `skat-analysis` (`policy`) plus simple card rules.
@@ -68,7 +115,8 @@ other plays Medium. `Profile::GOLDFISH` is Strong with `forget = 0.5`:
   cards, trumps included, are still out, and plays double-dummy in that
   belief. The rest of the view (own hand, last trick, trick in progress,
   counts) stays exact.
-- Bidding and declaring follow the rules of thumb, as for Strong.
+- Bidding, Hand or pickup and declaring follow the rules of thumb (no hand
+  evaluation).
 
 ## Mephisto
 
@@ -276,7 +324,7 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   pair and the estimated wall time for the declared deals, and stores
   `pilot.json`. `run` refuses without `--deals`, and without a matching
   pilot unless `--no-pilot`; it prints the estimate before it starts.
-- **Reduced N**: pairs with a search engine (everything except Rookie, Easy,
+- **Reduced N**: pairs with a search engine (everything except Rookie, `easy-rules`,
   `nn:`/`nnq:`) use `--search-deals`; `--pair-deals A,B=K` sets one pair.
   Deals of a smaller N are a prefix of a larger one, so they stay paired.
 - **Chunks**: each pair is split into chunks of `--chunk` deals, written
@@ -301,8 +349,11 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   declarer/defender split, the Kontra and Re table per engine (Kontra said,
   defender games and rate, Kontra faced, declarer win rate after Kontra, Re
   said and rate, mean absolute point swing of declarer games with Kontra; the
-  same fields in `report.json` under `kontra_re`), contract mix (Null, Grand, suit, Hand, Ouvert,
-  announced Schneider/Schwarz), passes and Einpassen. Rankings depend on the
+  same fields in `report.json` under `kontra_re`), contract mix (Null, Grand, suit, Hand, Ouvert, overbid losses,
+  announced Schneider/Schwarz), declarer games lost by overbidding, passes and
+  Einpassen. The profile specs `easy-rules`, `medium-rules` and `strong-rules`
+  are the levels with the rules of thumb for Hand, pickup and announcement
+  (for paired comparisons with #777). Rankings depend on the
   field of opponents; the pair table is the head-to-head evidence.
 
 The full run is a separate shell job (CPU only, `--threads`); the pilot

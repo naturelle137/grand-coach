@@ -54,7 +54,8 @@
 //! themes; format 33 adds the stored weak card moments and drill responses
 //! (#743); format 34 adds labelled post-game review moments (#735); format 35 adds the
 //! role of such a moment for the series summary (#745).
-//! Older files migrate unchanged; the next save writes version 35.
+//! format 36 adds the stored pre-play moments and their drill responses (#797).
+//! Older files migrate unchanged; the next save writes version 36.
 //!
 //! Response categories ([`ResponseCategory`]) describe only the observed
 //! counting response against the recorded exact count. They never name a
@@ -74,7 +75,7 @@ use crate::quiz::{LessonRevision, OpportunityId, RetrievalAction, RetrievalEvent
 /// Format version of the learning history written by this build. Versions
 /// 1 (series and practice only), 2 (without provenance), 3, 4 and 5 are read and
 /// migrated; see [`LEARNING_FORMATS_READ`].
-pub const LEARNING_FORMAT: u32 = 35;
+pub const LEARNING_FORMAT: u32 = 36;
 
 /// Format versions this build reads: every one up to [`LEARNING_FORMAT`],
 /// older ones migrated.
@@ -266,6 +267,8 @@ pub struct LearningHistory {
     pub(crate) mistakes: Vec<crate::training::StoredMistake>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) mistake_entries: Vec<crate::training::MistakeEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pre_moments: Vec<crate::training::PreMoment>,
     #[serde(default)]
     pub(crate) exposure_complete: bool,
     /// Next attempt ID; survives [`LearningHistory::reset`].
@@ -381,6 +384,7 @@ impl LearningHistory {
             fresh: Vec::new(),
             mistakes: Vec::new(),
             mistake_entries: Vec::new(),
+            pre_moments: Vec::new(),
             exposure_complete: true,
             next_attempt: 1,
             attempts: Vec::new(),
@@ -462,6 +466,7 @@ impl LearningHistory {
             + self.fresh.len()
             + self.mistakes.len()
             + self.mistake_entries.len()
+            + self.pre_moments.len()
             + self.live_abstich.len()
             + self.strategic.len()
             + self.post_game.len()
@@ -476,6 +481,7 @@ impl LearningHistory {
         self.fresh.clear();
         self.mistakes.clear();
         self.mistake_entries.clear();
+        self.pre_moments.clear();
         self.live_abstich.clear();
         self.strategic.clear();
         self.post_game.clear();
@@ -527,6 +533,15 @@ impl LearningHistory {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 33 && (!self.mistakes.is_empty() || !self.mistake_entries.is_empty()) {
+            return Err(LearningError::InvalidProvenance);
+        }
+        if self.format < 36
+            && (!self.pre_moments.is_empty()
+                || self.mistake_entries.iter().any(|e| {
+                    e.pre.is_some()
+                        || matches!(e.action, crate::training::MistakeAction::PreAnswer { .. })
+                }))
+        {
             return Err(LearningError::InvalidProvenance);
         }
         if self.format < 8 && !self.observations.is_empty() {
@@ -619,6 +634,7 @@ impl LearningHistory {
         self.validate_focus()?;
         self.validate_fresh()?;
         self.validate_mistakes()?;
+        self.validate_pre_moments()?;
         self.validate_live_abstich()?;
         self.validate_strategic()?;
         self.validate_post_game()?;

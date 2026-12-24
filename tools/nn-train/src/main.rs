@@ -31,14 +31,18 @@
 //! cargo run --locked --release -p nn-train -- evaluate MODEL DATA_DIR...
 //! cargo run --locked --release -p nn-train -- whole OUT_DIR [--start MODEL] [--games N]
 //!     [--anchor-weight X] [--pool easy=W,...] [--minutes N] [--cpus N] [--workers N]
-//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter]
+//!     [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X [--declaration-floor-weight X]] [--null-anchor X] [--null-bid-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter]
 //!     [--gauntlet-every K [--gauntlet-games N]]
+//! cargo run --locked --release -p nn-train -- graft-null MODEL NULL_MODEL OUT
 //! cargo run --locked --release -p nn-train -- rl OUT_DIR [--start MODEL]
 //!     [--games N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W]
 //!     [--mixed KIND+KIND=W,...] [--seed N]
 //!     [--minutes N] [--iterations N] [--cpus N] [--workers N] (more: usage)
 //! ```
 //!
+//! `graft-null` writes MODEL with a copy of NULL_MODEL (a network trained on
+//! Null card play, same layer count) as its separate Null tower
+//! ([`nn_train::whole::graft_null`]).
 //! `smoke` is the stack smoke test of #69: it encodes the decisions of
 //! `GAMES` seeded games of the Classic level Easy (policy target: Easy's
 //! action; value target: the acting seat's Seeger-Fabian points), trains a
@@ -128,7 +132,7 @@ fn dataset(games: u64) -> Batch {
         value: Vec::new(),
     };
     for deal in 0..games {
-        let players = [0, 1, 2].map(|s| Opponent::new(Level::Easy, s));
+        let players = [0, 1, 2].map(|s| Opponent::rules_declaring(Level::Easy, s));
         let mut game = Game::new(deal, rules);
         let mut rows = Vec::new();
         while let Some(seat) = game.current_seat() {
@@ -1137,6 +1141,24 @@ fn null_diagnose(args: &[String]) {
     );
 }
 
+/// Writes MODEL with NULL_MODEL's network as its Null card-play tower.
+fn graft_null_cmd(args: &[String]) {
+    let [model, expert, out] = args else {
+        panic!("graft-null MODEL NULL_MODEL OUT");
+    };
+    let read = |p: &String| std::fs::read(p).unwrap_or_else(|e| panic!("{p}: {e}"));
+    let bytes = nn_train::whole::graft_null(&read(model), &read(expert)).expect("graft");
+    std::fs::write(out, &bytes).unwrap_or_else(|e| panic!("{out}: {e}"));
+    println!(
+        "wrote {out} ({} bytes, sha256 {})",
+        bytes.len(),
+        sha256(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+}
+
 /// A Strong gauntlet of a finished whole-game model on a chosen number of deals.
 fn gauntlet_cmd(args: &[String]) {
     use nn_train::rl::RlLimits;
@@ -1230,6 +1252,7 @@ fn whole(args: &[String]) {
         ),
         null_anchor: flag(args, "--null-anchor", d.null_anchor),
         null_card_anchor: flag(args, "--null-card-anchor", d.null_card_anchor),
+        null_bid_anchor: flag(args, "--null-bid-anchor", d.null_bid_anchor),
         null_deal_share: flag(args, "--null-deal-share", d.null_deal_share),
         null_free_bid: args.iter().any(|a| a == "--null-free-bid"),
         null_plan: args.iter().any(|a| a == "--null-plan"),
@@ -1472,7 +1495,7 @@ fn outcome_druecken(args: &[String]) {
     );
     let samples = u32::try_from(num("--samples", 8)).expect("--samples");
     assert!(samples > 0, "--samples must be positive");
-    let easy = [0, 1, 2].map(|s| Opponent::new(Level::Easy, s));
+    let easy = [0, 1, 2].map(|s| Opponent::rules_declaring(Level::Easy, s));
     let frozen = [&easy[0] as &dyn Player, &easy[1], &easy[2]];
     let rows = skat_ai::outcome::discard_dataset(&easy[0], frozen, first, deals, samples, seed);
     let fresh = if let Some(i) = flag("--holdout-seed") {
@@ -1507,7 +1530,7 @@ fn outcome_druecken(args: &[String]) {
         "{} Drücken rows from {deals} deals ({samples} samples each) -> {out}",
         rows.len()
     );
-    let strong = Opponent::new(Level::Strong, 0);
+    let strong = Opponent::rules_declaring(Level::Strong, 0);
     let mut players: Vec<(String, Box<dyn Player>)> = vec![
         ("easy".into(), Box::new(easy[0])),
         ("strong".into(), Box::new(strong)),
@@ -1518,7 +1541,7 @@ fn outcome_druecken(args: &[String]) {
             .unwrap_or_else(|e| panic!("{path}: {e:?}"));
         let neural = NeuralOpponent::new(
             Ok(std::sync::Arc::new(model)),
-            Opponent::new(Level::Easy, 0),
+            Opponent::rules_declaring(Level::Easy, 0),
         );
         players.push(("model".into(), Box::new(neural)));
     }
@@ -1553,6 +1576,7 @@ fn main() {
         Some("whole") => whole(&args[1..]),
         Some("null-diagnose") => null_diagnose(&args[1..]),
         Some("gauntlet") => gauntlet_cmd(&args[1..]),
+        Some("graft-null") => graft_null_cmd(&args[1..]),
         Some("probe") => probe(&args[1..]),
         Some("verify") => {
             let dir = args.get(1).expect("verify DIR");
@@ -1744,7 +1768,7 @@ fn main() {
                  [--anchor-decay N] [--reference-weight X] [--snapshot-every N] \
                  [--pool-snapshots N] [--pool easy=W,medium=W,strong=W,ref=W,snap=W] [--seed N] \
                  [--sparse-share X] [--contract-norm] [--declaration-entropy-floor X] \
-                 [--declaration-floor-weight X] [--null-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter] [--gauntlet-every K] [--gauntlet-games N] \
+                 [--declaration-floor-weight X] [--null-anchor X] [--null-bid-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter] [--gauntlet-every K] [--gauntlet-games N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
             eprintln!("       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");

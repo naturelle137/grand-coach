@@ -589,6 +589,7 @@ impl ThemeSession {
             moment: self.items[self.index].moment.id,
             action: MistakeAction::Presented,
             theme: Some(self.theme),
+            pre: None,
         })?;
         self.attempt = attempt;
         self.presentations += 1;
@@ -621,6 +622,7 @@ impl ThemeSession {
                 moment: m.id,
                 action,
                 theme: Some(self.theme),
+                pre: None,
             })
             .map_err(ThemeError::Learning)?;
         self.settled = Some(ThemeFeedback {
@@ -689,7 +691,7 @@ fn own_moments(history: &LearningHistory, theme: CardTheme) -> Vec<StoredMistake
 
 /// Per theme: how many of the learner's recent answers matched the coach's
 /// card. Counts only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ThemeRecent {
     /// The theme.
     pub theme: CardTheme,
@@ -697,6 +699,9 @@ pub struct ThemeRecent {
     pub answered: u32,
     /// Of those, the answers equal to the coach's card.
     pub matched: u32,
+    /// The same answers, latest first: `true` where the answer equalled the
+    /// coach's card.
+    pub latest_first: Vec<bool>,
 }
 
 impl LearningHistory {
@@ -708,6 +713,7 @@ impl LearningHistory {
             .map(|theme| {
                 let mut answered = 0;
                 let mut matched = 0;
+                let mut latest_first = Vec::new();
                 for e in self.mistake_entries().iter().rev() {
                     if answered as usize >= RECENT_ANSWERS {
                         break;
@@ -718,12 +724,14 @@ impl LearningHistory {
                     if let MistakeAction::Answer { correct, .. } = e.action {
                         answered += 1;
                         matched += u32::from(correct);
+                        latest_first.push(correct);
                     }
                 }
                 ThemeRecent {
                     theme,
                     answered,
                     matched,
+                    latest_first,
                 }
             })
             .collect()

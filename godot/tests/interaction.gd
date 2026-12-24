@@ -16,6 +16,11 @@ func run() -> void:
 		print("Coach recommendation captures: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_LAYOUT_ONLY"):
+		await layout_flow()
+		print("Table layout: German and English at every layout size")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_741_ONLY"):
 		for lang in ["de", "en"]:
 			await declaration_advice_flow(lang)
@@ -28,12 +33,19 @@ func run() -> void:
 		print("Series advice: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_797_ONLY"):
+		for lang in ["de", "en"]:
+			await pre_themes_flow(lang)
+		print("Pre-play themes: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
 		print("Series mistakes: German and English")
 		quit(0)
 		return
+
 	localization()
 	await deck_suit_flow()
 	await settings_persistence()
@@ -47,6 +59,7 @@ func run() -> void:
 		await fresh_themes_flow(lang)
 		await mistakes_flow(lang)
 		await themes_flow(lang)
+		await pre_themes_flow(lang)
 		await series_mistakes_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
 			await fresh_family_flow(lang, family)
@@ -216,7 +229,7 @@ func keyboard_reachability_flow() -> void:
 # D-72 table layout: coach left, table centre, side sections right; below
 # 1200 px the hand area spans the window. The own hand and every legal action
 # are on screen without scrolling at the listed window sizes and scales.
-const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5]]
+const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5], [390, 844, 1.0]]
 const SETTINGS := ["Scale", "Language", "Deck", "KontraRe", "OpenDisplay", "CountingAid", "Quiz", "CoachLevel", "CoachWarnings", "ShowFigures",
 	"CoachFocus", "DebriefModel", "Retrieval", "RetrievalLevel", "SeriesKind", "SeriesGames", "Developer", "Seed", "Mode", "Engine", "Opponents"]
 
@@ -249,6 +262,7 @@ func layout_flow() -> void:
 					table._deck_changed(deck_index)
 					for entry in LAYOUT_SIZES:
 						await check_in_viewport(table, view, entry, "%s %s deck %s %s" % [lang, phase, deck_index, entry])
+				await check_long_note(table, view, "%s %s tricks %s" % [lang, phase, view["tricks_played"]])
 			table._act({"Act": series_action(view)})
 		for phase in ["Reizen", "SkatAufnahme", "Druecken", "Ansage", "Spiel"]:
 			assert(seen.has(phase), "layout not checked in %s: %s" % [phase, seen.keys()])
@@ -358,8 +372,8 @@ func check_regions(table: Node) -> void:
 		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["GameStatus", "ContractHeader", "Trick"]:
 		assert(table.get_node("%Centre").is_ancestor_of(table.get_node("%" + name)), name)
-	for name in ["Cast", "SeatRows"]:
-		assert(table.get_node("%Seats").is_ancestor_of(table.get_node("%" + name)), name)
+	for name in ["Felt", "Cast", "SeatRows", "Skat", "Trick", "HandArea"]:
+		assert(table.get_node("%Table").is_ancestor_of(table.get_node("%" + name)), name)
 	for name in ["Hand", "Actions", "Status", "EndSeries"]:
 		assert(table.get_node("%HandArea").is_ancestor_of(table.get_node("%" + name)), name)
 	assert(table.get_node("%LastTrickSection").is_ancestor_of(table.get_node("%LastTrick")))
@@ -370,6 +384,46 @@ func check_regions(table: Node) -> void:
 		assert(table.get_node("%" + name).title != "")
 	for name in SETTINGS:
 		assert(table.get_node("%Settings").is_ancestor_of(table.get_node("%" + name)), name)
+
+# The table seen from above (#10197): felt and rim drawn by a shader, the
+# opponents mirrored about the table's axis, the trick and the Skat on the axis,
+# the own hand lying on the felt at true card proportions.
+func check_table_geometry(table: Node, context: String) -> void:
+	var felt: Control = table.get_node("%Table")
+	var rect: Rect2 = felt.get_global_rect()
+	var shader := table.get_node("%Felt").material as ShaderMaterial
+	assert(shader != null and shader.shader.code.contains("felt") and shader.shader.code.contains("wood"), context)
+	var axis := rect.position.x + rect.size.x / 2.0
+	var trick: Control = table.get_node("%Trick")
+	if trick.is_visible_in_tree():
+		var shown := trick.get_global_rect()
+		assert(absf(shown.position.x + shown.size.x / 2.0 - axis) <= 1.5, "%s: trick off the axis %s %s" % [context, shown, axis])
+		assert(rect.encloses(shown), "%s: trick off the felt %s %s" % [context, shown, rect])
+	var skat: Control = table.get_node("%Skat")
+	if skat.visible and skat.get_child_count() > 0 and skat.modulate.a > 0.0:
+		var spot := skat.get_global_rect()
+		assert(absf(spot.position.x + spot.size.x / 2.0 - axis) <= 1.5 and rect.encloses(spot), context + " skat")
+		assert(not spot.intersects(trick.get_global_rect()) or not trick.is_visible_in_tree(), context + " skat on trick")
+	var rows: Array = table.get_node("%SeatRows").get_children()
+	if rows.size() == 3 and rows[1].is_visible_in_tree():
+		var left: Rect2 = rows[1].get_global_rect()
+		var right: Rect2 = rows[2].get_global_rect()
+		assert(absf(left.position.y - right.position.y) <= 1.0 and absf(left.size.x - right.size.x) <= 1.0, "%s: seats not mirrored %s %s" % [context, left, right])
+		assert(absf((left.position.x - rect.position.x) - (rect.end.x - right.end.x)) <= 1.0, "%s: seats not mirrored %s %s" % [context, left, right])
+		assert(not left.intersects(right), context + " seats overlap")
+		var pairs: Array = table.get_node("%Cast").get_children()
+		assert(pairs.size() == 2 and absf(pairs[0].get_global_rect().position.y - pairs[1].get_global_rect().position.y) <= 1.0, context)
+		assert(absf((pairs[0].get_global_rect().position.x - rect.position.x) - (rect.end.x - pairs[1].get_global_rect().end.x)) <= 1.0, context + " portraits not mirrored")
+		if trick.is_visible_in_tree():
+			assert(not trick.get_global_rect().intersects(left) and not trick.get_global_rect().intersects(right), context + " seat over trick")
+	var hand: Array = table.get_node("%Hand").get_children()
+	for card in hand:
+		assert(absf(card.size.y / card.size.x - 1.5) < 0.02, "%s: card proportions %s" % [context, card.size])
+		# The cards are tilted: test the centre and the lower corners on the felt.
+		for corner in [Vector2(0.5, 0.5), Vector2(0.0, 1.0), Vector2(1.0, 1.0)]:
+			var point: Vector2 = card.get_global_transform() * (card.size * corner)
+			assert(rect.grow(-14.0).has_point(point), "%s: card %s off the felt %s" % [context, point, rect])
+	assert(table.get_node("%HandArea").get_global_rect().end.y <= rect.end.y, context)
 
 # Settings are closed during play; opening replaces the table, closing returns.
 func check_settings_panel(table: Node) -> void:
@@ -419,6 +473,26 @@ func _visible_heights(box: Node) -> String:
 			parts.append("%s %d%s" % [child.name, int(child.get_combined_minimum_size().y), text])
 	return ", ".join(parts)
 
+# The note on the last move and the debriefing arrive asynchronously and can be
+# long: while the game runs they page instead of scrolling the coach column.
+func check_long_note(table: Node, view: Dictionary, context: String) -> void:
+	var moment := {"moment": {"concept": "ProvenVoid", "review": {"bid": 18, "hand_game": false, "status": "Complete",
+		"chosen": {"action": {"Play": 0}, "judgement": "Weak"}, "best": {"action": {"Play": 9}}}}}
+	var long_view: Dictionary = view.duplicate(true)
+	long_view["coach"]["last_move"] = {"action": {"Play": 0}, "bid": 18, "hand_game": false, "note": "ClearlyWeaker",
+		"lesson": {"ProvenVoid": {"game": "Null", "voids": [{"trick": 1, "seat": "Mittelhand", "card": 0, "led": 9, "follow": {"Farbe": "Kreuz"}}]}}}
+	long_view["coach"]["debriefing"] = {"Ready": [moment, moment, moment, moment]}
+	table._show_coach_text(long_view)
+	var note: Label = table.get_node("%CoachNote")
+	for entry in LAYOUT_SIZES:
+		await check_in_viewport(table, view, entry, "%s long note %s" % [context, entry])
+		assert(note.max_lines_visible > 0, context + " note unpaged")
+		assert(note.get_line_count() <= note.max_lines_visible or table.get_node("%CoachNotePages").visible, context + " note pages missing")
+		if OS.has_environment("GODOT_NOTE_SCREENSHOTS") and context.ends_with("Spiel tricks 1.0") and entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_NOTE_SCREENSHOTS").path_join("%s-%dx%d-%d.png" % [context.left(2), entry[0], entry[1], int(entry[2] * 100)]))
+	table._show()
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -430,48 +504,53 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var centre: Rect2 = table.get_node("%Centre").get_global_rect()
 	var side: Rect2 = table.get_node("%SideColumn").get_global_rect()
 	var area: Control = table.get_node("%HandArea")
-	assert(coach.end.x <= centre.position.x and centre.end.x <= side.position.x, context)
-	assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), context + str([coach, centre, side, screen]))
-	if table.size.x < table.COMPACT_WIDTH:
-		assert(area.get_parent() == table.get_node("Layout") and area.size.x >= table.size.x - 17, context)
-		assert(area.get_global_rect().position.y >= coach.end.y, context)
+	if table.size.x < table.PHONE_WIDTH:
+		# Phones: the coach and side sections lie under the table in one scrolled list.
+		var lower: Rect2 = table.get_node("Layout/Lower").get_global_rect()
+		assert(table.get_node("Layout/Lower").is_ancestor_of(table.get_node("%CoachColumn")) and table.get_node("Layout/Lower").is_ancestor_of(table.get_node("%SideColumn")), context)
+		assert(lower.position.y >= centre.end.y - 1, "%s: %s %s" % [context, lower, centre])
+		assert(screen.encloses(centre) and screen.encloses(lower) and lower.size.y >= 60, context + str([centre, lower, screen]))
+	elif table.size.x < table.NARROW_WIDTH:
+		# Narrow windows: the side sections follow the coach inside its column.
+		assert(table.get_node("%CoachColumn").is_ancestor_of(table.get_node("%SideColumn")), context)
+		assert(coach.end.x <= centre.position.x, context)
+		assert(screen.encloses(coach) and screen.encloses(centre), context + str([coach, centre, screen]))
 	else:
-		assert(area.get_parent() == table.get_node("%Centre"), context)
+		assert(coach.end.x <= centre.position.x and centre.end.x <= side.position.x, context)
+		assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), context + str([coach, centre, side, screen]))
+	# The own hand lies on the felt: part of the table at every size.
+	assert(area.get_parent() == table.get_node("%Table"), context)
+	check_table_geometry(table, context)
 	if str(view["phase"]) == "Spiel":
 		var trick: Control = table.get_node("%Trick")
 		var shown := trick.get_global_rect()
 		var region: Rect2 = table.get_node("%Centre").get_global_rect()
 		assert(trick.is_visible_in_tree(), context)
 		assert(region.encloses(shown), "%s: trick %s outside %s" % [context, shown, region])
-		assert(not shown.intersects(area.get_global_rect()), context)
+		assert(not shown.intersects(area.get_global_rect()), "%s: trick %s over the hand %s" % [context, shown, area.get_global_rect()])
 		check_trick(table, trick, view["current_trick"], {})
 	# The centre needs no sideways scrolling (#712).
 	var centre_scroll: ScrollContainer = table.get_node("Layout/Columns/Centre/CentreScroll")
 	assert(centre_scroll.get_h_scroll_bar().max_value <= centre_scroll.get_h_scroll_bar().page + 1, context + " centre scrolls sideways")
+	# Seat plates: every text is shown whole (wrapped, not clipped) on the felt.
 	var centre_bar := centre_scroll.get_v_scroll_bar()
-	assert((entry[0] == 960 and entry[2] > 1.0) or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
+	# 960 × 640 above scale 1.0 is below the supported window; phones scroll one list.
+	var exempt: bool = (entry[0] == 960 and entry[2] > 1.0) or table.size.x < table.PHONE_WIDTH
+	assert(exempt or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
 	# The coach column holds its texts without a scroll bar (#734).
 	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
 	var coach_bar := coach_scroll.get_v_scroll_bar()
-	# 960 × 640 above scale 1.0 is below the supported window.
-	assert((entry[0] == 960 and entry[2] > 1.0) or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s): %s" % [context, coach_bar.max_value, coach_bar.page, _visible_heights(coach_scroll.get_child(0))])
+	assert(exempt or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s): %s" % [context, coach_bar.max_value, coach_bar.page, _visible_heights(coach_scroll.get_child(0))])
 	var side_bar: VScrollBar = table.get_node("%SideColumn").get_v_scroll_bar()
-	assert((entry[0] == 960 and entry[2] > 1.0) or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
-	# Seat column: one line per seat, each opponent's name whole beside the portrait.
+	assert(exempt or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
 	var seat_rows: Control = table.get_node("%SeatRows")
-	if seat_rows.is_visible_in_tree() and not (entry[0] == 960 and entry[2] > 1.0):
-		var seat_region: Rect2 = side if table.get_node("%SideColumn").is_ancestor_of(seat_rows) else centre
-		assert(seat_region.encloses(seat_rows.get_global_rect()), context + " seat rows outside column")
+	if seat_rows.is_visible_in_tree():
 		for row in seat_rows.get_children():
-			var line: Label = row.get_node("Line")
-			assert(line.get_theme_font_size("font_size") * entry[2] >= 15, context + " seat font too small")
-			assert(seat_region.encloses(line.get_global_rect()), context + " seat line outside column")
-	if seat_rows.is_visible_in_tree() and entry[0] == 1152 and entry[2] == 1.0:
+			assert(row.get_node("Line").get_theme_font_size("font_size") * entry[2] >= 15, context + " seat font too small")
 		assert(seat_rows.get_child_count() == view["players"].size(), context)
 		for row in seat_rows.get_children():
 			var line: Label = row.get_node("Line")
-			assert(line.get_line_count() == 1 and line.size.x >= line.get_minimum_size().x - 1, "%s: seat line %s lines %d size %s" % [context, line.text, line.get_line_count(), line.size])
-		assert(seat_rows.size.x >= 200, context + " seat column too narrow")
+			assert(line.size.y >= line.get_minimum_size().y - 1 and line.size.x >= line.get_minimum_size().x - 1, "%s: seat line %s size %s" % [context, line.text, line.size])
 	for pair in table.get_node("%Cast").get_children():
 		var name_label: Label = pair.get_child(1)
 		assert(name_label.get_line_count() == 1 and name_label.size.x >= name_label.get_minimum_size().x - 1, "%s: name %s wraps" % [context, name_label.text])
@@ -807,7 +886,7 @@ func themes_flow(lang: String) -> void:
 	await process_frame
 	table._history()
 	await process_frame
-	var rows: Node = table.get_node("History/Body/Themes")
+	var rows: Node = table.get_node("History/Body/ThemesScroll/Themes")
 	var recent: Array = JSON.parse_string(table.app.theme_recent())
 	assert(recent.size() == 5)
 	for row in recent:
@@ -818,7 +897,16 @@ func themes_flow(lang: String) -> void:
 				theme_name = tr.tr_key(theme[1])
 				assert(rows.find_child("Again_" + theme[0], true, false).text == tr.tr_key("theme-again"))
 		var line: String = tr.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
+		var marks: Array[String] = []
+		for matched in row["latest_first"]:
+			marks.append("✓" if matched else "✗")
+		assert(marks.size() == int(row["answered"]))
+		line += "\n" + tr.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
 		assert(rows.get_children().any(func(box): return box.get_children().any(func(c): return c is Label and c.text == line)), line)
+	# The learner's page has no counting-era table or disclaimer text (#798).
+	assert(not table.get_node("History/Body/Scroll").visible)
+	for label in rows.find_children("*", "Label", true, false):
+		assert(not label.text.contains("|"))
 	if OS.has_environment("GODOT_THEMES_SCREENSHOTS"):
 		for _i in 4:
 			await process_frame
@@ -828,6 +916,169 @@ func themes_flow(lang: String) -> void:
 	await process_frame
 	assert(window.visible and int(JSON.parse_string(table.app.theme_view())["number"]) == 1)
 	assert(text.text.contains(tr.tr_key("theme-schmieren")))
+	table.queue_free()
+	await process_frame
+
+# Pre-play theme drills (#797): the catalogue lists the five themes under
+# "Vor dem Spiel"; each drill asks the real decision (bid limit, Hand, two
+# discard cards, game, Kontra); feedback names the coach's answer, the
+# deciding cards and one reason; the learning page counts recent answers.
+func pre_themes_flow(lang: String) -> void:
+	var history := "user://interaction-pre-themes-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-pre-themes-settings.cfg"
+	table.learning_path = history
+	root.size = Vector2i(1152, 648)
+	root.add_child(table)
+	assert(not table.developer)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var tr = table.texts
+	var window: Node = table.get_node("TrainingWindow")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	var extra: Node = window.get_node("Content/FocusControls")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	var group: Node = window.get_node("Content/Themes/PrePlay")
+	assert(group.title == tr.tr_key("pre-group"))
+	# "Meine Fehler" also offers the own pre-play moments (none yet).
+	var own: Button = window.get_node("Content/PreMistakesEntry")
+	assert(own.visible and own.disabled and own.text == tr.tr_key("pre-mistakes-entry", {"count": 0}))
+	var forbidden := ["Modell", "Mechanismus", "Stichprobe", "model", "mechanism", "sample", "seed", "Seed"]
+	for theme in table.PRE_THEMES:
+		var button: Button = group.find_child("Theme_" + theme[0], true, false)
+		assert(button != null and button.text == tr.tr_key(theme[1]))
+	for theme in table.PRE_THEMES:
+		group.find_child("Theme_" + theme[0], true, false).pressed.emit()
+		await process_frame
+		var view: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+		var count := int(view["count"])
+		assert(count >= 5 and count <= 8 and window.get_node("Content/Error").text == "")
+		for number in range(1, count + 1):
+			view = JSON.parse_string(table.app.pre_theme_view())
+			assert(int(view["number"]) == number and view["feedback"] == null and str(view["theme"]) == theme[2])
+			for word in forbidden:
+				assert(not text.text.contains(word), word)
+			var shot: bool = OS.has_environment("GODOT_PRE_THEMES_SCREENSHOTS") and number == 1
+			if shot:
+				for _i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("question-" + theme[0] + "-" + lang + ".png")) == OK)
+			if theme[2] == "BidLimit":
+				assert(view["options"].any(func(o): return int(o["Limit"]) == 264))
+			# Every Reizwert is offered; the buttons stay inside the window and
+			# leave the position readable. Headless has no real window sizes.
+			if theme[2] == "BidLimit" and DisplayServer.get_name() != "headless":
+				for _i in 4:
+					await process_frame
+				var area := Rect2(Vector2.ZERO, Vector2(window.size))
+				for child in extra.get_children():
+					assert(area.encloses(child.get_global_rect()), "off screen: " + str(child.name))
+				assert(window.get_node("Content/Scroll").size.y >= 150, "position hidden: %d px" % window.get_node("Content/Scroll").size.y)
+			if theme[2] == "Discard":
+				# Two cards make the answer; the first one is only marked.
+				var cards: Array = table._mask_indices(int(view["position"]["hand"]))
+				extra.find_child("Card%d" % int(cards[0]), false, false).pressed.emit()
+				await process_frame
+				assert(JSON.parse_string(table.app.pre_theme_view())["feedback"] == null)
+				assert(text.text.contains(tr.tr_key("pre-picked", {"card": table._card(int(cards[0]))})))
+				extra.find_child("Card%d" % int(cards[1]), false, false).pressed.emit()
+			else:
+				var options: Array = view["options"]
+				var picked := 0
+				var first: Button = null
+				for child in extra.get_children():
+					if child is OptionButton:
+						# The higher bid values: item 0 is the label.
+						for item in range(1, child.item_count):
+							assert(child.get_item_id(item) == int(options[picked]["Limit"]))
+							picked += 1
+					elif child.name != "Skip":
+						assert(child.text == table._pre_answer(options[picked], view["position"]))
+						if first == null:
+							first = child
+						picked += 1
+				assert(picked == options.size())
+				first.pressed.emit()
+			await process_frame
+			var settled: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+			var feedback: Dictionary = settled["feedback"]
+			assert(feedback["given"] != null)
+			assert(text.text.contains(table._pre_answer(feedback["better"], settled["position"])))
+			for line in table._pre_reason(feedback["reason"], settled["position"]):
+				assert(text.text.contains(line))
+			if not feedback["deciding"].is_empty():
+				assert(text.text.contains(tr.tr_key("theme-deciding", {"cards": table._card_list(feedback["deciding"])})))
+			for word in forbidden:
+				assert(not text.text.contains(word), word)
+			assert(extra.find_child("Next", false, false) != null and extra.find_child("Skip", false, false) == null)
+			if shot:
+				for _i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("feedback-" + theme[0] + "-" + lang + ".png")) == OK)
+			extra.find_child("Next", false, false).pressed.emit()
+			await process_frame
+		table._training_choose()
+		await process_frame
+	group.find_child("Theme_bid-limit", true, false).pressed.emit()
+	await process_frame
+	var higher: OptionButton = extra.get_node("Higher")
+	assert(higher.get_item_text(0) == tr.tr_key("pre-higher"))
+	higher.item_selected.emit(higher.get_item_index(264))
+	await process_frame
+	assert(int(JSON.parse_string(table.app.pre_theme_view())["feedback"]["given"]["Limit"]) == 264)
+	assert(text.text.contains("264"))
+	table._training_choose()
+	await process_frame
+	# Learning page: per theme the recent matching answers and a repeat.
+	table._training_close()
+	await process_frame
+	table._history()
+	await process_frame
+	var rows: Node = table.get_node("History/Body/ThemesScroll/Themes")
+	var recent: Array = JSON.parse_string(table.app.pre_theme_recent())["recent"]
+	assert(recent.size() == 5)
+	for row in recent:
+		assert(int(row["answered"]) >= 5)
+		for theme in table.PRE_THEMES:
+			if str(row["theme"]) == theme[2]:
+				assert(rows.find_child("PreAgain_" + theme[0], true, false).text == tr.tr_key("pre-again"))
+				var line: String = tr.tr_key("pre-recent", {"theme": tr.tr_key(theme[1]), "matched": int(row["matched"]), "answered": int(row["answered"])})
+				var marks: Array[String] = []
+				for matched in row["latest_first"]:
+					marks.append("✓" if matched else "✗")
+				assert(marks.size() == int(row["answered"]))
+				line += "\n" + tr.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
+				assert(rows.find_child("PreTheme_" + theme[0], true, false).text == line, line)
+	# Every card and pre-play row and the OK button stay on screen, at large UI
+	# scales and in the smallest window too.
+	var page: Window = table.get_node("History")
+	var original := [root.size, root.content_scale_factor]
+	for entry in [[960, 640, 1.0], [1280, 820, 1.5], [1152, 648, 1.0]]:
+		page.hide()
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		for _i in 4:
+			await process_frame
+		table._history()
+		for _i in 4:
+			await process_frame
+		var context := "%s learning page %s %s in %s" % [lang, page.position, page.size, table.size]
+		assert(page.position.y >= 0 and page.position.y + page.size.y <= table.size.y + 1, context)
+		assert(page.position.x >= 0 and page.position.x + page.size.x <= table.size.x + 1, context)
+		if OS.has_environment("GODOT_THEMES_SCREENSHOTS"):
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("learning-pre-%s-%d-%d.png" % [lang, entry[0], int(entry[2] * 100)]))
+	root.size = original[0]
+	root.content_scale_factor = original[1]
+	rows = table.get_node("History/Body/ThemesScroll/Themes")
+	rows.find_child("PreAgain_kontra", true, false).pressed.emit()
+	await process_frame
+	assert(window.visible and int(JSON.parse_string(table.app.pre_theme_view())["number"]) == 1)
+	assert(text.text.contains(tr.tr_key("pre-kontra")))
 	table.queue_free()
 	await process_frame
 
@@ -4106,7 +4357,7 @@ func play_series(lang: String) -> void:
 				var name := "%s-%s" % [["kreuz", "pik", "herz", "karo"][card / 8],
 					["sieben", "acht", "neun", "zehn", "bube", "dame", "koenig", "ass"][card % 8]]
 				var image := Image.new()
-				assert(image.load_svg_from_string(FileAccess.get_file_as_string(table._asset("cards/%s/%s.svg" % [table.deck, name])), 0.4) == OK)
+				assert(image.load_svg_from_string(FileAccess.get_file_as_string(table._asset("cards/%s/%s.svg" % [table.deck, name])), table.CARD_SCALE) == OK)
 				assert(node.texture_normal.get_image().get_data() == image.get_data())
 				checked_faces[card] = true
 		if not hand_nodes.is_empty() and not trick_nodes.is_empty():
