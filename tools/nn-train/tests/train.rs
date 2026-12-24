@@ -81,7 +81,7 @@ fn examples_are_the_card_play_decisions_with_their_targets() {
         .collect();
     // Kontra follows the rules of thumb (#108): a decision where they say
     // Kontra is left out, otherwise its Kontra actions go and a Kontra
-    // label of the (pre-#108) teacher becomes its best card.
+    // label of the analysed-Kontra teacher becomes its best card.
     let mut relabelled = 0;
     let spiel: Vec<_> = records
         .iter()
@@ -102,7 +102,7 @@ fn examples_are_the_card_play_decisions_with_their_targets() {
         .collect();
     assert!(relabelled > 0, "the fixture has teacher Kontras");
     let rows = data.train.rows() + data.validation.rows() + data.test.rows();
-    assert_eq!(data.sources[0].manifest.encoder_version, 1);
+    assert_eq!(data.sources[0].manifest.encoder_version, ENCODER_VERSION);
     assert_eq!(rows, spiel.len());
     assert!(data.train.rows() > 0);
     for c in &data.coverage {
