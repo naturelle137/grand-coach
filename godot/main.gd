@@ -3359,9 +3359,15 @@ func _show_sheet(view: Dictionary) -> void:
 		grid.set_meta("rows", key)
 		_clear(grid)
 		for row in rows:
-			for cell in row:
+			for column in row.size():
 				var label := Label.new()
-				label.text = cell
+				label.text = row[column]
+				# The game column takes the free width and wraps: a long entry
+				# ("... Grand Hand +144") must not push a player's column out.
+				if column == 1:
+					label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					label.custom_minimum_size.x = 80
+					label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				grid.add_child(label)
 	# Before the practice return: a practice attempt hides the series standing.
 	%SeriesStanding.text = _series_standing_text(standing)
