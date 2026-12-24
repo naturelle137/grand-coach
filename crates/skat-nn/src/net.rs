@@ -11,8 +11,8 @@ use burn::module::{Module, Param, ParamId};
 use burn::nn::{Linear, LinearConfig, Relu};
 use burn::tensor::{Device, Tensor, TensorData};
 
-use crate::actions::ACTIONS;
-use crate::encoder::FEATURES;
+use crate::actions::{ACTIONS, CARD_ACTIONS};
+use crate::encoder::{FEATURES, NULL_PLAY_FLAGS};
 
 /// Layer sizes of a [`PolicyValueNet`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -26,6 +26,30 @@ pub struct NetShape {
     pub layers: usize,
     /// Policy outputs ([`ACTIONS`] for the current encoder).
     pub actions: usize,
+    /// Width of the separate Null card-play tower, 0 for none. The tower
+    /// has `layers` hidden layers of its own.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "is_zero"))]
+    pub null_width: usize,
+}
+
+#[cfg(feature = "serde")]
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// First parameter id of a grafted Null tower, far from the ids of
+/// [`PolicyValueNet::from_weights`] and random ones.
+const NULL_PARAM_IDS: u64 = 0x6e75_6c6c_0000;
+
+/// `(inputs, outputs)` of the layers of `shape`'s Null tower.
+fn null_sizes(shape: NetShape) -> impl Iterator<Item = (usize, usize)> {
+    let w = shape.null_width;
+    let n = if w == 0 { 0 } else { shape.layers + 1 };
+    (0..n).map(move |i| {
+        let inputs = if i == 0 { shape.inputs } else { w };
+        let outputs = if i + 1 == n { shape.actions } else { w };
+        (inputs, outputs)
+    })
 }
 
 /// Fewest hidden layers of a [`PolicyValueNet`] (the shape of every model
@@ -44,7 +68,13 @@ impl NetShape {
             hidden,
             layers: MIN_LAYERS,
             actions: ACTIONS,
+            null_width: 0,
         }
+    }
+
+    /// This shape with a Null tower of width `null_width` (0: none).
+    pub const fn with_null(self, null_width: usize) -> NetShape {
+        NetShape { null_width, ..self }
     }
 
     /// This shape with `layers` hidden layers.
@@ -77,6 +107,12 @@ pub struct Outputs {
 /// then a policy, a value and two option heads. Field names are the keys of
 /// the weights in a model file; a two-layer network has no `deeper` entry,
 /// so files written before deeper networks existed load unchanged.
+///
+/// An optional Null tower (`null`: its hidden layers, then its policy
+/// layer) gives the card logits of Null and Null Ouvert games instead of the
+/// policy head. It shares no weights with the rest, so training one of the
+/// two cannot change the other's card play. Kontra/Re, value and option
+/// heads always come from the shared layers.
 #[derive(Module, Debug)]
 pub struct PolicyValueNet {
     input: Linear,
@@ -86,6 +122,7 @@ pub struct PolicyValueNet {
     value: Linear,
     score: Linear,
     win: Linear,
+    null: Vec<Linear>,
     activation: Relu,
 }
 
@@ -104,13 +141,17 @@ impl PolicyValueNet {
             value: LinearConfig::new(shape.hidden, 1).init(device),
             score: LinearConfig::new(shape.hidden, shape.actions).init(device),
             win: LinearConfig::new(shape.hidden, shape.actions).init(device),
+            null: null_sizes(shape)
+                .map(|(i, o)| LinearConfig::new(i, o).init(device))
+                .collect(),
             activation: Relu,
         }
     }
 
     /// A network of `shape` whose parameters are taken in order from
     /// `next`: for each layer (input, the hidden layers, policy, value, score, win) its weight
-    /// matrix row by row (`[inputs, outputs]`), then its bias.
+    /// matrix row by row (`[inputs, outputs]`), then its bias; the layers of
+    /// a Null tower follow.
     pub fn from_weights(
         shape: NetShape,
         device: &Device,
@@ -140,6 +181,7 @@ impl PolicyValueNet {
             value: layer(shape.hidden, 1),
             score: layer(shape.hidden, shape.actions),
             win: layer(shape.hidden, shape.actions),
+            null: null_sizes(shape).map(|(i, o)| layer(i, o)).collect(),
             activation: Relu,
         }
     }
@@ -151,7 +193,66 @@ impl PolicyValueNet {
 
     /// Every output for features `[batch, inputs]`.
     pub fn forward_all(&self, features: Tensor<2>) -> Outputs {
-        self.heads(self.trunk(features))
+        if self.null.is_empty() {
+            return self.heads(self.trunk(features));
+        }
+        let mut out = self.heads(self.trunk(features.clone()));
+        let [rows, _] = features.dims();
+        let device = features.device();
+        let flag = |i: usize| features.clone().slice([0..rows, i..i + 1]);
+        // 1 on the card logits of a Null card decision, else 0.
+        let [play, null] = NULL_PLAY_FLAGS;
+        let cards: Vec<f32> = (0..ACTIONS)
+            .map(|a| if CARD_ACTIONS.contains(&a) { 1.0 } else { 0.0 })
+            .collect();
+        let cards: Tensor<2> = Tensor::from_data(TensorData::new(cards, [1, ACTIONS]), &device);
+        let gate = (flag(play) * flag(null)).matmul(cards);
+        let tower = self.null_logits(features);
+        out.policy = out.policy.clone() + (tower - out.policy) * gate;
+        out
+    }
+
+    /// `true` if the network has a Null tower.
+    pub fn has_null_tower(&self) -> bool {
+        !self.null.is_empty()
+    }
+
+    /// Policy logits of the Null tower alone. Training on Null card rows
+    /// through this leaves every other weight untouched.
+    ///
+    /// # Panics
+    ///
+    /// If the network has no Null tower.
+    pub fn null_logits(&self, features: Tensor<2>) -> Tensor<2> {
+        let (policy, hidden) = self.null.split_last().expect("a Null tower");
+        let x = hidden.iter().fold(features, |x, layer| {
+            self.activation.forward(layer.forward(x))
+        });
+        policy.forward(x)
+    }
+
+    /// Replaces the Null tower by a copy of `expert`'s shared layers and
+    /// policy head (a network trained on Null card play), with fixed
+    /// parameter ids of its own, so an optimizer keeps no stale state and a
+    /// model file stays reproducible.
+    pub fn set_null_tower(&mut self, expert: &PolicyValueNet) {
+        let layers = std::iter::once(&expert.input)
+            .chain(std::iter::once(&expert.hidden))
+            .chain(&expert.deeper)
+            .chain(std::iter::once(&expert.policy));
+        self.null = layers
+            .enumerate()
+            .map(|(i, layer)| {
+                let id = NULL_PARAM_IDS + 2 * i as u64;
+                let mut copy = layer.clone();
+                copy.weight = Param::initialized(ParamId::from(id), layer.weight.val());
+                copy.bias = layer
+                    .bias
+                    .as_ref()
+                    .map(|b| Param::initialized(ParamId::from(id + 1), b.val()));
+                copy
+            })
+            .collect();
     }
 
     /// Width of the last hidden layer.
@@ -171,7 +272,8 @@ impl PolicyValueNet {
         x
     }
 
-    /// Every output from trunk activations `x` ([`PolicyValueNet::trunk`]).
+    /// Every output from trunk activations `x` ([`PolicyValueNet::trunk`]),
+    /// without the Null tower (training's auxiliary heads).
     pub fn heads(&self, x: Tensor<2>) -> Outputs {
         Outputs {
             policy: self.policy.forward(x.clone()),
