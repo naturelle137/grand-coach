@@ -1286,9 +1286,9 @@ registry family.
   answer, close answers, deciding cards and the reason data; opening it replays
   the deal and needs no analysis, so answers appear instantly. A test
   re-derives one entry per theme with the analysis (ignored: slow).
-- **Kontra bias.** The shared analysis deals the hidden cards with only a
-  light bidding weight, so it rarely rates a defender's "no Kontra" clearly
-  better; the table holds the few positions where it does.
+- **Kontra rows.** The table keeps seven positions per role and answer. After
+  a change to the shared analysis, rescan deals for `kontra` and replace these
+  rows; the ignored table test catches stale answers.
 - **Answer.** The drill never hints. The bid limit is chosen from every bid
   value (up to 60 as buttons, higher ones in a drop-down; a neighbouring value
   is "close"); Hand and Kontra are two buttons; the
