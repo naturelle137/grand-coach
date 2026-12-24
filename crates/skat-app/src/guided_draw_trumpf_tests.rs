@@ -108,6 +108,7 @@ fn same(x: &Session, y: &Session, what: &str) {
 /// reaches the lesson under this policy).
 #[test]
 fn ordinary_route_search_reports_the_first_hits() {
+    crate::session::POINTS_BIDDING.set(true);
     let hits: Vec<_> = (0..32u64)
         .filter_map(|seed| drive(seed, true).map(|(_, game, tricks)| (seed, game, tricks)))
         .take(4)

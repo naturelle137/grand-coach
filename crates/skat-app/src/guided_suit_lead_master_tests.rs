@@ -170,6 +170,7 @@ fn suit_lead_master_full_non_absent_dialogue_privacy_including_god_mode() {
 
 #[test]
 fn suit_lead_master_ordinary_all_legal_choices_against_easy_with_consent_stale_and_reset() {
+    crate::session::POINTS_BIDDING.set(true);
     let initial = ordinary();
     let pv = initial.game.view(Seat::Vorhand);
     let hand: Vec<u8> = pv.hand.iter().map(|c| c.index()).collect();

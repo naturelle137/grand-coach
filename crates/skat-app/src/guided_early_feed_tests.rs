@@ -22,6 +22,7 @@ fn ordinary() -> Session {
 
 #[test]
 fn grand_early_feed_ordinary_every_card_actual_reply_consent_stale_and_return() {
+    crate::session::POINTS_BIDDING.set(true);
     let base = ordinary();
     let v = base.view();
     assert_eq!(

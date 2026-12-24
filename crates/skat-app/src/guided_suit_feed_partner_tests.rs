@@ -155,6 +155,7 @@ fn suit_feed_partner_both_hidden_pairs_complete_dialogue_and_god_mode_privacy() 
 }
 #[test]
 fn suit_feed_partner_ordinary_all_four_legal_choices_replay_stale_reset_automation() {
+    crate::session::POINTS_BIDDING.set(true);
     let initial = ordinary();
     assert_eq!(
         initial.view().legal_actions,
@@ -218,6 +219,7 @@ fn suit_feed_partner_ordinary_all_four_legal_choices_replay_stale_reset_automati
 }
 #[test]
 fn suit_feed_partner_return_each_stage_no_autoplay_and_automatic_help_boundaries() {
+    crate::session::POINTS_BIDDING.set(true);
     let cs = cases::cases();
     for stage in 0..6 {
         let mut s = session(&cs[0]);

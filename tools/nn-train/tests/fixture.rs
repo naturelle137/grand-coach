@@ -42,6 +42,7 @@ fn fixture_is_complete_small_and_strong() {
         format!("{FIXTURE_TEACHER:?}")
             .replace("search_kontra: true, ", "")
             .replace("plan: None, ", "")
+            .replace("bidding: None, ", "")
     );
     assert_eq!((m.seed, m.deals, m.shard_deals), (0, 2, 1));
     let v = verify(&dir).unwrap();

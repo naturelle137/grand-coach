@@ -7,56 +7,54 @@ Deal, opponent and coach seeds use separate streams.
 
 ## Levels
 
-| Level | Bidding | Hand or pickup, announcement | Kontra | Card play, Re | Budget |
-|-------|---------|------------------------------|--------|---------------|--------|
-| Rookie | rules of thumb with mistakes | rules of thumb with mistakes | rules of thumb with mistakes | rules of thumb with mistakes | no search |
-| Easy | rules of thumb | hand evaluation, 4 samples | rules of thumb | rules of thumb | no card search |
-| Medium | rules of thumb | hand evaluation, 6 samples | rules of thumb | `analyze` | 6 samples, 10⁸ nodes per task |
-| Strong | rules of thumb | hand evaluation, 24 samples | rules of thumb | `analyze` | `Budget::INTERACTIVE` (24 samples) |
+| Level | Bidding, Hand or pickup, Drücken, announcement | Kontra | Card play, Re | Budget |
+|-------|-----------------------------------------------|--------|---------------|--------|
+| Rookie | rules of thumb with mistakes | rules of thumb with mistakes | rules of thumb with mistakes | no search |
+| Easy | hand value, bid from 0 expected points; 4 samples | rules of thumb | rules of thumb | no card search |
+| Medium | hand value, from 5 points; 6 samples | rules of thumb | `analyze` | 6 samples, 10⁸ nodes per task |
+| Strong | hand value, from 10 points; 24 samples (12 in the auction) | rules of thumb | `analyze` | `Budget::INTERACTIVE` (24 samples) |
 
-### Hand, pickup and announcement from the hand evaluation (#777)
+### Bidding and declaring by hand value (#804)
 
-Easy, Medium and Strong decide the declarer's Hand or pickup and the
-announcement from the plans the coach verbalises
-(`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`, module
-`skat-ai::preplan`), not from the counting rule. The Drücken and the bidding
-limits stay with the rules of thumb (bidding by hand value is a later order of
-issue 771).
+Easy, Medium and Strong take every pre-play decision from the plans the coach
+verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
+`Profile::bidding`, module `skat-ai::preplan`), not from the counting rule.
 
-- **Hand** if the best Hand game reaches the bid in at least 80 % of the
-  sampled Skats and scores more than the best pickup game plus a 5-point rules
-  bonus; a Hand game must also win in at least 75 % of the distributions and
-  cover the bid in all of them.
-- **Announcement**: the option with the best expected points, with the same
-  5-point bonus for the rules' announcement. Options that overbid are excluded.
-  Null, Null Hand, Ouvert, Schneider and Schwarz must win in at least 75 % of
-  the sampled distributions (`preplan::STANDS`).
-- The plans are double-dummy: the declarer sees the defenders' cards, which
-  flatters games that depend on guessing (Null, Hand with an unseen Skat).
-  Without the 75 % bar the evaluation chose Null games that lost about 60
-  points each, so only games that stand are taken from it.
-- **Contract mix** (ladder pilot, validation suite, Kontra/Re on, Strong
-  444 declarer games over 150 deals): Null 0.9 %, Grand 9.9 %, suit 89.2 %,
-  Hand 3.4 %, Ouvert 0.9 %, announced Schneider 0.2 %, overbid losses 0.0 %.
-  Medium: Null 0.9 %, Hand 3.8 %; Easy: Null 1.3 %, Hand 6.0 % (the rules of
-  thumb alone: no Null, no Hand). The bidding rules hand the declarer role
-  almost only to suit-strong hands, so Null hands and Hand-worthy hands are
-  rare among declarers; a higher share needs bidding by hand value (#771).
-  No reference band is recorded (no cited source).
-- **Strength**: new − old Strong +1.31 points per seat-game, 95 % interval
-  [−2.72, +5.35] (100 deals, 600 games); Medium +2.20 [−4.16, +8.56], Easy
-  +6.15 [−1.76, +14.05] (50 deals each). Easy < Medium stays clear (−11.94
-  [−20.53, −3.34]); Medium − Strong is −2.72 [−8.78, +3.34], inconclusive as
-  before. The intervals are too wide at this size to show a lower bound
-  above −1 for any change that is not large.
-- **Latency** (`latency` example, 10 positions per kind, release, 20
-  cores): pickup median/p90/max Easy 0.51/0.65/1.9 s, Medium 0.57/0.89/2.1 s,
-  Strong 1.18/1.69/2.5 s; announcement Strong 0.94/1.36/1.5 s. Strong's
-  card play in trick 1 measures 0.42/0.76/2.2 s with the same budget; the
-  opponent runs on the worker with the cancel flag, like card play.
+- **Worth of a game** (`skat-analysis::bid_value`): the double-dummy win
+  chance of the plan is corrected to what the Classic card play achieves, then
+  turned into expected Seeger-Fabian points at a value the Skat cannot take
+  away. Double-dummy play underrates trump games (the defenders never err) and
+  overrates games that live on unseen cards (Null).
+- **Context**: the plan samples the unseen cards with the weight of earlier
+  bids and passes (`evidence`) and plays with the seat's own position at the
+  table. One sample serves a seat's whole auction and its Hand decision, so
+  the limit moves only with the bidding evidence.
+- **Bid limit**: the highest value of a game that promises at least the
+  level's points (table above; the weaker level bids more boldly). A Null may
+  promise 35 points less (`preplan::NULL_GAMBLE`), or it was played in under
+  4 % of declarer games.
+- **Hand**: a suit or Grand game only if it wins in at least 75 % of the
+  sampled distributions without the Skat (`preplan::STANDS`); it is chosen if
+  it promises more than picking up, or wins in every distribution and is
+  within 5 points.
+- **Drücken**: each game with its own continuation discard
+  (`declaration_plan::discards`); the best one that reaches the bid.
+- **Announcement**: the legal option with the most expected points that cannot
+  overbid; Schneider, Schwarz and suit or Grand Ouvert only if they stand.
+- **Calibration**: logistic fits on forced-declarer games of tuning deals
+  (620 deals for trump games, 724 Null games, Medium card play):
+  `cargo run --locked --release -p skat-ai --example bid_calibrate -- <deals>
+  <parallel> <first> [null]` writes the rows, `scripts/bid_fit.py` the weights
+  of `bid_value.rs`. Refit when card play or the plans change materially.
+  `bid_mix` shows the contract mix of a profile without card play.
+- **Comparison specs** of the ladder: `strong-points` (also `easy-`,
+  `medium-`) bids by the points formula (the levels of #777); `strong-rules`
+  also decides Hand and announcement by the rules of thumb; `strong-floor<p>`
+  bids from `p` points.
+@@RESULTS@@
 - The training and assessment tools of `nn-train` use `Profile::without_plan`
-  (Hand, pickup and announcement by the rules of thumb), so teacher data,
-  resumable manifests and baselines stay as before.
+  (bidding, Hand, pickup and announcement by the rules of thumb), so teacher
+  data, resumable manifests and baselines stay as before.
 - Rookie and the Goldfish keep the rules of thumb. A plan that gives no
   estimate (cancelled, inconsistent view) falls back to the rules of thumb
   and is marked as a fallback.
@@ -71,9 +69,10 @@ issue 771).
   called Kontra in 69% of defended games even though the declarer usually
   won. Switching Kontra to the rules gained defending Medium and Strong
   pairs about 23 and 29 points per game. Re remains searchable.
-- Analysed bidding also passed too often against perfect double-dummy
-  defenders. Classic levels therefore use the rules before card play.
-  Experimental profiles can enable analysed bidding or selection noise.
+- Analysed bidding with the option evaluation passed too often against
+  perfect double-dummy defenders; the Classic levels bid by the calibrated
+  hand value instead. Experimental profiles can enable analysed bidding or
+  selection noise.
 
 ### Experimental opponents
 
