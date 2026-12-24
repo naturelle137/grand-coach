@@ -443,7 +443,8 @@ shared comparison in `skat-analysis` (`docs/analysis.md#card-reading-792`).
 Each line names the card, the seat or the Skat, a likelihood word (*sicher*,
 *sehr wahrscheinlich*, *eher*) and the evidence: a seat that did not follow
 suit, that bid up to a value or passed at one, what the declarer bid and
-announced (#809), or counting. Example:
+announced (#809), for a declarer facing Kontra the opponents' Kontra, or
+counting. Example:
 "Kreuz-Bube sitzt sehr wahrscheinlich bei Hinterhand: Hinterhand hat bis 36
 gereizt." No figures, sample counts or model wording appear in any text,
 also not with the figures setting. If no card is decisive the section is

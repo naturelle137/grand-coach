@@ -4332,7 +4332,7 @@ func coach_text_flow(lang: String) -> void:
 			reading_line = line
 	assert(reading_line != "" and not reading_line.contains("0.9") and not reading_line.contains("%"), reading_line)
 	for cause in [{"Void": {"seat": "Mittelhand"}}, {"Pass": {"seat": "Mittelhand", "value": 24}},
-			{"Declarer": {"seat": "Mittelhand"}}, "Counting"]:
+			{"Declarer": {"seat": "Mittelhand"}}, "Kontra", "Counting"]:
 		for place in [{"Seat": "Vorhand"}, "Skat"]:
 			for word in ["Certain", "VeryLikely", "Rather"]:
 				var line: String = table._reading_line(view, {"card": 4, "place": place, "likelihood": word, "stake": 3.0, "cause": cause})
@@ -4340,6 +4340,8 @@ func coach_text_flow(lang: String) -> void:
 				for forbidden in ["Stichprobe", "sample", "Modell", "model", "Prozent", "percent", "%", "."]:
 					if forbidden != ".":
 						assert(not line.to_lower().contains(forbidden.to_lower()), line)
+	# A declarer facing Kontra is told the Kontra, not their own bid.
+	assert(table._reading_line(view, {"card": 4, "place": "Skat", "likelihood": "Rather", "cause": "Kontra"}).ends_with(t.tr_key("coach-reading-because-kontra")))
 	hints["compare_question"] = false
 	hints["lesson"] = null
 	hints["card_contrast"] = {"Trick": {"winning": 0, "losing": 9, "current": 8, "last": false}}

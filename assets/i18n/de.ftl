@@ -487,6 +487,7 @@ coach-reading-because-void = { $player } hat dazu nicht bedient.
 coach-reading-because-bid = { $player } hat bis { $value } gereizt.
 coach-reading-because-pass = { $player } hat bei { $value } gepasst.
 coach-reading-because-declarer = Dafür spricht, was { $player } gereizt und angesagt hat.
+coach-reading-because-kontra = Dafür spricht das Kontra der Gegner.
 coach-reading-because-counting = Nach den Karten, die du siehst, bleibt kaum ein anderer Platz.
 coach-judgement-best = am besten
 coach-judgement-equivalent = etwa gleich gut

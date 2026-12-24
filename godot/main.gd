@@ -4876,6 +4876,8 @@ func _reading_line(view: Dictionary, reading: Dictionary) -> String:
 				because = texts.tr_key("coach-reading-because-pass", {"player": player, "value": int(data["value"])})
 			"Declarer":
 				because = texts.tr_key("coach-reading-because-declarer", {"player": player})
+	elif cause == "Kontra":
+		because = texts.tr_key("coach-reading-because-kontra")
 	var key: String = {"Certain": "coach-reading-certain", "VeryLikely": "coach-reading-very-likely"}.get(str(reading["likelihood"]), "coach-reading-rather")
 	return texts.tr_key(key, {"card": _card(int(reading["card"])), "where": where, "because": because})
 

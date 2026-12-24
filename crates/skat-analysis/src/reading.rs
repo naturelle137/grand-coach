@@ -114,6 +114,9 @@ pub enum Cause {
         /// The declarer.
         seat: Seat,
     },
+    /// The viewer declares and faces Kontra: a defender holds what it takes
+    /// to say it ([`crate::declarer`]).
+    Kontra,
     /// No single observation: the cards seen leave no other place.
     Counting,
 }
@@ -224,7 +227,13 @@ pub(crate) fn read(
                     .sum();
                 let shift = chance - with_card / all;
                 if all > 0.0 && shift >= found.0 {
-                    found = (shift, Some(Cause::Declarer { seat: declarer }));
+                    // The model for the viewer's own game is the Kontra.
+                    let cause = if declarer == view.seat {
+                        Cause::Kontra
+                    } else {
+                        Cause::Declarer { seat: declarer }
+                    };
+                    found = (shift, Some(cause));
                 }
             }
             for i in 0..Factor::COUNT {

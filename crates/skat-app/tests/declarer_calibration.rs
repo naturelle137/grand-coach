@@ -6,7 +6,7 @@
 
 use skat_ai::{Level, Opponent};
 use skat_analysis::declarer::HiddenModel;
-use skat_analysis::reading::locations;
+use skat_analysis::reading::{Cause, locations};
 use skat_analysis::sampling::Place;
 use skat_analysis::{Assumption, Budget, analyze, analyze_modelled};
 use skat_core::{Game, KontraLevel, Phase, RuleConfig, Seat};
@@ -137,4 +137,30 @@ fn card_play_names_the_model_it_conditions_on() {
         .expect("analysis");
     assert_eq!(has(defender, &off.assumptions), (false, false, defender));
     assert!(off.assumptions.contains(&Assumption::UniformHiddenCards));
+}
+
+/// Seed 101 is a Kontra deal whose declarer reads cards from it: the
+/// evidence is the Kontra, never the viewer's own bid.
+#[test]
+fn declarer_facing_kontra_reads_from_the_kontra() {
+    let budget = Budget {
+        samples: 4,
+        nodes_per_task: 1_000_000,
+    };
+    let seed = 101;
+    let mut game = Game::new(seed, RuleConfig { kontra_re: true });
+    let mut by_kontra = 0;
+    while let Some(seat) = game.current_seat() {
+        let view = game.view(seat);
+        let declares = view.declarer == Some(seat) && view.phase == Phase::Spiel;
+        if declares && view.kontra != KontraLevel::None && view.tricks.len() < 3 {
+            let analysis = analyze(&view, budget, seed, None).expect("analysis");
+            for reading in analysis.readings {
+                assert_ne!(reading.cause, Cause::Declarer { seat }, "{reading:?}");
+                by_kontra += u32::from(reading.cause == Cause::Kontra);
+            }
+        }
+        easy(seed, &mut game);
+    }
+    assert!(by_kontra > 0);
 }

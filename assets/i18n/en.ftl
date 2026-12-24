@@ -487,6 +487,7 @@ coach-reading-because-void = { $player } did not follow suit.
 coach-reading-because-bid = { $player } bid up to { $value }.
 coach-reading-because-pass = { $player } passed at { $value }.
 coach-reading-because-declarer = That fits what { $player } bid and announced.
+coach-reading-because-kontra = That fits the opponents' Kontra.
 coach-reading-because-counting = From the cards you can see, there is hardly another place for it.
 coach-judgement-best = best
 coach-judgement-equivalent = about as good

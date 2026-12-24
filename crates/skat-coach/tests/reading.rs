@@ -161,7 +161,7 @@ fn readings(e: &skat_coach::Explanation) -> Vec<skat_coach::CardReading> {
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
-    let mut causes = [0u32; 5];
+    let mut causes = [0u32; 6];
     for (seed, forced, label) in POSITIONS_WITH_A_LINE {
         let game = forced_position(seed, forced).expect("a played game");
         let seat = game.current_seat().unwrap();
@@ -199,6 +199,7 @@ fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
                 Cause::Pass { .. } => 2,
                 Cause::Counting => 3,
                 Cause::Declarer { .. } => 4,
+                Cause::Kontra => 5,
             }] += 1;
         }
         let again = advise(&view, Budget::INTERACTIVE, seed, None).expect("advice");
@@ -208,7 +209,7 @@ fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
             "{label} {seed}: deterministic"
         );
     }
-    eprintln!("causes void/bid/pass/counting/declarer: {causes:?}");
+    eprintln!("causes void/bid/pass/counting/declarer/kontra: {causes:?}");
     assert!(causes[1] > 0, "some line cites a bid: {causes:?}");
 }
 
@@ -252,7 +253,7 @@ fn reading_texts_carry_no_figures_or_model_wording() {
             .lines()
             .filter(|l| l.starts_with("coach-reading-"))
             .collect();
-        assert_eq!(lines.len(), 10, "{file}");
+        assert_eq!(lines.len(), 11, "{file}");
         for line in lines {
             let lower = line.to_lowercase();
             for word in [
