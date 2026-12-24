@@ -4487,7 +4487,7 @@ func coach_text_flow(lang: String) -> void:
 	for expected in [t.tr_key("coach-decision-card"), t.tr_key("coach-role-defender"),
 			t.tr_key("coach-objective-augen-defender", {"target": 61}),
 			t.tr_key("coach-lesson-proven-void-question"),
-			t.tr_key("coach-fact-void", {"player": table._player(1), "class": t.tr_key("quiz-class-trumpf")}),
+			t.tr_key("coach-fact-void", {"player": table._player(1), "follow": "trumpf"}),
 			t.tr_key("coach-fact-trumps-out", {"count": 3}),
 			t.tr_key("coach-reading-very-likely", {"card": table._card(4),
 				"where": t.tr_key("coach-reading-at-player", {"player": table._player(2)}),
@@ -4495,6 +4495,28 @@ func coach_text_flow(lang: String) -> void:
 			t.tr_key("coach-situation-several", {"count": 2}), t.tr_key("coach-important"),
 			t.tr_key("coach-question-compare"), "• " + table._card(0), "• " + table._card(9)]:
 		assert(text.contains(expected), expected)
+	# #838: singular, plural and the gender of the class, on the shipped path.
+	var peter: String = table._player(1)
+	var herz: String = table._suit_name(2)
+	var trump_void := {"Void": {"seat": "Mittelhand", "follow": "Trumpf"}}
+	var suit_void := {"Void": {"seat": "Mittelhand", "follow": {"Farbe": "Herz"}}}
+	var facts := {
+		"de": [[trump_void, "%s hat keinen Trumpf mehr (nicht bedient)." % peter],
+			[suit_void, "%s hat kein %s mehr (nicht bedient)." % [peter, herz]],
+			[{"TrumpsOut": {"count": 1}}, "Noch 1 Trumpf bei den anderen oder im Skat."],
+			[{"TrumpsOut": {"count": 3}}, "Noch 3 Trümpfe bei den anderen oder im Skat."]],
+		"en": [[trump_void, "%s has no trumps left (did not follow suit)." % peter],
+			[suit_void, "%s has no %s left (did not follow suit)." % [peter, herz]],
+			[{"TrumpsOut": {"count": 1}}, "1 trump is still with the others or in the Skat."],
+			[{"TrumpsOut": {"count": 3}}, "3 trumps are still with the others or in the Skat."],
+			[{"TrumpfSets": {"unseen": 1}}, "You have not seen 1 trump yet."],
+			[{"Structure": {"game": "Grand", "trumpf": 1}}, "%s: you hold 1 trump." % table._game_name("Grand")]]}
+	for entry in facts[lang]:
+		var line: String = table._fact_line(view, entry[0])
+		# Fluent wraps arguments in invisible isolation marks.
+		assert(line.replace("\u2068", "").replace("\u2069", "") == entry[1], "%s != %s" % [line, entry[1]])
+	var discard := {"de": "Du behältst deinen einzigen Trumpf auf der Hand.", "en": "You keep your only trump in your hand."}
+	assert(t.tr_key("coach-discard-trumps", {"count": 1}).replace("\u2068", "").replace("\u2069", "") == discard[lang])
 	# The reading line never shows figures, counts or model wording.
 	var reading_line := ""
 	for line in table._advice_lines(view, {"Ready": hints}):

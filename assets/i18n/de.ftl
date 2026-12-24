@@ -327,7 +327,10 @@ coach-discard-void = Damit machst du { $suit } frei.
 coach-discard-points = Damit sicherst du { $points } Augen im Skat.
 coach-discard-guard = Du behältst { $ten } zusammen mit { $guard }.
 coach-discard-loose-ten = Du legst die ungedeckte { $ten } in den Skat.
-coach-discard-trumps = Du behältst alle { $count } Trumpf auf der Hand.
+coach-discard-trumps = { $count ->
+        [one] Du behältst deinen einzigen Trumpf auf der Hand.
+       *[other] Du behältst alle { $count } Trumpf auf der Hand.
+    }
 coach-discard-null = Du legst { $card } ab und behältst die niedrigere Karte { $lower }.
 coach-discard-no-reason = Für diesen Vorschlag ist kein überprüfbarer Kartengrund erkannt.
 coach-discard-close = Es ist knapp: Auch { $cards } mit { $game } liegt höchstens 5 erwartete Seeger-Fabian-Punkte zurück.
@@ -353,8 +356,14 @@ coach-section-facts = Was du sicher weißt
 coach-section-inferred = Was wahrscheinlich ist (geschätzt, nicht sicher)
 coach-section-options = Mögliche Züge (ohne Wertung)
 coach-section-basis = Worauf die Schätzung beruht
-coach-fact-void = { $player } hat keine { $class } mehr (nicht bedient).
-coach-fact-trumps-out = Noch { $count } Trümpfe bei den anderen oder im Skat.
+coach-fact-void = { $follow ->
+        [trumpf] { $player } hat keinen Trumpf mehr (nicht bedient).
+       *[suit] { $player } hat kein { $class } mehr (nicht bedient).
+    }
+coach-fact-trumps-out = { $count ->
+        [one] Noch 1 Trumpf bei den anderen oder im Skat.
+       *[other] Noch { $count } Trümpfe bei den anderen oder im Skat.
+    }
 coach-fact-augen-won = Augen in Stichen: Alleinspieler { $declarer }, Gegenspieler { $defenders }.
 coach-fact-augen-out = Noch { $augen } Augen bei den anderen oder im Skat.
 coach-fact-skat-known = Im Skat liegen: { $cards }.
