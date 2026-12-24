@@ -15,7 +15,11 @@
 //! | 16 | 4 | policy actions |
 //! | 20 | 1 | covered phases (bit 0 Reizen … bit 4 Spiel) |
 //! | 21 | 1 | hidden layers; 0 means 2 (files written before it was recorded) |
-//! | 22 | 2 | reserved, zero |
+//! | 22 | 2 | width of the Null card-play tower, 0 for none (version 3) |
+//!
+//! A file without a Null tower is written as version 2, byte-identical to
+//! before the tower existed; one with a tower is version 3, which older
+//! builds refuse (Classic fallback) instead of playing Null without it.
 //!
 //! The caller passes the bytes and their expected SHA-256 hash; this crate
 //! reads no files (no IO below `skat-app`). Inference runs on Burn's
@@ -36,6 +40,9 @@ use crate::net::{MAX_LAYERS, MIN_LAYERS, NetShape, PolicyValueNet};
 /// Version of the model file layout. Version 2 added the option heads
 /// (expected points and win chance per action).
 pub const FORMAT_VERSION: u16 = 2;
+
+/// Version of a file with a Null tower.
+pub const NULL_FORMAT_VERSION: u16 = 3;
 
 /// Size of the model file header; the weights follow it.
 pub const HEADER_BYTES: usize = 24;
@@ -260,7 +267,17 @@ pub fn write_model(header: &ModelHeader, net: PolicyValueNet) -> Result<Vec<u8>,
         .map_err(|e| ModelError::Weights(e.to_string()))?;
     let mut out = Vec::with_capacity(HEADER + weights.len());
     out.extend_from_slice(&MAGIC);
-    out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+    let null_width = header.shape.null_width;
+    let null = u16::try_from(null_width)
+        .ok()
+        .filter(|_| null_width <= MAX_HIDDEN)
+        .ok_or_else(|| ModelError::Weights(format!("Null tower width {null_width}")))?;
+    let version = if null == 0 {
+        FORMAT_VERSION
+    } else {
+        NULL_FORMAT_VERSION
+    };
+    out.extend_from_slice(&version.to_le_bytes());
     out.extend_from_slice(&header.encoder_version.to_le_bytes());
     for n in [
         header.shape.inputs,
@@ -278,7 +295,7 @@ pub fn write_model(header: &ModelHeader, net: PolicyValueNet) -> Result<Vec<u8>,
     } else {
         layers as u8
     });
-    out.extend_from_slice(&[0; 2]);
+    out.extend_from_slice(&null.to_le_bytes());
     out.extend_from_slice(&weights);
     Ok(out)
 }
@@ -304,7 +321,7 @@ pub fn read_header(bytes: &[u8]) -> Result<ModelHeader, ModelError> {
         return Err(ModelError::Magic);
     }
     let format = u16_at(bytes, 4);
-    if format != FORMAT_VERSION {
+    if format != FORMAT_VERSION && format != NULL_FORMAT_VERSION {
         return Err(ModelError::Format { found: format });
     }
     let encoder = u16_at(bytes, 6);
@@ -330,11 +347,22 @@ pub fn read_header(bytes: &[u8]) -> Result<ModelHeader, ModelError> {
         n if (MIN_LAYERS + 1..=MAX_LAYERS).contains(&usize::from(n)) => usize::from(n),
         found => return Err(ModelError::Layers { found }),
     };
+    let null_width = if format == NULL_FORMAT_VERSION {
+        let width = usize::from(u16_at(bytes, 22));
+        if !(1..=MAX_HIDDEN).contains(&width) {
+            return Err(ModelError::Format { found: format });
+        }
+        width
+    } else {
+        0
+    };
     Ok(ModelHeader {
         encoder_version: encoder,
         shape: NetShape {
             inputs: expected_inputs,
-            ..NetShape::current(hidden as usize).with_layers(layers)
+            ..NetShape::current(hidden as usize)
+                .with_layers(layers)
+                .with_null(null_width)
         },
         phases,
     })

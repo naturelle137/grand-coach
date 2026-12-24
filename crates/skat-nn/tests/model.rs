@@ -5,11 +5,11 @@
 //! phases and reproducibility.
 
 use burn::tensor::Device;
-use skat_core::{Action, Game, Phase, PlayerView, RuleConfig, Seat};
+use skat_core::{Action, Game, GameType, Phase, PlayerView, RuleConfig, Seat};
 use skat_nn::{
     ACTIONS, Choice, ENCODER_VERSION, FEATURES, FIXTURE_HIDDEN, FORMAT_VERSION, Fallback,
-    MAX_LAYERS, MIN_LAYERS, ModelError, ModelHeader, NetShape, NeuralModel, Phases, PolicyValueNet,
-    action_index, fixture_model, read_header, sha256, write_model,
+    MAX_LAYERS, MIN_LAYERS, ModelError, ModelHeader, NULL_FORMAT_VERSION, NetShape, NeuralModel,
+    Phases, PolicyValueNet, action_index, fixture_model, read_header, sha256, write_model,
 };
 
 const RULES: RuleConfig = RuleConfig { kontra_re: true };
@@ -112,7 +112,7 @@ fn incompatible_headers_are_rejected() {
     assert_eq!(load(&bytes[..10]).unwrap_err(), ModelError::Truncated);
     assert_eq!(patched(0, b"XXXX"), ModelError::Magic);
     // Version 1 (no option heads) and unknown later versions.
-    for found in [1, FORMAT_VERSION + 1] {
+    for found in [1, NULL_FORMAT_VERSION + 1] {
         assert_eq!(
             patched(4, &found.to_le_bytes()),
             ModelError::Format { found }
@@ -476,4 +476,140 @@ fn seeded_temperature_profiles_are_legal_repeatable_and_keep_greedy_ties() {
             assert!(actions.iter().any(|a| *a != actions[0]));
         }
     }
+}
+
+/// A small seeded network of `shape`; `salt` picks its weights.
+fn seeded(shape: NetShape, salt: u32) -> PolicyValueNet {
+    let mut k = salt;
+    PolicyValueNet::from_weights(shape, &Device::flex(), || {
+        k = k.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (k >> 16) as f32 / 65_536.0 - 0.5
+    })
+}
+
+fn file(shape: NetShape, net: PolicyValueNet) -> Vec<u8> {
+    let header = ModelHeader {
+        encoder_version: ENCODER_VERSION,
+        shape,
+        phases: Phases::ALL,
+    };
+    write_model(&header, net).unwrap()
+}
+
+/// Views along games in which the first announcing seat declares Null where
+/// `null` is set, else Grand.
+fn declared_views(null: bool) -> Vec<PlayerView> {
+    let mut out = Vec::new();
+    for seed in 0..6 {
+        let mut game = Game::new(seed, RULES);
+        while let Some(seat) = game.current_seat() {
+            let view = game.view(seat);
+            let legal = &view.legal_actions;
+            let action = match view.phase {
+                Phase::Reizen => legal
+                    .iter()
+                    .copied()
+                    .find(|a| matches!(a, Action::Bid(18)) || *a == Action::Hold)
+                    .unwrap_or(Action::Pass),
+                Phase::Ansage => *legal
+                    .iter()
+                    .find(|a| {
+                        matches!(a, Action::Announce(x) if x.game == if null {
+                            GameType::Null
+                        } else {
+                            GameType::Grand
+                        })
+                    })
+                    .unwrap(),
+                Phase::Spiel if legal.contains(&Action::Kontra) => Action::Kontra,
+                _ => *legal.last().unwrap(),
+            };
+            out.push(view);
+            game.apply(action).unwrap();
+        }
+    }
+    out
+}
+
+#[test]
+fn the_null_tower_gives_only_the_card_logits_of_null_games() {
+    let shape = NetShape::current(FIXTURE_HIDDEN);
+    let expert = load(&file(shape, seeded(shape, 9))).unwrap();
+    let main = load(&file(shape, seeded(shape, 1))).unwrap();
+    let mut net = seeded(shape, 1);
+    net.set_null_tower(&seeded(shape, 9));
+    let grafted = load(&file(shape.with_null(FIXTURE_HIDDEN), net)).unwrap();
+
+    let card = action_index(Action::Play(skat_core::Card::from_index(0).unwrap())).unwrap();
+    let cards = card..card + 32;
+    let (mut null_cards, mut others) = (0, 0);
+    for view in declared_views(true)
+        .into_iter()
+        .chain(declared_views(false))
+    {
+        let in_null =
+            view.phase == Phase::Spiel && view.contract.is_some_and(|c| c.game == GameType::Null);
+        let [g, m, e] = [&grafted, &main, &expert].map(|n| n.forward_all(n.features(&view)));
+        // Value and option heads never come from the tower.
+        assert_eq!(g.value, m.value);
+        assert_eq!(g.score, m.score);
+        assert_eq!(g.win, m.win);
+        for a in 0..ACTIONS {
+            let from = if in_null && cards.contains(&a) {
+                &e
+            } else {
+                &m
+            };
+            assert!(
+                (g.logits[a] - from.logits[a]).abs() < 1e-4,
+                "action {a}, phase {:?}",
+                view.phase
+            );
+        }
+        if in_null {
+            null_cards += 1;
+            assert!(
+                cards
+                    .clone()
+                    .any(|a| (e.logits[a] - m.logits[a]).abs() > 1e-2)
+            );
+        } else {
+            others += 1;
+        }
+    }
+    assert!(null_cards > 20 && others > 100, "{null_cards} {others}");
+}
+
+#[test]
+fn null_tower_files_are_version_3_and_others_stay_version_2() {
+    let shape = NetShape::current(FIXTURE_HIDDEN);
+    let plain = file(shape, seeded(shape, 1));
+    assert_eq!(plain[4..6], FORMAT_VERSION.to_le_bytes());
+    assert_eq!(plain[22..24], [0, 0]);
+
+    let mut net = seeded(shape, 1);
+    let wide = NetShape::current(FIXTURE_HIDDEN * 2);
+    net.set_null_tower(&seeded(wide, 9));
+    let shape = shape.with_null(FIXTURE_HIDDEN * 2);
+    let bytes = file(shape, net);
+    assert_eq!(bytes[4..6], NULL_FORMAT_VERSION.to_le_bytes());
+    assert_eq!(load(&bytes).unwrap().header().shape, shape);
+    // The same weights give the same bytes.
+    let mut again = seeded(NetShape::current(FIXTURE_HIDDEN), 1);
+    again.set_null_tower(&seeded(wide, 9));
+    assert_eq!(file(shape, again), bytes);
+
+    // A header that disagrees with the weights is refused.
+    for width in [0u16, 1, 5000] {
+        let mut bad = bytes.clone();
+        bad[22..24].copy_from_slice(&width.to_le_bytes());
+        assert!(load(&bad).is_err(), "width {width}");
+    }
+    let mut as_old = bytes.clone();
+    as_old[4..6].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+    as_old[22..24].copy_from_slice(&[0, 0]);
+    assert!(
+        load(&as_old).is_err(),
+        "a tower is never silently dropped on load"
+    );
 }
