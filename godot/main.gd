@@ -45,6 +45,7 @@ var replay_active := false
 var replay_index := 0
 var replay_total := 0
 var recording_save := false
+var entry_saving := false
 var training_active := false
 var mistakes_active := false  # the shown drill is the own-mistake drill (#743)
 var themes_active := false  # the shown drill is a card-play theme drill (#776)
@@ -271,6 +272,8 @@ func _ready() -> void:
 
 	%RecordingFiles/SaveRecording.pressed.connect(_recording_consent)
 	%RecordingFiles/OpenRecording.pressed.connect(_recording_open_dialog)
+	%Entry.setup(self)
+	%RecordingFiles/EnterGame.pressed.connect(%Entry.open)
 	$RecordingConsent.confirmed.connect(func(): _recording_save_dialog.call_deferred())
 	$RecordingFile.file_selected.connect(_recording_selected)
 	$Replay.close_requested.connect(_replay_close)
@@ -1967,17 +1970,39 @@ func _recording_consent() -> void:
 	$RecordingConsent.dialog_text = texts.tr_key("record-export-warning")
 	$RecordingConsent.popup_centered()
 
+# An entered club game (#795) is saved through the same file dialog.
+func entry_save_dialog() -> void:
+	entry_saving = true
+	$RecordingFile.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	$RecordingFile.popup_centered_ratio()
+
+# The teacher review of an entered game, started at once.
+func show_entered_review() -> void:
+	replay_active = true
+	replay_index = 0
+	_replay_show()
+	_replay_review()
+	$Replay.popup_centered.call_deferred()
+
 func _recording_save_dialog() -> void:
+	entry_saving = false
 	recording_save = true
 	$RecordingFile.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	$RecordingFile.popup_centered_ratio()
 
 func _recording_open_dialog() -> void:
+	entry_saving = false
 	recording_save = false
 	$RecordingFile.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	$RecordingFile.popup_centered_ratio()
 
 func _recording_selected(path: String) -> void:
+	if entry_saving:
+		var refused: String = %Entry.save_to(path)
+		if refused != "":
+			$RecordingError.dialog_text = refused if not refused.begins_with("{") else texts.tr_key("record-error-exists" if "AlreadyExists" in refused else "record-error-io")
+			$RecordingError.popup_centered.call_deferred()
+		return
 	var error: String = app.save_recording(path) if recording_save else app.open_recording(path)
 	if error != "":
 		var parsed = JSON.parse_string(error)
@@ -2037,7 +2062,7 @@ func _replay_show() -> void:
 		$Replay/Content/Scroll/Position.text += "\n" + texts.tr_key("label-own-skat") + " " + ", ".join(skat)
 	$Replay/Content/Navigation/Practice.text = texts.tr_key("record-practice-start")
 	$Replay/Content/Navigation/Close.text = texts.tr_key("record-close")
-	$Replay/Content/Navigation/Practice.disabled = JSON.parse_string(app.view())["practice"]
+	$Replay/Content/Navigation/Practice.disabled = JSON.parse_string(app.view())["practice"] or not replay["practicable"]
 	$Replay/Content/Navigation/Previous.text = texts.tr_key("record-previous")
 	$Replay/Content/Navigation/Next.text = texts.tr_key("record-next")
 	$Replay/Content/Navigation/Previous.disabled = replay_index == 0
@@ -2835,7 +2860,7 @@ func _apply_setting() -> void:
 func _process(_delta: float) -> void:
 	if replay_active and app.replay_poll():
 		_replay_coach_show()
-	if failed or replay_active or training_active:
+	if failed or replay_active or training_active or %Entry.visible:
 		return
 	var coach_events := app.poll_coach()
 	if coach_events != "":
@@ -3509,6 +3534,7 @@ func _show() -> void:
 	%PracticeControls/HistoryButton.text = texts.tr_key("learning-open")
 	%RecordingFiles/SaveRecording.text = texts.tr_key("record-save")
 	%RecordingFiles/OpenRecording.text = texts.tr_key("record-open")
+	%RecordingFiles/EnterGame.text = texts.tr_key("godot-entry-open")
 	%LearningButtons/Training.text = texts.tr_key("training-open")
 	%SettingsButton.text = texts.tr_key("menu-settings")
 	%SettingsTitle.text = texts.tr_key("menu-settings")

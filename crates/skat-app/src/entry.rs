@@ -266,6 +266,10 @@ pub struct EntryView {
     pub bid: u16,
     /// Declarer, once bidding is over.
     pub declarer: Option<Seat>,
+    /// Whether the declarer plays Hand, once decided.
+    pub hand_game: Option<bool>,
+    /// The announced game, once entered.
+    pub announcement: Option<Announcement>,
     /// The bids were synthesised from the bidding result.
     pub bid_result_only: bool,
     /// Steps entered (a synthesised bidding counts with its steps).
@@ -474,6 +478,15 @@ impl EntryGame {
             tricks: built.tricks.clone(),
             bid: game.bid(),
             declarer: game.declarer(),
+            hand_game: self.steps.iter().find_map(|s| match s.action {
+                EntryAction::Hand => Some(true),
+                EntryAction::TakeSkat(_) => Some(false),
+                _ => None,
+            }),
+            announcement: self.steps.iter().find_map(|s| match s.action {
+                EntryAction::Announce(a) => Some(a),
+                _ => None,
+            }),
             bid_result_only: self.synthesized > 0,
             steps: self.steps.len(),
             derived: self.derived_of(&built),
