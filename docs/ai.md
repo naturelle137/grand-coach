@@ -609,7 +609,7 @@ These are instrumentation fixtures, not production learned-opponent
 calibration or an independent strategic validation of Strong's labels.
 No training or arena campaign was run for this reporting increment.
 
-A one-epoch CPU CLI smoke on the two checked-in self-play fixture deals
+A one-epoch CPU CLI smoke on the two self-play fixture deals then checked in
 used two hidden layers of width 16 and all 101 training rows: Reizen 31,
 Hand/pickup 2, Drücken 2, Ansage 2, Kontra/Re 4 and plain card play 60.
 Reloaded `evaluate` also selected 101 rows. Validation/test had zero rows;

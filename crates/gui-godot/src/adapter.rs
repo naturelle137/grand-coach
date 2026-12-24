@@ -1449,6 +1449,7 @@ impl Adapter {
         let view = &position.state.seats[PlayerId::HUMAN.seat(recording.context.dealer).index()];
         Ok(
             serde_json::json!({"index": index, "total": recording.actions.len(), "view": view,
+            "practicable": recording.entered.is_none_or(|e| e.complete),
             "hand": view.hand.iter().collect::<Vec<_>>()})
             .to_string(),
         )

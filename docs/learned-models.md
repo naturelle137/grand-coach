@@ -144,7 +144,17 @@ cargo run --locked --release -p nn-train -- verify DATA
 ```
 
 `--teacher-kontra` labels with `strong-ak`, Strong whose analysis also decides
-Kontra (training only; the public level keeps the D-40 rules). `verify` and
+Kontra (training only; the public level keeps the D-40 rules).
+
+The teacher labels with the shared analysis. Since #807 it conditions a
+defender's Kontra decision (with `strong`, also that turn's card choice) on a
+declarer who bid and announced
+([declarer model](analysis.md#declarer-model-at-kontra-decisions-807)). Data
+whose manifest `engine_commit` predates 2170ed03 carry the old uniform-sampling
+values there, and the games continue differently: do not mix them with newer
+data for Kontra/Re labels, and generate new data for new comparisons. The
+fixture `tools/nn-train/fixtures/selfplay` is regenerated whenever the
+teacher's records change. `verify` and
 `validate-labels` report and leave out the incomplete shards of a run stopped
 by a cap.
 
