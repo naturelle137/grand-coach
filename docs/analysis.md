@@ -249,7 +249,8 @@ in card play (concealed declarer; not Ouvert):
 - after a pickup the Skat is what the policy puts away, where voids and played
   cards allow;
 - if the policy would hardly ever declare so (an overbid, a house style, the
-  Classic levels' own announcement), the most plausible rejected draws fill up;
+  Classic levels' own announcement), the most plausible of a sample's rejected
+  draws stands in (2,000 draws per sample at Kontra, 200 in card play);
 - at the Kontra decision every draw is conditioned; at later decisions every
   third stays uniform. Without that share the reading says *very probable*
   more often than it is right (80.6 % on 100 tuning deals), because real

@@ -120,11 +120,15 @@ pub struct Profile {
 
 impl Profile {
     /// This profile with Hand, pickup and announcement left to the rules of
-    /// thumb (no [`Profile::plan`]): the level as it was before #777. Training
-    /// and assessment tools use it so existing teacher data and baselines stay
-    /// reproducible.
+    /// thumb (no [`Profile::plan`]) and the declarer model at Kontra only:
+    /// the level as it was before #777 and #809. Training and assessment tools
+    /// use it so existing teacher data and baselines stay reproducible.
     pub const fn without_plan(self) -> Profile {
-        Profile { plan: None, ..self }
+        Profile {
+            plan: None,
+            declarer_model: HiddenModel::Kontra,
+            ..self
+        }
     }
 
     /// Plain rules of thumb (level Easy).

@@ -55,8 +55,9 @@ issue 771).
   card play in trick 1 measures 0.42/0.76/2.2 s with the same budget; the
   opponent runs on the worker with the cancel flag, like card play.
 - The training and assessment tools of `nn-train` use `Profile::without_plan`
-  (Hand, pickup and announcement by the rules of thumb), so teacher data,
-  resumable manifests and baselines stay as before.
+  (Hand, pickup and announcement by the rules of thumb, and the declarer model
+  of #809 at Kontra only), so teacher data, resumable manifests and baselines
+  stay as before.
 - Rookie and the Goldfish keep the rules of thumb. A plan that gives no
   estimate (cancelled, inconsistent view) falls back to the rules of thumb
   and is marked as a fallback.

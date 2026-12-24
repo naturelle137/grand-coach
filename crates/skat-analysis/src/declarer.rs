@@ -22,8 +22,8 @@ use skat_core::{Action, Card, CardSet, GameType, KontraLevel, Phase, PlayerView,
 use crate::policy;
 use crate::sampling::{HiddenCards, World};
 
-/// Uniform draws tried per wanted distribution before the rest is filled
-/// with the most plausible rejected ones.
+/// Uniform draws tried for one conditioned distribution before the most
+/// plausible rejected one stands in.
 const DRAWS_PER_SAMPLE: usize = 2000;
 /// The same in card play, where the draws are made at every trick (a
 /// declarer the policy never matches must not cost more than this).
@@ -34,6 +34,8 @@ const PLAY_DRAWS_PER_SAMPLE: usize = 200;
 pub const UNIFORM_EVERY: usize = 3;
 /// Stream of the acceptance draws.
 const STREAM: u64 = 0x6465_636c_6172_6572;
+/// Stream of the uniform share.
+const UNIFORM_STREAM: u64 = 0x756e_6966_6f72_6d73;
 
 /// Where a defender's hidden-card distributions are conditioned on the
 /// declarer. The default is the shipped model; the others exist so paired
@@ -184,59 +186,56 @@ fn put_away(view: &PlayerView, hidden: &HiddenCards, world: &mut World) {
 }
 
 /// `samples` distributions for a decision `model` conditions, deterministic
-/// for `seed`. At a Kontra decision all are conditioned on the declarer's
-/// play so far; at other card-play decisions every [`UNIFORM_EVERY`]th is a
-/// uniform draw. Conditioned distributions carry the discard; bidding by the
-/// defenders is weighted afterwards as usual. If the policy would hardly
+/// for `seed`; fewer samples are a prefix of more (two-stage screening relies
+/// on it). At a Kontra decision all are conditioned on the declarer's play so
+/// far; at other card-play decisions every [`UNIFORM_EVERY`]th is a uniform
+/// draw. Conditioned distributions carry the discard; bidding by the
+/// defenders is weighted afterwards as usual. Where the policy would hardly
 /// ever declare like this (another player's overbid, say), the most
-/// plausible rejected draws fill up.
+/// plausible of a sample's rejected draws stands in.
 pub(crate) fn sample(
     view: &PlayerView,
     hidden: &HiddenCards,
     samples: usize,
     seed: u64,
 ) -> Vec<World> {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let mut accept = ChaCha8Rng::seed_from_u64(seed ^ STREAM);
+    let mut uniform = ChaCha8Rng::seed_from_u64(seed ^ UNIFORM_STREAM);
     let (every, draws) = if offers_kontra(view) {
         (usize::MAX, DRAWS_PER_SAMPLE)
     } else {
         (UNIFORM_EVERY, PLAY_DRAWS_PER_SAMPLE)
     };
-    let wanted = samples - samples / every;
-    let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let mut accept = ChaCha8Rng::seed_from_u64(seed ^ STREAM);
-    let mut worlds = Vec::with_capacity(samples);
-    let mut spare: Vec<(f64, World)> = Vec::new();
-    for _ in 0..wanted.saturating_mul(draws) {
-        if worlds.len() == wanted {
-            break;
+    let mut conditioned = || {
+        let mut best: Option<(f64, World)> = None;
+        for _ in 0..draws {
+            let mut world = hidden.sample(&mut rng);
+            let likelihood = if faces_kontra(view) {
+                kontra_likelihood(view, &world)
+            } else {
+                likelihood(view, &world)
+            };
+            let u = f64::from(accept.next_u32()) / (f64::from(u32::MAX) + 1.0);
+            if u < likelihood {
+                put_away(view, hidden, &mut world);
+                return world;
+            }
+            if best.is_none_or(|(l, _)| l < likelihood) {
+                best = Some((likelihood, world));
+            }
         }
-        let mut world = hidden.sample(&mut rng);
-        let likelihood = if faces_kontra(view) {
-            kontra_likelihood(view, &world)
-        } else {
-            likelihood(view, &world)
-        };
-        let u = f64::from(accept.next_u32()) / (f64::from(u32::MAX) + 1.0);
-        if u < likelihood {
-            put_away(view, hidden, &mut world);
-            worlds.push(world);
-        } else if spare.len() < wanted {
-            spare.push((likelihood, world));
-        } else if let Some(worst) = spare.iter_mut().min_by(|a, b| a.0.total_cmp(&b.0))
-            && worst.0 < likelihood
-        {
-            *worst = (likelihood, world);
-        }
-    }
-    spare.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, mut world) in spare.into_iter().take(wanted - worlds.len()) {
+        let (_, mut world) = best.expect("at least one draw");
         put_away(view, hidden, &mut world);
-        worlds.push(world);
-    }
-    // The uniform share sits at every third place, so that any prefix the
-    // work budget finishes has the same mix.
-    for i in (0..samples).filter(|i| i % every == every - 1) {
-        worlds.insert(i.min(worlds.len()), hidden.sample(&mut rng));
-    }
-    worlds
+        world
+    };
+    (0..samples)
+        .map(|i| {
+            if i % every == every - 1 {
+                hidden.sample(&mut uniform)
+            } else {
+                conditioned()
+            }
+        })
+        .collect()
 }
