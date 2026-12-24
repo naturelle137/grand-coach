@@ -147,6 +147,10 @@ const KONTRA_RULE: usize = 290;
 const TRICKS: usize = 291;
 const AUGEN: usize = 292;
 
+/// Both features are 1 exactly for a decision in the card play of a Null
+/// or Null Ouvert game; the net's Null tower is selected by them.
+pub(crate) const NULL_PLAY_FLAGS: [usize; 2] = [PHASE + 4, GAME_TYPE + 5];
+
 /// The index of a decision phase in the phase block, `None` for a finished
 /// or thrown-in game.
 pub(crate) fn phase_index(phase: Phase) -> Option<usize> {

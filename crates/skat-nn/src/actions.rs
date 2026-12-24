@@ -31,6 +31,9 @@ const ANNOUNCE_START: usize = DISCARD_START + DISCARDS;
 const CARD_START: usize = ANNOUNCE_START + ANNOUNCEMENTS;
 const KONTRA_START: usize = CARD_START + CARDS;
 
+/// Indices of the card plays in the policy head.
+pub(crate) const CARD_ACTIONS: std::ops::Range<usize> = CARD_START..CARD_START + CARDS;
+
 /// Number of actions in the policy head.
 pub const ACTIONS: usize = KONTRA_START + KONTRA;
 

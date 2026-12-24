@@ -534,34 +534,46 @@ seat-game at the end), as expected this early. No strength claim.
 The smoke run only shows that the loop runs, logs and resumes; it makes no
 strength claim. Long runs and the strength ladder follow in #716 and #717.
 
-**Null diagnosis.** `nn-train null-diagnose MODEL --deals 200 --seed 753
---max-risks 1` samples low hands with at most one unsafe suit. It forces the
-learner to win bidding, lets it choose Hand and discard, and compares its
-sampled declaration with a forced Null against Strong defenders. It also
-plays that forced Null with Strong as declarer. The report includes the
-number of suitable deals actually found; this is a targeted diagnostic, not
-an estimate of contract frequency in ordinary play.
+**Null diagnosis (#753).** `nn-train null-diagnose MODEL --deals 200 --seed
+753 --max-risks 1` samples low hands with at most one unsafe suit. It forces the
+learner to win the bidding, lets it choose Hand and discard, and compares its
+sampled declaration with a forced Null against Strong defenders. It also plays
+that forced Null with Strong as declarer. It is a targeted diagnostic, not an
+estimate of how often Null occurs.
 
-For a copied `whole-run-02` iteration 269 model, all 200 deals reached the
-declaration: the learner chose Null once (no Ouvert), with mean Null policy
-mass 0.0041 versus 0.4087 for the sampled choice. Forced Null won 56/200;
-Strong won 101/200 from the same prepared hands. These measurements expose
-both declaration collapse and weak Null play, but do not establish a single
-cause or a fix.
+Root cause of the Null collapse in `whole-run-02` (Null 0–1 % of declarations):
 
-**Where Null is lost (#753).** In the run-02 model (curriculum recipe, copied
-at iteration 1,055) 300 Null-risk deals (`Sparse::NullRisk`, see below) with
-the opponents passing gave: the learner bid in 72 % of them, but at the
-declaration the rules of thumb choose Null in only 8 % (the pick-up and
-discard change the hand), so the learner met few declarations a Null reward
-could train. Two separate causes remain: (1) the declaration head put 0.4 %
-on Null, and with free bidding Null deals are rare in the pool, so PPO never
-saw Null; (2) Null card play is weak: from the same prepared hands the
-learner wins a forced Null 22–28 % of the time (sampled or greedy), Classic
-Strong about 50 %. The two do not move together: a model that declares Null
-44 % of the time on suitable hands still wins about a quarter of them.
+1. Null hands are rare, and the pick-up and discard often spoil them, so the
+   learner hardly ever met a declaration that a Null reward could train.
+2. The shared network played Null cards badly (forced Null won 48/200 = 24 %
+   in the final run-02 model, which declares Null in 17/200 of the
+   suitable deals with mean Null policy mass 0.083; Strong wins about 55 %), so declaring Null lost
+   points.
+3. After run 02 learned that its Nulls lose, it passed Null hands, and the
+   rules anchor on bidding had decayed to zero: it no longer reached the
+   declaration (49 thrown-in games per iteration with free bidding, against 12).
+4. Card play for Null cannot be trained into the shared weights without
+   damaging the rest: supervised Null starts, mixed and self-labelled starts
+   and Null-row protection either stayed at 25–40 % forced Null or lost up to
+   40 gauntlet points outside Null.
 
-**Null flags (#753), all off by default** (old recipes stay valid):
+**Separate Null network.** A model file may carry a second card-play network
+(`null_width` in the header, file format 3) that alone gives the card logits of
+Null and Null Ouvert games. Bidding, discard, declaration, Kontra/Re, value and
+option heads and every other card decision use the shared layers, so the two
+never disturb each other. Files without it stay format 2; older builds refuse a
+format 3 file and fall back to Classic. The 10 MB limit (D-63) applies to the
+whole file (4×384 plus a 4×384 Null network: 9.3 MB). `nn-train graft-null
+MODEL NULL_MODEL OUT` copies a network of the same layer count into MODEL. The
+current expert is a fine-tuning of run-02 weights on Null card rows only:
+
+```sh
+nn-train generate ../grand-coach-data/training-data/T-10-null-4k --table null-teacher --deals 4000 --seed 7531
+nn-train train NULL_OUT ../grand-coach-data/training-data/T-10-null-4k --start RUN02_2375.gcnn \
+  --hidden 384 --layers 4 --lr 2e-4 --epochs 60 --batch 512
+```
+
+**Null flags of `whole`, all off by default** (old recipes stay valid):
 
 - `--null-deal-share X`: a share X of the games is dealt so that a learner
   seat holds a hand the rules of thumb play Null with (`Sparse::NullRisk`: at
@@ -569,203 +581,69 @@ Strong about 50 %. The two do not move together: a model that declares Null
   `--sparse-share`.
 - `--null-free-bid`: in those deals the opponents pass at the bidding, so the
   learner reaches the declaration.
-- `--null-anchor W`: cross-entropy weight, not decaying with the anchor, towards the plain
-  Null declaration on declaration rows where the declarer's ten cards have at
-  most one risky suit (the rules of thumb's own Null threshold).
+- `--null-anchor W`: cross-entropy weight, not decaying with the anchor, towards
+  the plain Null declaration where the declarer's ten cards have at most one
+  risky suit.
+- `--null-bid-anchor W`: the same towards holding or bidding at most 23 (the
+  Null value) with such a hand; without it a model that stopped bidding Null
+  hands never declares Null again.
 - `--null-card-anchor W`: the same towards Classic Strong's card (from the
   learner's own view) on every card row of a Null game.
 - `--null-plan`: in the Null deals the declaration is fixed to Null where the
-  Null anchor applies. Planned rows are logged (`null_planned`), keep their
-  anchor and get no PPO advantage.
-- `--null-card-protect`: Null-game card rows get no PPO surrogate, entropy
-  bonus or KL pull towards the reference, only the Null card anchor and the
-  supervised epochs below.
-- `--null-filter`: the learner's Null and Null Ouvert announcements are not
-  legal on a hand with more than one risky suit (the declaration is
-  restricted before sampling, so PPO sees a consistent masked policy).
+  Null anchor applies (logged as `null_planned`, no PPO advantage).
+- `--null-card-protect`: Null card rows get no PPO surrogate, entropy bonus or
+  KL pull, only the Null card anchor and the supervised epochs.
+- `--null-filter`: the learner's Null announcements are illegal on a hand with
+  more than one risky suit (masked before sampling).
 - `--null-card-epochs N`, `--null-warm-games G`, `--null-card-lr-scale X`:
-  N extra supervised epochs per iteration over the Null card rows alone, fed
-  by G extra warm-up games (Null deals, free bid, planned Null) that are
-  neither logged nor in the PPO update.
+  N extra supervised epochs per iteration over the Null card rows, fed by G
+  extra warm-up games that are neither logged nor in the PPO update. With a
+  Null network these epochs change only its weights.
 
-`whole.json` logs `contracts.null_won` (Null games, Ouvert included, won),
-`null_safe` / `null_safe_won` (the Null games whose declarer's hand has at
-most one risky suit, and those won),
-`null_teacher_rows` and `null_planned`. `null-diagnose` also reports the
-forced Null played greedily.
+`whole.json` logs `contracts.null_won`, `null_safe` / `null_safe_won` (Null
+games whose declarer's hand has at most one risky suit), `null_teacher_rows`
+and `null_planned`. `nn-train gauntlet MODEL --games 360 --seed 7272
+--cpus 8 [--null-filter]` plays a finished model against Strong on as many deals
+as asked (540 seat-games, standard error about 4 points; the 12-deal gauntlets
+of a run are too small to compare models).
 
-**Pilots.** Copies of the live run-02 checkpoint (iteration 1,055; weights,
-optimizer, snapshots, hash-verified; only the recipe changed in the copy),
-run-02's flags plus the ones below, 20 iterations, `--cpus 4` at idle
-priority. Last 10 iterations; the run-02 reference is its 50 iterations
-before the copy (Null 0.7–0.8 % of declarations, pass rate 38–41 %, Strong
-gauntlet mean 28–31 points, 4–5 gauntlets of 12 deals each, so about ±5
-noise).
+**Pilot (#753).** A copy of the run-02 checkpoint (iteration 11,709: weights,
+optimizer and the eight pool snapshots), the current Null expert grafted into
+weights and start model, run-02's recipe plus the flags below, 20 iterations,
+`--cpus 4` under the idle scheduler on a loaded machine:
 
-| Pilot flags (besides `--null-deal-share 0.25 --null-free-bid`) | Null + Ouvert share | Null won | Pass rate | Strong gauntlet |
-| --- | --- | --- | --- | --- |
-| `--null-anchor 0.3 --null-card-anchor 3` | 8.6 % (120/1392) | 22.5 % | 37.5 % (ref. 38.4) | 32.6 (ref. 27.9) |
-| `--null-anchor 0.06 --null-card-anchor 3` | 4.2 % (58/1385) | 25.9 % | 37.3 % (ref. 40.5) | 30.9 (ref. 31.1) |
-| `--null-anchor 0.03 --null-card-anchor 3` | 2.5 % (34/1369) | 44.1 % (15/34) | 38.4 % (ref. 39.8) | 32.1 (ref. 28.2) |
-| `--null-anchor 0.3 --null-card-anchor 1 --null-plan --null-card-epochs 20 --null-warm-games 200`, share 0.1 | 9.6 % (117/1225; 81 planned) | 28.2 % | 42.1 % (ref. 37.9) | 22.3 (ref. 30.6) |
+```sh
+nn-train whole PILOT --start START_GRAFTED --games 240 --batch 512 --passes 2 \
+  --lr 1e-4 --entropy-weight 0.01 --preplay-entropy-weight 0.02 \
+  --anchor-weight 0.5 --anchor-decay 5000 --reference-weight 0.05 \
+  --snapshot-every 25 --pool-snapshots 8 --pool easy=2,medium=1,ref=2,snap=5 \
+  --seed 7272 --sparse-share 0.3 --contract-norm \
+  --declaration-entropy-floor 0.3 --declaration-floor-weight 1.0 \
+  --null-deal-share 0.25 --null-free-bid --null-bid-anchor 0.3 \
+  --null-anchor 0.08 --null-card-anchor 3 --null-filter --null-card-protect \
+  --null-card-epochs 3 --null-warm-games 100 --null-card-lr-scale 0.5 \
+  --gauntlet-every 5 --gauntlet-games 12 --iterations 11729 --minutes 600 --cpus 4
+```
 
-Result: the declaration collapse is fixed (Null 0.7 % to 4–9 % of the
-learner's declarations, all sampled by the learner except where `--null-plan`
-is named) without a loss in pass rate or in the Strong gauntlet at this noise
-level. The **Null win rate stays below 50 %** (22–28 % at 4 % share or more;
-the 44 % row is 15 games and its share misses 3 %): the Null card play does
-not learn from 20 iterations, with the Strong card anchor, with supervised
-epochs on 200 warm-up games per iteration, or with a 5-fold learning rate
-for them. Planned declarations and warm-up games give more Null games, not
-better ones. The remaining work is Null card play itself, for example a
-Strong-labelled Null position set trained with `nn-train train` before the
-whole-game run; the next long run must not start from these flags alone.
-`null-diagnose` on the 200 suitable deals (seed 753, at most one risky suit):
-the live run-02 model (iteration about 1,055, copied) already declares Null in
-23.5 % of them (forced Null won 22.0 %, greedy 24 %), the `--null-anchor 0.06`
-pilot model in 34.5 % (forced Null won 25.0 %, greedy 21.5 %; Strong 55.5 %).
-The 0.4 % of iteration 269 had partly healed on its own in the long run, but
-Null stayed at 0.7 % of ordinary declarations because those hands are rare and
-the Null card play loses.
-Averages of Seeger-Fabian points fell by about 5 per seat-game in the pilots
-(Null losses cost points); the gauntlet does not show it.
+| | Run 02, last 50 iterations | Pilot, last 10 iterations |
+| --- | --- | --- |
+| Null + Ouvert share of declarations | 0.06 % (3/5,052) | 4.08 % (54/1,322; no Null Ouvert) |
+| Null won | 0/3 | 50.0 % (27/54) |
+| Pass rate | 60.4 % | 52.2 % |
+| Strong gauntlet points (12 deals each) | 22.3 (five) | 27.9 (four) |
 
-**Supervised Null card play (#753).** `nn-train generate --table null-teacher`
-deals searched Null-suitable hands (at most one risky suit), forces the
-opponents to pass and the seat to declare a plain Null; every card row is
-Classic Strong's. `nn-train train --start MODEL` fine-tunes from a model file
-(the recipe holds its hash). With 4,000 such deals and 8 epochs the forced
-Null won 45/200 in `null-diagnose`; 80 epochs 68/200 (Strong 109/200).
-Fresh-optimizer 20-iteration whole-game pilots from these models reached Null
-wins of 21–30 % at 4–5 % share (80 epochs: 11/59), pass rate 33–35 %. Two
-variants did not help and were removed: a Null-specific discard anchor and a
-declarer weight on the policy loss. **Acceptance (Null won at least 50 % with
-Null + Ouvert at least 3 %) is not met**; the pilots were not resumed from a
-checkpoint copy, so they are not acceptance runs. No long run until Null card
-play wins more than a quarter of the Null games it declares.
+With `--null-bid-anchor 0.1` the share was 1.7 % (won 8/19), without it 0.4 %.
+On 360 deals (`gauntlet --games 360 --seed 7272 --null-filter`) the pilot
+model scores +17.2 points per seat-game against Strong (final run-02 model:
++16.3), declaring one Null in 118 games there. `null-diagnose` on the pilot
+model: Null declared in 115/200 suitable deals (2 Ouvert; mean Null policy
+mass 0.57), forced Null won 75/200 (37.5 %). Against Strong defenders it
+therefore declares Null more often than its card play justifies; the in-run
+win rate is against the weaker pool.
 
-Larger step and more data (same recipe, `--start` run-02 iteration 2,375,
-`--hidden 384 --layers 4`): `--lr 2e-4` instead of 3e-5 lifts validation
-agreement with Strong from 69 % to 79 % (4,000 deals, 60 epochs; it plateaus
-and then overfits from about epoch 40). `null-diagnose` (200 deals, seed 753):
-forced Null won 77/200 (38.5 %; Strong 106/200), declaration share 8.5 %.
-Training on 6,700 deals (a second table, seed 7532, cut at the generator's
-30-minute cap) gave 81 % agreement but the same 72/200 (36 %): the limit is
-what the network can infer from its own view, not the amount of data. The
-20-iteration whole-game pilot from the 4,000-deal model (`--null-deal-share
-0.25 --null-free-bid --null-anchor 0.06 --null-card-anchor 3`, run-02 recipe
-otherwise, `--cpus 4`, idle priority) reached in its last 10 iterations
-Null + Ouvert 3.8 % of declarations (53/1,402), **Null won 24.5 % (13/53)**,
-pass rate 35.1 % (run-02 reference 38–41 %), gauntlet means -0.7 and 28.1 (two
-gauntlets of 12 deals). So the whole-game phase loses most of the supervised
-gain (38 % forced, 24 % in the pilot) and the 50 % goal is still not met;
-the declaration share is.
-
-Protecting the Null rows (`--null-card-protect --null-card-epochs 3
---null-warm-games 100 --null-card-lr-scale 0.5`, same pilot recipe and start
-model): the supervised gain now survives the whole-game phase (`null-diagnose`
-after the 20 iterations: forced Null won 80/200 = 40 %, Strong 118/200;
-declared Null in 31 % of the suitable deals), but the games of the run still
-lose: last 10 iterations Null + Ouvert 4.9 % of declarations (68/1,394),
-**Null won 19 % (13/68)**, pass rate 36-37 %. So PPO erosion is not the
-cause of the 24 % in the pilot; the learner's Null declarations in ordinary
-deals (hands outside the Null-risk filter, pool opponents) lose where the
-forced Null on suitable hands wins 40 %.
-
-Declaring Null only inside the filter (`--null-filter`, #753): same pilot
-recipe and start model (`pilot-753-h1`, fresh optimizer, `--cpus 4`, idle
-priority), 20 iterations, last 10 iterations:
-
-| `--null-anchor` | Null + Ouvert share | Null won | Pass rate | Strong gauntlet (4 gauntlets of 12 deals) |
-| --- | --- | --- | --- | --- |
-| 0.06 | 2.6 % (36/1,401) | 61 % (22/36) | 35.8 % | 15.9 (-5.6, 6.4, 30.1, 32.6) |
-| 0.08 | 3.9 % (54/1,397; 4 Ouvert) | 53.7 % (29/54) | 36.9 % | 13.2 (-5.6, 18.1, 30.1, 9.2) |
-| 0.1 | 3.5 % (48/1,385; 2 Ouvert) | 50.0 % (24/48) | 36.3 % | -0.6 (-5.6, -16.0, 26.8, -2.6) |
-
-Run 02's last 50 iterations: pass rate 38-41 %, gauntlet mean 22.3 (five
-gauntlets). The root cause of the lost Null games is therefore the learner's
-Null declarations on hands outside the filter: with all Null games inside it
-(`null_safe` equals `null`) the Null win rate is 50-61 % where it was 19 %.
-Null share and win rate meet the goal at `--null-anchor 0.08` and 0.1; pass
-rate is 1-2 points and the gauntlet nominally below run 02 (12-deal
-gauntlets: standard error about 15 points, so the gauntlet cannot separate
-the three pilots). Command (`--null-anchor 0.08`): the pilot recipe of the
-previous paragraph plus `--null-filter`.
-
-**Larger gauntlet (#753).** `nn-train gauntlet MODEL --games 360 --seed 7272
---cpus 8 [--null-filter]` plays a finished model against Strong on as many
-deals as asked (the first deals are the same whatever `--games`); with
-`--null-filter` a run's gauntlets are filtered too. The `--null-anchor 0.08`
-pilot was rerun (`pilot-753-q1`, seed 7272, reproduces 54/1,397 Null + Ouvert
-and 29 Null wins) and every model played 360 deals (540 seat-games, standard
-error about 4 points):
-
-| Model | Null + Ouvert (last 10 it.) | Null won | Gauntlet points |
-| --- | --- | --- | --- |
-| run 02, iteration 2,375 (base of the supervised start) | - | - | +12.5 |
-| run 02, final (iteration 11,709) | - | - | +16.3 |
-| supervised Null start (`--lr 2e-4`, 4,000 deals) | - | - | -26.2 |
-| q1: that start + 20 iterations, `--null-anchor 0.08 --null-filter` | 3.9 % | 53.7 % (29/54) | -3.5 (filtered -0.4) |
-| q2: run-02 iteration 2,375 + 20 iterations, same flags | 2.8 % (41/1,474) | 46 % (19/41) | +9.2 |
-| q3: as q2, `--null-anchor 0.15` | 2.7 % (39/1,466) | 41 % (16/39) | +6.5 |
-
-Pass rate in the last 10 iterations 36-37 % in all three (run 02: 38-41 %).
-The 12-deal gauntlets in the earlier table were too small: the supervised start
-costs about 40 points against Strong (its card play is worse outside Null),
-and 20 iterations win back only part of it (q1 stays 16 points below its base
-without declaring any Null in the gauntlet, so Null losses are not the cause).
-Starting from the plain run-02 model keeps the gauntlet but not the Null share
-and win rate. **No pilot meets share, win rate and gauntlet together.**
-
-**Mixed supervised start (#753).** `nn-train train` takes several data
-directories, so the start can mix Null rows with ordinary Strong rows without
-new code: `nn-train train OUT T-11-null-16k T-9-14k --start RUN02_2375.gcnn
---hidden 384 --layers 4 --lr LR --epochs 12 --batch 512 --seed 7533` (6,700
-Null deals plus 14,368 ordinary `strong-ak` deals, 397,507 training rows, card
-rows only). Every model below played 360 deals with `--null-filter` (seed 7272,
-Strong gauntlet base: run 02 iteration 2,375 +12.5) and `null-diagnose` on 200
-suitable deals (seed 753):
-
-| Start `--lr` | Validation agreement | Forced Null won | Strong gauntlet |
-| --- | --- | --- | --- |
-| 2e-4 (22 epochs, plateau stop) | 82.5 % | 73/200 | -35.9 (unfiltered -37.2) |
-| 5e-5 (12 epochs) | 82.2 % | 50/200 | -21.0 |
-| 1.5e-5 (12 epochs) | 81.1 % | 51/200 | -7.5 |
-
-The ordinary rows do not protect ordinary play: the start imitates Strong, and
-the RL model it starts from already beats Strong by 12.5 points, so every step
-towards Strong's card play costs gauntlet points in proportion to its size
-while the forced Null win rate stays at 25-37 %. The 20-iteration pilot from
-the 1.5e-5 start (`pilot-753-m3`: run-02 pilot recipe of q2, `--null-anchor
-0.08 --null-filter`, `--cpus 4`, idle priority; last 10 iterations) gave Null +
-Ouvert 4.0 % of declarations (57/1,418; 4 Ouvert), **Null won 34 % (18/53)**,
-pass rate 30-40 %, gauntlet +6.5 on 360 deals (q2: +9.2). Share and gauntlet
-are near run 02, the Null win rate misses 50 %. Supervised imitation of Strong
-cannot lift Null card play without costing ordinary play; the next long run
-still must not start from these flags alone. Remaining options: Null rows
-labelled by the start model itself for the ordinary part (self-distillation),
-or a separate Null network head.
-
-**Self-distillation (#753).** `nn-train train ... --self-label DIR --start
-MODEL` replaces the policy target of the rows loaded from `DIR` by the start
-model's own softmax over the legal actions (value and option targets stay),
-so the ordinary rows pin the start model's play while the Null rows imitate
-Strong. Same data and recipe as the mixed start (`T-11-null-16k` plus
-`T-9-14k` self-labelled, `--hidden 384 --layers 4 --epochs 12 --batch 512
---seed 7533`, 397,507 rows); `null-diagnose` on 200 suitable deals (seed 753):
-
-| Start `--lr` | Forced Null won | Strong as declarer | Declared Null (free) |
-| --- | --- | --- | --- |
-| 2e-4 | 66/200 (33 %) | 106/200 | 49/200 |
-| 5e-5 | 53/200 (26.5 %) | 111/200 | 88/200 |
-
-The `--lr 2e-4` start played the 360-deal filtered Strong gauntlet at -14.3
-points (base +12.5; it declared no Null there). This is inside the 25-37 % of the plain mixed starts, so self-labelling the
-ordinary rows does not lift Null card play: the limit is not forgetting of
-ordinary play but what the shared network represents for Null from its own
-view. No pilot was run from these starts. The remaining option is a separate
-Null network head (new model format and runtime, D-07/D-11 review) before any
-long run.
+The 50 % win rate is met with no margin, and 54 games leave a
+standard error of about 7 points: a longer run has to confirm it. Ouvert is
+not yet shown.
 
 ## Target measurement record
 
