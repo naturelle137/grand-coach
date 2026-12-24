@@ -22,6 +22,7 @@ fn obs(concept: Concept, kind: MomentKind) -> StrategicObservation {
 
 fn review(recording: u64, exhaustive: bool, n: usize) -> StrategicReview {
     StrategicReview {
+        entered: false,
         recording,
         exhaustive,
         moments: (0..n)

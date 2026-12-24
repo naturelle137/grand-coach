@@ -5025,3 +5025,163 @@ fn series_standing_reaches_the_frontend_as_words_in_a_fixed_series_only() {
     let adapter = Adapter::new(&json(&free)).unwrap();
     assert_eq!(adapter.series_standing_json(), "null");
 }
+
+// --- Club game entry (#794) ---
+
+mod club_entry {
+    use gui_godot::adapter::{Adapter, AdapterError};
+    use skat_app::{
+        Announcement, Card, EntryAction, EntryError, EntryStep, EntryView, GameRecording, GameType,
+        Phase, Rank, Seat, Suit,
+    };
+
+    fn adapter() -> Adapter {
+        Adapter::new(&super::json(&super::config(1))).unwrap()
+    }
+
+    fn hand() -> Vec<Card> {
+        [
+            (Suit::Kreuz, Rank::Ass),
+            (Suit::Kreuz, Rank::Zehn),
+            (Suit::Pik, Rank::Ass),
+            (Suit::Pik, Rank::Zehn),
+            (Suit::Herz, Rank::Ass),
+            (Suit::Herz, Rank::Zehn),
+            (Suit::Karo, Rank::Ass),
+            (Suit::Karo, Rank::Zehn),
+            (Suit::Karo, Rank::Koenig),
+            (Suit::Karo, Rank::Dame),
+        ]
+        .iter()
+        .map(|&(s, r)| Card::new(s, r))
+        .collect()
+    }
+
+    fn step(seat: Seat, action: EntryAction) -> String {
+        serde_json::to_string(&EntryStep { seat, action }).unwrap()
+    }
+
+    fn view(json: &str) -> EntryView {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn start(adapter: &mut Adapter) -> EntryView {
+        let hand = serde_json::to_string(&hand()).unwrap();
+        view(&adapter.entry_start("\"Vorhand\"", &hand, false).unwrap())
+    }
+
+    #[test]
+    fn entry_steps_run_through_the_adapter_with_legality_errors() {
+        let mut a = adapter();
+        assert_eq!(a.entry_view_json(), Err(AdapterError::NoEntry));
+        let v = start(&mut a);
+        assert_eq!(
+            (v.phase, v.expected),
+            (Phase::Reizen, Some(Seat::Mittelhand))
+        );
+        // Wrong seat order, with a message in both languages.
+        let Err(AdapterError::Entry(error)) =
+            a.entry_step(&step(Seat::Hinterhand, EntryAction::Pass))
+        else {
+            panic!("wrong seat accepted");
+        };
+        assert_eq!(
+            error,
+            EntryError::WrongSeat {
+                expected: Seat::Mittelhand,
+                found: Seat::Hinterhand
+            }
+        );
+        assert!(
+            a.entry_step(&step(Seat::Hinterhand, EntryAction::Pass))
+                .unwrap_err()
+                .to_json()
+                .contains("WrongSeat")
+        );
+        // An impossible bid.
+        assert!(matches!(
+            a.entry_step(&step(Seat::Mittelhand, EntryAction::Bid(19))),
+            Err(AdapterError::Entry(EntryError::Rule(_)))
+        ));
+        for s in [
+            step(Seat::Mittelhand, EntryAction::Pass),
+            step(Seat::Hinterhand, EntryAction::Pass),
+            step(Seat::Vorhand, EntryAction::Bid(18)),
+            step(Seat::Vorhand, EntryAction::Hand),
+            step(
+                Seat::Vorhand,
+                EntryAction::Announce(Announcement::plain(GameType::Grand)),
+            ),
+        ] {
+            a.entry_step(&s).unwrap();
+        }
+        let v = view(&a.entry_view_json().unwrap());
+        assert_eq!((v.phase, v.expected), (Phase::Spiel, Some(Seat::Vorhand)));
+        assert_eq!(v.playable.len(), 10);
+        let ace = Card::new(Suit::Kreuz, Rank::Ass);
+        a.entry_step(&step(Seat::Vorhand, EntryAction::Play(ace)))
+            .unwrap();
+        // A card used twice, and a card of the own hand at another seat.
+        assert_eq!(
+            entry_error(a.entry_step(&step(Seat::Mittelhand, EntryAction::Play(ace)))),
+            EntryError::CardUsedTwice { card: ace }
+        );
+        let ten = Card::new(Suit::Pik, Rank::Zehn);
+        assert_eq!(
+            entry_error(a.entry_step(&step(Seat::Mittelhand, EntryAction::Play(ten)))),
+            EntryError::CardInOwnHand { card: ten }
+        );
+        let v = view(&a.entry_undo().unwrap());
+        assert_eq!(v.tricks.len(), 0);
+        a.entry_discard();
+        assert_eq!(a.entry_view_json(), Err(AdapterError::NoEntry));
+    }
+
+    fn entry_error(result: Result<String, AdapterError>) -> EntryError {
+        match result {
+            Err(AdapterError::Entry(e)) => e,
+            other => panic!("expected an entry error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn entry_result_only_bidding_saves_marked_and_opens_for_review() {
+        let mut a = adapter();
+        start(&mut a);
+        let v = view(&a.entry_bid_result("\"Vorhand\"", 18).unwrap());
+        assert!(v.bid_result_only);
+        assert_eq!((v.declarer, v.bid), (Some(Seat::Vorhand), 18));
+        for s in [
+            step(Seat::Vorhand, EntryAction::Hand),
+            step(
+                Seat::Vorhand,
+                EntryAction::Announce(Announcement::plain(GameType::Grand)),
+            ),
+            step(
+                Seat::Vorhand,
+                EntryAction::Play(Card::new(Suit::Kreuz, Rank::Ass)),
+            ),
+        ] {
+            a.entry_step(&s).unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("gc-entry-adapter-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("club.json");
+        let _ = std::fs::remove_file(&path);
+        a.entry_save(&path).unwrap();
+        assert!(matches!(
+            a.entry_save(&path),
+            Err(AdapterError::Recording(_))
+        ));
+        let saved = GameRecording::open_local(&path).unwrap();
+        assert!(saved.entered.is_some_and(|e| !e.bid_sequence));
+        // Opens in the recording window, from file and from the entry.
+        a.open_recording(&path).unwrap();
+        a.entry_open_review().unwrap();
+        a.replay_stop();
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Without an entry nothing can be saved or reviewed.
+        a.entry_discard();
+        assert_eq!(a.entry_open_review(), Err(AdapterError::NoEntry));
+    }
+}
