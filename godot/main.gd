@@ -3078,7 +3078,7 @@ func _contract_parts(game: Variant, hand: bool, levels: Dictionary) -> Array[Str
 
 # Score sheet as rows of cells: the values come from skat-app's view; only
 # formatting happens here.
-func _sheet_rows(view: Dictionary, standing: Variant = null) -> Array:
+func _sheet_rows(view: Dictionary) -> Array:
 	var rows := []
 	var head := [texts.tr_key("sheet-number"), texts.tr_key("sheet-game")]
 	for i in range(3):
@@ -3096,24 +3096,24 @@ func _sheet_rows(view: Dictionary, standing: Variant = null) -> Array:
 		for total in record["totals"]:
 			row.append(str(int(total)))
 		rows.append(row)
-	var foot := [texts.tr_key("sheet-total"), ""]
+	# Under the game column: the long word would widen the number column.
+	var foot := ["", texts.tr_key("sheet-total")]
 	for player in view["players"]:
 		foot.append(str(int(player["total"])))
 	rows.append(foot)
-	# Gap of each player to first place while games are left (#796).
-	if standing is Dictionary and int(standing["games_left"]) > 0:
-		var gaps := [texts.tr_key("sheet-gap"), ""]
-		for gap in standing["gaps"]:
-			gaps.append(str(int(gap)))
-		rows.append(gaps)
 	return rows
 
-# Games left and, with the coach on, the learner's chance of finishing first in
-# words (#796); empty in a free series, in practice and once the series is over.
+# Games left, every player's gap to first place and, with the coach on, the
+# learner's chance of finishing first in words (#796); empty in a free series, in practice and once the series is over.
 func _series_standing_text(standing: Variant) -> String:
 	if not standing is Dictionary or int(standing["games_left"]) == 0:
 		return ""
 	var lines: Array[String] = [texts.tr_key("series-standing-games", {"games": int(standing["games_left"])})]
+	# Running text, not a sheet column: it wraps in the narrowest side column.
+	var gaps: Array[String] = []
+	for i in range(standing["gaps"].size()):
+		gaps.append("%s %d" % [_player(i), int(standing["gaps"][i])])
+	lines.append(texts.tr_key("series-standing-gaps", {"gaps": " · ".join(gaps)}))
 	if standing["chance"] != null:
 		lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(standing["chance"]).to_lower()}))
 	return "\n".join(lines)
@@ -3327,7 +3327,7 @@ func _show_sheet(view: Dictionary) -> void:
 	var grid: GridContainer = %Sheet
 	%SheetSection.title = texts.tr_key("sheet-title")
 	var standing: Variant = JSON.parse_string(app.series_standing())
-	var rows: Array = [] if view["practice"] else _sheet_rows(view, standing)
+	var rows: Array = [] if view["practice"] else _sheet_rows(view)
 	# Rebuilt only when a cell changed: every refresh of the table comes here.
 	var key := JSON.stringify(rows)
 	if not grid.has_meta("rows") or grid.get_meta("rows") != key:
@@ -3417,8 +3417,13 @@ func _series_decisions_show(box: VBoxContainer, decisions: Array) -> void:
 		var d: Dictionary = item["decision"]
 		var game := int(item["game"])
 		var lines: Array[String] = []
-		lines.append(texts.tr_key("series-decision-" + str(d["reason"]).to_lower(),
-			{"game": game, "kind": texts.tr_key("series-decision-kind-" + str(d["kind"]).to_lower())}))
+		# A bid or hold past the series limit (a pass has no own chance) is too
+		# high whichever of the two games wins more often.
+		if d["kind"] == "Bid" and d["own"] != null:
+			lines.append(texts.tr_key("series-decision-overbid", {"game": game}))
+		else:
+			lines.append(texts.tr_key("series-decision-" + str(d["reason"]).to_lower(),
+				{"game": game, "kind": texts.tr_key("series-decision-kind-" + str(d["kind"]).to_lower())}))
 		var gap = d["gap"]
 		var left := int(d["games_left"])
 		if gap is Dictionary and gap.has("Behind"):
@@ -4975,6 +4980,16 @@ func _card_reason(reason: Variant, better: String = "") -> String:
 		elif reason.has("LeadInto"):
 			detail = texts.tr_key("coach-card-lead-into", {"card": _card(int(reason["LeadInto"]["card"])),
 				"ass": _card(int(reason["LeadInto"]["ass"])), "ten": _card(int(reason["LeadInto"]["ten"]))})
+		elif reason.has("TakeTrick") or reason.has("PartnerTrick") or reason.has("SpareAugen") \
+				or reason.has("KeepCard") or reason.has("BetterTrick") or reason.has("LaterTrick") \
+				or reason.has("NullAvoidTrick") or reason.has("NullForceTrick"):
+			var general := {"TakeTrick": "coach-card-take-trick", "PartnerTrick": "coach-card-partner-trick",
+				"SpareAugen": "coach-card-spare-augen", "KeepCard": "coach-card-keep-card",
+				"BetterTrick": "coach-card-better-trick", "LaterTrick": "coach-card-later-trick",
+				"NullAvoidTrick": "coach-card-null-avoid-trick", "NullForceTrick": "coach-card-null-force-trick"}
+			for name in general:
+				if reason.has(name):
+					detail = texts.tr_key(general[name], {"card": _card(int(reason[name]["card"]))})
 		elif reason.has("CountPoints"):
 			detail = texts.tr_key("coach-card-count" if better == "" else "coach-card-count-card",
 				{"card": better, "target": int(reason["CountPoints"]["target"]),

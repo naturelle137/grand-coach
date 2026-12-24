@@ -212,7 +212,12 @@ fn tactical_patterns_require_their_specific_witness() {
     };
     assert_eq!(detect_pattern(&p), Some(Reason::GuardTen { ten: c("HT") }));
     p.own = cards("H7 DA");
-    assert_eq!(detect_pattern(&p), None);
+    // Without the ten the specific reason is gone; the plain trick reason of
+    // #791 remains (the alternative wins the trick).
+    assert_eq!(
+        detect_pattern(&p),
+        Some(Reason::TakeTrick { card: c("DA") })
+    );
 
     let chosen = [t(vh, ["HA", "H8", "SJ"], hh)];
     let alt = [t(vh, ["DA", "D8", "D9"], vh), t(vh, ["HA", "H7", "H9"], vh)];
@@ -245,7 +250,10 @@ fn tactical_patterns_require_their_specific_witness() {
         })
     );
     p.known_points = 70;
-    assert_eq!(detect_pattern(&p), None);
+    assert_eq!(
+        detect_pattern(&p),
+        Some(Reason::TakeTrick { card: c("H8") })
+    );
     p.known_points = 85;
     assert_eq!(
         detect_pattern(&p),
@@ -288,6 +296,8 @@ fn tactical_support_requires_weight_and_effective_sample_size() {
         squared_weight: 24.0,
         by_trick: [0.0; 10],
         enumerated: false,
+        gain_weight: 24.0,
+        gain_squared: 24.0,
         patterns: vec![(Reason::DrawTrump, 18.0)],
     };
     assert_eq!(sample.supported_pattern(), Some(Reason::DrawTrump));
@@ -299,5 +309,37 @@ fn tactical_support_requires_weight_and_effective_sample_size() {
     sample.enumerated = true;
     assert_eq!(sample.supported_pattern(), Some(Reason::DrawTrump));
     sample.total_weight = 0.0;
+    assert_eq!(sample.supported_pattern(), None);
+}
+
+#[test]
+fn support_counts_only_worlds_with_a_gap_and_prefers_specific_reasons() {
+    use skat_analysis::debrief::{Reason, SampledDivergences};
+    let card = c("HA");
+    let mut sample = SampledDivergences {
+        worlds: 40,
+        total_weight: 40.0,
+        squared_weight: 40.0,
+        by_trick: [0.0; 10],
+        enumerated: false,
+        gain_weight: 24.0,
+        gain_squared: 24.0,
+        patterns: vec![(Reason::BetterTrick { card }, 24.0)],
+    };
+    // 24 of 40 worlds gain and all of them show the general reason.
+    assert_eq!(
+        sample.supported_pattern(),
+        Some(Reason::BetterTrick { card })
+    );
+    assert!(Reason::BetterTrick { card }.is_general());
+    // A specific reason with the same support wins over the general one.
+    sample.patterns.push((Reason::KeepCard { card }, 24.0));
+    assert_eq!(sample.supported_pattern(), Some(Reason::KeepCard { card }));
+    assert!(!Reason::KeepCard { card }.is_general());
+    // A split below 75 % of the gap worlds leaves the reason unnamed.
+    sample.patterns = vec![
+        (Reason::KeepCard { card }, 14.0),
+        (Reason::TakeTrick { card }, 10.0),
+    ];
     assert_eq!(sample.supported_pattern(), None);
 }
