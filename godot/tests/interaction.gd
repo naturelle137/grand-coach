@@ -137,7 +137,7 @@ func deck_suit_flow() -> void:
 			var game: String = table._game_name({"Farbe": ["Kreuz", "Pik", "Herz", "Karo"][index]})
 			var message: String = table.texts.tr_key("godot-live-null-exposure-question", {"suit": table._suit_name(index), "card": card})
 			assert(table._suit_name(index) == suit and card.contains(suit) and game == suit and message.contains(suit))
-			var void_lines: Array[String] = table._discard_advice_lines({"best": {"cards": 3, "game": {"Farbe": "Kreuz"}, "reasons": [{"Void": {"suit": ["Kreuz", "Pik", "Herz", "Karo"][index]}}]}, "alternative": null, "samples": 1})
+			var void_lines: Array[String] = table._discard_advice_lines({"best": {"cards": 3, "game": {"Farbe": "Kreuz"}, "reasons": [{"Void": {"suit": ["Kreuz", "Pik", "Herz", "Karo"][index]}}]}, "equal": []})
 			assert(void_lines.size() > 1 and void_lines[1].contains(suit))
 	table.queue_free()
 	await process_frame

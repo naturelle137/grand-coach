@@ -70,25 +70,40 @@ pub use skat_core::Follow;
 /// (double-dummy values resolve scoring classes, so options often tie).
 pub const TIE_POINTS: f64 = 1.0;
 
-/// Sampled pair/game outcomes within this many Seeger-Fabian points are
-/// presented as close, not as a clear preference.
-pub const DISCARD_CLOSE_POINTS: f64 = 5.0;
+/// At most this many equally good choices are named beside the advice.
+pub const DISCARD_EQUALS: usize = 3;
 
-/// Requested discard recommendation and its paired-sample alternative.
+/// Requested discard recommendation and the choices as good as it.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DiscardAdvice {
-    /// Highest scoring pair and plain game.
+    /// The named pair and game.
     pub best: DiscardCandidate,
-    /// A different pair or game within the stated threshold.
-    pub alternative: Option<DiscardCandidate>,
+    /// Other pairs or games as good as `best`, at most [`DISCARD_EQUALS`].
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub equal: Vec<DiscardCandidate>,
     /// Highest game outcome for each pair, used after the choice.
     pub pairs: Vec<(skat_core::CardSet, f64)>,
-    /// Paired uncertainty for the best game of each pair, in the same order.
+    /// Paired uncertainty against `best` of the best game of each pair, in
+    /// the same order.
     #[cfg_attr(feature = "serde", serde(default))]
     pub pair_margins: Vec<(skat_core::CardSet, Option<f64>)>,
-    /// Number of sampled hidden distributions.
-    pub samples: u32,
+}
+
+impl DiscardAdvice {
+    /// Whether the chosen pair is a mistake worth naming: it costs at least
+    /// [`MOMENT_POINTS`] and more than its noise margin.
+    pub fn is_mistake(&self, chosen: skat_core::CardSet) -> bool {
+        let score = self.pairs.iter().find(|(pair, _)| *pair == chosen);
+        let margin = self.pair_margins.iter().find(|(pair, _)| *pair == chosen);
+        match (score, margin) {
+            (Some((_, score)), Some((_, Some(margin)))) => {
+                let cost = self.best.mean - score;
+                cost >= MOMENT_POINTS && cost > *margin
+            }
+            _ => false,
+        }
+    }
 }
 
 fn discard_advice(
@@ -99,10 +114,12 @@ fn discard_advice(
 ) -> Option<DiscardAdvice> {
     let ranked = rank_discards(view, budget.samples, seed, cancel)?;
     let best = ranked.first()?.clone();
-    let alternative = ranked
-        .get(1)
-        .filter(|c| best.mean - c.mean <= DISCARD_CLOSE_POINTS)
-        .cloned();
+    let equal = ranked
+        .iter()
+        .filter(|c| c.equal)
+        .take(DISCARD_EQUALS)
+        .cloned()
+        .collect();
     let mut pairs = Vec::new();
     let mut pair_margins = Vec::new();
     for candidate in &ranked {
@@ -113,10 +130,9 @@ fn discard_advice(
     }
     Some(DiscardAdvice {
         best,
-        alternative,
+        equal,
         pairs,
         pair_margins,
-        samples: budget.samples,
     })
 }
 
@@ -1121,11 +1137,7 @@ pub fn review(e: &Explanation, chosen: Action) -> Option<MoveReview> {
             .discard_advice
             .as_ref()
             .filter(|advice| match chosen.action {
-                Action::Discard(cards) => advice
-                    .pairs
-                    .iter()
-                    .find(|(pair, _)| *pair == cards)
-                    .is_some_and(|(_, score)| advice.best.mean - score > DISCARD_CLOSE_POINTS),
+                Action::Discard(cards) => advice.is_mistake(cards),
                 _ => false,
             })
             .cloned(),

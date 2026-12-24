@@ -174,7 +174,7 @@ fn a_clear_discard_is_ranked_and_links_to_its_recording_position() {
     }))
     .unwrap();
     s.set_coach_budget(Budget {
-        samples: 256,
+        samples: Budget::INTERACTIVE.samples,
         nodes_per_task: 20_000,
     });
     loop {

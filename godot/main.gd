@@ -896,11 +896,13 @@ func _pre_reason(reason: Dictionary, pos: Dictionary) -> Array[String]:
 			lines.append(texts.tr_key("pre-reason-hand" if hand_better else "pre-reason-pickup", {"hand": int(d["hand_percent"]), "pickup": int(d["pickup_percent"])}))
 		"Discard":
 			lines.append(texts.tr_key("pre-reason-discard", {"game": _game_name(d["game"])}))
-			if not d["reasons"].is_empty():
-				var r: Dictionary = d["reasons"][0]
+			var shown := 2 if not d["reasons"].is_empty() and d["reasons"][0].has("ClearlyBetter") else 1
+			for r: Dictionary in d["reasons"].slice(0, shown):
 				var rk: String = r.keys()[0]
 				var data: Dictionary = r[rk]
 				match rk:
+					"ClearlyBetter":
+						lines.append(texts.tr_key("coach-discard-precious", {"card": _card(int(data["card"]))}))
 					"Void":
 						lines.append(texts.tr_key("coach-discard-void", {"suit": _suit_name(SUITS[data["suit"]])}))
 					"SecuredPoints":
@@ -4756,11 +4758,14 @@ func _discard_advice_lines(advice: Dictionary) -> Array[String]:
 	var best: Dictionary = advice["best"]
 	var lines: Array[String] = [texts.tr_key("coach-discard-recommend", {"cards": _mask_cards(int(best["cards"])), "game": _discard_game(best)})]
 	var reasons: Array = best["reasons"]
-	if not reasons.is_empty():
-		var reason: Dictionary = reasons[0]
+	# A trump, Bube or Ass in the Skat is said first why, then what it does.
+	var shown := 2 if not reasons.is_empty() and reasons[0].has("ClearlyBetter") else 1
+	for reason: Dictionary in reasons.slice(0, shown):
 		var kind: String = reason.keys()[0]
 		var data: Dictionary = reason[kind]
 		match kind:
+			"ClearlyBetter":
+				lines.append(texts.tr_key("coach-discard-precious", {"card": _card(int(data["card"]))}))
 			"Void":
 				lines.append(texts.tr_key("coach-discard-void", {"suit": _suit_name(SUITS[data["suit"]])}))
 			"SecuredPoints":
@@ -4773,12 +4778,10 @@ func _discard_advice_lines(advice: Dictionary) -> Array[String]:
 				lines.append(texts.tr_key("coach-discard-trumps", {"count": int(data["count"])}))
 			"NullHigher":
 				lines.append(texts.tr_key("coach-discard-null", {"card": _card(int(data["card"])), "lower": _card(int(data["lower"]))}))
-	else:
+	if reasons.is_empty():
 		lines.append(texts.tr_key("coach-discard-no-reason"))
-	if advice["alternative"] is Dictionary:
-		var other: Dictionary = advice["alternative"]
+	for other: Dictionary in advice["equal"]:
 		lines.append(texts.tr_key("coach-discard-close", {"cards": _mask_cards(int(other["cards"])), "game": _discard_game(other)}))
-	lines.append(texts.tr_key("coach-discard-model", {"count": int(advice["samples"])}))
 	return lines
 
 func _discard_game(candidate: Dictionary) -> String:
@@ -4944,7 +4947,7 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 			continue
 		if item.get("discard") is Dictionary:
 			lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "cost": "%.1f" % float(item["cost"])}))
-			lines.append_array(_discard_advice_lines({"best": item["discard"], "alternative": null, "samples": 0}).slice(0, 2))
+			lines.append_array(_discard_advice_lines({"best": item["discard"], "equal": []}).slice(0, 2))
 			continue
 		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
 			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": _card_reason(item["reason"], _card(int(item["better"])))}))
