@@ -40,6 +40,12 @@ func run() -> void:
 		print("Series standing: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_795_ONLY"):
+		for lang in ["de", "en"]:
+			await entry_flow(lang)
+		print("Club game entry: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_797_ONLY"):
 		for lang in ["de", "en"]:
 			await pre_themes_flow(lang)
@@ -68,6 +74,7 @@ func run() -> void:
 		await themes_flow(lang)
 		await pre_themes_flow(lang)
 		await series_mistakes_flow(lang)
+		await entry_flow(lang)
 		await series_standing_flow(lang)
 		await finished_summary_flow(lang)
 		for family in ["OpposingTrumpf", "TrumpfStanding", "AugenTarget", "TrumpfRange", "PublicReading", "TrickSafety", "PartnerLead", "RemainingTrumpf", "ProvenVoid", "HandStructure", "GameValue"]:
@@ -6242,5 +6249,276 @@ func compare_flow(lang: String) -> void:
 		shown = true
 		view = await next_card_choice(table, true)
 	assert(shown and withheld, "comparison offered once and withheld after a skip")
+	table.queue_free()
+	await process_frame
+
+# Club game entry (#795). The test plays a fixed Grand with a simulated deal and
+# reaches the entry only through its buttons, counting every click.
+const ENTRY_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]
+var entry_clicks := 0
+
+func entry_press(table: Node, node_name: String) -> void:
+	var button = table.get_node("%Entry").find_child(node_name, true, false)
+	assert(button is BaseButton and button.is_visible_in_tree() and not button.disabled, "entry button " + node_name)
+	entry_clicks += 1
+	button.pressed.emit()
+
+func entry_text(table: Node, node_name: String) -> String:
+	return table.get_node("%Entry").find_child(node_name, true, false).text
+
+func entry_table(lang: String) -> Node:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://entry-test.cfg"
+	table.learning_path = "user://entry-test-learning.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	await process_frame
+	entry_clicks = 0
+	var open: Button = table.get_node("%EnterGame")
+	assert(open.text == table.texts.tr_key("godot-entry-open"))
+	entry_clicks += 1
+	open.pressed.emit()
+	return table
+
+# Deck shuffled by a fixed seed: hands of V, M, H and the Skat.
+func entry_deal() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 795
+	var cards := range(32)
+	for i in range(31, 0, -1):
+		var j := rng.randi_range(0, i)
+		var kept: int = cards[i]
+		cards[i] = cards[j]
+		cards[j] = kept
+	return [cards.slice(0, 10), cards.slice(10, 20), cards.slice(20, 30), cards.slice(30, 32)]
+
+# Grand: the Buben are Trumpf.
+func entry_suit(card: int) -> int:
+	return 4 if card % 8 == 4 else card / 8
+
+func entry_strength(card: int) -> int:
+	return 100 - card / 8 if card % 8 == 4 else [0, 1, 2, 5, 0, 3, 4, 6][card % 8]
+
+func entry_winner(trick: Array) -> String:
+	var best: Array = trick[0]
+	for play in trick:
+		var suit := entry_suit(play[1])
+		if (suit == entry_suit(best[1]) and entry_strength(play[1]) > entry_strength(best[1])) or (suit == 4 and entry_suit(best[1]) != 4):
+			best = play
+	return best[0]
+
+# The next legal card of the expected seat from the simulated hands.
+func entry_next(view: Dictionary, hands: Dictionary) -> int:
+	var played := {}
+	for trick in view["tricks"]:
+		for play in trick:
+			played[play[1]] = true
+	var held: Array = hands[view["expected"]].filter(func(card): return not played.has(card))
+	if not view["tricks"].is_empty() and view["tricks"][-1].size() < 3:
+		var led := entry_suit(view["tricks"][-1][0][1])
+		var following := held.filter(func(card): return entry_suit(card) == led)
+		if not following.is_empty():
+			return following[0]
+	return held[0]
+
+func entry_fits(table: Node, context: String) -> void:
+	var entry: Control = table.get_node("%Entry")
+	for size_entry in ENTRY_SIZES:
+		root.size = Vector2i(size_entry[0], size_entry[1])
+		root.content_scale_factor = size_entry[2]
+		for frame in 4:
+			await process_frame
+		var at := "%s %s %s" % [context, table.texts.language, size_entry]
+		var screen := Rect2(Vector2.ZERO, table.size)
+		assert(absf(table.size.x - size_entry[0] / size_entry[2]) < 2, at)
+		var need := entry.get_combined_minimum_size()
+		assert(need.x <= table.size.x + 0.5 and need.y <= table.size.y + 0.5, "%s: needs %s of %s" % [at, need, table.size])
+		assert(entry.find_children("*", "ScrollContainer", true, false).is_empty(), at)
+		for control in entry.find_children("*", "Control", true, false):
+			if not control.is_visible_in_tree() or not (control is Button or control is TextureButton or control is Label or control is TextureRect):
+				continue
+			assert(screen.grow(0.5).encloses(control.get_global_rect()), "%s: %s %s outside %s" % [at, control.name, control.get_global_rect(), screen])
+			if control is Button or control is Label:
+				assert(control.get_theme_font_size("font_size") * size_entry[2] >= 15, at + " font too small")
+				assert(control.size.y >= control.get_minimum_size().y - 1, "%s: %s clipped" % [at, control.name])
+			if control is TextureButton:
+				assert(control.size.x >= 24 and control.size.y >= 36, "%s: card %s" % [at, control.size])
+		if OS.has_environment("GODOT_795_SCREENSHOTS"):
+			await RenderingServer.frame_post_draw
+			var file := "%s-%dx%d-%d-%s.png" % [table.texts.language, size_entry[0], size_entry[1], int(size_entry[2] * 100), context]
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_795_SCREENSHOTS").path_join(file)) == OK)
+
+func entry_review_opened(table: Node, context: String) -> void:
+	for frame in 4:
+		await process_frame
+	assert(table.replay_active and table.get_node("Replay").visible, context)
+	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
+	var state: String = coach["review"].keys()[0]
+	assert(state in ["Running", "Done"], "%s: review %s" % [context, coach["review"]])
+	if OS.has_environment("GODOT_795_SCREENSHOTS"):
+		root.size = Vector2i(1600, 1000)
+		root.content_scale_factor = 1.0
+		var deadline := Time.get_ticks_msec() + 600000
+		while table.app.replay_coach().contains('"Running"') and Time.get_ticks_msec() < deadline:
+			await process_frame
+		table.get_node("Replay").size = Vector2i(1100, 900)
+		table.get_node("Replay").move_to_center()
+		for frame in 8:
+			await process_frame
+		var scroll: ScrollContainer = table.get_node("Replay/Content/CoachScroll")
+		var title: Control = table.get_node("Replay/Content/CoachScroll/Coach/ReviewTitle")
+		scroll.scroll_vertical = int(title.position.y)
+		scroll.scroll_horizontal = 0
+		for frame in 4:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		var image: Image = table.get_node("Replay").get_texture().get_image()
+		assert(image.save_png(OS.get_environment("GODOT_795_SCREENSHOTS").path_join("%s-review-%s.png" % [table.texts.language, context])) == OK)
+	table._replay_close()
+
+func entry_flow(lang: String) -> void:
+	root.gui_embed_subwindows = root.gui_embed_subwindows or OS.has_environment("GODOT_795_SCREENSHOTS")
+	await entry_complete_game(lang)
+	await entry_partial_game(lang)
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+	for file in ["entry-test.cfg", "entry-test-learning.json"]:
+		if FileAccess.file_exists("user://" + file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + file))
+
+# The learner sits in Mittelhand (one click more than the default seat), wins
+# the bidding, picks up the Skat, discards and plays a Grand.
+func entry_complete_game(lang: String) -> void:
+	var table = await entry_table(lang)
+	var entry: Control = table.get_node("%Entry")
+	var deal := entry_deal()
+	var hands := {"Vorhand": deal[0], "Mittelhand": deal[1].duplicate(), "Hinterhand": deal[2]}
+	assert(entry.visible and not table.get_node("Layout").visible)
+	entry_press(table, "SeatMittelhand")
+	await entry_fits(table, "hand")
+	for card in hands["Mittelhand"]:
+		entry_press(table, "Card%d" % card)
+	assert(entry.view["learner"] == "Mittelhand" and entry.view["phase"] == "Reizen", str(entry.view))
+	await entry_fits(table, "bidding")
+	entry_press(table, "Declarer0")
+	entry_press(table, "Bid18")
+	assert(entry.view["phase"] == "SkatAufnahme" and entry.view["declarer"] == "Mittelhand", str(entry.view))
+	await entry_fits(table, "skat")
+	for card in deal[3]:
+		entry_press(table, "Card%d" % card)
+	assert(entry.view["phase"] == "Druecken", str(entry.view))
+	await entry_fits(table, "discard")
+	# Discard the two cards picked up, so the simulated hand stays the same.
+	for card in deal[3]:
+		entry_press(table, "Card%d" % card)
+	assert(entry.view["phase"] == "Ansage", str(entry.view))
+	await entry_fits(table, "announce")
+	entry_press(table, "Game4")
+	assert(entry.view["phase"] == "Spiel" and entry.view["announcement"]["game"] == "Grand", str(entry.view))
+	var refused := false
+	for _n in range(30):
+		if entry.view["expected"] == null:
+			break
+		var view: Dictionary = entry.view
+		if not view["tricks"].is_empty() and not refused:
+			# A card already played is refused at once with the API's message.
+			var steps: int = view["steps"]
+			var used: int = view["tricks"][0][0][1]
+			var clicks := entry_clicks
+			entry_press(table, "Card%d" % used)
+			entry_clicks = clicks
+			refused = true
+			assert(entry.view["steps"] == steps and entry_text(table, "Message") == table.app.entry_error_text(lang, table.deck == "german", JSON.stringify({"CardUsedTwice": {"card": used}})), entry_text(table, "Message"))
+			assert(entry_text(table, "Message").contains(table._card(used)), entry_text(table, "Message"))
+			await entry_fits(table, "refused")
+		if view["tricks"].size() == 5 and view["tricks"][-1].size() == 3:
+			await entry_fits(table, "tricks")
+		var card := entry_next(view, hands)
+		entry_press(table, "Card%d" % card)
+		assert(entry_text(table, "Message") == "", entry_text(table, "Message"))
+		# The winner leads: the entry and the simulation agree.
+		var tricks: Array = entry.view["tricks"]
+		if not tricks.is_empty() and tricks[-1].size() == 3 and entry.view["expected"] != null:
+			assert(entry.view["expected"] == entry_winner(tricks[-1]))
+	assert(refused and entry.view["phase"] == "Beendet" and entry.view["derived"] != null, str(entry.view))
+	assert(entry.view["tricks"].size() == 10)
+	await entry_fits(table, "complete")
+	entry_press(table, "Review")
+	assert(entry_clicks <= 50, "a complete game took %d clicks" % entry_clicks)
+	print("Club game entry %s: complete game in %d clicks" % [lang, entry_clicks])
+	await entry_review_opened(table, "complete")
+	# Saved like a recording, marked as entered; the file opens again.
+	var path := "user://entry-test-game.json"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	table.entry_saving = true
+	table._recording_selected(ProjectSettings.globalize_path(path))
+	table.entry_saving = false
+	assert(FileAccess.get_file_as_string(path).contains('"entered"'))
+	assert(table.app.open_recording(ProjectSettings.globalize_path(path)) == "")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	table.queue_free()
+	await process_frame
+
+# The learner defends; the bid sequence, the announcement and three tricks are
+# entered, the rest stays unknown.
+func entry_partial_game(lang: String) -> void:
+	var table = await entry_table(lang)
+	var entry: Control = table.get_node("%Entry")
+	table.app.entry_discard()
+	entry._restart()
+	var deal := entry_deal()
+	var hands := {"Vorhand": deal[0], "Mittelhand": deal[1], "Hinterhand": deal[2]}
+	for card in deal[0]:
+		entry_press(table, "Card%d" % card)
+	# Undo takes the tenth card back.
+	entry_press(table, "Undo")
+	assert(entry.view.is_empty() and entry.chosen.size() == 9)
+	entry_press(table, "Card%d" % deal[0][9])
+	entry_press(table, "Sequence")
+	entry_press(table, "Bid18")
+	entry_press(table, "Hold")
+	entry_press(table, "Bid18")
+	assert(entry_text(table, "Message") != "" and entry.view["bid"] == 18, "a bid that is too low is refused")
+	await entry_fits(table, "sequence")
+	entry_press(table, "Pass")
+	entry_press(table, "Pass")
+	assert(entry.view["declarer"] == "Vorhand" or entry.view["declarer"] == "Mittelhand", str(entry.view))
+	# Take everything back and enter the result: the left player declares.
+	while entry.view["steps"] > 0:
+		entry_press(table, "Undo")
+	entry_press(table, "Result")
+	entry_press(table, "Declarer1")
+	entry_press(table, "Bid20")
+	entry_press(table, "TakeSkat")
+	# The other player's discard needs no click.
+	assert(entry.view["phase"] == "Ansage", str(entry.view))
+	entry_press(table, "Game4")
+	for _n in range(9):
+		var card := entry_next(entry.view, hands)
+		# The learner's illegal card: must follow suit.
+		if entry.view["expected"] == "Vorhand" and not entry.view["tricks"].is_empty() and entry.view["tricks"][-1].size() < 3:
+			for other in deal[0]:
+				if not other in entry.view["playable"] and not entry.view["tricks"].any(func(t): return t.any(func(p): return p[1] == other)):
+					var steps: int = entry.view["steps"]
+					entry_press(table, "Card%d" % other)
+					assert(entry.view["steps"] == steps and entry_text(table, "Message") != "", "follow suit")
+					break
+		entry_press(table, "Card%d" % card)
+	assert(entry.view["tricks"].size() == 3 and entry.view["derived"] == null)
+	assert(entry.buttons["Review"].text == table.texts.tr_key("godot-entry-review-partial"))
+	await entry_fits(table, "partial")
+	# Leaving and reopening keeps the entry.
+	entry_press(table, "Close")
+	assert(not entry.visible and table.get_node("Layout").visible)
+	table.get_node("%EnterGame").pressed.emit()
+	assert(entry.view["tricks"].size() == 3)
+	entry_press(table, "Review")
+	# Unseen cards are placeholders: no practice deal from a partial entry.
+	for frame in 2:
+		await process_frame
+	assert(table.get_node("Replay/Content/Navigation/Practice").disabled)
+	await entry_review_opened(table, "partial")
 	table.queue_free()
 	await process_frame
