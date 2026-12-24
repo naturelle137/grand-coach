@@ -492,6 +492,7 @@ fn pre_play_answers_count_per_theme_persist_and_skips_are_not_answers() {
     session.skip(&mut history).unwrap();
     let r = recent(&history);
     assert_eq!((r.answered, r.matched), (1, matched));
+    assert_eq!(r.latest_first, vec![matched == 1]);
     assert!(
         history
             .pre_recent()
