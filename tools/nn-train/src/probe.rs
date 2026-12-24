@@ -577,8 +577,8 @@ mod tests {
             split: Split::Train,
         };
         let r = probe(&net, Some(&head), std::slice::from_ref(&dir), config).unwrap();
-        // One whole deal: 30 card plays and two Kontra/Re decisions.
-        assert_eq!((r.rows, r.deals, r.inconsistent), (32, 1, 0));
+        // One whole deal: 30 card plays; a declined Kontra is one of them.
+        assert_eq!((r.rows, r.deals, r.inconsistent), (30, 1, 0));
         assert_eq!(r.blocks.len(), BLOCKS.len());
         let all = r.belief[10];
         assert!(all.hidden > 0);
