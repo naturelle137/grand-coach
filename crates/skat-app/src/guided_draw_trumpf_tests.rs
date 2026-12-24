@@ -118,6 +118,7 @@ fn ordinary_route_search_reports_the_first_hits() {
 
 #[test]
 fn ordinary_route_every_legal_card_replies_winner_and_free_return() {
+    crate::session::POINTS_BIDDING.set(true);
     let (route, _, _) = drive(1, true).unwrap();
     let legal: Vec<_> = route.view().legal_actions;
     assert_eq!(legal.len(), 10);

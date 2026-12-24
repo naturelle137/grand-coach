@@ -62,6 +62,7 @@ fn fixture_session(c: &Case) -> Session {
     s
 }
 fn ordinary() -> Session {
+    crate::session::POINTS_BIDDING.set(true);
     let mut s = Session::new(SessionConfig {
         seed: 1,
         series: SeriesLength::Fixed(1),
@@ -102,6 +103,7 @@ fn equal_dialogue(x: &Session, y: &Session) {
 
 #[test]
 fn null_ouvert_opening_dialogue_remains_manual_and_observes_replies() {
+    crate::session::POINTS_BIDDING.set(true);
     let mut s = Session::new(SessionConfig {
         seed: 1,
         series: SeriesLength::Fixed(1),
@@ -591,6 +593,7 @@ fn null_defender_opening_dialogue_observes_both_replies_for_every_lead() {
 
 #[test]
 fn requested_null_coach_exposes_uncertainty_without_changing_the_deal() {
+    crate::session::POINTS_BIDDING.set(true);
     for ouvert in [false, true] {
         let mut s = Session::new(SessionConfig {
             seed: 1,
