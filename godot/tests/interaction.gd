@@ -3839,7 +3839,8 @@ func coach_text_flow(lang: String) -> void:
 		if line.contains(table._card(4)):
 			reading_line = line
 	assert(reading_line != "" and not reading_line.contains("0.9") and not reading_line.contains("%"), reading_line)
-	for cause in [{"Void": {"seat": "Mittelhand"}}, {"Pass": {"seat": "Mittelhand", "value": 24}}, "Counting"]:
+	for cause in [{"Void": {"seat": "Mittelhand"}}, {"Pass": {"seat": "Mittelhand", "value": 24}},
+			{"Declarer": {"seat": "Mittelhand"}}, "Counting"]:
 		for place in [{"Seat": "Vorhand"}, "Skat"]:
 			for word in ["Certain", "VeryLikely", "Rather"]:
 				var line: String = table._reading_line(view, {"card": 4, "place": place, "likelihood": word, "stake": 3.0, "cause": cause})
