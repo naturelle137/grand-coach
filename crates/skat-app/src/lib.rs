@@ -36,6 +36,7 @@ mod bidding_advice;
 mod coach;
 mod context;
 mod data_dir;
+mod entry;
 mod figures;
 mod guided;
 mod learning;
@@ -58,6 +59,7 @@ mod replay_coach;
 mod replay_review;
 mod series;
 mod series_context;
+mod series_decision;
 mod series_summary;
 mod session;
 mod sort;
@@ -101,6 +103,7 @@ pub use coach::{
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};
+pub use entry::{EntryAction, EntryArg, EntryDerived, EntryError, EntryGame, EntryStep, EntryView};
 pub use figures::{
     FAMILIAR_WEIGHT, FIGURES, Figure, FigureId, FigurePool, Gender, RARE_WEIGHT, SeriesCast,
 };
@@ -135,8 +138,8 @@ pub use quiz::{
     QuizView, RetrievalAction, RetrievalEvent,
 };
 pub use recording::{
-    GameRecording, MAX_RECORDING_ACTIONS, PrivilegedRecordingPosition, RECORDING_ENGINE,
-    RECORDING_FORMAT, RecordingContext, RecordingEnd, RecordingError,
+    ENTERED_FORMAT, EnteredInfo, GameRecording, MAX_RECORDING_ACTIONS, PrivilegedRecordingPosition,
+    RECORDING_ENGINE, RECORDING_FORMAT, RecordingContext, RecordingEnd, RecordingError,
 };
 pub use recording_io::{MAX_RECORDING_BYTES, RecordingFileError};
 pub use replay_coach::{
@@ -145,13 +148,17 @@ pub use replay_coach::{
     ReplayStatus,
 };
 pub use replay_review::{
-    REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, ReplayReviewJob, ReplayReviewResult,
-    ReviewEnd, ReviewMoment, ReviewStatus, ReviewSummary, ReviewUnavailable,
+    ClubRecord, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, ReplayReviewJob,
+    ReplayReviewResult, ReviewEnd, ReviewMoment, ReviewStatus, ReviewSummary, ReviewUnavailable,
 };
 pub use series::{GameRecord, ScoreSheet, SeriesResult};
-pub use series_context::{DistributionError, Outcome, SeriesContext, first_place_probability};
+pub use series_context::{
+    DistributionError, Outcome, SeriesContext, SeriesStanding, first_place_probability,
+};
+pub use series_decision::{CLEAR_GAIN, SeriesDecision, SeriesDecisionKind};
 pub use series_summary::{
-    MIN_PATTERN_INSTANCES, MistakeFilter, PatternInstance, SeriesMistakes, SeriesPattern,
+    MIN_PATTERN_INSTANCES, MistakeFilter, PatternInstance, SeriesDecisionItem, SeriesMistakes,
+    SeriesPattern,
 };
 pub use session::{
     AppError, AppEvent, Command, InvalidEngineConfig, OpponentEngine, OpponentJob, OpponentMove,

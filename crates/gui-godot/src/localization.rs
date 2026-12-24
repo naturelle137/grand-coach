@@ -30,6 +30,72 @@ impl Default for Localization {
 }
 
 impl Localization {
+    /// The translated message of a refused club entry step (#794).
+    pub fn entry_error(
+        &self,
+        language: &str,
+        error: &skat_app::EntryError,
+    ) -> Result<String, String> {
+        use serde_json::json;
+        use skat_app::EntryArg;
+        use skat_app::{Phase, Rank, Seat, Suit};
+        let (key, args) = error.message();
+        let mut values = serde_json::Map::new();
+        for (name, arg) in args {
+            let text = match arg {
+                EntryArg::Number(n) => json!(n),
+                EntryArg::Seat(seat) => {
+                    let key = match seat {
+                        Seat::Vorhand => "seat-vorhand",
+                        Seat::Mittelhand => "seat-mittelhand",
+                        Seat::Hinterhand => "seat-hinterhand",
+                    };
+                    json!(self.format(language, key, &json!({}))?)
+                }
+                EntryArg::Phase(phase) => {
+                    let key = match phase {
+                        Phase::Reizen => "phase-reizen",
+                        Phase::SkatAufnahme => "phase-skataufnahme",
+                        Phase::Druecken => "phase-druecken",
+                        Phase::Ansage => "phase-ansage",
+                        Phase::Spiel => "phase-spiel",
+                        Phase::Beendet => "phase-beendet",
+                        Phase::Eingepasst => "phase-eingepasst",
+                    };
+                    json!(self.format(language, key, &json!({}))?)
+                }
+                EntryArg::Card(card) => {
+                    let suit = match card.suit() {
+                        Suit::Kreuz => "suit-kreuz",
+                        Suit::Pik => "suit-pik",
+                        Suit::Herz => "suit-herz",
+                        Suit::Karo => "suit-karo",
+                    };
+                    let rank = match card.rank() {
+                        Rank::Sieben => "rank-sieben",
+                        Rank::Acht => "rank-acht",
+                        Rank::Neun => "rank-neun",
+                        Rank::Zehn => "rank-zehn",
+                        Rank::Bube => "rank-bube",
+                        Rank::Dame => "rank-dame",
+                        Rank::Koenig => "rank-koenig",
+                        Rank::Ass => "rank-ass",
+                    };
+                    json!(self.format(
+                        language,
+                        "card-name",
+                        &json!({
+                            "suit": self.format(language, suit, &json!({}))?,
+                            "rank": self.format(language, rank, &json!({}))?,
+                        }),
+                    )?)
+                }
+            };
+            values.insert(name.to_owned(), text);
+        }
+        self.format(language, key, &serde_json::Value::Object(values))
+    }
+
     /// Formats a message using typed JSON arguments. Unknown messages remain
     /// visible as keys, as in the existing frontend.
     pub fn format(&self, language: &str, key: &str, arguments: &Value) -> Result<String, String> {
@@ -101,6 +167,67 @@ mod tests {
             assert!(one.contains("Kreuz-Bube"));
             assert!(!one.contains("->"));
         }
+    }
+
+    #[test]
+    fn every_entry_error_has_a_message_in_both_languages() {
+        use skat_app::{Card, EntryError, Rank, RuleError, Seat, Suit};
+        let card = Card::new(Suit::Herz, Rank::Ass);
+        let errors = [
+            EntryError::HandSize { found: 3 },
+            EntryError::AlreadyStarted,
+            EntryError::WrongSeat {
+                expected: Seat::Vorhand,
+                found: Seat::Hinterhand,
+            },
+            EntryError::GameOver,
+            EntryError::CardUsedTwice { card },
+            EntryError::CardInOwnHand { card },
+            EntryError::ShownVoid {
+                seat: Seat::Mittelhand,
+                card,
+            },
+            EntryError::CardNotInHand { card },
+            EntryError::MustFollowSuit { card },
+            EntryError::SkatRequired,
+            EntryError::SkatNotKnown,
+            EntryError::SkatInvalid,
+            EntryError::DiscardRequired,
+            EntryError::DiscardNotKnown,
+            EntryError::BidResultUnreachable,
+            EntryError::NothingToUndo,
+            EntryError::Inconsistent,
+            EntryError::OuvertHandUnknown,
+            EntryError::Rule(RuleError::BidTooLow {
+                value: 20,
+                current: 22,
+            }),
+            EntryError::Rule(RuleError::KontraNotAllowed),
+            EntryError::Rule(RuleError::UnexpectedAction {
+                phase: skat_app::Phase::Spiel,
+            }),
+        ];
+        let texts = Localization::default();
+        for error in &errors {
+            for language in ["de", "en"] {
+                let (key, _) = error.message();
+                let text = texts.entry_error(language, error).unwrap();
+                assert_ne!(text, key, "{language}: {key} is missing");
+                assert!(!text.contains('$'), "{text}");
+            }
+        }
+        assert!(
+            texts
+                .entry_error("de", &errors[4])
+                .unwrap()
+                .contains("Herz-Ass")
+        );
+        assert!(
+            texts
+                .entry_error("en", &errors[2])
+                .unwrap()
+                .contains("Forehand")
+        );
     }
 
     #[test]

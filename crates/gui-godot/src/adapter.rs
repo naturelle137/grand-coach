@@ -16,9 +16,9 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CardTheme,
-    CoachResult, Command, ComparisonRow, FocusAnswer, FocusCommand, GameRecording,
-    LearningFileError, LearningHistory, MistakeSession, OpponentMove, PlayerId, PracticeComparison,
-    PreAnswer, PreSession, PreTheme, PriorExposure, REPLAY_COACH_TIME_LIMIT,
+    CoachResult, Command, ComparisonRow, EntryGame, EntryStep, FocusAnswer, FocusCommand,
+    GameRecording, LearningFileError, LearningHistory, MistakeSession, OpponentMove, PlayerId,
+    PracticeComparison, PreAnswer, PreSession, PreTheme, PriorExposure, REPLAY_COACH_TIME_LIMIT,
     REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError,
     ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session,
     SessionConfig, ThemeSession, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
@@ -53,6 +53,10 @@ pub enum AdapterError {
     Learning(skat_app::LearningError),
     /// The learning history could not be saved.
     LearningFile(skat_app::LearningFileError),
+    /// No club game entry is running (#794).
+    NoEntry,
+    /// The club game entry refused the step; the entry is unchanged.
+    Entry(skat_app::EntryError),
 }
 
 impl AdapterError {
@@ -165,6 +169,8 @@ pub struct Adapter {
     replay_budget: Budget,
     training: Option<Training>,
     mistakes: Option<MistakeSession>,
+    /// The real-table game being entered (#794).
+    entry: Option<EntryGame>,
     themes: Option<ThemeSession>,
     pre_themes: Option<PreSession>,
 }
@@ -405,6 +411,7 @@ impl Adapter {
             replay_budget: Budget::INTERACTIVE,
             training: None,
             mistakes: None,
+            entry: None,
             themes: None,
             pre_themes: None,
         })
@@ -1078,6 +1085,93 @@ impl Adapter {
             .map_err(AdapterError::Recording)
     }
 
+    /// Starts entering a real-table game (#794): `learner_json` is the own
+    /// seat, `hand_json` the own ten cards. Replaces an earlier entry.
+    pub fn entry_start(
+        &mut self,
+        learner_json: &str,
+        hand_json: &str,
+        kontra_re: bool,
+    ) -> Result<String, AdapterError> {
+        let learner: skat_app::Seat =
+            serde_json::from_str(learner_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let hand: Vec<Card> =
+            serde_json::from_str(hand_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        let entry = EntryGame::new(learner, &hand, kontra_re).map_err(AdapterError::Entry)?;
+        self.entry = Some(entry);
+        self.entry_view_json()
+    }
+
+    fn entering(&mut self) -> Result<&mut EntryGame, AdapterError> {
+        self.entry.as_mut().ok_or(AdapterError::NoEntry)
+    }
+
+    /// Enters the bidding by its result: the declarer's seat (JSON) and the
+    /// final bid value. The bids are synthesised and marked.
+    pub fn entry_bid_result(
+        &mut self,
+        declarer_json: &str,
+        value: u16,
+    ) -> Result<String, AdapterError> {
+        let declarer: skat_app::Seat = serde_json::from_str(declarer_json)
+            .map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        self.entering()?
+            .enter_bid_result(declarer, value)
+            .map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
+    /// Enters one step (JSON `EntryStep`); returns the new entry view.
+    pub fn entry_step(&mut self, step_json: &str) -> Result<String, AdapterError> {
+        let step: EntryStep =
+            serde_json::from_str(step_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        self.entering()?.enter(step).map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
+    /// Takes back the last step (a synthesised bidding as a whole).
+    pub fn entry_undo(&mut self) -> Result<String, AdapterError> {
+        self.entering()?.undo().map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
+    /// The entry as JSON `EntryView`: whose step is next, the legal
+    /// non-card actions, the cards that can be played, the derived hidden
+    /// cards once every trick is in.
+    pub fn entry_view_json(&self) -> Result<String, AdapterError> {
+        let entry = self.entry.as_ref().ok_or(AdapterError::NoEntry)?;
+        Ok(serde_json::to_string(&entry.view()).expect("plain data serialises"))
+    }
+
+    /// Leaves the entry without saving.
+    pub fn entry_discard(&mut self) {
+        self.entry = None;
+    }
+
+    /// Saves the entered game as a new local recording with the "entered"
+    /// marker, never replacing a file.
+    pub fn entry_save(&self, path: &std::path::Path) -> Result<(), AdapterError> {
+        self.entry
+            .as_ref()
+            .ok_or(AdapterError::NoEntry)?
+            .recording()
+            .map_err(AdapterError::Entry)?
+            .save_local_new(path)
+            .map_err(AdapterError::Recording)
+    }
+
+    /// Opens the entered game in the recording window for the review. Nothing
+    /// is written to a file.
+    pub fn entry_open_review(&mut self) -> Result<(), AdapterError> {
+        let recording = self
+            .entry
+            .as_ref()
+            .ok_or(AdapterError::NoEntry)?
+            .recording()
+            .map_err(AdapterError::Entry)?;
+        self.open_replay(recording)
+    }
+
     /// Opens and validates a recording before replacing the current replay.
     pub fn open_recording(&mut self, path: &std::path::Path) -> Result<(), AdapterError> {
         let recording = GameRecording::open_local(path).map_err(AdapterError::Recording)?;
@@ -1124,6 +1218,12 @@ impl Adapter {
     pub fn series_mistakes_json(&self) -> String {
         serde_json::to_string(&self.session.series_mistakes(&self.learning.history))
             .expect("plain data serialises")
+    }
+
+    /// The score sheet's series standing as JSON, `null` outside a fixed-length
+    /// series (#796).
+    pub fn series_standing_json(&self) -> String {
+        serde_json::to_string(&self.session.series_standing()).expect("plain data serialises")
     }
 
     /// Starts the own-mistake drill narrowed to the pattern `filter_json`
@@ -1274,6 +1374,25 @@ impl Adapter {
             && self.learning.history.record_strategic(&record) == Ok(true)
             && let Some(path) = self.learning.target()
         {
+            let _ = self.learning.history.save_local(path);
+        }
+        self.record_club_moments();
+    }
+
+    /// The moments of a finished review of an entered game go to the drill
+    /// and the series summary (#794). They never enter app statistics.
+    fn record_club_moments(&mut self) {
+        let Some(club) = self.replaying.as_ref().and_then(|r| r.coach.club_record()) else {
+            return;
+        };
+        let history = &mut self.learning.history;
+        let mut changed = club
+            .post_game
+            .is_some_and(|record| history.record_post_game(&record) == Ok(true));
+        for mistake in &club.mistakes {
+            changed |= history.record_mistake(mistake) == Ok(true);
+        }
+        if changed && let Some(path) = self.learning.target() {
             let _ = self.learning.history.save_local(path);
         }
     }
