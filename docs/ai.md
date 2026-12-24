@@ -349,7 +349,7 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   declarer/defender split, the Kontra and Re table per engine (Kontra said,
   defender games and rate, Kontra faced, declarer win rate after Kontra, Re
   said and rate, mean absolute point swing of declarer games with Kontra; the
-  same fields in `report.json` under `kontra_re`), contract mix (Null, Grand, suit, Hand, Ouvert, overbid losses,
+  same fields in `report.json` under `kontra_re`), contract mix (Null and Null win rate, Grand, suit, Hand, Ouvert, overbid losses,
   announced Schneider/Schwarz), declarer games lost by overbidding, passes and
   Einpassen. The profile specs `easy-rules`, `medium-rules` and `strong-rules`
   are the levels with the rules of thumb for Hand, pickup and announcement
