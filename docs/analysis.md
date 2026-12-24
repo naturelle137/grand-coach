@@ -284,7 +284,8 @@ so uniform in card play), `Play` the shipped one. Same deals, contracts and
 decisions; `skat-ai` example `declarer_model` (`reading`, `play`, `re`).
 
 Reading of a defender against the real deal (mean negative log probability of
-the true place per hidden card; words as in the card reading, unproven cards):
+the true place per hidden card; words as in the card reading, unproven cards;
+measured with the bidding weights only, before the play evidence of #793):
 
 | pre-play, deals | model | log loss | very probable right | rather right |
 |---|---|---|---|---|
