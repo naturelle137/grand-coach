@@ -23,7 +23,7 @@ PRs and the focused references (architecture, analysis, AI, coach, testing).
 
 | No | Changed | Current contract |
 |----|---------|------------------|
-| D-11 | 2026-11-30 | Rust workspace and Burn 0.22.1. Use Flex for offline CPU inference and train outside the app on CPU or Vulkan. Godot/gdext is the sole frontend (D-79). |
+| D-11 | 2026-12-23 | Rust workspace and Burn 0.22.1. Use Flex for offline CPU inference and train outside the app on CPU or Vulkan. Godot/gdext is the sole frontend (D-79). A model file may carry a separate Null card-play network (file format 3, inside the D-63 size limit); the net itself selects it from the permitted-view features, so callers and the information boundary are unchanged, and builds without it refuse the file and fall back to Classic (D-07). [Format and training](learned-models.md#whole-game-self-play-723-part-of-717). |
 | D-12 | 2026-10-29 | Frontends talk only to `skat-app` (commands, events, view models as plain data types). No frontend code in engine, analysis, AI or coach. |
 | D-20 | 2026-10-29 | Cards as index `0..32`, card sets as `u32` bitset (`CardSet`). See [architecture.md](architecture.md). |
 | D-21 | 2026-10-29 | `skat-core` is one state machine (`Game` with a `Phase` enum) offering `legal_actions` and `apply`; `apply` validates before mutating, so rejected actions leave the state unchanged. Errors are structured enums without texts. |
