@@ -1028,7 +1028,8 @@ fn post_play_card_comparison_refuses_incomplete_or_noisy_evidence() {
         card_debrief(&e, action, None),
         Some(CardDebrief::Better {
             card: best,
-            reason: None
+            reason: None,
+            reading: None,
         })
     );
     e.status = Status::BudgetExhausted;
