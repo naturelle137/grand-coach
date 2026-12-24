@@ -516,6 +516,7 @@ coach-basis-sampled = Estimate over randomly drawn distributions of the hidden c
 coach-basis-sampled-figures = Estimate over { $finished } randomly drawn distributions of the hidden cards.
 coach-assumption-uniform = Assumption: the hidden cards are equally likely anywhere the rules allow.
 coach-assumption-bidding = Assumption: the opponents bid by rules of thumb; distributions that do not fit their bidding count less.
+coach-assumption-declarer = Assumption: the declarer bid, put away and announced as the rules of thumb would.
 coach-assumption-double-dummy = Assumption: in card play everybody plays as if seeing every card.
 coach-assumption-policy = Assumption: later decisions before card play follow the rules of thumb.
 coach-assumption-known = Assumption: none about the hidden cards; the real distribution of every card is known.
@@ -1675,6 +1676,7 @@ coach-kontra-figures = Expected game points of the declarer: { $with } with { $c
 coach-kontra-clear = This is an estimate over possible distributions of the hidden cards, not a proof.
 coach-kontra-uncertain = Uncertain: with or without { $call } is within the margin of the estimate. Neither would be a mistake.
 coach-kontra-provisional = Provisional: the work budget did not cover all distributions. Take it as a hint, not a result.
+coach-kontra-favourite = The declarer has the better of it. The estimate is too uncertain to double against that.
 coach-kontra-undecided = The analysis cannot rate Kontra and Re reliably here, so the coach gives no recommendation.
 coach-kontra-review-say = Saying { $call } would clearly have been better here. { $reading }
 coach-kontra-review-no = Not saying { $call } would clearly have been better here. { $reading }
@@ -1816,11 +1818,11 @@ mistakes-correct = You chose { $given }, the card the debriefing preferred.
 mistakes-other = You chose { $given }. The debriefing preferred { $better }.
 mistakes-original = In the game you played { $chosen }; the debrief prefers { $better } over it.
 mistakes-limits = This counts what you answered here. It is a model comparison with the card you played then, not proof that no other card is as good.
-sheet-gap = Gap
+series-standing-gaps = Gap to first place: { $gaps }
 series-standing-games = { $games } { $games ->
     [one] game
    *[other] games
-  } left. Gap: points behind first place.
+  } left.
 series-decision-title = Series decisions
 series-decision-note = For the standings of the series there was a clearly better choice here. This says nothing about your skill in a single game.
 series-decision-kind-bid = Your bidding
@@ -1828,6 +1830,7 @@ series-decision-kind-hand = Hand or picking up the Skat
 series-decision-kind-declaration = Your announcement
 series-decision-risk = Game { $game }: { $kind } was too safe for your standing.
 series-decision-safety = Game { $game }: { $kind } was too risky for your standing.
+series-decision-overbid = Game { $game }: You bid higher than your standing allows.
 series-decision-chance = Chance of finishing first: { $own ->
     [good] good
     [open] open

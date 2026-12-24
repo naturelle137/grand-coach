@@ -2356,7 +2356,7 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
 	else:
 		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 	for assumption in review["assumptions"]:
 		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
@@ -3078,7 +3078,7 @@ func _contract_parts(game: Variant, hand: bool, levels: Dictionary) -> Array[Str
 
 # Score sheet as rows of cells: the values come from skat-app's view; only
 # formatting happens here.
-func _sheet_rows(view: Dictionary, standing: Variant = null) -> Array:
+func _sheet_rows(view: Dictionary) -> Array:
 	var rows := []
 	var head := [texts.tr_key("sheet-number"), texts.tr_key("sheet-game")]
 	for i in range(3):
@@ -3096,24 +3096,24 @@ func _sheet_rows(view: Dictionary, standing: Variant = null) -> Array:
 		for total in record["totals"]:
 			row.append(str(int(total)))
 		rows.append(row)
-	var foot := [texts.tr_key("sheet-total"), ""]
+	# Under the game column: the long word would widen the number column.
+	var foot := ["", texts.tr_key("sheet-total")]
 	for player in view["players"]:
 		foot.append(str(int(player["total"])))
 	rows.append(foot)
-	# Gap of each player to first place while games are left (#796).
-	if standing is Dictionary and int(standing["games_left"]) > 0:
-		var gaps := [texts.tr_key("sheet-gap"), ""]
-		for gap in standing["gaps"]:
-			gaps.append(str(int(gap)))
-		rows.append(gaps)
 	return rows
 
-# Games left and, with the coach on, the learner's chance of finishing first in
-# words (#796); empty in a free series, in practice and once the series is over.
+# Games left, every player's gap to first place and, with the coach on, the
+# learner's chance of finishing first in words (#796); empty in a free series, in practice and once the series is over.
 func _series_standing_text(standing: Variant) -> String:
 	if not standing is Dictionary or int(standing["games_left"]) == 0:
 		return ""
 	var lines: Array[String] = [texts.tr_key("series-standing-games", {"games": int(standing["games_left"])})]
+	# Running text, not a sheet column: it wraps in the narrowest side column.
+	var gaps: Array[String] = []
+	for i in range(standing["gaps"].size()):
+		gaps.append("%s %d" % [_player(i), int(standing["gaps"][i])])
+	lines.append(texts.tr_key("series-standing-gaps", {"gaps": " · ".join(gaps)}))
 	if standing["chance"] != null:
 		lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(standing["chance"]).to_lower()}))
 	return "\n".join(lines)
@@ -3327,7 +3327,7 @@ func _show_sheet(view: Dictionary) -> void:
 	var grid: GridContainer = %Sheet
 	%SheetSection.title = texts.tr_key("sheet-title")
 	var standing: Variant = JSON.parse_string(app.series_standing())
-	var rows: Array = [] if view["practice"] else _sheet_rows(view, standing)
+	var rows: Array = [] if view["practice"] else _sheet_rows(view)
 	# Rebuilt only when a cell changed: every refresh of the table comes here.
 	var key := JSON.stringify(rows)
 	if not grid.has_meta("rows") or grid.get_meta("rows") != key:
@@ -3417,8 +3417,13 @@ func _series_decisions_show(box: VBoxContainer, decisions: Array) -> void:
 		var d: Dictionary = item["decision"]
 		var game := int(item["game"])
 		var lines: Array[String] = []
-		lines.append(texts.tr_key("series-decision-" + str(d["reason"]).to_lower(),
-			{"game": game, "kind": texts.tr_key("series-decision-kind-" + str(d["kind"]).to_lower())}))
+		# A bid or hold past the series limit (a pass has no own chance) is too
+		# high whichever of the two games wins more often.
+		if d["kind"] == "Bid" and d["own"] != null:
+			lines.append(texts.tr_key("series-decision-overbid", {"game": game}))
+		else:
+			lines.append(texts.tr_key("series-decision-" + str(d["reason"]).to_lower(),
+				{"game": game, "kind": texts.tr_key("series-decision-kind-" + str(d["kind"]).to_lower())}))
 		var gap = d["gap"]
 		var left := int(d["games_left"])
 		if gap is Dictionary and gap.has("Behind"):
@@ -4619,6 +4624,8 @@ func _kontra_lines(kontra: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-kontra-clear"))
 		"Uncertain":
 			lines.append(texts.tr_key("coach-kontra-uncertain", {"call": call}))
+		"Favourite":
+			lines.append(texts.tr_key("coach-kontra-favourite"))
 		"Provisional":
 			lines.append(texts.tr_key("coach-kontra-provisional"))
 	if a["known"]:
@@ -4714,7 +4721,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
 		lines.append(texts.tr_key(basis_key))
-		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines

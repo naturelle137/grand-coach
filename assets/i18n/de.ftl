@@ -516,6 +516,7 @@ coach-basis-sampled = Schätzung über zufällig gezogene Verteilungen der verde
 coach-basis-sampled-figures = Schätzung über { $finished } zufällig gezogene Verteilungen der verdeckten Karten.
 coach-assumption-uniform = Annahme: Die verdeckten Karten sind gleich wahrscheinlich verteilt, soweit die Regeln es erlauben.
 coach-assumption-bidding = Annahme: Die Gegner reizen nach Faustregeln; Verteilungen, die nicht zum Reizen passen, zählen weniger.
+coach-assumption-declarer = Annahme: Der Alleinspieler hat so stark gereizt, gedrückt und angesagt, wie es die Faustregeln tun würden.
 coach-assumption-double-dummy = Annahme: Im Kartenspiel spielen alle so, als sähen sie alle Karten.
 coach-assumption-policy = Annahme: Spätere Entscheidungen vor dem Kartenspiel folgen den Faustregeln.
 coach-assumption-known = Keine Annahme über die verdeckten Karten: Die echte Verteilung aller Karten ist bekannt.
@@ -1675,6 +1676,7 @@ coach-kontra-figures = Erwartete Spielpunkte des Alleinspielers: { $with } mit {
 coach-kontra-clear = Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis.
 coach-kontra-uncertain = Unsicher: Mit und ohne { $call } liegt innerhalb der Rechenungenauigkeit. Beides wäre kein Fehler.
 coach-kontra-provisional = Vorläufig: Das Rechenbudget reichte nicht für alle Verteilungen. Nimm es als Hinweis, nicht als Ergebnis.
+coach-kontra-favourite = Der Alleinspieler ist im Vorteil. Die Schätzung ist zu unsicher, um dagegen zu verdoppeln.
 coach-kontra-undecided = Die Analyse kann Kontra und Re hier nicht verlässlich bewerten. Der Coach gibt deshalb keine Empfehlung.
 coach-kontra-review-say = { $call } sagen wäre hier klar besser gewesen. { $reading }
 coach-kontra-review-no = Kein { $call } wäre hier klar besser gewesen. { $reading }
@@ -1816,11 +1818,11 @@ mistakes-correct = Du hast { $given } gewählt, die Karte, die die Nachbesprechu
 mistakes-other = Du hast { $given } gewählt. Die Nachbesprechung bevorzugte { $better }.
 mistakes-original = In der Partie hast du { $chosen } gespielt; die Nachbesprechung bevorzugt dagegen { $better }.
 mistakes-limits = Gezählt wird nur, was du hier geantwortet hast. Es ist ein Modellvergleich mit der damals gespielten Karte, kein Beweis, dass keine andere Karte gleich gut ist.
-sheet-gap = Abstand
+series-standing-gaps = Abstand zu Platz 1: { $gaps }
 series-standing-games = Noch { $games } { $games ->
     [one] Spiel
    *[other] Spiele
-  }. Abstand: Punkte hinter Platz 1.
+  }.
 series-decision-title = Serienentscheidungen
 series-decision-note = Für den Stand der Serie gab es hier eine klar bessere Wahl. Das sagt nichts über dein Können im Einzelspiel.
 series-decision-kind-bid = Dein Reizen
@@ -1828,6 +1830,7 @@ series-decision-kind-hand = Hand oder Skat aufnehmen
 series-decision-kind-declaration = Deine Ansage
 series-decision-risk = Spiel { $game }: { $kind } war für deinen Stand zu sicher.
 series-decision-safety = Spiel { $game }: { $kind } war für deinen Stand zu riskant.
+series-decision-overbid = Spiel { $game }: Du hast höher gereizt, als dein Stand es erlaubt.
 series-decision-chance = Chance auf Platz 1: so { $own ->
     [good] gut
     [open] offen

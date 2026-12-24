@@ -36,6 +36,9 @@ pub enum KontraConfidence {
     Clear,
     /// Both calls are equal within the noise margin: neither is a mistake.
     Uncertain,
+    /// The declarer is the clear favourite although the expected points
+    /// alone lean to Kontra: no Kontra.
+    Favourite,
     /// The work budget ran out: estimates over the finished distributions.
     Provisional,
 }
@@ -194,6 +197,14 @@ fn split<'a>(view: &PlayerView, e: &'a Explanation) -> Option<Split<'a>> {
     })
 }
 
+/// A defender says no Kontra against a clear favourite, whatever the
+/// expected points say. A lost game counts double, so they favour Kontra up
+/// to a declarer win share of two thirds, which is far inside the error of
+/// a double-dummy estimate over sampled hands.
+fn favourite(call: KontraCall, declarer_percent: u8) -> bool {
+    call == KontraCall::Kontra && declarer_percent > EVEN_HIGH
+}
+
 fn percent(chance: f64) -> u8 {
     (chance * 100.0).round().clamp(0.0, 100.0) as u8
 }
@@ -298,17 +309,20 @@ pub fn advise(view: &PlayerView, explanation: &Explanation) -> Option<KontraAdvi
     let contract = view.contract?;
     let (say, without) = (s.say.estimate?, s.without.estimate?);
     let uncertain = s.diff.abs() <= s.margin.max(TIE_POINTS);
+    let share = declarer_percent(view, without.win_chance);
+    let vetoed = s.diff > 0.0 && favourite(s.call, share);
     let confidence = if explanation.status == Status::BudgetExhausted {
         KontraConfidence::Provisional
+    } else if vetoed {
+        KontraConfidence::Favourite
     } else if uncertain {
         KontraConfidence::Uncertain
     } else {
         KontraConfidence::Clear
     };
-    let share = declarer_percent(view, without.win_chance);
     Some(KontraAdvice {
         call: s.call,
-        say: s.diff > 0.0,
+        say: s.diff > 0.0 && !vetoed,
         confidence,
         game: contract.game,
         ouvert: contract.ouvert,
@@ -346,6 +360,11 @@ pub fn debrief(
         return None;
     }
     let share = declarer_percent(view, s.without.estimate?.win_chance);
+    // Neither call is praised or blamed where the advice overrules the
+    // expected points.
+    if s.diff > 0.0 && favourite(s.call, share) {
+        return None;
+    }
     Some(KontraDebrief {
         call: s.call,
         better_say: s.diff > 0.0,

@@ -7,7 +7,7 @@
 
 use skat_core::{Action, Card, CardSet, CompletedTrick, GameType, Phase, PlayerView, Rank, Seat};
 
-use crate::analysis::own_worlds;
+use crate::analysis::own_worlds_for;
 use crate::double_dummy::{Position, Solver};
 use crate::sampling::{Diagnostic, HiddenCards};
 use crate::{Budget, Cancel, Interrupted, Meter};
@@ -783,7 +783,7 @@ pub fn sampled_divergences(
         return Err(SampleError::InvalidView(vec![Diagnostic::InvalidHistory]));
     };
     let hidden = HiddenCards::from_view(view).map_err(SampleError::InvalidView)?;
-    let (worlds, enumerated) = own_worlds(&hidden, budget.samples.max(1) as usize, seed);
+    let (worlds, enumerated) = own_worlds_for(view, &hidden, budget.samples.max(1) as usize, seed);
     let won: Vec<_> = view
         .tricks
         .iter()
