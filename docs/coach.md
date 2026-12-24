@@ -193,6 +193,14 @@ Fehler" (#743) on the stored card moments of the same detector and role; a
 pattern without stored card moments (bidding, Hand, declaration, discard)
 drills all own moments and the button says so.
 
+### Series decisions (#796)
+
+In a fixed-length series the same pre-play comparisons also flag a choice that
+was clearly wrong for the standings; the series summary lists it as
+"Serienentscheidung" with a link to the decision (stored as
+`PostGameRecord::series`, see
+[series objective](series-objective.md#score-sheet-standing-and-series-decisions-796)).
+
 ### Bidding, Hand and declaration items (#760)
 
 The review also lists clear pre-play mistakes, ranked with the card items by

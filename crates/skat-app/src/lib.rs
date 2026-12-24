@@ -59,6 +59,7 @@ mod replay_coach;
 mod replay_review;
 mod series;
 mod series_context;
+mod series_decision;
 mod series_summary;
 mod session;
 mod sort;
@@ -151,9 +152,13 @@ pub use replay_review::{
     ReplayReviewResult, ReviewEnd, ReviewMoment, ReviewStatus, ReviewSummary, ReviewUnavailable,
 };
 pub use series::{GameRecord, ScoreSheet, SeriesResult};
-pub use series_context::{DistributionError, Outcome, SeriesContext, first_place_probability};
+pub use series_context::{
+    DistributionError, Outcome, SeriesContext, SeriesStanding, first_place_probability,
+};
+pub use series_decision::{CLEAR_GAIN, SeriesDecision, SeriesDecisionKind};
 pub use series_summary::{
-    MIN_PATTERN_INSTANCES, MistakeFilter, PatternInstance, SeriesMistakes, SeriesPattern,
+    MIN_PATTERN_INSTANCES, MistakeFilter, PatternInstance, SeriesDecisionItem, SeriesMistakes,
+    SeriesPattern,
 };
 pub use session::{
     AppError, AppEvent, Command, InvalidEngineConfig, OpponentEngine, OpponentJob, OpponentMove,

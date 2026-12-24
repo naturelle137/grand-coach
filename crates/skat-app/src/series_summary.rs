@@ -13,6 +13,7 @@ use skat_core::Phase;
 
 use crate::post_game::{DETECTOR_GAP, MomentRole};
 use crate::recording::GameRecording;
+use crate::series_decision::SeriesDecision;
 use crate::strategic::recording_fingerprint;
 use crate::training::StoredMistake;
 
@@ -50,6 +51,19 @@ pub struct SeriesMistakes {
     pub games: u32,
     /// Patterns, most frequent first (ties by detector and role).
     pub patterns: Vec<SeriesPattern>,
+    /// Bids, Hand or pickup and declarations that were clearly wrong for the
+    /// standings (#796), in game order; the recording opens at the decision.
+    #[serde(default)]
+    pub decisions: Vec<SeriesDecisionItem>,
+}
+
+/// One series decision of the summary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeriesDecisionItem {
+    /// Game number in the series, from 1; the recording the link opens.
+    pub game: u32,
+    /// The decision; `actions` is the position in that recording.
+    pub decision: SeriesDecision,
 }
 
 impl SeriesMistakes {
@@ -57,6 +71,7 @@ impl SeriesMistakes {
     /// order). Moments of other games in the history are ignored.
     pub fn of(history: &crate::LearningHistory, recordings: &[GameRecording]) -> SeriesMistakes {
         let mut patterns: Vec<SeriesPattern> = Vec::new();
+        let mut decisions = Vec::new();
         for (index, recording) in recordings.iter().enumerate() {
             let fingerprint = recording_fingerprint(recording);
             let Some(record) = history
@@ -66,6 +81,10 @@ impl SeriesMistakes {
             else {
                 continue;
             };
+            decisions.extend(record.series.iter().map(|&decision| SeriesDecisionItem {
+                game: index as u32 + 1,
+                decision,
+            }));
             for m in &record.moments {
                 let instance = PatternInstance {
                     game: index as u32 + 1,
@@ -99,6 +118,7 @@ impl SeriesMistakes {
         SeriesMistakes {
             games: recordings.len() as u32,
             patterns,
+            decisions,
         }
     }
 }

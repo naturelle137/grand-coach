@@ -1816,6 +1816,32 @@ mistakes-correct = Du hast { $given } gewählt, die Karte, die die Nachbesprechu
 mistakes-other = Du hast { $given } gewählt. Die Nachbesprechung bevorzugte { $better }.
 mistakes-original = In der Partie hast du { $chosen } gespielt; die Nachbesprechung bevorzugt dagegen { $better }.
 mistakes-limits = Gezählt wird nur, was du hier geantwortet hast. Es ist ein Modellvergleich mit der damals gespielten Karte, kein Beweis, dass keine andere Karte gleich gut ist.
+sheet-gap = Abstand
+series-standing-games = Noch { $games } { $games ->
+    [one] Spiel
+   *[other] Spiele
+  }. Abstand: Punkte hinter Platz 1.
+series-decision-title = Serienentscheidungen
+series-decision-note = Für den Stand der Serie gab es hier eine klar bessere Wahl. Das sagt nichts über dein Können im Einzelspiel.
+series-decision-kind-bid = Dein Reizen
+series-decision-kind-hand = Hand oder Skat aufnehmen
+series-decision-kind-declaration = Deine Ansage
+series-decision-risk = Spiel { $game }: { $kind } war für deinen Stand zu sicher.
+series-decision-safety = Spiel { $game }: { $kind } war für deinen Stand zu riskant.
+series-decision-chance = Chance auf Platz 1: so { $own ->
+    [good] gut
+    [open] offen
+   *[low] gering
+  }, mit der anderen Wahl { $better ->
+    [good] gut
+    [open] offen
+   *[low] gering
+  }.
+series-decision-chance-pass = Chance auf Platz 1 mit der anderen Wahl: { $better ->
+    [good] gut
+    [open] offen
+   *[low] gering
+  }.
 series-mistakes-title = Wiederkehrende Fehler dieser Serie
 series-mistakes-note = Gezählt wird, wie oft die Nachbesprechung eine Entscheidung dieses Musters nannte. Das sagt nichts über dein Können.
 series-mistake-line = { $pattern } ({ $role }): { $count }× in { $games } Spielen
