@@ -30,10 +30,22 @@ pub fn profile(spec: &str) -> Profile {
         "strong" => Level::Strong.profile(),
         // The levels as before #777: Hand, pickup and announcement by the
         // rules of thumb instead of the shared hand evaluation.
-        "easy-rules" | "medium-rules" | "strong-rules" => Profile {
-            plan: None,
-            ..profile(spec.trim_end_matches("-rules"))
+        "easy-rules" | "medium-rules" | "strong-rules" => {
+            profile(spec.trim_end_matches("-rules")).without_plan()
+        }
+        // The levels as before #804: bidding by the points formula.
+        "easy-points" | "medium-points" | "strong-points" => Profile {
+            bidding: None,
+            ..profile(spec.trim_end_matches("-points"))
         },
+        // A level with another lowest expected value per bid (tuning).
+        custom if custom.contains("-floor") => {
+            let (level, floor) = custom.split_once("-floor").expect("checked");
+            Profile {
+                bidding: Some(floor.parse().expect("floor")),
+                ..profile(level)
+            }
+        }
         custom => {
             // Suffix `p`: analysis in card play only; `d`: also Hand or
             // pickup, Drücken and announcement; none: every phase.

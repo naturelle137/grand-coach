@@ -12,15 +12,17 @@
 //! [`declare`]. Kontra and Re are not simulated.
 
 use skat_core::{
-    Action, Announcement, Contract, GameType, KontraLevel, Phase, PlayerView, Seat, Spitzen, Trick,
-    spitzen,
+    Action, Announcement, CardSet, Contract, GameType, KontraLevel, Phase, PlayerView, Seat,
+    Spitzen, Trick, spitzen,
 };
 
 use crate::analysis::{Solvers, own_worlds, run_parallel};
 use crate::budget::{Budget, Cancel, Interrupted, Meter};
 use crate::double_dummy::{DdValue, Position, Stakes};
 use crate::evidence;
+use crate::hand::TRUMP_GAMES;
 use crate::hand_plan::{CLOSE_MARGIN, PlanError, PlanStatus};
+use crate::policy;
 use crate::preplay::Range;
 use crate::sampling::{Diagnostic, HiddenCards, World};
 use crate::series_odds::Change;
@@ -98,6 +100,106 @@ impl DeclarationPlan {
 
 struct Sampled {
     dd: DdValue,
+}
+
+/// One game the declarer could announce after putting away the two cards the
+/// continuation policy puts away for that game.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiscardPlan {
+    /// The game.
+    pub game: GameType,
+    /// The two cards put away.
+    pub discard: CardSet,
+    /// Share of the sampled distributions the declarer wins double-dummy at
+    /// the current bid (an overbid counts as lost).
+    pub win_chance: f64,
+    /// Lowest game value over the sampled distributions.
+    pub value: u16,
+}
+
+/// Evaluates each game with its own discard, for the declarer's Drücken with
+/// twelve cards. Deterministic for `view`, `budget` and `seed` unless
+/// cancelled.
+pub fn discards(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Result<Vec<DiscardPlan>, PlanError> {
+    if view.phase != Phase::Druecken
+        || view.declarer != Some(view.seat)
+        || view.current_seat != Some(view.seat)
+        || view.hand.len() != 12
+    {
+        return Err(PlanError::NotBidding);
+    }
+    let puts: Vec<(GameType, CardSet)> = TRUMP_GAMES
+        .into_iter()
+        .chain([GameType::Null])
+        .map(|g| (g, policy::discard_for(g, view.hand)))
+        .filter(|&(_, put)| view.legal_actions.contains(&Action::Discard(put)))
+        .collect();
+    let hidden = HiddenCards::from_view(view).map_err(PlanError::Inconsistent)?;
+    let (worlds, _) = own_worlds(&hidden, budget.samples.max(1) as usize, seed);
+    let seat = view.seat;
+    let results = run_parallel(&worlds, |world| {
+        let mut meter = Meter::new(budget.nodes_per_task, cancel.cloned());
+        meter.check_cancel()?;
+        let mut solvers = Solvers::default();
+        puts.iter()
+            .map(|&(game, put)| {
+                let mut hands = world.hands;
+                hands[seat.index()] = view.hand - put;
+                let position = Position {
+                    game,
+                    declarer: seat,
+                    hands,
+                    skat: put,
+                    trick: Trick::default(),
+                    declarer_augen: 0,
+                    declarer_tricks: 0,
+                    tricks_played: 0,
+                };
+                solvers.solve(&position, &mut meter)
+            })
+            .collect::<Result<Vec<DdValue>, Interrupted>>()
+    });
+    let finished: Vec<(f64, &Vec<DdValue>)> = results
+        .iter()
+        .zip(worlds.iter().map(|w| evidence::weight(view, w)))
+        .filter_map(|(r, w)| r.as_ref().ok().map(|d| (w, d)))
+        .filter(|&(w, _)| w > 0.0)
+        .collect();
+    if finished.is_empty() {
+        return Err(if cancel.is_some_and(Cancel::is_cancelled) {
+            PlanError::Cancelled
+        } else {
+            PlanError::Inconsistent(vec![Diagnostic::NoConsistentDeal])
+        });
+    }
+    let total: f64 = finished.iter().map(|f| f.0).sum();
+    Ok(puts
+        .iter()
+        .enumerate()
+        .map(|(g, &(game, discard))| {
+            let stakes = Stakes {
+                contract: Contract::new(Announcement::plain(game), false),
+                bid: view.bid,
+                spitzen: spitzen(game, view.hand),
+                kontra: KontraLevel::None,
+            };
+            let rows: Vec<(f64, skat_core::GameResult)> = finished
+                .iter()
+                .map(|&(w, d)| (w, d[g].settle(seat, &stakes)))
+                .collect();
+            DiscardPlan {
+                game,
+                discard,
+                win_chance: rows.iter().filter(|r| r.1.won).map(|r| r.0).sum::<f64>() / total,
+                value: rows.iter().map(|r| r.1.game_value).min().unwrap_or(0),
+            }
+        })
+        .collect())
 }
 
 /// Evaluates every legal announcement of `view` (an Ansage decision of the

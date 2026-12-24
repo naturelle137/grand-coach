@@ -69,6 +69,8 @@ impl Engine {
 
 pub struct Plan {
     pub suite: String,
+    /// Index of the suite's first deal, to take a range no earlier run saw.
+    pub first: usize,
     pub engines: Vec<Engine>,
     /// Deals of a pair of non-search engines.
     pub deals: usize,
@@ -132,6 +134,9 @@ impl Plan {
             "ladder-run 2\nsuite={}\nrules=kontra_re\nchunk={}\n",
             self.suite, self.chunk
         );
+        if self.first > 0 {
+            let _ = writeln!(s, "first={}", self.first);
+        }
         for e in &self.engines {
             let _ = writeln!(s, "engine {} = {} => {}", e.name, e.spec, e.description);
         }
@@ -140,7 +145,10 @@ impl Plan {
 
     fn deal_seeds(&self, count: usize) -> Vec<u64> {
         let mut rng = ChaCha8Rng::seed_from_u64(self.key());
-        (0..count).map(|_| rng.next_u64()).collect()
+        (0..self.first + count)
+            .map(|_| rng.next_u64())
+            .skip(self.first)
+            .collect()
     }
 
     /// Analysis workers each concurrent deal may use: the cores shared
