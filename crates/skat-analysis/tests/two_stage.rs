@@ -13,7 +13,8 @@ use std::num::NonZeroUsize;
 use common::*;
 use skat_analysis::{
     Analysis, Budget, Cancel, Kernel, SkipReason, StageOutcome, Status, TwoStage, TwoStageAnalysis,
-    agreement, analyze, analyze_experimental, analyze_two_stage, with_max_threads,
+    agreement, analyze_bidding_evidence, analyze_experimental_opponent, analyze_two_stage,
+    with_max_threads,
 };
 use skat_core::{Action, Announcement, Deal, Game, GameType, Phase, PlayerView, RuleConfig, Seat};
 
@@ -152,7 +153,7 @@ fn assert_skipped_like_reference(
     assert_report_shape(view, &t);
     assert_eq!(t.report.outcome, StageOutcome::Skipped(reason));
     assert_eq!(t.report.survivors.len(), view.legal_actions.len());
-    let reference = analyze(view, budget, seed, None).unwrap();
+    let reference = analyze_bidding_evidence(view, budget, seed, None).unwrap();
     assert_eq!(t.analysis, reference);
     reference
 }
@@ -165,9 +166,9 @@ fn survivors_keep_the_reference_values_and_dropped_options_report_fewer_samples(
         let t = two_stage(view, BUDGET, seed);
         assert_report_shape(view, &t);
         assert_eq!(t.analysis.status, Status::Complete);
-        let reference = analyze(view, BUDGET, seed, None).unwrap();
+        let reference = analyze_bidding_evidence(view, BUDGET, seed, None).unwrap();
         // The first 8 sampled worlds of the reference, in the same order.
-        let prefix = analyze(
+        let prefix = analyze_bidding_evidence(
             view,
             Budget {
                 samples: TwoStage::PROPOSAL.screen_worlds,
@@ -232,7 +233,7 @@ fn experimental_kernel_survivors_match_the_experimental_reference() {
         TwoStage::PROPOSAL,
     )
     .unwrap();
-    let reference = analyze_experimental(view, BUDGET, 5, None, None).unwrap();
+    let reference = analyze_experimental_opponent(view, BUDGET, 5, None).unwrap();
     for &i in &t.report.survivors {
         assert_eq!(
             t.analysis.options[i].estimate,
@@ -307,7 +308,10 @@ fn cancellation_and_budget_exhaustion_fall_back_to_the_reference() {
     assert_eq!(t.analysis.effort.finished, 0);
     assert!(t.analysis.options.iter().all(|o| o.estimate.is_none()));
     assert!(t.report.options.iter().all(|o| o.effective_samples == 0.0));
-    assert_eq!(t.analysis, analyze(view, BUDGET, 1, Some(&cancel)).unwrap());
+    assert_eq!(
+        t.analysis,
+        analyze_bidding_evidence(view, BUDGET, 1, Some(&cancel)).unwrap()
+    );
 
     let tiny = Budget {
         nodes_per_task: 10,
@@ -319,7 +323,10 @@ fn cancellation_and_budget_exhaustion_fall_back_to_the_reference() {
         t.report.outcome,
         StageOutcome::Skipped(SkipReason::Interrupted)
     );
-    assert_eq!(t.analysis, analyze(view, tiny, 1, None).unwrap());
+    assert_eq!(
+        t.analysis,
+        analyze_bidding_evidence(view, tiny, 1, None).unwrap()
+    );
 }
 
 #[test]
@@ -386,7 +393,10 @@ fn small_budgets_and_few_options_skip_the_screening() {
         t.report.outcome,
         StageOutcome::Skipped(SkipReason::FewOptions)
     );
-    assert_eq!(t.analysis, analyze(view, BUDGET, 4, None).unwrap());
+    assert_eq!(
+        t.analysis,
+        analyze_bidding_evidence(view, BUDGET, 4, None).unwrap()
+    );
 }
 
 #[test]

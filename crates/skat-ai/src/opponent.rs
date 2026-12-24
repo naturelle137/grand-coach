@@ -426,7 +426,7 @@ impl ExperimentalOpponent {
                 fallback: false,
             });
         }
-        let Ok(a) = skat_analysis::analyze_experimental(view, budget, seed, cancel, None) else {
+        let Ok(a) = skat_analysis::analyze_experimental_opponent(view, budget, seed, cancel) else {
             return Some(Decision {
                 action: rules,
                 status: None,
