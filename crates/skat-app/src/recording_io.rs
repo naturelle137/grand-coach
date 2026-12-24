@@ -9,7 +9,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    GameRecording, MAX_RECORDING_ACTIONS, RECORDING_ENGINE, RECORDING_FORMAT, RecordingError,
+    ENTERED_FORMAT, GameRecording, MAX_RECORDING_ACTIONS, RECORDING_ENGINE, RECORDING_FORMAT,
+    RecordingError,
 };
 
 /// Maximum wire size, including whitespace. Readers may grow after opening.
@@ -85,6 +86,7 @@ impl GameRecording {
         if let Some(format) = value.get("format").and_then(serde_json::Value::as_u64)
             && format != 1
             && format != u64::from(RECORDING_FORMAT)
+            && format != u64::from(ENTERED_FORMAT)
         {
             return Err(RecordingFileError::UnsupportedFormat);
         }
