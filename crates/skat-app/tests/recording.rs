@@ -230,11 +230,11 @@ fn invalid_recordings_fail_atomically_even_when_requesting_an_early_prefix() {
     let valid = fixture("grand");
     let mut cases = Vec::new();
     let mut r = valid.clone();
-    r.format = RECORDING_FORMAT + 1;
+    r.format = ENTERED_FORMAT + 1;
     cases.push((
         r,
         RecordingError::UnsupportedFormat {
-            found: RECORDING_FORMAT + 1,
+            found: ENTERED_FORMAT + 1,
         },
     ));
     let mut r = valid.clone();

@@ -463,6 +463,16 @@ func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, cont
 		previous.pressed.emit()
 	assert(label.lines_skipped == 0, context)
 
+# Visible children of a column with their heights and text length, to name what
+# makes a column scroll when an assertion fails.
+func _visible_heights(box: Node) -> String:
+	var parts: Array[String] = []
+	for child in box.get_children():
+		if child is Control and child.visible:
+			var text := " (%d chars)" % child.text.length() if "text" in child else ""
+			parts.append("%s %d%s" % [child.name, int(child.get_combined_minimum_size().y), text])
+	return ", ".join(parts)
+
 # The note on the last move and the debriefing arrive asynchronously and can be
 # long: while the game runs they page instead of scrolling the coach column.
 func check_long_note(table: Node, view: Dictionary, context: String) -> void:
@@ -528,8 +538,9 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var exempt: bool = (entry[0] == 960 and entry[2] > 1.0) or table.size.x < table.PHONE_WIDTH
 	assert(exempt or centre_bar.max_value <= centre_bar.page + 1, "%s centre column scrolls (%s of %s)" % [context, centre_bar.max_value, centre_bar.page])
 	# The coach column holds its texts without a scroll bar (#734).
-	var coach_bar: VScrollBar = table.get_node("%CoachColumn").get_v_scroll_bar()
-	assert(exempt or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s)" % [context, coach_bar.max_value, coach_bar.page])
+	var coach_scroll: ScrollContainer = table.get_node("%CoachColumn")
+	var coach_bar := coach_scroll.get_v_scroll_bar()
+	assert(exempt or coach_bar.max_value <= coach_bar.page + 1, "%s coach column scrolls (%s of %s): %s" % [context, coach_bar.max_value, coach_bar.page, _visible_heights(coach_scroll.get_child(0))])
 	var side_bar: VScrollBar = table.get_node("%SideColumn").get_v_scroll_bar()
 	assert(exempt or side_bar.max_value <= side_bar.page + 1, "%s side column scrolls (%s of %s)" % [context, side_bar.max_value, side_bar.page])
 	var seat_rows: Control = table.get_node("%SeatRows")

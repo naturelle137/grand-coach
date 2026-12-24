@@ -347,6 +347,51 @@ decision 1.5 s, all eligible decisions analysed, cancellation returns within
 2 ms (`replay_review_latency` example). Live session, scores, pending jobs and
 file bytes stay untouched.
 
+### Entered club games (D-84)
+
+`EntryGame` (module `entry` in `skat-app`) takes the own seat and ten cards,
+then `EntryStep`s: a seat and an `EntryAction` (bid, hold, pass, Hand,
+pickup, discard, announcement, card, Kontra/Re). `enter_bid_result` replaces
+the bid sequence by a synthesised one when only declarer and value are
+remembered; the recording says so (`EnteredInfo::bid_sequence`) and the
+review skips those bids. The entry is plain data (the steps); every step
+rebuilds the state: what the steps prove (cards used, the learner's own
+cards, suits a seat did not follow) completes the deal with placeholders by
+a deterministic matching, and the core replays all steps on that deal. An
+error leaves the entry unchanged: wrong seat, a card used twice or held by
+the learner, a suit shown void, follow suit and card ownership of the
+learner, impossible bids or announcements, a missing Skat or discard of the
+declaring learner. `EntryError::message` gives the key and arguments of the
+DE/EN message (`entry-error-*`, reused `error-*`).
+
+The learner declaring names the picked-up Skat and the discard; at another
+seat both are unknown and follow from the tricks (the unplayed pair is the
+declarer's discard, taken as the Skat). `derived` yields the hidden hands and
+that Skat once no placeholder is left; a Null game that ended early leaves
+cards unseen, so its Skat Augen are not meaningful (won/lost and score are).
+An Ouvert game the learner defends needs the whole game
+(`OuvertHandUnknown`), since the declarer's open cards are part of the view.
+
+`recording()` builds a format-3 `GameRecording` (seed 0, `entered:
+Some(EnteredInfo { bid_sequence, complete })`) with the context of a game
+where the learner sits in the entered seat. Format 1 and 2 bytes and
+validation are unchanged; only a format-3 recording carries `entered`, and it
+is replayed through the core like any other. The recording window opens it;
+the review is available for a game that stops at "Rest unbekannt"
+(`RecordingEnd::InProgress`), covers the pre-play decisions and the entered
+tricks from the learner's permitted view, and gives the same moments as for
+the app game with the same actions. `set_perspective` keeps an entered game
+historical: placeholders are never shown as hindsight.
+
+`StrategicReview::entered` keeps the reviews of entered games out of
+`strategic_overview` (app statistics; `entered_overview` counts them).
+`ReplayCoach::club_record` turns the weaker moments of a finished review into
+a `PostGameRecord` (series summary) and `StoredMistake`s (own-mistake drill);
+storing is idempotent per recording. The Godot adapter exposes `entry_start`,
+`entry_bid_result`, `entry_step`, `entry_undo`, `entry_view`,
+`entry_error_text`, `entry_save` and `entry_open_review`; the click screen
+follows in #774.
+
 ## Learning history (D-70)
 
 `skat_app::LearningHistory` is the single local store for learning
