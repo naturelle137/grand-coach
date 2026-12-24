@@ -17,6 +17,8 @@
 //!   Strong, the reference for what the hand can win.
 
 use std::io;
+use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use skat_ai::{Level, Opponent};
 use skat_core::{Action, Game, GameType, Phase, Seat};
@@ -80,6 +82,32 @@ pub struct NullDiagnosis {
 }
 
 impl NullDiagnosis {
+    /// Adds the counts and undivided sums of another part.
+    fn add(&mut self, o: &NullDiagnosis) {
+        self.suitable += o.suitable;
+        self.declared += o.declared;
+        self.hand_chosen += o.hand_chosen;
+        self.discard_like_rules += o.discard_like_rules;
+        self.free_null += o.free_null;
+        self.free_ouvert += o.free_ouvert;
+        self.free_grand += o.free_grand;
+        self.free_suit += o.free_suit;
+        self.free_won += o.free_won;
+        self.free_null_won += o.free_null_won;
+        self.mean_null_mass += o.mean_null_mass;
+        self.mean_chosen_probability += o.mean_chosen_probability;
+        self.mean_best_other_probability += o.mean_best_other_probability;
+        self.null_above_tenth += o.null_above_tenth;
+        self.forced_games += o.forced_games;
+        self.forced_won += o.forced_won;
+        self.greedy_won += o.greedy_won;
+        self.forced_points += o.forced_points;
+        self.strong_games += o.strong_games;
+        self.strong_won += o.strong_won;
+        self.strong_points += o.strong_points;
+        self.free_points += o.free_points;
+    }
+
     /// Share of free declarations that are Null (Ouvert included).
     pub fn null_share(&self) -> f64 {
         self.free_null as f64 / self.declared.max(1) as f64
@@ -160,11 +188,19 @@ pub fn diagnose_file(
     deals: usize,
     seed: u64,
     max_risks: usize,
+    cpus: usize,
 ) -> io::Result<NullDiagnosis> {
-    diagnose(&*crate::rl::load_model(bytes)?, deals, seed, max_risks)
+    diagnose(
+        &*crate::rl::load_model(bytes)?,
+        deals,
+        seed,
+        max_risks,
+        cpus,
+    )
 }
 
-/// Diagnoses `model` on `deals` seeded Null-suitable deals.
+/// Diagnoses `model` on `deals` seeded Null-suitable deals with `cpus`
+/// deal threads; the result does not depend on their number.
 ///
 /// # Errors
 ///
@@ -174,151 +210,195 @@ pub fn diagnose(
     deals: usize,
     seed: u64,
     max_risks: usize,
+    cpus: usize,
 ) -> io::Result<NullDiagnosis> {
+    let threads = cpus.clamp(1, deals.max(1));
+    let next = AtomicUsize::new(0);
+    let mut parts: Vec<(usize, NullDiagnosis)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= deals {
+                            return Ok(done);
+                        }
+                        // One analysis thread per deal thread.
+                        let part = skat_analysis::with_max_threads(NonZeroUsize::MIN, || {
+                            diagnose_deal(model, seed, max_risks, i)
+                        })?;
+                        done.push((i, part));
+                    }
+                })
+            })
+            .collect();
+        let mut parts = Vec::new();
+        for worker in workers {
+            let done: io::Result<Vec<_>> = worker.join().expect("diagnosis thread");
+            parts.extend(done?);
+        }
+        Ok::<_, io::Error>(parts)
+    })?;
+    // Sums of floating-point values in deal order, whatever finished first.
+    parts.sort_by_key(|&(i, _)| i);
     let mut out = NullDiagnosis {
         deals,
         ..NullDiagnosis::default()
     };
-    let (mut chosen_sum, mut other_sum, mut mass_sum) = (0.0, 0.0, 0.0);
-    for i in 0..deals {
-        let key = mix(mix(seed, DIAG_KEY), i as u64);
-        let seat = Seat::ALL[i % 3];
-        let Some(deal_seed) = (0..4096u64).map(|a| mix(mix(key, 1), a)).find(|&d| {
-            let hand = Game::new(d, RULES).view(seat).hand;
-            Sparse::Null.suits(hand) && skat_analysis::hand::null_risks(hand) <= max_risks
-        }) else {
-            continue;
-        };
-        out.suitable += 1;
-        let mut rng = SplitMix(mix(key, 2));
-        let mut game = Game::new(deal_seed, RULES);
-        // Bidding forced to the learner, then its own pick-up and discard.
-        while game.phase() != Phase::Ansage {
-            let Some(s) = game.current_seat() else { break };
-            let view = game.view(s);
-            let action = if s != seat {
-                *view
-                    .legal_actions
-                    .iter()
-                    .find(|&&a| a == Action::Pass)
-                    .unwrap_or(&view.legal_actions[0])
-            } else if game.phase() == Phase::Reizen {
-                *view
-                    .legal_actions
-                    .iter()
-                    .find(|&&a| a != Action::Pass)
-                    .unwrap_or(&view.legal_actions[0])
-            } else {
-                let step = whole_step(&view, model, None, true, rng.unit())?;
-                match KINDS[step.kind] {
-                    "skat" => out.hand_chosen += usize::from(step.action == Action::Hand),
-                    "druecken" => {
-                        out.discard_like_rules += usize::from(step.anchor == Some(step.taken));
-                    }
-                    _ => {}
-                }
-                step.action
-            };
-            game.apply(action)
-                .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
-        }
-        if game.phase() != Phase::Ansage || game.current_seat() != Some(seat) {
-            continue;
-        }
-        out.declared += 1;
-        let view = game.view(seat);
-        let step = whole_step(&view, model, None, false, rng.unit())?;
-        // The head's probabilities over the legal declarations.
-        let probs = {
-            let indices: Vec<usize> = view
-                .legal_actions
-                .iter()
-                .filter_map(|&a| skat_nn::action_index(a))
-                .collect();
-            let logits = model.forward_all(model.features(&view)).logits;
-            skat_nn::masked_softmax(&logits, &indices)
-                .ok_or_else(|| io::Error::other("non-finite policy"))?
-        };
-        let null_mass: f64 = view
-            .legal_actions
-            .iter()
-            .zip(&probs)
-            .filter(|(a, _)| is_null(**a))
-            .map(|(_, &p)| f64::from(p))
-            .sum();
-        let best_other = view
-            .legal_actions
-            .iter()
-            .zip(&probs)
-            .filter(|(a, _)| !is_null(**a))
-            .map(|(_, &p)| f64::from(p))
-            .fold(0.0, f64::max);
-        mass_sum += null_mass;
-        other_sum += best_other;
-        chosen_sum += f64::from(step.log_prob.exp());
-        out.null_above_tenth += usize::from(null_mass > 0.1);
-        // Free branch.
-        if let Action::Announce(a) = step.action {
-            match a.game {
-                GameType::Null => {
-                    out.free_null += 1;
-                    out.free_ouvert += usize::from(a.ouvert);
-                }
-                GameType::Grand => out.free_grand += 1,
-                GameType::Farbe(_) => out.free_suit += 1,
-            }
-        }
-        let mut free = game.clone();
-        free.apply(step.action)
-            .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
-        let (won, points) = finish(free, seat, Some(model), false, &mut rng, mix(key, 3))?;
-        out.free_won += usize::from(won);
-        out.free_null_won += usize::from(won && is_null(step.action));
-        out.free_points += points;
-        // Forced plain Null, played by the learner and by Strong.
-        let Some(null) =
-            view.legal_actions.iter().copied().find(
-                |&a| matches!(a, Action::Announce(x) if x.game == GameType::Null && !x.ouvert),
-            )
-        else {
-            continue;
-        };
-        let mut forced = game.clone();
-        forced
-            .apply(null)
-            .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
-        let (won, points) = finish(
-            forced.clone(),
-            seat,
-            Some(model),
-            false,
-            &mut rng,
-            mix(key, 4),
-        )?;
-        out.forced_games += 1;
-        out.forced_won += usize::from(won);
-        out.forced_points += points;
-        let (won, _) = finish(
-            forced.clone(),
-            seat,
-            Some(model),
-            true,
-            &mut rng,
-            mix(key, 4),
-        )?;
-        out.greedy_won += usize::from(won);
-        let (won, points) = finish(forced, seat, None, false, &mut rng, mix(key, 5))?;
-        out.strong_games += 1;
-        out.strong_won += usize::from(won);
-        out.strong_points += points;
+    for (_, part) in &parts {
+        out.add(part);
     }
     let n = out.declared.max(1) as f64;
-    out.mean_null_mass = mass_sum / n;
-    out.mean_best_other_probability = other_sum / n;
-    out.mean_chosen_probability = chosen_sum / n;
+    out.mean_null_mass /= n;
+    out.mean_best_other_probability /= n;
+    out.mean_chosen_probability /= n;
     out.free_points /= n;
     out.forced_points /= out.forced_games.max(1) as f64;
     out.strong_points /= out.strong_games.max(1) as f64;
+    Ok(out)
+}
+
+/// The sums of one deal; the `mean_*` and `*_points` fields are not yet
+/// divided.
+fn diagnose_deal(
+    model: &NeuralModel,
+    seed: u64,
+    max_risks: usize,
+    i: usize,
+) -> io::Result<NullDiagnosis> {
+    let mut out = NullDiagnosis::default();
+    let key = mix(mix(seed, DIAG_KEY), i as u64);
+    let seat = Seat::ALL[i % 3];
+    let Some(deal_seed) = (0..4096u64).map(|a| mix(mix(key, 1), a)).find(|&d| {
+        let hand = Game::new(d, RULES).view(seat).hand;
+        Sparse::Null.suits(hand) && skat_analysis::hand::null_risks(hand) <= max_risks
+    }) else {
+        return Ok(out);
+    };
+    out.suitable += 1;
+    let mut rng = SplitMix(mix(key, 2));
+    let mut game = Game::new(deal_seed, RULES);
+    // Bidding forced to the learner, then its own pick-up and discard.
+    while game.phase() != Phase::Ansage {
+        let Some(s) = game.current_seat() else { break };
+        let view = game.view(s);
+        let action = if s != seat {
+            *view
+                .legal_actions
+                .iter()
+                .find(|&&a| a == Action::Pass)
+                .unwrap_or(&view.legal_actions[0])
+        } else if game.phase() == Phase::Reizen {
+            *view
+                .legal_actions
+                .iter()
+                .find(|&&a| a != Action::Pass)
+                .unwrap_or(&view.legal_actions[0])
+        } else {
+            let step = whole_step(&view, model, None, true, rng.unit())?;
+            match KINDS[step.kind] {
+                "skat" => out.hand_chosen += usize::from(step.action == Action::Hand),
+                "druecken" => {
+                    out.discard_like_rules += usize::from(step.anchor == Some(step.taken));
+                }
+                _ => {}
+            }
+            step.action
+        };
+        game.apply(action)
+            .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
+    }
+    if game.phase() != Phase::Ansage || game.current_seat() != Some(seat) {
+        return Ok(out);
+    }
+    out.declared += 1;
+    let view = game.view(seat);
+    let step = whole_step(&view, model, None, false, rng.unit())?;
+    // The head's probabilities over the legal declarations.
+    let probs = {
+        let indices: Vec<usize> = view
+            .legal_actions
+            .iter()
+            .filter_map(|&a| skat_nn::action_index(a))
+            .collect();
+        let logits = model.forward_all(model.features(&view)).logits;
+        skat_nn::masked_softmax(&logits, &indices)
+            .ok_or_else(|| io::Error::other("non-finite policy"))?
+    };
+    let null_mass: f64 = view
+        .legal_actions
+        .iter()
+        .zip(&probs)
+        .filter(|(a, _)| is_null(**a))
+        .map(|(_, &p)| f64::from(p))
+        .sum();
+    let best_other = view
+        .legal_actions
+        .iter()
+        .zip(&probs)
+        .filter(|(a, _)| !is_null(**a))
+        .map(|(_, &p)| f64::from(p))
+        .fold(0.0, f64::max);
+    out.mean_null_mass += null_mass;
+    out.mean_best_other_probability += best_other;
+    out.mean_chosen_probability += f64::from(step.log_prob.exp());
+    out.null_above_tenth += usize::from(null_mass > 0.1);
+    // Free branch.
+    if let Action::Announce(a) = step.action {
+        match a.game {
+            GameType::Null => {
+                out.free_null += 1;
+                out.free_ouvert += usize::from(a.ouvert);
+            }
+            GameType::Grand => out.free_grand += 1,
+            GameType::Farbe(_) => out.free_suit += 1,
+        }
+    }
+    let mut free = game.clone();
+    free.apply(step.action)
+        .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
+    let (won, points) = finish(free, seat, Some(model), false, &mut rng, mix(key, 3))?;
+    out.free_won += usize::from(won);
+    out.free_null_won += usize::from(won && is_null(step.action));
+    out.free_points += points;
+    // Forced plain Null, played by the learner and by Strong.
+    let Some(null) = view
+        .legal_actions
+        .iter()
+        .copied()
+        .find(|&a| matches!(a, Action::Announce(x) if x.game == GameType::Null && !x.ouvert))
+    else {
+        return Ok(out);
+    };
+    let mut forced = game.clone();
+    forced
+        .apply(null)
+        .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
+    let (won, points) = finish(
+        forced.clone(),
+        seat,
+        Some(model),
+        false,
+        &mut rng,
+        mix(key, 4),
+    )?;
+    out.forced_games += 1;
+    out.forced_won += usize::from(won);
+    out.forced_points += points;
+    let (won, _) = finish(
+        forced.clone(),
+        seat,
+        Some(model),
+        true,
+        &mut rng,
+        mix(key, 4),
+    )?;
+    out.greedy_won += usize::from(won);
+    let (won, points) = finish(forced, seat, None, false, &mut rng, mix(key, 5))?;
+    out.strong_games += 1;
+    out.strong_won += usize::from(won);
+    out.strong_points += points;
     Ok(out)
 }
 
@@ -336,7 +416,7 @@ mod tests {
         ))
         .expect("shipped model");
         let model = load_model(&bytes).expect("model");
-        let d = diagnose(&model, 6, 1, 4).expect("diagnosis");
+        let d = diagnose(&model, 6, 1, 4, 3).expect("diagnosis");
         assert!(d.suitable > 0 && d.declared <= d.suitable);
         assert_eq!(
             d.free_null + d.free_grand + d.free_suit,
@@ -348,8 +428,8 @@ mod tests {
         assert!(d.strong_won <= d.strong_games);
         assert_eq!(
             d,
-            diagnose(&model, 6, 1, 4).expect("diagnosis"),
-            "deterministic"
+            diagnose(&model, 6, 1, 4, 1).expect("diagnosis"),
+            "deterministic, whatever the thread count"
         );
     }
 }
