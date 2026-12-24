@@ -589,6 +589,7 @@ impl ThemeSession {
             moment: self.items[self.index].moment.id,
             action: MistakeAction::Presented,
             theme: Some(self.theme),
+            pre: None,
         })?;
         self.attempt = attempt;
         self.presentations += 1;
@@ -621,6 +622,7 @@ impl ThemeSession {
                 moment: m.id,
                 action,
                 theme: Some(self.theme),
+                pre: None,
             })
             .map_err(ThemeError::Learning)?;
         self.settled = Some(ThemeFeedback {
