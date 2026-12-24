@@ -110,7 +110,7 @@ on manual dispatch and for RCs. `ci-ok` remains the required check and rejects
 failed, cancelled or unexpectedly skipped mandatory jobs and invalid routing.
 Tests taking 2 s or more carry `#[ignore = "slow: CI only (docs/testing.md)"]`:
 hooks skip them; main regression and complete platform suites run them.
-The PR tier additionally retains ignored AI privacy and deterministic app integration.
+The PR tier additionally retains ignored AI privacy, deterministic app integration and nn-train fixture regeneration.
 Locally missing linters are
 skipped with a warning; CI runs them all. `cargo test` includes 10,000 seeded random
 games (`crates/skat-core/tests/random_games.rs`). The lint tier checks tracked

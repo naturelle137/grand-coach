@@ -806,6 +806,14 @@ pub fn generate(
 mod replay_tests {
     use super::*;
 
+    /// Both fixture deals: only the second has a said Kontra, and so a Re
+    /// decision.
+    fn doubling_rows() -> Vec<DecisionRecord> {
+        let first = include_bytes!("../fixtures/selfplay/shard-00000.jsonl");
+        let second = include_bytes!("../fixtures/selfplay/shard-00001.jsonl");
+        parse_records(&[first.as_slice(), second].concat()).unwrap()
+    }
+
     #[test]
     fn replay_detects_missing_decisions_and_incorrect_scores() {
         let manifest = Manifest::new("fixture", TeacherProfile::STRONG, Table::Teacher, 0, 1, 1);
@@ -885,7 +893,7 @@ mod replay_tests {
         use crate::selfplay::Split;
         use skat_core::Action;
 
-        let rows = parse_records(include_bytes!("../fixtures/selfplay/shard-00000.jsonl")).unwrap();
+        let rows = doubling_rows();
         let kontra = rows
             .iter()
             .find(|r| r.view.legal_actions.contains(&Action::Kontra))
@@ -924,7 +932,7 @@ mod replay_tests {
     #[test]
     fn analysed_coverage_excludes_fallback_and_missing_estimates() {
         use skat_core::Action;
-        let rows = parse_records(include_bytes!("../fixtures/selfplay/shard-00000.jsonl")).unwrap();
+        let rows = doubling_rows();
         let mut row = rows
             .into_iter()
             .find(|r| {
@@ -952,7 +960,7 @@ mod replay_tests {
         use crate::selfplay::Split;
         use skat_core::Action;
 
-        let rows = parse_records(include_bytes!("../fixtures/selfplay/shard-00000.jsonl")).unwrap();
+        let rows = doubling_rows();
         for (call, decline, index) in [
             (Action::Kontra, Action::KeinKontra, 0),
             (Action::Re, Action::KeinRe, 1),
