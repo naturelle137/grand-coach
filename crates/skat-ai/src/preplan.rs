@@ -30,6 +30,12 @@ pub const STANDS: f64 = 0.75;
 /// fewer than 4 % of declarer games (`docs/ai.md`).
 pub const NULL_GAMBLE: f64 = 35.0;
 
+/// Most distributions of the hand evaluation in the auction and the Hand
+/// decision: it solves every game with and without the Skat, twice the work of
+/// the announcement, and the bid limit leans on the double-dummy figure only
+/// lightly ([`skat_analysis::bid_value`]).
+pub const BIDDING_SAMPLES: u32 = 12;
+
 /// Bonus in points for the rules-of-thumb action: options the evaluation
 /// itself calls close ([`hand_plan::CLOSE_MARGIN`]) keep the rules' choice.
 const RULES_BONUS: f64 = hand_plan::CLOSE_MARGIN;
@@ -63,9 +69,13 @@ pub(crate) fn decide(
     seed: u64,
     cancel: Option<&Cancel>,
 ) -> Result<(Action, Status), PlanError> {
+    let auction = Budget {
+        samples: budget.samples.min(BIDDING_SAMPLES),
+        ..budget
+    };
     let (action, plan_status) = match (view.phase, bidding) {
-        (Phase::Reizen, Some(floor)) => bid(view, floor, budget, seed, cancel)?,
-        (Phase::SkatAufnahme, Some(_)) => pickup_by_value(view, budget, seed, cancel)?,
+        (Phase::Reizen, Some(floor)) => bid(view, floor, auction, seed, cancel)?,
+        (Phase::SkatAufnahme, Some(_)) => pickup_by_value(view, auction, seed, cancel)?,
         (Phase::Druecken, _) => discard(view, rules, budget, seed, cancel)?,
         (Phase::Ansage, Some(_)) => announce_by_value(view, rules, budget, seed, cancel)?,
         (Phase::SkatAufnahme, None) => pickup(view, rules, budget, seed, cancel)?,
