@@ -1132,6 +1132,10 @@ fn null_diagnose(args: &[String]) {
         100.0 * d.forced_win_rate()
     );
     println!(
+        "Null games the model declared itself won {}/{}",
+        d.free_null_won, d.free_null
+    );
+    println!(
         "Forced Null played greedily won {}/{}",
         d.greedy_won, d.forced_games
     );

@@ -51,6 +51,8 @@ pub struct NullDiagnosis {
     pub free_suit: usize,
     /// Free-branch games won by the declarer.
     pub free_won: usize,
+    /// Of the free-branch Null declarations (Ouvert included), the games won.
+    pub free_null_won: usize,
     /// Mean probability mass the head puts on all Null declarations.
     pub mean_null_mass: f64,
     /// Mean probability of the declaration the learner sampled.
@@ -271,6 +273,7 @@ pub fn diagnose(
             .map_err(|e| io::Error::other(format!("illegal action: {e:?}")))?;
         let (won, points) = finish(free, seat, Some(model), false, &mut rng, mix(key, 3))?;
         out.free_won += usize::from(won);
+        out.free_null_won += usize::from(won && is_null(step.action));
         out.free_points += points;
         // Forced plain Null, played by the learner and by Strong.
         let Some(null) =
@@ -340,6 +343,7 @@ mod tests {
             d.declared,
             "{d:?}"
         );
+        assert!(d.free_null_won <= d.free_null.min(d.free_won), "{d:?}");
         assert!(d.forced_games <= d.declared && d.forced_won <= d.forced_games);
         assert!(d.strong_won <= d.strong_games);
         assert_eq!(
