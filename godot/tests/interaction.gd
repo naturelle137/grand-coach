@@ -3947,6 +3947,11 @@ func series_advice_flow(lang: String) -> void:
 			"godot-series-advice-ahead", {"gap": 90, "games": 2}, "godot-series-advice-safety", "good"],
 		[{"gap": "Level", "games_left": 1, "chance": "Low", "reason": "Risk", "single_win_percent": 60},
 			"godot-series-advice-level", {"games": 1}, "godot-series-advice-risk", "low"],
+		# Equal shares (#824): neither "less often" nor "more often".
+		[{"gap": {"Ahead": 30}, "games_left": 2, "chance": "Good", "reason": "Safety", "single_win_percent": int(a["win_percent"])},
+			"godot-series-advice-ahead", {"gap": 30, "games": 2}, "godot-series-advice-even", "good"],
+		[{"gap": {"Behind": 200}, "games_left": 1, "chance": "Low", "reason": "Risk", "single_win_percent": int(a["win_percent"])},
+			"godot-series-advice-behind", {"gap": 200, "games": 1}, "godot-series-advice-even", "low"],
 	]
 	var shown: Label = table.get_node("%BiddingAdvice")
 	for c in cases:
@@ -3957,12 +3962,15 @@ func series_advice_flow(lang: String) -> void:
 		assert(text.contains(texts.tr_key(c[1], c[2])), text)
 		assert(text.contains(texts.tr_key(c[3], {"game": name, "win": int(a["win_percent"]), "single": int(c[0]["single_win_percent"])})), text)
 		assert(text.contains(texts.tr_key("godot-series-advice-chance", {"chance": c[4]})), text)
+		if c[3] == "godot-series-advice-even":
+			for claim in (["seltener", "öfter", "statt"] if lang == "de" else ["less often", "more often", "instead of"]):
+				assert(not text.contains(claim), text)
 		# Words, never decimals or fractions of the first-place chance.
 		assert(not text.contains("0."), text)
 		table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), text)
 		shown.visible = true
-	# The first case stays in the panel for the screenshot.
-	a["series"] = cases[0][0]
+	# The equal-share case (#824) stays in the panel for the screenshot.
+	a["series"] = cases[-1][0]
 	table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), "\n".join(table._bidding_advice_lines(view)))
 	if OS.has_environment("GODOT_SERIES_SCREENSHOTS"):
 		root.size = Vector2i(1152, 648)

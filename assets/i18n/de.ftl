@@ -1778,6 +1778,7 @@ godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games
   }.
 godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
 godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } % der Probespiele). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
 godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
     [good] gut
     [open] offen
