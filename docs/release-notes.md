@@ -59,6 +59,16 @@ personal data.
 - **The coach can be wrong.** Its advice comes from sampled hidden cards, not
   from certainty, and it does not yet read play signals such as Schmieren or
   discards.
+- **The debrief and the review still talk like an analysis tool.** They name
+  "model" and "samples", show points with decimals and can list one decision
+  twice ([#812](https://github.com/naturelle137/grand-coach/issues/812)).
+- **The table does not show the result of a game.** Won or lost, Augen and
+  value are in the score sheet
+  ([#813](https://github.com/naturelle137/grand-coach/issues/813)).
+- **Bid and declaration advice sit under "Questions for the coach".** Open
+  that group to ask for them.
+- **As a defender, card advice assumes too weak a declarer**
+  ([#809](https://github.com/naturelle137/grand-coach/issues/809)).
 - **Opponents are not expert players.** Classic bids by simple rules, so Null
   and Hand games are rare, and series standings do not change how opponents
   play. Neural levels stay optional and experimental; Classic is the default
@@ -94,7 +104,11 @@ Grand-Coach 1.2.0:
   zum Ersten.
 - Ein Spiel vom echten Tisch eingeben und auswerten lassen.
 
-Bekannte Grenzen: Der Rat beruht auf Stichproben verdeckter Karten und kann
+Bekannte Grenzen: Nachbesprechung und Rückblick sprechen noch von „Modell“ und
+„Stichproben“ mit Dezimalzahlen; das Spielende auf dem Tisch zeigt das Ergebnis
+nicht (es steht in der Spielliste); Reiz- und Ansageempfehlung liegen unter
+„Fragen an den Coach“; im Gegenspiel rechnet der Coach mit einem zu schwachen
+Alleinspieler. Der Rat beruht auf Stichproben verdeckter Karten und kann
 falsch sein; die Gegner spielen nicht wie Könner; ein Lernerfolg ist nicht
 gemessen; Screenreader sind ungeprüft; Windows ist nur auf dem Server geprüft;
 die Pakete sind unsigniert.
