@@ -277,12 +277,12 @@ the true place per hidden card; words as in the card reading, unproven cards):
 
 | pre-play, deals | model | log loss | very probable right | rather right |
 |---|---|---|---|---|
-| Easy, 10000–10999 (991 played) | Kontra | 0.872 | 84.7 % of 2871 | 67.8 % |
-| | Play | 0.818 | 86.3 % of 9180 | 68.5 % |
-| Strong, 5000–5299 (293 played) | Kontra | 0.867 | 85.7 % of 753 | 68.2 % |
-| | Play | 0.804 | 88.6 % of 2687 | 69.7 % |
+| Easy, 10000–10999 (991 played) | Kontra | 0.858 | 85.2 % of 3041 | 68.3 % |
+| | Play | 0.805 | 86.7 % of 9163 | 68.9 % |
+| Strong, 5000–5299 (293 played) | Kontra | 0.856 | 85.8 % of 788 | 68.6 % |
+| | Play | 0.794 | 89.0 % of 2713 | 69.8 % |
 
-Per-deal log loss differences: −0.055 ± 0.004 and −0.064 ± 0.007 (95 %);
+Per-deal log loss differences: −0.055 ± 0.004 and −0.064 ± 0.006 (95 %);
 better in every trick group and for suit and Grand games. Null is too rare
 among these declarers to be measured.
 
@@ -291,12 +291,12 @@ declarer, Play − Kontra per deal (95 %):
 
 | defenders, deals | declarer points | declarer wins | Brier of the estimated declarer win |
 |---|---|---|---|
-| Medium, 597 played | −4.65 ± 5.84 | −1.5 ± 2.5 % points | 0.294 → 0.175 |
-| Strong, 299 played | −14.37 ± 7.91 | −6.4 ± 3.8 % points | 0.263 → 0.140 |
+| Medium, 597 played | −5.95 ± 5.82 | −2.2 ± 2.6 % points | 0.292 → 0.174 |
+| Strong, 299 played | −13.55 ± 7.55 | −6.0 ± 3.7 % points | 0.264 → 0.132 |
 
 Declarer after a Kontra (200 Re decisions of 2,500 Easy deals, the declarer
-won 9.5 %): estimated win chance 18.2 % → 11.3 %, Brier 0.146 → 0.093; Re
-advised 22 times (won 6) → 6 times (won 3).
+won 9.5 %): estimated win chance 18.2 % → 11.1 %, Brier 0.146 → 0.093; Re
+advised 22 times (won 6) → 6 times (won 4).
 
 `skat-app` `tests/kontra_calibration.rs` holds the Kontra share within 10
 points of how the baseline's games on fixed seeds end,
