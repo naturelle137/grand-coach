@@ -1110,11 +1110,10 @@ func series_standing_flow(lang: String) -> void:
 	var standing: Dictionary = JSON.parse_string(table.app.series_standing())
 	var length := int(view["config"]["series"]["Fixed"])
 	assert(int(standing["games_left"]) == length and standing["gaps"].all(func(g): return int(g) == 0))
-	var rows: Array = table._sheet_rows(view, standing)
-	assert(rows.size() == 3, str(rows))
-	assert(rows[2][0] == tr.tr_key("sheet-gap") and rows[2][2] == "0" and rows[2][4] == "0")
 	var label: Label = table.get_node("%SeriesStanding")
 	assert(label.visible and label.text.begins_with(tr.tr_key("series-standing-games", {"games": length})), label.text)
+	var level_gaps := "%s 0 · %s 0 · %s 0" % [table._player(0), table._player(1), table._player(2)]
+	assert(label.text.contains(tr.tr_key("series-standing-gaps", {"gaps": level_gaps})), label.text)
 	var level := str(view["coach"]["settings"]["level"])
 	# The chance is a word from the standing, never a number, and only with the coach on.
 	if standing["chance"] != null:
@@ -1170,7 +1169,8 @@ func series_standing_flow(lang: String) -> void:
 			shown += child.text + "\n"
 	assert(shown.contains(tr.tr_key("series-decision-title")) and shown.contains(tr.tr_key("series-decision-note")))
 	assert(shown.contains(tr.tr_key("series-decision-risk", {"game": 3, "kind": tr.tr_key("series-decision-kind-declaration")})), shown)
-	assert(shown.contains(tr.tr_key("series-decision-safety", {"game": 5, "kind": tr.tr_key("series-decision-kind-bid")})), shown)
+	# A bid past the series limit is "too high", whatever the win chances say.
+	assert(shown.contains(tr.tr_key("series-decision-overbid", {"game": 5})), shown)
 	assert(shown.contains(tr.tr_key("godot-series-advice-behind", {"gap": 120, "games": 3})))
 	assert(shown.contains(tr.tr_key("godot-series-advice-ahead", {"gap": 60, "games": 1})))
 	assert(shown.contains(tr.tr_key("series-decision-chance", {"own": "low", "better": "open"})))
@@ -1204,10 +1204,16 @@ func finished_summary_flow(lang: String) -> void:
 	table._show()
 	var view: Dictionary = JSON.parse_string(table.app.view())
 	var deadline := Time.get_ticks_msec() + 600000
+	var sheet_checked := false
 	while not view["series_finished"] and Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
 		view = JSON.parse_string(table.app.view())
+		if not sheet_checked and view["sheet"]["records"].size() == 1:
+			sheet_checked = true
+			await check_sheet_shown(table, lang)
+			view = JSON.parse_string(table.app.view())
+			continue
 		if view["opponent_to_move"]:
 			continue
 		if view["coach"]["pending"] != null:
@@ -1218,6 +1224,7 @@ func finished_summary_flow(lang: String) -> void:
 			table._act("NextGame")
 		view = JSON.parse_string(table.app.view())
 	assert(view["series_finished"], "series did not finish")
+	assert(sheet_checked, "the sheet of a running series was never checked")
 	table._show()
 	# The finished series no longer changes; keep the table from replacing the
 	# summary below, which names more decisions than one series usually has.
@@ -1275,6 +1282,50 @@ func finished_summary_flow(lang: String) -> void:
 	root.size = Vector2i(1152, 648)
 	table.queue_free()
 	await process_frame
+
+# The open score sheet after a played game (#796): the gap of every player and
+# the sheet itself are on screen, not merely in the nodes, and the side column
+# holds them without scrolling.
+func check_sheet_shown(table: Node, lang: String) -> void:
+	table._show()
+	table.get_node("%SheetSection").folded = false
+	var grid: GridContainer = table.get_node("%Sheet")
+	var scroll: ScrollContainer = grid.get_parent()
+	var column: ScrollContainer = table.get_node("%SideColumn")
+	var label: Label = table.get_node("%SeriesStanding")
+	var standing: Dictionary = JSON.parse_string(table.app.series_standing())
+	var gaps: Array[String] = []
+	for i in range(3):
+		gaps.append("%s %d" % [table._player(i), int(standing["gaps"][i])])
+	for entry in [[1600, 1000], [960, 640]]:
+		var context := "%s open sheet %s" % [lang, entry]
+		root.size = Vector2i(entry[0], entry[1])
+		for _i in 8:
+			await process_frame
+		var side := column.get_global_rect().grow(1)
+		assert(label.text.contains(table.texts.tr_key("series-standing-gaps", {"gaps": " · ".join(gaps)})), label.text)
+		assert(not label.text.contains("series-"), label.text)
+		assert(label.is_visible_in_tree() and side.encloses(label.get_global_rect()), "%s: standing %s outside %s" % [context, label.get_global_rect(), side])
+		assert(label.size.y >= label.get_minimum_size().y - 1, context + " standing clipped")
+		# Header, one game and totals: every row in full height.
+		var cells := grid.get_children()
+		assert(cells.size() == 3 * grid.columns, "%s: %d cells" % [context, cells.size()])
+		var shown := scroll.get_global_rect().intersection(side).grow(1)
+		for cell in cells:
+			var bounds: Rect2 = cell.get_global_rect()
+			assert(cell.is_visible_in_tree() and bounds.position.y >= shown.position.y and bounds.end.y <= shown.end.y,
+				"%s: cell '%s' at %s outside %s" % [context, cell.text, bounds, shown])
+			# The large window holds the whole sheet; the small one scrolls it sideways.
+			if entry[0] >= 1600:
+				assert(shown.encloses(bounds), "%s: cell '%s' cut off at %s" % [context, cell.text, bounds])
+		var bar := column.get_v_scroll_bar()
+		assert(bar.max_value <= bar.page + 1, "%s: side column scrolls" % context)
+		print("%s: sheet %s in %s" % [context, grid.size, scroll.size])
+		if OS.has_environment("GODOT_796_SCREENSHOTS"):
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_796_SCREENSHOTS").path_join("sheet-played-" + lang + "-%dx%d.png" % [entry[0], entry[1]])) == OK)
+	table.get_node("%SheetSection").folded = true
+	root.size = Vector2i(1152, 648)
 
 func series_mistakes_flow(lang: String) -> void:
 	var history := "user://interaction-series-mistakes-" + lang + ".json"
@@ -4837,7 +4888,7 @@ func check_sheet(table: Node, view: Dictionary) -> void:
 		var rows: Array = table._sheet_rows(view)
 		assert(rows.size() == 5)
 		assert(rows[0][0] == table.texts.tr_key("sheet-number") and rows[0][1] == table.texts.tr_key("sheet-game"))
-		assert(rows[4][0] == table.texts.tr_key("sheet-total"))
+		assert(rows[4][1] == table.texts.tr_key("sheet-total"))
 		for i in range(3):
 			assert(rows[0][2 + i] == table._player(i))
 			assert(rows[4][2 + i] == str(int(view["players"][i]["total"])))

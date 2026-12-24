@@ -85,9 +85,10 @@ Both appear only in a fixed-length series; Free series and practice attempts
 show no series context (`Session::series_standing` is `None`, the summary lists no
 decisions).
 
-- **Score sheet.** While games are left the Spielliste adds a row with each
-  player's gap to first place (0 for every leader) and says how many games
-  are left (the game in progress included). With the coach on it adds the
+- **Score sheet.** While games are left the Spielliste says, above its table,
+  how many games are left (the game in progress included) and each player's
+  gap to first place (0 for every leader), as wrapping text so that it is
+  readable in the narrowest side column. With the coach on it adds the
   learner's chance of finishing first in words (gut / offen / gering), never
   a number. The word comes from the later-game model of #778 over every game
   still to settle with nothing assumed about the game in progress
@@ -105,6 +106,7 @@ decisions).
   "Serienentscheidung": the gap and games left then, whether the choice was
   too safe or too risky for the standing, both chances in words, and a link to
   the decision in the game's recording. It is independent of the card-play
-  patterns and needs no second occurrence. A pass is
-  always worded as too safe and names only the other choice's chance: no game
+  patterns and needs no second occurrence. A bid or
+  hold past the series limit is worded as higher than the standing allows. A pass
+  is always worded as too safe and names only the other choice's chance: no game
   was played as passed, and none is estimated for it.

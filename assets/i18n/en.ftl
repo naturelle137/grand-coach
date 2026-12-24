@@ -1808,11 +1808,11 @@ mistakes-correct = You chose { $given }, the card the debriefing preferred.
 mistakes-other = You chose { $given }. The debriefing preferred { $better }.
 mistakes-original = In the game you played { $chosen }; the debrief prefers { $better } over it.
 mistakes-limits = This counts what you answered here. It is a model comparison with the card you played then, not proof that no other card is as good.
-sheet-gap = Gap
+series-standing-gaps = Gap to first place: { $gaps }
 series-standing-games = { $games } { $games ->
     [one] game
    *[other] games
-  } left. Gap: points behind first place.
+  } left.
 series-decision-title = Series decisions
 series-decision-note = For the standings of the series there was a clearly better choice here. This says nothing about your skill in a single game.
 series-decision-kind-bid = Your bidding
@@ -1820,6 +1820,7 @@ series-decision-kind-hand = Hand or picking up the Skat
 series-decision-kind-declaration = Your announcement
 series-decision-risk = Game { $game }: { $kind } was too safe for your standing.
 series-decision-safety = Game { $game }: { $kind } was too risky for your standing.
+series-decision-overbid = Game { $game }: You bid higher than your standing allows.
 series-decision-chance = Chance of finishing first: { $own ->
     [good] good
     [open] open
