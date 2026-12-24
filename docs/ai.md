@@ -55,7 +55,19 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   `medium-`) bids by the points formula (the levels of #777); `strong-rules`
   also decides Hand and announcement by the rules of thumb; `strong-floor<p>`
   bids from `p` points.
-@@RESULTS@@
+- **Contract mix** (ladder, validation deals 20000–20099, Kontra/Re on, 100
+  deals per pair; Strong, 284 declarer games): Null 6.7 %, Hand 14.1 %,
+  Ouvert 1.1 %, announced Schneider 0.0 %, Überreizt 0.0 %. Medium: Null
+  5.0 %, Hand 14.7 %; Easy: Null 9.2 %, Hand 16.8 %, Überreizt 0.6 %.
+- **Level order** (same run, points per seat-game [95 %]): Strong − Medium
+  +5.45 [+0.92, +9.98], Medium − Easy +13.35 [+7.94, +18.76].
+- **Strength** of Strong against `strong-points` and `strong-rules` (1,200
+  paired deals per baseline, `--first 10000`) is not measured yet (#804).
+- **Latency** (`latency` example, 12 positions per kind, release, 20 cores
+  under load 15–34; median/p90/max): Reizen Easy 0.65/1.49/2.03 s, Medium
+  0.79/1.92/2.49 s, Strong 1.56/2.90/3.25 s; Strong's Hand or pickup
+  1.49/2.84/3.06 s, Drücken 1.93/3.40/4.16 s, announcement 1.62/2.67/3.08 s.
+  Strong's card play in trick 1 measured 0.61/1.24/4.08 s in the same run.
 - The training and assessment tools of `nn-train` use `Profile::without_plan`
   (bidding, Hand, pickup and announcement by the rules of thumb), so teacher
   data, resumable manifests and baselines stay as before.
@@ -345,6 +357,8 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   is imputed.
 - **Subset**: `--only-pair A,B` (repeatable) plays only those pairs, for a
   rerun into its own `--run`.
+- **Fresh deals**: `--first F` starts at deal F of the suite, so that a run
+  can use deals no earlier run has seen.
 - **Report** (`report.md`, `report.json`): ranking by points per seat-game
   (equal weight per opponent, 95 % interval from the per-pair standard
   errors of paired deals), the pair table with differences and intervals,
