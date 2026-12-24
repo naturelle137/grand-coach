@@ -806,8 +806,9 @@ pub fn sampled_divergences(
         gain_squared: 0.0,
         patterns: Vec::new(),
     };
+    let evidence = crate::evidence::Evidence::new(view);
     for world in worlds {
-        let weight = crate::evidence::weight(view, &world);
+        let weight = evidence.weight(&world);
         let position = Position {
             game: contract.game,
             declarer,

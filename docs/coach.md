@@ -449,8 +449,16 @@ counting. Example:
 gereizt." No figures, sample counts or model wording appear in any text,
 also not with the figures setting. If no card is decisive the section is
 absent: the coach does not name a card to fill the line. `Consideration::Reading`
-replaced `Consideration::Inferred`. Play signals (Schmieren, discards)
-are not evidence yet.
+replaced `Consideration::Inferred`. Play signals (#793) are evidence too:
+"… : Peter hat Schellen-Zehn in den Stich des Partners geschmiert", a
+withheld Schmier, a thrown card or the way the Skat was put away.
+
+In the post-game review a weaker card gets a second line, *Lesefehler*, when
+a certain or very probable location made the difference
+(`docs/analysis.md#card-reading-792`): the card, where it sat, why the
+player could know it, and that with the card elsewhere the played card would
+have cost little. Without such a location the review says nothing about
+reading.
 
 ## Requested advice (D-49)
 

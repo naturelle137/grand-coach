@@ -5,10 +5,10 @@
 //! recording position it links to and a labelled learning-history moment; a
 //! game of the model's own choices lists none.
 
-use skat_app::coach_model::{CardDebrief, Judgement, Status, card_debrief};
+use skat_app::coach_model::{CardDebrief, Judgement, Likelihood, Status, card_debrief};
 use skat_app::{
-    Action, Budget, CoachLevel, CoachSettings, Command, Debriefing, LearningHistory, Level,
-    Opponents, Phase, ReplayCoach, SeriesLength, Session, SessionConfig,
+    Action, Budget, Card, CoachLevel, CoachSettings, Command, Debriefing, LearningHistory, Level,
+    Opponents, Phase, Rank, ReplayCoach, SeriesLength, Session, SessionConfig, Suit,
 };
 
 const LATE: Budget = Budget {
@@ -92,7 +92,7 @@ fn play(s: &mut Session, inject: bool) -> Vec<(usize, f64)> {
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn injected_mistakes_are_listed_costliest_first_with_links() {
     let mut verified_games = 0;
-    // Few of these scripted games have a clearly weak option at all: search on.
+    // At this budget only about one game in twenty offers a clearly weak card.
     for seed in 0..120 {
         let mut s = session(seed);
         let injected = play(&mut s, true);
@@ -362,4 +362,28 @@ fn a_clear_bid_is_ranked_and_links_to_its_recording_position() {
         return;
     }
     panic!("no sampled seed produced a reliable weak bid");
+}
+
+/// #793: the listed weaker card of this seeded game hinged on where the
+/// Pik-Neun sat, which the player's own view made very probable.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_clearly_located_card_makes_the_weaker_play_a_reading_mistake() {
+    let mut s = session(129);
+    play(&mut s, true);
+    let review = s.view().coach.post_game.expect("complete review");
+    let found: Vec<_> = review
+        .items
+        .iter()
+        .filter_map(|item| item.reading.map(|reading| (item, reading)))
+        .collect();
+    let [(item, reading)] = found.as_slice() else {
+        panic!("one reading mistake: {review:?}");
+    };
+    assert_eq!(item.actions, 33);
+    assert_eq!(reading.card, Card::new(Suit::Pik, Rank::Neun));
+    assert_eq!(reading.likelihood, Likelihood::VeryLikely);
+    // Read from what the player saw: the card was hidden from them.
+    assert!(!item.context.hand.contains(&reading.card));
+    assert!(reading.chance >= skat_analysis::reading::VERY_LIKELY);
 }

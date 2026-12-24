@@ -232,7 +232,17 @@ part of the fact.
   limit, 0.5 for a pass below it. Weights are never zero, so evidence
   never excludes a distribution the hard constraints allow; conflicting
   evidence only multiplies down. Every estimate reports the effective
-  sample size. Discards are not used as evidence yet.
+  sample size.
+- **Play evidence** (#793, coach only): the same kind of soft weights from
+  the card play, judged by the continuation card policy (`baseline`). A
+  *signal play* of another seat is a card into a partner's trick (Schmieren,
+  or not schmiering) or a card thrown off instead of following or trumping;
+  it keeps weight 0.5 in a distribution where the policy, holding that
+  seat's hypothetical cards, would have played a card of another value
+  (trump or not, and Augen). A declarer's Skat keeps weight 0.5 if the
+  discard rule would not have put those cards away. Null plays are not
+  read. The sampling opponents keep reading the bidding only
+  (`analyze_bidding_evidence`, `docs/ai.md`).
 
 ### Declarer model (#807, #809)
 
@@ -259,7 +269,8 @@ in card play (concealed declarer; not Ouvert):
 A declarer facing Kontra in a trump game is dealt defenders of which at least
 one holds the five trumps the policy says Kontra with (same uniform share).
 The defenders' bidding weights apply on top; estimates name `DeclarerModel` or
-`KontraModel`, and the post-play card review samples the same way. Draws are
+`KontraModel`, and the post-play card review and the card reading (#793)
+sample the same way. Draws are
 enumerated, without the model, once no more distributions exist than the
 sample budget. Decisions before card play keep the uniform sampler.
 
@@ -310,18 +321,19 @@ the coach only selects and words them. Permitted view only.
 
 - **Likelihood**: a card's chance at its likeliest place is its weighted
   share of 400 own distributions (`LIKELIHOOD_SAMPLES`, drawn apart from the
-  evaluation samples; all of them if fewer exist). Words: *certain* only
+  evaluation samples; all of them if fewer exist; at a Kontra decision from
+  the declarer model above). Words: *certain* only
   if the hard constraints leave one place (or all distributions were
   enumerated and agree), *very probable* from 0.85, *rather* from 0.6; no
   word below. Calibration over 2,000 seeded positions against the real deals
   (`cargo test -p skat-coach --test reading -- --ignored`): very probable
   right at least 85 %, rather at least 60 %.
 - **Evidence by leave-one-out**: a proven void of another seat (a hard
-  constraint) is named first. Otherwise each bidding factor (a bid above
-  or a pass below the policy limit, per seat) is removed in turn, and for a
-  defender the declarer model (against uniform draws), and the likelihood
-  recomputed; the one whose removal lowers it most, by at least 0.03, is the
-  evidence. None: counting only.
+  constraint) is named first. Otherwise each factor (a bid above or a pass
+  below the policy limit per seat, the Skat, every signal play) is removed
+  in turn, and so is the declarer model (against uniform draws with the same
+  weights), and the likelihood recomputed; the one whose removal lowers it
+  most, by at least 0.03, is the evidence. None: counting only.
 - **Stake**: on the evaluated distributions, how many points knowing
   whether the card is at its likeliest place gains: the best option per
   group (there / elsewhere) against the best option overall, counted only
@@ -329,6 +341,14 @@ the coach only selects and words them. Permitted view only.
   for options evaluated on every finished distribution. Not computed in
   Drücken, in a known deal, or with fewer than 8 finished distributions.
   The analysis keeps the six cards with the highest stake.
+- **Reading mistake** (`reading::mistake_reading`): for a weaker card the
+  debrief already found, only cards whose place was *certain* or *very
+  probable* at that decision qualify (at most eight, trumps and high Augen
+  first). On 32 distributions of the view the card is swapped to another
+  hidden place; the location is decisive if that shrinks the gap between the
+  played and the better card by 2 points or more, to at most half of it and at
+  most 5 points (the review says the card would then have cost little).
+  The largest shrink is named. No mistake is named for unclear places.
 
 ## Evaluation
 

@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use skat_analysis::hybrid::{HybridAnalysis, HybridFallback, analyze_hybrid};
-use skat_analysis::{Budget, Cancel, Status, analyze, with_max_threads};
+use skat_analysis::{Budget, Cancel, Status, analyze_bidding_evidence, with_max_threads};
 use skat_core::{Action, Announcement, Deal, Game, GameType, Phase, PlayerView, RuleConfig, Seat};
 use skat_nn::{ModelError, NeuralModel, Phases, fixture_model, sha256};
 
@@ -111,7 +111,7 @@ fn proposals_are_verified_but_other_cards_are_not_ranked() {
             .collect(),
         ..view.clone()
     };
-    let verified = analyze(&restricted, BUDGET, 7, None).unwrap();
+    let verified = analyze_bidding_evidence(&restricted, BUDGET, 7, None).unwrap();
     assert_eq!(learned.search_status, verified.status);
     assert_eq!(learned.effort, verified.effort);
     for o in verified.options {
@@ -185,7 +185,7 @@ fn exact_few_option_and_missing_model_paths_preserve_classic() {
     assert_eq!(
         missing,
         HybridAnalysis::Classic {
-            analysis: Box::new(analyze(&view, BUDGET, 8, None).unwrap()),
+            analysis: Box::new(analyze_bidding_evidence(&view, BUDGET, 8, None).unwrap()),
             reason: HybridFallback::Model(skat_nn::Fallback::Model(ModelError::Missing))
         }
     );
@@ -202,7 +202,10 @@ fn exact_few_option_and_missing_model_paths_preserve_classic() {
     let HybridAnalysis::Classic { analysis, .. } = result else {
         panic!("late game must stay classic")
     };
-    assert_eq!(*analysis, analyze(&view, budget, 2, None).unwrap());
+    assert_eq!(
+        *analysis,
+        analyze_bidding_evidence(&view, budget, 2, None).unwrap()
+    );
     assert!(analysis.options.iter().all(|o| o.estimate.unwrap().exact));
 }
 
@@ -276,7 +279,7 @@ fn unsupported_model_and_malformed_history_fall_back_or_fail_explicitly() {
     assert_eq!(reason, HybridFallback::NotCardPlay);
     assert_eq!(
         *analysis,
-        analyze(
+        analyze_bidding_evidence(
             &view,
             Budget {
                 nodes_per_task: 0,
@@ -322,7 +325,7 @@ fn few_options_and_nonacting_seats_use_all_option_classic() {
             assert_eq!(
                 result,
                 HybridAnalysis::Classic {
-                    analysis: Box::new(analyze(&view, budget, 3, None).unwrap()),
+                    analysis: Box::new(analyze_bidding_evidence(&view, budget, 3, None).unwrap()),
                     reason: HybridFallback::FewOptions
                 }
             );

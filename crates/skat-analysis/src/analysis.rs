@@ -34,7 +34,7 @@ use skat_core::{
 use crate::budget::{Budget, Cancel, Interrupted, Meter};
 use crate::declarer::{self, HiddenModel};
 use crate::double_dummy::{DdValue, Position, Solver, Stakes};
-use crate::evidence;
+use crate::evidence::{self, Evidence};
 use crate::knowledge::{Knowledge, TrumpfSets};
 use crate::policy;
 use crate::preplay::{self, GameValues, Structure};
@@ -286,8 +286,9 @@ pub fn analyze(
     analyze_with(view, budget, seed, cancel, Worlds::Sampled)
 }
 
-/// [`analyze`] with an explicit declarer model, for paired measurements
-/// (`skat-ai`, example `declarer_model`).
+/// [`analyze_bidding_evidence`] with an explicit declarer model: what the
+/// sampling opponents use in card play, and paired measurements (`skat-ai`,
+/// example `declarer_model`).
 pub fn analyze_modelled(
     view: &PlayerView,
     budget: Budget,
@@ -303,7 +304,8 @@ pub fn analyze_modelled(
 /// each forgotten card takes the place of a randomly chosen hidden card,
 /// which counts as played instead. The seat thus believes some played
 /// cards are still out. Only card play is affected; other phases behave
-/// like [`analyze`]. Results are never marked exact.
+/// like [`analyze_bidding_evidence`]. The opponents call this, so card
+/// play is never read as evidence. Results are never marked exact.
 pub fn analyze_forgetful(
     view: &PlayerView,
     forgotten: CardSet,
@@ -314,9 +316,20 @@ pub fn analyze_forgetful(
     let played: CardSet = view.tricks.iter().flat_map(|t| t.cards).collect();
     let forgotten = forgotten & played;
     if view.phase != Phase::Spiel || forgotten.is_empty() {
-        return analyze(view, budget, seed, cancel);
+        return analyze_bidding_evidence(view, budget, seed, cancel);
     }
     analyze_with(view, budget, seed, cancel, Worlds::Forgetful(forgotten))
+}
+
+/// [`analyze`] with the bidding as the only evidence, not the card play:
+/// what the sampling opponents use (`docs/ai.md`).
+pub fn analyze_bidding_evidence(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Result<Analysis, Vec<Diagnostic>> {
+    analyze_inner(view, budget, seed, cancel, Worlds::Sampled, None, false).map(|(a, _)| a)
 }
 
 /// Evaluates every legal action of `view.seat` in one known distribution
@@ -348,6 +361,18 @@ pub fn analyze_experimental(
     analyze_with(view, budget, seed, cancel, Worlds::Experimental(preview))
 }
 
+/// [`analyze_experimental`] as the sampling opponents use it: the bidding
+/// as the only evidence.
+pub fn analyze_experimental_opponent(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Result<Analysis, Vec<Diagnostic>> {
+    let source = Worlds::Experimental(None);
+    analyze_inner(view, budget, seed, cancel, source, None, false).map(|(a, _)| a)
+}
+
 /// Where the distributions of an analysis come from.
 pub(crate) enum Worlds<'a> {
     Experimental(Option<&'a mut dyn FnMut(&Analysis)>),
@@ -368,7 +393,9 @@ fn analyze_with(
     cancel: Option<&Cancel>,
     source: Worlds<'_>,
 ) -> Result<Analysis, Vec<Diagnostic>> {
-    analyze_inner(view, budget, seed, cancel, source, None).map(|(a, _)| a)
+    // Opponents (forgetful, or with their declarer model) never read card play.
+    let play = !matches!(source, Worlds::Forgetful(_) | Worlds::Modelled(_));
+    analyze_inner(view, budget, seed, cancel, source, None, play).map(|(a, _)| a)
 }
 
 /// The analysis, optionally with two-stage card-play screening
@@ -380,9 +407,16 @@ pub(crate) fn analyze_inner(
     cancel: Option<&Cancel>,
     mut source: Worlds<'_>,
     screening: Option<TwoStage>,
+    play_evidence: bool,
 ) -> Result<(Analysis, Option<StageReport>), Vec<Diagnostic>> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(200);
     let hidden = HiddenCards::from_view(view)?;
+    // How much each distribution counts; `model` below says how they are drawn.
+    let weighting = if play_evidence {
+        Evidence::new(view)
+    } else {
+        Evidence::bidding_only(view)
+    };
     let mut ctx = Context::new(view)?;
     ctx.experimental = matches!(source, Worlds::Experimental(_));
     let observations = observations(view);
@@ -469,7 +503,7 @@ pub(crate) fn analyze_inner(
         worlds
             .iter()
             .zip(&table.complete)
-            .map(|(w, &ok)| if ok { evidence::weight(view, w) } else { 0.0 })
+            .map(|(w, &ok)| if ok { weighting.weight(w) } else { 0.0 })
             .collect()
     };
     let finish = |table: &Table, observations, assumptions| {
@@ -489,7 +523,7 @@ pub(crate) fn analyze_inner(
         let inferences = if known {
             // What the seat could deduce from its own view, not the known deal.
             let (own, enumerated) = own_worlds_for(view, &hidden, samples, seed, model);
-            let weights: Vec<f64> = own.iter().map(|w| evidence::weight(view, w)).collect();
+            let weights: Vec<f64> = own.iter().map(|w| weighting.weight(w)).collect();
             inferences(view, &hidden, &own, &weights, enumerated)
         } else {
             inferences(view, &hidden, &worlds, &weights, enumerated)
@@ -527,7 +561,7 @@ pub(crate) fn analyze_inner(
     let mut staging: Option<(StageOutcome, u32, Vec<usize>, u64)> = None;
     if let Some(Ok(s)) = plan {
         staging = Some(run_two_stage(
-            &mut table, &ctx, view, &worlds, &s, nodes, cancel,
+            &mut table, &ctx, &weighting, &worlds, &s, nodes, cancel,
         ));
     } else if staged {
         // Screening: every option on the first distributions, one task per
@@ -536,7 +570,7 @@ pub(crate) fn analyze_inner(
             .flat_map(|w| (0..n_options).map(move |o| (w, vec![o])))
             .collect();
         table.run(&ctx, &worlds, &tasks, nodes, cancel);
-        let weights: Vec<f64> = worlds.iter().map(|w| evidence::weight(view, w)).collect();
+        let weights: Vec<f64> = worlds.iter().map(|w| weighting.weight(w)).collect();
         let mut ranked: Vec<(usize, f64)> = all
             .iter()
             .map(|&o| {
@@ -611,6 +645,7 @@ pub(crate) fn analyze_inner(
             .collect();
         analysis.readings = reading::read(
             view,
+            &weighting,
             &hidden,
             &reading::Evaluated {
                 worlds: &worlds,
@@ -632,12 +667,13 @@ pub(crate) fn analyze_inner(
 fn run_two_stage(
     table: &mut Table,
     ctx: &Context<'_>,
-    view: &PlayerView,
+    model: &Evidence<'_>,
     worlds: &[World],
     screening: &TwoStage,
     nodes: u64,
     cancel: Option<&Cancel>,
 ) -> (StageOutcome, u32, Vec<usize>, u64) {
+    let view = ctx.view;
     let n = view.legal_actions.len();
     let all: Vec<usize> = (0..n).collect();
     let first = (screening.screen_worlds as usize).min(worlds.len());
@@ -659,7 +695,7 @@ fn run_two_stage(
     let mut weights = Vec::with_capacity(first);
     let mut utilities = Vec::with_capacity(first);
     for (world, outcomes) in worlds[..first].iter().zip(&table.outcomes) {
-        let w = evidence::weight(view, world);
+        let w = model.weight(world);
         if w > 0.0 {
             weights.push(w);
             utilities.push(
@@ -991,6 +1027,28 @@ pub(crate) fn run_parallel<I: Sync, T: Send>(items: &[I], f: impl Fn(&I) -> T + 
         .into_iter()
         .map(|r| r.expect("every item evaluated"))
         .collect()
+}
+
+/// What the options `options` are worth to the deciding seat in `world`
+/// ([`utility`] per distribution), in the order given; `None` if a solve
+/// was interrupted.
+pub(crate) fn option_utilities(
+    view: &PlayerView,
+    world: &World,
+    options: &[usize],
+    nodes: u64,
+    cancel: Option<&Cancel>,
+) -> Option<Vec<f64>> {
+    let ctx = Context::new(view).ok()?;
+    let (outcomes, _) = ctx.task(world, options, nodes, cancel);
+    let defender = view.declarer.is_some_and(|d| d != view.seat);
+    Some(
+        outcomes
+            .ok()?
+            .iter()
+            .map(|(_, o)| outcome_utility(defender, o))
+            .collect(),
+    )
 }
 
 /// Result of one option in one distribution.
