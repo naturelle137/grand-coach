@@ -2001,3 +2001,22 @@ coach-count-open-reach = Gewinnt { $card } den Stich, stehst du bei mindestens {
    *[save] die { $target }, also keinen Schneider.
 } Ob der Stich dir bleibt, ist offen.
 coach-card-count-card = Mit { $card } erreichst du in vielen Modellverläufen { $target } Augen; vor dem Stich fehlten { $needed }.
+
+# Club game entry (#794): messages of the entry steps
+entry-error-hand-size = Die eigene Hand braucht genau zehn verschiedene Karten ({ $count } gewählt).
+entry-error-already-started = Hand und Reizen lassen sich nicht mehr ändern, sobald Schritte eingegeben sind.
+entry-error-wrong-seat = Falsche Reihenfolge: Jetzt ist { $expected } dran, nicht { $found }.
+entry-error-game-over = Das Spiel ist zu Ende; es passt kein weiterer Schritt.
+entry-error-card-used-twice = { $card } wurde schon gespielt oder genannt.
+entry-error-card-in-own-hand = { $card } liegt auf deiner Hand; ein anderer Spieler kann sie nicht gespielt haben.
+entry-error-shown-void = { $seat } hat die Farbe von { $card } schon einmal nicht bedient und kann sie nicht mehr haben.
+entry-error-skat-required = Als Alleinspieler nenne die beiden aufgenommenen Skat-Karten.
+entry-error-skat-not-known = Nur du selbst als Alleinspieler kennst den aufgenommenen Skat.
+entry-error-skat-invalid = Der Skat braucht zwei verschiedene Karten, die nicht auf deiner Hand liegen.
+entry-error-discard-required = Als Alleinspieler nenne die beiden gedrückten Karten.
+entry-error-discard-not-known = Nur du selbst als Alleinspieler kennst das Gedrückte; es ergibt sich aus den Stichen.
+entry-error-bid-result = Dieser Reizwert passt nicht zu diesem Alleinspieler.
+entry-error-nothing-to-undo = Es gibt nichts zurückzunehmen.
+entry-error-inconsistent = Die Karten passen nicht zusammen: Die Stiche widersprechen sich oder den bekannten Karten.
+entry-error-ouvert-hand-unknown = Bei einem Ouvert-Spiel, das du verteidigst, werden alle Karten des Alleinspielers gebraucht. Gib das ganze Spiel ein.
+entry-error-recording = Aus der Eingabe lässt sich keine Aufzeichnung erstellen.

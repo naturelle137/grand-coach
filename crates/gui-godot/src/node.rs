@@ -28,6 +28,17 @@ fn error_text(e: &AdapterError) -> GString {
 }
 
 impl SkatApp {
+    fn entry_call(
+        &mut self,
+        call: impl FnOnce(&mut Adapter) -> Result<String, AdapterError>,
+    ) -> GString {
+        match self.adapter.as_mut().map(call) {
+            Some(Ok(view)) => GString::from(view.as_str()),
+            Some(Err(e)) => error_text(&e),
+            None => GString::from(r#"{"error":"NoSession"}"#),
+        }
+    }
+
     fn replay_call(
         &mut self,
         call: impl FnOnce(&mut Adapter) -> Result<(), AdapterError>,
@@ -590,6 +601,86 @@ impl SkatApp {
             .err()
             .map(|e| error_text(&e))
             .unwrap_or_default()
+    }
+
+    /// Starts entering a real-table game (#794): own seat and hand as JSON.
+    /// Returns the entry view, or `{"error": ...}`.
+    #[func]
+    fn entry_start(&mut self, learner: GString, hand: GString, kontra_re: bool) -> GString {
+        self.entry_call(|a| a.entry_start(&learner.to_string(), &hand.to_string(), kontra_re))
+    }
+
+    /// Enters the bidding by its result: declarer seat (JSON) and value.
+    #[func]
+    fn entry_bid_result(&mut self, declarer: GString, value: i64) -> GString {
+        let Ok(value) = u16::try_from(value) else {
+            return GString::from(r#"{"error":{"Invalid":"bid value"}}"#);
+        };
+        self.entry_call(|a| a.entry_bid_result(&declarer.to_string(), value))
+    }
+
+    /// Enters one step (JSON `EntryStep`).
+    #[func]
+    fn entry_step(&mut self, step: GString) -> GString {
+        self.entry_call(|a| a.entry_step(&step.to_string()))
+    }
+
+    /// Takes back the last entered step.
+    #[func]
+    fn entry_undo(&mut self) -> GString {
+        self.entry_call(Adapter::entry_undo)
+    }
+
+    /// The entry view as JSON.
+    #[func]
+    fn entry_view(&self) -> GString {
+        match self.adapter.as_ref().map(Adapter::entry_view_json) {
+            Some(Ok(view)) => GString::from(view.as_str()),
+            Some(Err(e)) => error_text(&e),
+            None => GString::from(r#"{"error":"NoSession"}"#),
+        }
+    }
+
+    /// The translated message of an entry error (the `Entry` payload as
+    /// JSON), empty if it is not one.
+    #[func]
+    fn entry_error_text(&self, language: GString, error: GString) -> GString {
+        serde_json::from_str::<skat_app::EntryError>(&error.to_string())
+            .ok()
+            .and_then(|e| {
+                self.localization
+                    .entry_error(&language.to_string(), &e)
+                    .ok()
+            })
+            .map(|text| GString::from(text.as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Leaves the entry without saving.
+    #[func]
+    fn entry_discard(&mut self) {
+        if let Some(adapter) = self.adapter.as_mut() {
+            adapter.entry_discard();
+        }
+    }
+
+    /// Saves the entered game to a new local file.
+    #[func]
+    fn entry_save(&self, path: GString) -> GString {
+        let Some(adapter) = &self.adapter else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .entry_save(std::path::Path::new(&path.to_string()))
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
+    }
+
+    /// Opens the entered game in the recording window for the review.
+    #[func]
+    fn entry_open_review(&mut self) -> GString {
+        self.replay_call(Adapter::entry_open_review)
     }
 
     /// Return from practice to the parked series.
