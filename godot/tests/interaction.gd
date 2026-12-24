@@ -272,6 +272,7 @@ func layout_flow() -> void:
 					for entry in LAYOUT_SIZES:
 						await check_in_viewport(table, view, entry, "%s %s deck %s %s" % [lang, phase, deck_index, entry])
 				await check_long_note(table, view, "%s %s tricks %s" % [lang, phase, view["tricks_played"]])
+				await check_pages_follow_width(table, "%s %s tricks %s" % [lang, phase, view["tricks_played"]])
 			table._act({"Act": series_action(view)})
 		for phase in ["Reizen", "SkatAufnahme", "Druecken", "Ansage", "Spiel"]:
 			assert(seen.has(phase), "layout not checked in %s: %s" % [phase, seen.keys()])
@@ -500,6 +501,37 @@ func check_long_note(table: Node, view: Dictionary, context: String) -> void:
 		if OS.has_environment("GODOT_NOTE_SCREENSHOTS") and context.ends_with("Spiel tricks 1.0") and entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_NOTE_SCREENSHOTS").path_join("%s-%dx%d-%d.png" % [context.left(2), entry[0], entry[1], int(entry[2] * 100)]))
+	table._show()
+
+# A width change alone, with no new text, must bring the page buttons up. Live
+# updates are stopped: a redraw would repair stale pages by chance.
+func check_pages_follow_width(table: Node, context: String) -> void:
+	table.set_process(false)
+	var note: Label = table.get_node("%CoachNote")
+	var pages: HBoxContainer = table.get_node("%CoachNotePages")
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1600, 1000)
+	for frame in range(4):
+		await process_frame
+	note.max_lines_visible = 3
+	note.visible = true
+	var text := "word"
+	note.text = text
+	for frame in range(4):
+		await process_frame
+	while note.get_line_count() <= 3:
+		text += " word"
+		note.text = text
+	table._set_advice_text(note, pages, text.trim_suffix(" word"))
+	for frame in range(4):
+		await process_frame
+	assert(note.get_line_count() == 3 and not pages.visible, "%s wide note paged: %d lines, width %s, pages %s" % [context, note.get_line_count(), note.size.x, pages.visible])
+	root.size = Vector2i(960, 640)
+	for frame in range(4):
+		await process_frame
+	assert(note.get_line_count() > 3, context + " narrow note did not wrap")
+	assert(pages.visible, "%s note pages missing after a width change: %d lines, width %s" % [context, note.get_line_count(), note.size.x])
+	table.set_process(true)
 	table._show()
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
