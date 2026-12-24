@@ -1180,6 +1180,7 @@ impl LearningHistory {
             .into_iter()
             .map(|theme| {
                 let (mut answered, mut matched) = (0u32, 0u32);
+                let mut latest_first = Vec::new();
                 for e in self.mistake_entries().iter().rev() {
                     if answered as usize >= super::RECENT_ANSWERS {
                         break;
@@ -1190,12 +1191,14 @@ impl LearningHistory {
                     if let MistakeAction::PreAnswer { correct } = e.action {
                         answered += 1;
                         matched += u32::from(correct);
+                        latest_first.push(correct);
                     }
                 }
                 PreRecent {
                     theme,
                     answered,
                     matched,
+                    latest_first,
                 }
             })
             .collect()
@@ -1204,7 +1207,7 @@ impl LearningHistory {
 
 /// Per pre-play theme: how many of the learner's recent answers matched the
 /// coach. Counts only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PreRecent {
     /// The theme.
     pub theme: PreTheme,
@@ -1212,6 +1215,9 @@ pub struct PreRecent {
     pub answered: u32,
     /// Of those, the answers equal to the coach's.
     pub matched: u32,
+    /// The same answers, latest first: `true` where the answer equalled the
+    /// coach's.
+    pub latest_first: Vec<bool>,
 }
 
 /// Re-derives a table entry with the shared analysis (tests).
