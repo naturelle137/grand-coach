@@ -8,7 +8,7 @@
 //! announces.
 
 use serde::{Deserialize, Serialize};
-use skat_analysis::declaration_plan::declare;
+use skat_analysis::declaration_plan::coach_plan;
 use skat_analysis::hand_plan::{PlanError, evaluate};
 use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise_in_series};
@@ -64,7 +64,7 @@ impl BiddingAdviceJob {
     /// never shown as advice.
     pub fn run(&self, cancel: Option<&Cancel>) -> BiddingAdviceResult {
         let outcome = if self.view.phase == Phase::Ansage {
-            match declare(&self.view, self.budget, self.seed, cancel) {
+            match coach_plan(&self.view, self.budget, self.seed, cancel) {
                 Ok(plan) => advise_declaration(&plan, self.view.hand, self.standing.as_ref())
                     .map(|a| Advice::Declaration(Box::new(a)))
                     .ok_or(Unavailable::Failed),

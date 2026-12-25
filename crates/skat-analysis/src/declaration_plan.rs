@@ -100,6 +100,23 @@ struct Sampled {
     dd: DdValue,
 }
 
+/// The plan the coach advises from. After a pickup it rests on the same
+/// playouts as the discard advice, so that both name the same game
+/// ([`crate::discard_advice::announcement_plan`], #828); a Hand game is
+/// solved by [`declare`].
+pub fn coach_plan(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Result<DeclarationPlan, PlanError> {
+    if view.hand_game == Some(false) {
+        crate::discard_advice::announcement_plan(view, budget.samples, seed, cancel)
+    } else {
+        declare(view, budget, seed, cancel)
+    }
+}
+
 /// Evaluates every legal announcement of `view` (an Ansage decision of the
 /// declarer) with `budget.samples` distributions. Deterministic for `view`,
 /// `budget` and `seed` unless cancelled.
