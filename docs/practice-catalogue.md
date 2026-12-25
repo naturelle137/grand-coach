@@ -1256,7 +1256,7 @@ registry family.
 | --- | --- | --- | --- | --- |
 | Reizen nach Blattwert | `BidLimit` | How high do you bid with this hand? | `Limit` (bid value or pass) | `BiddingAdvice::limit` ([#731](coach.md)) |
 | Hand oder aufnehmen | `HandOrSkat` | Hand or pick up the Skat? | `Hand(bool)` | hand plan: best mode, gap beyond the noise margin |
-| Drücken | `Discard` | Which two cards go into the Skat? | `Discard(pair)` | discard ranking: best pair, a pair clearly worse exists |
+| Drücken | `Discard` | Which two cards go into the Skat? | `Discard(pair)` | [discard ranking](coach.md#discard-advice-828): named pair; a pair clearly worse exists, at most three others are not clearly worse |
 | Null: welches Spiel? | `Null` | Which game do you play with this hand? | `Game` | best game of the hand plan, not close, not weak; only Null-or-trump-game choices |
 | Kontra | `Kontra` | Kontra (Re) or not? | `Kontra(bool)` | `skat_coach::kontra` split, confidence `Clear` |
 

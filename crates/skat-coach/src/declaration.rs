@@ -9,6 +9,7 @@
 //! read as one plan on the same cards.
 
 use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan};
+use skat_analysis::discard_advice::equally_good;
 use skat_analysis::hand_plan::{PlanStatus, WEAK_WIN_CHANCE, standing_and_losers};
 use skat_analysis::series_odds::{self, Chance, Change};
 use skat_core::{Announcement, Card, CardSet, GameType, Rank, Seat, Spitzen};
@@ -56,7 +57,8 @@ pub struct OtherGame {
     pub value_high: u16,
     /// Sampled win chance in percent.
     pub win_percent: u8,
-    /// Within [`CLOSE_MARGIN`] points of the advised option.
+    /// As good as the advised option: Hand within [`CLOSE_MARGIN`] points,
+    /// after a pickup within the paired noise margin.
     pub close: bool,
 }
 
@@ -195,7 +197,7 @@ fn build(
         win_percent: percent(best.win_chance),
         plain_percent: plain_chance(plan, best, announced),
         weak: best.win_chance < WEAK_WIN_CHANCE,
-        other: other_game(plan, game).map(|o| other(best, o, series.is_none())),
+        other: other_game(plan, game).map(|o| other(plan, best, o, series.is_none())),
         partial: plan.status == PlanStatus::Partial,
         samples: best.samples,
         series,
@@ -216,12 +218,24 @@ fn plain_chance(plan: &DeclarationPlan, best: &DeclarationOption, announced: boo
 
 /// `close` only means something for the single game's best option: in a
 /// series the advice is not ranked by expected points.
-fn other(best: &DeclarationOption, o: &DeclarationOption, single_game: bool) -> OtherGame {
+fn other(
+    plan: &DeclarationPlan,
+    best: &DeclarationOption,
+    o: &DeclarationOption,
+    single_game: bool,
+) -> OtherGame {
     OtherGame {
         announcement: o.announcement,
         value_low: o.value.low,
         value_high: o.value.high,
         win_percent: percent(o.win_chance),
-        close: single_game && best.expected_score - o.expected_score < CLOSE_MARGIN,
+        // A Hand game is solved open-handed and keeps the fixed margin; after
+        // a pickup the deals are paired, as in the discard advice.
+        close: single_game
+            && if plan.hand_game {
+                best.expected_score - o.expected_score < CLOSE_MARGIN
+            } else {
+                equally_good(best, o, plan.seat)
+            },
     }
 }
