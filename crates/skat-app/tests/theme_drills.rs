@@ -233,20 +233,18 @@ fn theme_answers_persist_and_reload() {
     );
 }
 
-/// The shipped table is the shared analysis' output: re-derive one entry per
-/// theme from its deal.
+/// The places of the stale rows, for a failure message.
+fn stale<R: TableRow>(rows: &[R]) -> Vec<(&'static str, u64, u16)> {
+    stale_rows(rows).iter().map(|&i| rows[i].place()).collect()
+}
+
+const REPAIR: &str = "stale rows; run `cargo run --release -p skat-app --example theme_tables`";
+
+/// The shipped table is the shared analysis' output: re-derive every row.
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn table_entries_are_rederived_by_the_shared_analysis() {
-    for theme in CardTheme::ALL {
-        let entry = theme_table().iter().find(|e| e.theme == theme).unwrap();
-        let again = scan_deal(entry.deal, &[theme]);
-        assert!(
-            again.contains(entry),
-            "{theme:?} deal {} no longer yields its entry",
-            entry.deal
-        );
-    }
+    assert_eq!(stale(theme_table()), [], "{REPAIR}");
 }
 
 // ---------------------------------------------------------------------------
@@ -589,22 +587,11 @@ fn a_moment_that_does_not_fit_its_question_is_refused() {
     );
 }
 
-/// The shipped table is the shared analysis' output: re-derive one entry per
-/// theme from its deal.
+/// The shipped table is the shared analysis' output: re-derive every row.
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn pre_play_table_entries_are_rederived_by_the_shared_analysis() {
-    for theme in PreTheme::ALL {
-        let entry = pre_theme_table().iter().find(|e| e.theme == theme).unwrap();
-        let again = scan_pre_deal(entry.deal, &[theme]);
-        assert_eq!(rederive(entry).map(|m| m.better), Some(entry.better));
-        assert!(
-            again.contains(entry),
-            "{theme:?} deal {} no longer yields its entry",
-            entry.deal
-        );
-        assert_eq!(rederive(entry).map(|m| m.better), Some(entry.better));
-    }
+    assert_eq!(stale(pre_theme_table()), [], "{REPAIR}");
 }
 
 /// Every position of the drill of `theme` for `seed`, with the coach's answer.

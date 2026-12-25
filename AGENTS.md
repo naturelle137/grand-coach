@@ -117,6 +117,12 @@ games (`crates/skat-core/tests/random_games.rs`). The lint tier checks tracked
 Markdown file/heading links offline and runs positive/negative fixtures.
 Document new commands here and in `CONTRIBUTING.md` only once verified.
 
+The Rust version is pinned in `rust-toolchain.toml`; `check.sh` rejects any
+other. PRs that change the analysis run the slow tests before merge. After
+such a change, `cargo run --release -p skat-app --example theme_tables`
+re-derives every theme table row and replaces stale ones
+([theme tables](docs/testing.md#theme-tables)).
+
 For the verified paired maximal-backlog debriefing diagnostic, run
 `cargo run --locked --release -p skat-app --example coach_latency -- --fast-play 6 20000`.
 See [coach measurements](docs/coach.md#fast-play-measurement) for its bounded
