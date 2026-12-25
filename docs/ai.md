@@ -53,8 +53,9 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   `bid_mix` shows the contract mix of a profile without card play.
 - **Comparison specs** of the ladder: `strong-points` (also `easy-`,
   `medium-`) bids by the points formula (the levels of #777); `strong-rules`
-  also decides Hand and announcement by the rules of thumb; `strong-floor<p>`
-  bids from `p` points.
+  also decides Hand and announcement by the rules of thumb and keeps the
+  declarer model of #809 at Kontra only; `strong-floor<p>` bids from `p`
+  points.
 - **Contract mix** (ladder, validation deals 20000–20099, Kontra/Re on, 100
   deals per pair; Strong, 284 declarer games): Null 6.7 %, Hand 14.1 %,
   Ouvert 1.1 %, announced Schneider 0.0 %, Überreizt 0.0 %. Medium: Null
@@ -370,8 +371,8 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   same fields in `report.json` under `kontra_re`), contract mix (Null and Null win rate, Grand, suit, Hand, Ouvert, overbid losses,
   announced Schneider/Schwarz), declarer games lost by overbidding, passes and
   Einpassen. The profile specs `easy-rules`, `medium-rules` and `strong-rules`
-  are the levels with the rules of thumb for Hand, pickup and announcement
-  (for paired comparisons with #777). Rankings depend on the
+  are the levels with the rules of thumb for bidding, Hand, pickup and
+  announcement and the declarer model at Kontra only (`Profile::without_plan`). Rankings depend on the
   field of opponents; the pair table is the head-to-head evidence.
 
 The full run is a separate shell job (CPU only, `--threads`); the pilot
