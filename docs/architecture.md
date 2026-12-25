@@ -366,7 +366,19 @@ DE/EN message (`entry-error-*`, reused `error-*`).
 
 The learner declaring names the picked-up Skat and the discard; at another
 seat both are unknown and follow from the tricks (the unplayed pair is the
-declarer's discard, taken as the Skat). `derived` yields the hidden hands and
+declarer's discard, taken as the Skat). Every entered step, a card of the own hand and the bidding result can be
+replaced (#829: `replace`, `replace_hand`, `replace_bid_result`,
+`reopen_bidding`). The learner types actions, never seats, so a correction
+replays the entered actions and derives each seat again; an action of another
+kind than the step it is put on goes in before it (a forgotten Kontra). From
+the first action that no longer fits, the rest is kept (`EntryView::blocked`)
+and returns once it fits; only `remove` and `drop_kept` discard, and there is
+no recording while something is kept. `undo` takes back a whole change. With a
+result instead of the sequence, a defender may not be allowed to say Kontra
+(D-26.1; `kontra_needs_sequence`): the screen then names the sequence, which
+keeps the later entries.
+
+`derived` yields the hidden hands and
 that Skat once no placeholder is left; a Null game that ended early leaves
 cards unseen, so its Skat Augen are not meaningful (won/lost and score are).
 An Ouvert game the learner defends needs the whole game

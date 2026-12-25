@@ -171,19 +171,36 @@ trick-winner = { $player } takes the trick ({ $augen } card points)
 
 ## Results
 
-result-title = Result
-result-won = { $player } wins { $game }.
-result-lost = { $player } loses { $game }.
-result-augen = Declarer's card points: { $augen }
+result-won = { $who ->
+        [you] You win
+       *[other] { $player } wins
+    }
+result-lost = { $who ->
+        [you] You lose
+       *[other] { $player } loses
+    }
+result-game = Game: { $game }
+result-augen = Augen { $declarer } : { $defenders } (declarer : defenders)
 result-tricks = Declarer's tricks: { $count }
-result-spitzen-mit = With { $count }
-result-spitzen-ohne = Without { $count }
-result-schneider = Schneider
-result-schwarz = Schwarz
-result-value = Game value: { $value }
-result-ueberreizt = Overbid: bid { $bid }, scored as { $value }
-result-score = Score: { $score }
-result-points = { $player }: { $points } points (Seeger-Fabian)
+result-spitzen-mit = with { $count }
+result-spitzen-ohne = without { $count }
+result-level-spiel = game
+result-level-hand = Hand
+result-level-schneider = Schneider
+result-level-schneider-angesagt = announced
+result-level-schwarz = Schwarz
+result-level-schwarz-angesagt = announced
+result-level-ouvert = Ouvert
+result-calculation = { $steps }, × { $base } = { $value }
+result-null-value = Fixed game value: { $value }
+result-ueberreizt = Overbid: bid { $bid }, game worth only { $counted }. Scored as { $value }.
+result-kontra = Kontra: the points count double.
+result-re = Kontra and Re: the points count four times.
+result-score = Written down: { $score }
+result-score-counted = Written down: { $score } ({ $formula })
+result-score-lost = Written down: { $score } (a loss counts double: { $formula })
+result-points = Seeger-Fabian: { $points }
+result-eingepasst-title = Passed in
 result-eingepasst = Everybody passed – the deal is thrown in.
 
 ## Score sheet and series
@@ -2105,3 +2122,29 @@ godot-entry-call = Call: { $player } to decide.
 godot-entry-complete = The whole game is entered.
 godot-entry-passed-in = Everybody passed – there is nothing to review.
 godot-entry-skat = Skat: { $cards }
+godot-entry-kept-superfluous = { $step } no longer exists in this game. Remove the entry or change the earlier one; { $count } entries from here are kept.
+godot-entry-play-own = Trick { $trick }: which card did you play?
+godot-entry-call-own = Call: your turn.
+godot-entry-bid-turn-own = Bidding: your turn to call.
+godot-entry-change = Change:
+godot-entry-change-hand = Hand
+godot-entry-change-bidding = Bidding
+godot-entry-change-skat = Skat
+godot-entry-change-discard = Discard
+godot-entry-change-announce = Game
+godot-entry-remove-call = Remove { $call }
+godot-entry-cancel = Cancel
+godot-entry-fixing = Correction – { $prompt }
+godot-entry-fix-hand = Correction: which card of your hand is wrong?
+godot-entry-fix-hand-new = Correction: which card did you hold instead of { $card }?
+godot-entry-fix-result = Correction: who won the bidding, and at which value?
+godot-entry-fix-call = Correction: which call is wrong?
+godot-entry-held = yes
+godot-entry-enter-sequence = Enter the bid sequence
+godot-entry-step-card = Trick { $trick }: { $card }
+godot-entry-kept-waiting = { $count } later entries are kept and return as soon as they fit.
+godot-entry-kept-broken = { $step } no longer fits: { $reason } Enter what really happened; { $count } entries from here are kept.
+godot-entry-remove-step = Remove this entry
+godot-entry-drop-kept = Drop the kept ones ({ $count })
+godot-entry-reseated = With this correction later cards belong to other players now – please check the tricks.
+godot-entry-kontra-sequence = If the Kontra button is missing, enter the bid sequence instead of the result under “Change: Bidding”; your entries are kept.

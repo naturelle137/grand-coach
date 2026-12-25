@@ -3643,7 +3643,9 @@ func _show() -> void:
 		return node)
 	%Trick.visible = str(view["phase"]) == "Spiel"
 	_show_skat(view)
-	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array else [])
+	_show_result(view)
+	# After the game the result shows the Skat; no second copy under the hand.
+	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array and view.get("end_skat") == null else [])
 	%Status.text = texts.tr_key("status-waiting", {"player": texts.tr_key(["player-human", "player-left", "player-right"][int(view["acting"])])}) if view["opponent_to_move"] and view["acting"] != null else ""
 	_clear(%Actions)
 	if not view["opponent_to_move"] and not holding:
@@ -3845,7 +3847,8 @@ func _fit() -> void:
 	var lean := small or phone   # no card backs of the opponents on small windows
 	var tiny := size.y < 480 and not phone   # and no portraits or Skat
 	%Cast.visible = not tiny
-	%Skat.visible = not (small or (phone and %Trick.visible))
+	# After the game the result shows the Skat face up instead.
+	%Skat.visible = not (%Result.visible or small or (phone and %Trick.visible))
 	%Felt.margin = 6.0 if tiny else (10.0 if (phone or small) else 14.0)
 	%Felt.rim = 7.0 if tiny else (10.0 if (phone or small) else 14.0)
 	%Table.inset = %Felt.felt_inset() + (0.0 if tiny else (2.0 if small else (4.0 if not tall else 8.0)))
@@ -3877,6 +3880,9 @@ func _fit() -> void:
 				button.remove_theme_font_size_override("font_size")
 	_place_trick(%Trick, trick_card)
 	_place_skat(trick_card * 0.62)
+	_place_result(tall, medium)
+	# Short windows: cards left after the game make room for the result.
+	%Hand.visible = not (%Result.visible and small)
 	_size_cards(%LastTrick.get_children(), 48.0 if compact else 72.0)
 	var skat := %HandArea.get_node_or_null("OwnSkat")
 	if skat != null:
@@ -4011,6 +4017,137 @@ func _show_skat(view: Dictionary) -> void:
 			back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			back.add_child(_card_shadow())
 			box.add_child(back)
+
+# The end of a game on the felt (#813): who won, the Augen, how the value was
+# counted, what is written down and the two Skat cards, face up. Every figure
+# comes from the core's result in skat-app's view; this only words it.
+func _show_result(view: Dictionary) -> void:
+	var box: PanelContainer = %Result
+	var skat: Variant = view.get("end_skat")
+	box.visible = skat is Array
+	if not box.visible:
+		return
+	var key := texts.language + str(view["game_number"]) + str(view["practice"]) + JSON.stringify([view["result"], skat, cast_keys, deck])
+	if box.get_meta("key", "") == key:
+		return
+	box.set_meta("key", key)
+	_clear(box)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.02, 0.07, 0.05, 0.82)
+	style.border_color = Color(0.93, 0.8, 0.45)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(8)
+	box.add_theme_stylebox_override("panel", style)
+	var column := VBoxContainer.new()
+	column.name = "Column"
+	column.add_theme_constant_override("separation", 2)
+	box.add_child(column)
+	var result: Variant = view["result"]
+	var won: bool = result is Dictionary and result["result"]["won"]
+	var title := texts.tr_key("result-eingepasst-title")
+	if result is Dictionary:
+		var declarer := int(result["declarer"])
+		title = texts.tr_key("result-won" if won else "result-lost",
+			{"who": "you" if declarer == 0 else "other", "player": _player(declarer)})
+	var head := _result_label(column, "Title", title)
+	head.add_theme_color_override("font_color",
+		Color(0.98, 0.86, 0.46) if won else (Color(1.0, 0.66, 0.58) if result is Dictionary else Color(0.97, 0.95, 0.88)))
+	var body := HBoxContainer.new()
+	body.name = "Body"
+	body.add_theme_constant_override("separation", 10)
+	var lines := VBoxContainer.new()
+	lines.name = "Lines"
+	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lines.add_theme_constant_override("separation", 1)
+	var texts_by_name: Array = _result_lines(view) if result is Dictionary else [["Passed", texts.tr_key("result-eingepasst")]]
+	for line in texts_by_name:
+		_result_label(lines, line[0], line[1])
+	body.add_child(lines)
+	var side := VBoxContainer.new()
+	side.name = "Skat"
+	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_result_label(side, "SkatTitle", "Skat").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var cards := HBoxContainer.new()
+	cards.name = "Cards"
+	cards.alignment = BoxContainer.ALIGNMENT_CENTER
+	for card in skat:
+		var picture := TextureRect.new()
+		picture.name = "Card%d" % int(card)
+		picture.texture = _face(int(card))
+		picture.tooltip_text = _card(int(card))
+		picture.accessibility_name = picture.tooltip_text
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.add_child(_card_shadow())
+		cards.add_child(picture)
+	side.add_child(cards)
+	body.add_child(side)
+	column.add_child(body)
+
+func _result_label(box: Node, node_name: String, text: String) -> Label:
+	var label := Label.new()
+	label.name = node_name
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_on_felt(label, true)
+	box.add_child(label)
+	return label
+
+func _signed(value: int) -> String:
+	return ("+" if value > 0 else ("−" if value < 0 else "")) + str(absi(value))
+
+# [node name, text] per line below the headline.
+func _result_lines(view: Dictionary) -> Array:
+	var result: Dictionary = view["result"]
+	var settled: Dictionary = result["result"]
+	var outcome: Dictionary = settled["outcome"]
+	var contract: Dictionary = outcome["contract"]
+	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
+	var lines := [["Game", texts.tr_key("result-game", {"game": game})]]
+	var calculation: Variant = result["calculation"]
+	if calculation is Dictionary:
+		lines.append(["Augen", texts.tr_key("result-augen", {"declarer": int(outcome["declarer_augen"]), "defenders": int(result["defender_augen"])})])
+		var spitzen: Dictionary = calculation["spitzen"]
+		var steps: Array[String] = [texts.tr_key("result-spitzen-mit" if spitzen["mit"] else "result-spitzen-ohne", {"count": int(spitzen["count"])})]
+		for step in calculation["steps"]:
+			steps.append("%s %d" % [texts.tr_key("result-level-" + str(step[0]).to_snake_case().replace("_", "-")), int(step[1])])
+		lines.append(["Value", texts.tr_key("result-calculation", {"steps": ", ".join(steps),
+			"base": int(calculation["base"]), "value": int(settled["game_value"])})])
+	else:
+		lines.append(["Augen", texts.tr_key("result-tricks", {"count": int(outcome["declarer_tricks"])})])
+		lines.append(["Value", texts.tr_key("result-null-value", {"value": int(settled["game_value"])})])
+	if settled["ueberreizt"]:
+		lines.append(["Overbid", texts.tr_key("result-ueberreizt", {"bid": int(outcome["bid"]),
+			"counted": int(settled["game_value"]), "value": int(settled["scored_value"])})])
+	var factor := int(result["kontra_factor"])
+	if factor > 1:
+		lines.append(["Kontra", texts.tr_key("result-re" if factor == 4 else "result-kontra")])
+	# The written points: twice the value for a loss, times Kontra or Re.
+	var formula: Array[String] = [str(int(settled["scored_value"]))]
+	if not settled["won"]:
+		formula.push_front("2")
+	if factor > 1:
+		formula.append(str(factor))
+	var score_key := "result-score-lost" if not settled["won"] else ("result-score-counted" if factor > 1 else "result-score")
+	lines.append(["Score", texts.tr_key(score_key, {"score": _signed(int(settled["score"])), "formula": " × ".join(formula)})])
+	if view["practice"]:
+		lines.append(["Practice", texts.tr_key("practice-not-scored")])
+	else:
+		var points: Array[String] = []
+		for player in range(3):
+			points.append("%s %s" % [_player(player), _signed(int(result["points"][player]))])
+		lines.append(["Points", texts.tr_key("result-points", {"points": " · ".join(points)})])
+	return lines
+
+# Text and Skat cards of the result by window size; at least 15 px on screen.
+func _place_result(tall: bool, medium: bool) -> void:
+	var font := maxi(16 if tall else (14 if medium else 11), ceili(15.0 / get_window().content_scale_factor))
+	for label in %Result.find_children("*", "Label", true, false):
+		label.add_theme_font_size_override("font_size", font + ((6 if medium else 4) if label.name == "Title" else 0))
+	for picture in %Result.find_children("Card*", "TextureRect", true, false):
+		var width := 52.0 if tall else (40.0 if medium else 32.0)
+		picture.custom_minimum_size = Vector2(width, width * 1.5)
 
 # Faint outline of a card place on the felt (empty trick places, held Skat).
 func _slot_style() -> StyleBoxFlat:

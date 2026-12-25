@@ -465,6 +465,73 @@ mod god_mode {
         assert_eq!(open.skat.len(), 2);
     }
 
+    /// Plays the current game out: the human passes where possible, takes the
+    /// first legal action otherwise.
+    fn pass_out(session: &mut Session) {
+        for _ in 0..200 {
+            let view = session.view();
+            if view.opponent_to_move {
+                session.execute(Command::AdvanceOpponent).unwrap();
+            } else if let Some(&first) = view.legal_actions.first() {
+                let pass = view.legal_actions.contains(&skat_core::Action::Pass);
+                session
+                    .execute(Command::Act(if pass {
+                        skat_core::Action::Pass
+                    } else {
+                        first
+                    }))
+                    .unwrap();
+            } else {
+                return;
+            }
+            assert_eq!(
+                session.view().end_skat.is_some(),
+                session.view().acting.is_none(),
+                "the Skat is turned up exactly when the game is over"
+            );
+        }
+        panic!("the game did not end");
+    }
+
+    /// The end of a played and of a passed-in game: the Skat of the real deal
+    /// and the figures of the result (#813).
+    #[test]
+    fn game_end_turns_up_the_skat_and_splits_the_augen() {
+        let (mut played, mut passed) = (false, false);
+        for seed in 0..200 {
+            let mut session = Session::new(SessionConfig {
+                seed,
+                series: SeriesLength::Free,
+                kontra_re: false,
+                opponents: Opponents::Levels([Level::Easy; 2]),
+                ..SessionConfig::default()
+            });
+            assert_eq!(session.view().end_skat, None);
+            pass_out(&mut session);
+            let view = session.view();
+            let skat = session.game.omniscient_view().skat;
+            let game = view.contract.map(|c| c.game);
+            assert_eq!(view.end_skat, Some(sort_hand(skat, game)));
+            match view.result {
+                Some(result) => {
+                    played = true;
+                    let augen = result.result.outcome.declarer_augen;
+                    assert_eq!(result.defender_augen, 120 - augen);
+                    assert_eq!(result.kontra_factor, 1);
+                    assert_eq!(result.calculation, result.result.calculation());
+                }
+                None => {
+                    passed = true;
+                    assert_eq!(view.phase, skat_core::Phase::Eingepasst);
+                }
+            }
+            if played && passed {
+                return;
+            }
+        }
+        panic!("no played or passed-in deal: {played} {passed}");
+    }
+
     #[test]
     fn god_mode_opponents_are_mephisto() {
         assert!(Opponents::GodMode.mephisto() && Opponents::Mephisto.mephisto());

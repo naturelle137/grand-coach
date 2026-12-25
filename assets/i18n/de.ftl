@@ -171,19 +171,36 @@ trick-winner = { $player } sticht ({ $augen } Augen)
 
 ## Results
 
-result-title = Ergebnis
-result-won = { $player } gewinnt { $game }.
-result-lost = { $player } verliert { $game }.
-result-augen = Augen des Alleinspielers: { $augen }
+result-won = { $who ->
+        [you] Du gewinnst
+       *[other] { $player } gewinnt
+    }
+result-lost = { $who ->
+        [you] Du verlierst
+       *[other] { $player } verliert
+    }
+result-game = Alleinspiel: { $game }
+result-augen = Augen { $declarer } : { $defenders } (Alleinspieler : Gegner)
 result-tricks = Stiche des Alleinspielers: { $count }
-result-spitzen-mit = Mit { $count }
-result-spitzen-ohne = Ohne { $count }
-result-schneider = Schneider
-result-schwarz = Schwarz
-result-value = Spielwert: { $value }
-result-ueberreizt = Überreizt: Reizwert { $bid }, gewertet mit { $value }
-result-score = Listenpunkte: { $score }
-result-points = { $player }: { $points } Punkte (Seeger-Fabian)
+result-spitzen-mit = mit { $count }
+result-spitzen-ohne = ohne { $count }
+result-level-spiel = Spiel
+result-level-hand = Hand
+result-level-schneider = Schneider
+result-level-schneider-angesagt = angesagt
+result-level-schwarz = Schwarz
+result-level-schwarz-angesagt = angesagt
+result-level-ouvert = Ouvert
+result-calculation = { $steps }, × { $base } = { $value }
+result-null-value = Fester Spielwert: { $value }
+result-ueberreizt = Überreizt: gereizt { $bid }, Spielwert nur { $counted }. Gewertet wird { $value }.
+result-kontra = Kontra: Die Punkte zählen doppelt.
+result-re = Kontra und Re: Die Punkte zählen vierfach.
+result-score = Angeschrieben: { $score }
+result-score-counted = Angeschrieben: { $score } ({ $formula })
+result-score-lost = Angeschrieben: { $score } (verloren zählt doppelt: { $formula })
+result-points = Seeger-Fabian: { $points }
+result-eingepasst-title = Eingepasst
 result-eingepasst = Alle haben gepasst – das Spiel ist eingepasst.
 
 ## Score sheet and series
@@ -2119,3 +2136,29 @@ godot-entry-call = Ansage: { $player } ist dran.
 godot-entry-complete = Das Spiel ist vollständig eingegeben.
 godot-entry-passed-in = Alle haben gepasst – hier gibt es nichts auszuwerten.
 godot-entry-skat = Skat: { $cards }
+godot-entry-kept-superfluous = { $step } gibt es so nicht mehr. Streiche die Eingabe oder ändere die frühere; { $count } Eingaben ab hier bleiben gespeichert.
+godot-entry-play-own = Stich { $trick }: Welche Karte hast du gespielt?
+godot-entry-call-own = Ansage: Du bist dran.
+godot-entry-bid-turn-own = Reizen: Du bist dran.
+godot-entry-change = Ändern:
+godot-entry-change-hand = Hand
+godot-entry-change-bidding = Reizen
+godot-entry-change-skat = Skat
+godot-entry-change-discard = Gedrücktes
+godot-entry-change-announce = Ansage
+godot-entry-remove-call = { $call } streichen
+godot-entry-cancel = Abbrechen
+godot-entry-fixing = Korrektur – { $prompt }
+godot-entry-fix-hand = Korrektur: Welche Karte deiner Hand ist falsch?
+godot-entry-fix-hand-new = Korrektur: Welche Karte hattest du statt { $card }?
+godot-entry-fix-result = Korrektur: Wer hat das Reizen gewonnen, und mit welchem Wert?
+godot-entry-fix-call = Korrektur: Welches Gebot ist falsch?
+godot-entry-held = ja
+godot-entry-enter-sequence = Reizfolge eingeben
+godot-entry-step-card = Stich { $trick }: { $card }
+godot-entry-kept-waiting = { $count } spätere Eingaben sind gespeichert und kommen zurück, sobald sie passen.
+godot-entry-kept-broken = { $step } passt nicht mehr: { $reason } Gib ein, was wirklich war; { $count } Eingaben ab hier bleiben gespeichert.
+godot-entry-remove-step = Diese Eingabe streichen
+godot-entry-drop-kept = Gespeicherte verwerfen ({ $count })
+godot-entry-reseated = Durch die Korrektur gehören spätere Karten jetzt anderen Spielern – bitte prüfe die Stiche.
+godot-entry-kontra-sequence = Fehlt die Kontra-Taste, gib unter „Ändern: Reizen“ die Reizfolge statt des Ergebnisses ein; deine Eingaben bleiben erhalten.

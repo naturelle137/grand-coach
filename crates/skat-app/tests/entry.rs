@@ -712,3 +712,308 @@ fn entry_partial_game_offers_no_practice_deal() {
         .unwrap();
     assert!(session.start_practice(&whole).is_ok());
 }
+
+/// Where the `n`-th card (from 0) stands in the log.
+fn play_index(entry: &EntryGame, n: usize) -> usize {
+    entry
+        .view()
+        .log
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s.action, EntryAction::Play(_)))
+        .nth(n)
+        .unwrap()
+        .0
+}
+
+fn played(entry: &EntryGame, n: usize) -> Card {
+    match entry.view().log[play_index(entry, n)].action {
+        EntryAction::Play(c) => c,
+        other => panic!("not a card: {other:?}"),
+    }
+}
+
+#[test]
+fn entry_replacing_any_card_keeps_every_later_step() {
+    for seed in 0..12 {
+        let original = random_game(seed, false);
+        let good = reenter(&original, original.actions.len());
+        let steps = good.view().log;
+        for (index, step) in steps.iter().enumerate() {
+            if !matches!(step.action, EntryAction::Play(_)) {
+                continue;
+            }
+            for card in good.view_before(index).playable.into_iter().take(4) {
+                if step.action == EntryAction::Play(card) {
+                    continue;
+                }
+                let mut entry = good.clone();
+                if entry.replace(index, EntryAction::Play(card)).is_err() {
+                    assert_eq!(entry, good, "a refused correction changes nothing");
+                    continue;
+                }
+                let view = entry.view();
+                let kept = view.blocked.map_or(0, |b| b.kept);
+                assert_eq!(view.log.len() + kept, steps.len(), "nothing lost");
+                assert_eq!(view.log[index].action, EntryAction::Play(card));
+                entry.replace(index, step.action).unwrap();
+                assert_eq!(entry.view(), good.view(), "seed {seed} step {index}");
+            }
+        }
+    }
+}
+
+#[test]
+fn entry_two_swapped_cards_take_two_corrections_and_match_a_correct_entry() {
+    let original = fixture("grand");
+    let good = reenter(&original, original.actions.len());
+    let run_review = |entry: &EntryGame| {
+        let mut coach = ReplayCoach::open(&entry.recording().unwrap(), SMALL).unwrap();
+        run(&mut coach)
+    };
+    // The card of a later trick is typed where an early one belongs.
+    let mut blocked_seen = 0;
+    for early in 0..6 {
+        for late in 6..27 {
+            let (mut entry, wrong) = (good.clone(), played(&good, late));
+            let index = play_index(&entry, early);
+            if entry.replace(index, EntryAction::Play(wrong)).is_err() {
+                continue;
+            }
+            let Some(block) = entry.view().blocked else {
+                continue;
+            };
+            blocked_seen += 1;
+            assert!(block.kept > 0 && block.trick.is_some() && !block.waiting);
+            // Put the early card right again; the kept steps return.
+            entry
+                .replace(index, EntryAction::Play(played(&good, early)))
+                .unwrap();
+            assert_eq!(entry.view(), good.view());
+            assert_eq!(entry.recording().unwrap(), good.recording().unwrap());
+            if blocked_seen == 1 {
+                assert_eq!(run_review(&entry), run_review(&good));
+            }
+        }
+    }
+    assert!(blocked_seen > 0, "some swap has to block a later step");
+}
+
+#[test]
+fn entry_blocked_step_is_corrected_from_there() {
+    // Enter a game with two cards of the own seat exchanged by mistake, then
+    // type the right one at the step the screen names.
+    let original = fixture("grand");
+    let good = reenter(&original, original.actions.len());
+    let index = play_index(&good, 0);
+    let mut fixed = 0;
+    for late in 3..27 {
+        let mut entry = good.clone();
+        let wrong = played(&good, late);
+        if entry.replace(index, EntryAction::Play(wrong)).is_err() {
+            continue;
+        }
+        let Some(block) = entry.view().blocked else {
+            continue;
+        };
+        if block.error != (EntryError::CardUsedTwice { card: wrong }) {
+            continue;
+        }
+        let view = entry.view();
+        let step = EntryStep {
+            seat: view.expected.unwrap(),
+            action: EntryAction::Play(played(&good, 0)),
+        };
+        if entry.enter(step).is_ok() && entry.view().blocked.is_none() {
+            assert_eq!(entry.view().steps, good.view().steps);
+            fixed += 1;
+        }
+    }
+    assert!(fixed > 0);
+}
+
+#[test]
+fn entry_undo_takes_a_correction_back_as_a_whole() {
+    let original = fixture("herz");
+    let good = reenter(&original, original.actions.len());
+    let announce = good
+        .view()
+        .log
+        .iter()
+        .position(|s| matches!(s.action, EntryAction::Announce(_)))
+        .unwrap();
+    let mut entry = good.clone();
+    let null = Announcement::plain(GameType::Null);
+    entry
+        .replace(announce, EntryAction::Announce(null))
+        .unwrap();
+    assert_eq!(entry.view().announcement, Some(null));
+    let kept = entry.view().blocked.map_or(0, |b| b.kept);
+    assert_eq!(entry.view().steps + kept, good.view().steps);
+    entry.undo().unwrap();
+    assert_eq!(entry.view(), good.view());
+}
+
+#[test]
+fn entry_discard_and_skat_can_be_replaced() {
+    let original = fixture("herz"); // the learner declares with the Skat
+    let good = reenter(&original, original.actions.len());
+    let view = good.view();
+    let discard = view
+        .log
+        .iter()
+        .position(|s| matches!(s.action, EntryAction::Discard(_)))
+        .unwrap();
+    let from = good.view_before(discard).discard_from;
+    let mut refused = 0;
+    let mut kept = 0;
+    for (a, &first) in from.iter().enumerate() {
+        for &second in &from[a + 1..] {
+            let mut entry = good.clone();
+            let action = EntryAction::Discard(Some([first, second]));
+            match entry.replace(discard, action) {
+                Err(_) => refused += 1,
+                Ok(()) => {
+                    let after = entry.view();
+                    let later = after.blocked.map_or(0, |b| b.kept);
+                    assert_eq!(after.log.len() + later, view.log.len());
+                    kept += later;
+                    entry.replace(discard, view.log[discard].action).unwrap();
+                    assert_eq!(entry.view(), view);
+                }
+            }
+        }
+    }
+    assert_eq!(refused, 0);
+    assert!(kept > 0, "discarding a played card blocks that card");
+    // Turned into a Hand game, the discard is named, not dropped.
+    let pickup = discard - 1;
+    let mut entry = good.clone();
+    entry.replace(pickup, EntryAction::Hand).unwrap();
+    let block = entry.view().blocked.unwrap();
+    assert!(matches!(block.action, EntryAction::Discard(_)) && !block.waiting);
+    entry.remove(entry.view().log.len()).unwrap();
+    assert_eq!(entry.view().hand_game, Some(true));
+    assert!(
+        entry
+            .view()
+            .log
+            .iter()
+            .all(|s| !matches!(s.action, EntryAction::Discard(_)))
+    );
+}
+
+#[test]
+fn entry_hand_card_can_be_replaced() {
+    let original = late("herz");
+    let good = reenter(&original, original.actions.len());
+    // A card the learner never played (the rest stays unknown).
+    let entry = reenter(&original, 12);
+    let mut entry = entry;
+    let used: CardSet = entry.view().tricks.iter().flatten().map(|p| p.1).collect();
+    let old = entry
+        .view()
+        .hand
+        .into_iter()
+        .find(|&c| !used.contains(c))
+        .unwrap();
+    let new = CardSet::ALL
+        .iter()
+        .find(|&c| !good.view().hand.contains(&c) && !used.contains(c))
+        .unwrap();
+    let before = entry.clone();
+    entry.replace_hand(old, new).unwrap();
+    let view = entry.view();
+    assert!(view.hand.contains(&new) && !view.hand.contains(&old));
+    assert_eq!(
+        view.log.len() + view.blocked.map_or(0, |b| b.kept),
+        before.view().log.len()
+    );
+    entry.replace_hand(new, old).unwrap();
+    assert_eq!(entry.view(), before.view());
+    assert_eq!(
+        entry.replace_hand(new, old),
+        Err(EntryError::CardNotInHand { card: new })
+    );
+}
+
+#[test]
+fn entry_bidding_result_and_sequence_can_be_replaced_with_later_steps_kept() {
+    let original = late("herz");
+    let mut entry = reenter(&original, original.actions.len());
+    let full = entry.view();
+    let after_bidding = full.log.iter().filter(|s| {
+        !matches!(
+            s.action,
+            EntryAction::Bid(_) | EntryAction::Hold | EntryAction::Pass
+        )
+    });
+    let after_bidding = after_bidding.count();
+    let declarer = full.declarer.unwrap();
+    entry.replace_bid_result(declarer, full.bid).unwrap();
+    let view = entry.view();
+    assert!(view.bid_result_only && view.blocked.is_none());
+    assert_eq!(view.tricks, full.tricks);
+    assert_eq!(view.log.len(), view.synthesized + after_bidding);
+    entry.reopen_bidding();
+    let view = entry.view();
+    let block = view.blocked.unwrap();
+    assert!(block.waiting);
+    assert_eq!(
+        entry.recording(),
+        Err(block.error),
+        "kept steps are not dropped"
+    );
+    assert_eq!((view.steps, block.kept), (0, after_bidding));
+    for step in full.log.iter().take(full.log.len() - after_bidding) {
+        entry.enter(*step).unwrap();
+    }
+    assert_eq!(entry.view(), full);
+}
+
+#[test]
+fn entry_bid_result_names_the_way_to_a_defenders_kontra() {
+    let deal = Deal::from_seed(3);
+    let hand: Vec<Card> = deal.hand(Seat::Vorhand).iter().collect();
+    let mut entry = EntryGame::new(Seat::Vorhand, &hand, true).unwrap();
+    // Hinterhand wins: by the result alone neither defender may say Kontra.
+    entry.enter_bid_result(Seat::Hinterhand, 20).unwrap();
+    assert!(entry.view().kontra_needs_sequence);
+    let announce = |entry: &mut EntryGame| {
+        entry
+            .enter(EntryStep {
+                seat: Seat::Hinterhand,
+                action: EntryAction::Hand,
+            })
+            .unwrap();
+        entry
+            .enter(EntryStep {
+                seat: Seat::Hinterhand,
+                action: EntryAction::Announce(Announcement::plain(GameType::Grand)),
+            })
+            .unwrap();
+    };
+    announce(&mut entry);
+    assert!(!entry.view().legal.contains(&EntryAction::Kontra));
+    // The sequence in which Vorhand held does allow it, keeping the game.
+    entry.reopen_bidding();
+    for (seat, action) in [
+        (Seat::Mittelhand, EntryAction::Bid(18)),
+        (Seat::Vorhand, EntryAction::Hold),
+        (Seat::Mittelhand, EntryAction::Pass),
+        (Seat::Hinterhand, EntryAction::Bid(20)),
+        (Seat::Vorhand, EntryAction::Pass),
+    ] {
+        entry.enter(EntryStep { seat, action }).unwrap();
+    }
+    let view = entry.view();
+    assert!(view.blocked.is_none() && view.phase == Phase::Spiel);
+    assert!(!view.kontra_needs_sequence);
+    assert!(view.legal.contains(&EntryAction::Kontra));
+    entry
+        .enter(EntryStep {
+            seat: Seat::Vorhand,
+            action: EntryAction::Kontra,
+        })
+        .unwrap();
+}

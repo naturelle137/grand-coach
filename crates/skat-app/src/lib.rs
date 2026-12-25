@@ -103,7 +103,9 @@ pub use coach::{
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};
-pub use entry::{EntryAction, EntryArg, EntryDerived, EntryError, EntryGame, EntryStep, EntryView};
+pub use entry::{
+    EntryAction, EntryArg, EntryBlock, EntryDerived, EntryError, EntryGame, EntryStep, EntryView,
+};
 pub use figures::{
     FAMILIAR_WEIGHT, FIGURES, Figure, FigureId, FigurePool, Gender, RARE_WEIGHT, SeriesCast,
 };
@@ -184,7 +186,7 @@ pub use view::{CoachBasis, OpenCards, PlayedCard, ResultView, SeatInfo, TableVie
 pub use skat_core::{
     Action, Announcement, BidRecord, Call, Card, CardSet, Contract, Deal, Event, Follow,
     GameResult, GameType, KontraLevel, OmniscientView, Phase, PlayerView, Rank, RuleConfig,
-    RuleError, Seat, Spitzen, Suit, reizwerte,
+    RuleError, Seat, Spitzen, Suit, ValueCalculation, ValueLevel, reizwerte,
 };
 
 pub use guided::{
