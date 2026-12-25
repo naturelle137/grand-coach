@@ -1786,18 +1786,18 @@ godot-series-advice-chance = Your chance of finishing first: { $chance ->
   }.
 
 coach-card-unclear = Trick { $trick }: It is unclear whether another card was better than { $chosen }.
-coach-card-better = Trick { $trick }: After { $chosen }, the model prefers { $best }. { $reason }
+coach-card-better = Trick { $trick }: { $best } would have been better than { $chosen }. { $reason }
 coach-card-reason-unknown = The reason is not clear.
-coach-card-draw = In many model lines it draws trump and wins the trick.
-coach-card-save-trump = In many model lines it saves a trump for a later trick.
-coach-card-feed = In many model lines it gives your partner more card points.
-coach-card-cut = In many model lines it trumps the side suit.
-coach-card-guard = In many model lines it keeps the guard for your { $card }.
-coach-card-save-ace = In many model lines your saved { $card } wins a later trick.
-coach-card-count = In many model lines it reaches { $target } card points; { $needed } were needed before the trick.
-coach-card-lead-through = Lead { $card } through the declarer (long way): he plays in the middle, your partner behind him can take over with the { $top } if they hold it. In many model lines your partner takes the trick.
-coach-card-short-way = Lead { $card } the short way to your partner: they play right after you and can take over with the { $top } if they hold it, the declarer plays last. In many model lines your partner takes the trick.
-coach-card-lead-into = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet and the declarer plays directly behind your { $card }. In many model lines he takes the trick.
+coach-card-draw = This usually draws trump and wins the trick.
+coach-card-save-trump = This usually saves you a trump for a later trick.
+coach-card-feed = This usually gives your partner more card points.
+coach-card-cut = This usually trumps the side suit.
+coach-card-guard = This usually keeps the guard for your { $card }.
+coach-card-save-ace = The { $card } you hold back then usually wins a later trick.
+coach-card-count = This usually gets you to { $target } card points; { $needed } were needed before the trick.
+coach-card-lead-through = Lead { $card } through the declarer (long way): he plays in the middle, your partner behind him can take over with the { $top } if they hold it. Your partner then usually takes the trick.
+coach-card-short-way = Lead { $card } the short way to your partner: they play right after you and can take over with the { $top } if they hold it, the declarer plays last. Your partner then usually takes the trick.
+coach-card-lead-into = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet and the declarer plays directly behind your { $card }. He then usually takes the trick.
 coach-card-take-trick = With { $card } you usually win this trick instead of leaving it to the opponents.
 coach-card-partner-trick = With { $card } your partner usually takes the trick instead of the declarer.
 coach-card-spare-augen = The opponents take the trick either way; with { $card } you usually give them fewer points.
@@ -1834,7 +1834,7 @@ series-standing-games = { $games } { $games ->
    *[other] games
   } left.
 series-decision-title = Series decisions
-series-decision-note = For the standings of the series there was a clearly better choice here. This says nothing about your skill in a single game.
+series-decision-note = For the standings of the series there was a clearly better choice here.
 series-decision-kind-bid = Your bidding
 series-decision-kind-hand = Hand or picking up the Skat
 series-decision-kind-declaration = Your announcement
@@ -1856,7 +1856,7 @@ series-decision-chance-pass = Chance of finishing first with the other choice: {
    *[low] low
   }.
 series-mistakes-title = Recurring mistakes in this series
-series-mistakes-note = This counts how often the review named a decision of this pattern. It says nothing about your skill.
+series-mistakes-note = This is how often the review named a decision of this pattern.
 series-mistake-line = { $pattern } ({ $role }): { $count }× in { $games } games
 series-mistake-line-open = { $pattern }: { $count }× in { $games } games
 series-role-declarer = as declarer
@@ -1902,11 +1902,11 @@ series-pattern-discard-guarded-ten = Discard: guarded ten put in the Skat
 series-pattern-discard-loose-ten = Discard: unguarded ten put in the Skat
 series-pattern-discard-kept-trumps = Discard: trumps not kept
 series-pattern-discard-null-higher = Discard in Null: higher card kept
-coach-card-null-guard = In many model lines this keeps your { $guard } as a guard for your { $high }.
-coach-card-null-shed = In many model lines you shed the higher card and keep your { $low }.
-coach-card-null-partner = In many model lines your partner wins this trick and the declarer wins a later trick.
-coach-card-null-short = The declarer can have at most { $count } card(s) in this suit; in many model lines the declarer has to take a trick.
-coach-card-null-under = This stays under the { $higher } already played and avoids taking this trick in many model lines.
+coach-card-null-guard = This usually keeps your { $guard } as a guard for your { $high }.
+coach-card-null-shed = This usually sheds the higher card and keeps your { $low }.
+coach-card-null-partner = Your partner then usually wins this trick and the declarer wins a later one.
+coach-card-null-short = The declarer can have at most { $count } card(s) in this suit; they usually have to take a trick.
+coach-card-null-under = This stays under the { $higher } already played and usually avoids taking this trick.
 coach-null-recommend = Play { $card }; the model prefers this card.
 coach-null-unclear = It is unclear which card is better here.
 coach-null-under = This stays under the { $card } already played; further cards can still change the trick.
@@ -2039,7 +2039,7 @@ coach-count-open-reach = If { $card } takes the trick, you stand at { $if_won } 
     [schneider] reach Schneider ({ $target }).
    *[save] reach the { $target }, so no Schneider.
 } Whether the trick stays with you is open.
-coach-card-count-card = With { $card } you reach { $target } Augen in many model lines; { $needed } were missing before the trick.
+coach-card-count-card = With { $card } you usually reach { $target } Augen; { $needed } were missing before the trick.
 
 # Club game entry (#794): messages of the entry steps
 entry-error-hand-size = The own hand needs exactly ten different cards ({ $count } chosen).

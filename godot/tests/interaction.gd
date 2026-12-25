@@ -58,6 +58,13 @@ func run() -> void:
 		print("Pre-play themes: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_823_ONLY"):
+		for lang in ["de", "en"]:
+			await mistakes_flow(lang)
+			await learner_mistakes_flow(lang)
+		print("Own mistakes drill: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
@@ -79,6 +86,7 @@ func run() -> void:
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
 		await mistakes_flow(lang)
+		await learner_mistakes_flow(lang)
 		await themes_flow(lang)
 		await pre_themes_flow(lang)
 		await series_mistakes_flow(lang)
@@ -1014,6 +1022,44 @@ func mistakes_flow(lang: String) -> void:
 	# Three answers and four presentations are stored; the file reloads.
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
 	assert(saved["mistake_entries"].size() == 7 and saved["mistakes"].size() == 3)
+	table.queue_free()
+	await process_frame
+
+# #823: the drill as the learner reads it (developer option off) has no research
+# wording, in the reason reused from the post-game review or anywhere else.
+func learner_mistakes_flow(lang: String) -> void:
+	var history := "user://interaction-learner-mistakes-" + lang + ".json"
+	var file := FileAccess.open(history, FileAccess.WRITE)
+	file.store_string(FileAccess.get_file_as_string("res://tests/fixtures/own-mistakes-history.json"))
+	file.close()
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-learner-mistakes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	table.developer = false
+	assert(table.texts.load_language(lang))
+	table._show()
+	var window: Node = table.get_node("TrainingWindow")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	var extra: Node = window.get_node("Content/FocusControls")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	window.get_node("Content/MistakesEntry").pressed.emit()
+	await process_frame
+	for number in [1, 2, 3]:
+		var view: Dictionary = JSON.parse_string(table.app.mistake_view())
+		extra.find_child("Card%d" % int(view["legal"][0]), false, false).pressed.emit()
+		await process_frame
+		assert(text.text.contains(table.texts.tr_key("coach-card-save-trump")), text.text)
+		for word in ["modell", "model", "stichprobe", "sample", "mechanism", "seed"]:
+			assert(not text.text.to_lower().contains(word), text.text)
+		if OS.has_environment("GODOT_823_SCREENSHOTS") and number == 1:
+			for _i in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_823_SCREENSHOTS").path_join("answer-" + lang + ".png")) == OK)
+		extra.find_child("Next", false, false).pressed.emit()
+		await process_frame
 	table.queue_free()
 	await process_frame
 
