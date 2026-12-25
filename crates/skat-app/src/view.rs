@@ -76,7 +76,7 @@ pub struct TableView {
     pub result: Option<ResultView>,
     /// The two Skat cards, face up once the game is over (played or passed
     /// in); `None` while it runs.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_skat: Option<Vec<Card>>,
     /// Score sheet of the series.
     pub sheet: ScoreSheet,

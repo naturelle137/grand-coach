@@ -3643,7 +3643,7 @@ func _show() -> void:
 	_show_skat(view)
 	_show_result(view)
 	# After the game the result shows the Skat; no second copy under the hand.
-	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array and view["end_skat"] == null else [])
+	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array and view.get("end_skat") == null else [])
 	%Status.text = texts.tr_key("status-waiting", {"player": texts.tr_key(["player-human", "player-left", "player-right"][int(view["acting"])])}) if view["opponent_to_move"] and view["acting"] != null else ""
 	_clear(%Actions)
 	if not view["opponent_to_move"] and not holding:
@@ -4021,7 +4021,7 @@ func _show_skat(view: Dictionary) -> void:
 # comes from the core's result in skat-app's view; this only words it.
 func _show_result(view: Dictionary) -> void:
 	var box: PanelContainer = %Result
-	var skat: Variant = view["end_skat"]
+	var skat: Variant = view.get("end_skat")
 	box.visible = skat is Array
 	if not box.visible:
 		return
