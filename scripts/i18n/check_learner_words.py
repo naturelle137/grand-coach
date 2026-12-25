@@ -4,26 +4,49 @@
 import re
 from pathlib import Path
 
-# Keys of the card-play themes, the learner's own mistakes and the learning page.
-PREFIXES = ("theme-", "mistakes-")
-# Developer-only keys under those prefixes (shown only with the developer option).
-DEVELOPER_ONLY = {"mistakes-limits"}
+# Key families of the drills (card play, pre-play, "Meine Fehler", including the
+# debrief reasons they reuse), the learning page and the series summary.
+PREFIXES = ("theme-", "mistakes-", "pre-", "coach-card-", "coach-discard-",
+            "series-mistake", "series-decision", "series-pattern-", "series-role-",
+            "godot-series-advice-")
+# Single keys the drills share with other views.
+KEYS = {
+    "godot-focus-skat-own", "quiz-skip", "training-contract", "training-hand",
+    "training-intro", "training-next", "training-result", "training-role-declarer",
+    "training-role-defender", "training-skat-unknown", "training-table",
+    "training-trick", "training-you-lead",
+}
+# Developer-only keys (shown only with the developer option).
+DEVELOPER_ONLY = {"mistakes-limits", "training-isolation"}
 BANNED = re.compile(
-    r"Modell|Mechanismus|Stichprobe|[Ss]eed|Disclaimer|model|mechanism|sampl|"
-    r"not proof|no mastery",
+    r"modell|mechanismus|stichprobe|seed|disclaimer|model|mechanism|sampl|"
+    r"kein beweis|kein maß|sagt nichts über|not proof|no proof|no mastery|says nothing about",
+    re.IGNORECASE,
 )
 ENTRY = re.compile(r"^([a-z0-9-]+)\s*=\s*(.*)$")
 
 
+def learner_facing(key):
+    return key not in DEVELOPER_ONLY and (key in KEYS or key.startswith(PREFIXES))
+
+
 def violations(text):
     found = []
+    key = None
     for number, line in enumerate(text.splitlines(), 1):
         m = ENTRY.match(line)
-        if not m or not m.group(1).startswith(PREFIXES) or m.group(1) in DEVELOPER_ONLY:
+        if m:
+            key, value = m.groups()
+        elif line[:1].isspace():
+            value = line  # continuation of a multi-line message
+        else:
+            key = None
             continue
-        hit = BANNED.search(m.group(2))
+        if key is None or not learner_facing(key):
+            continue
+        hit = BANNED.search(value)
         if hit:
-            found.append((number, m.group(1), hit.group()))
+            found.append((number, key, hit.group()))
     return found
 
 
