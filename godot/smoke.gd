@@ -12,6 +12,7 @@ var frames: Array[float] = []
 
 func _ready() -> void:
 	table = get_parent()
+	table.flow.instant = true  # one game within the deadline; trick_flow tests the pause
 	ready_msec = Time.get_ticks_msec()
 	started_msec = ready_msec
 	var selected: String = table.deck

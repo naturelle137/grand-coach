@@ -52,6 +52,26 @@ make room. `interaction.gd` `game_end_flow` (`GODOT_813_ONLY=1`, captures with
 `GODOT_813_SCREENSHOTS=DIR`) plays each case to its end and asserts text and fit
 at every layout size in German and English.
 
+## Course of a trick (#831)
+
+A played card moves from its seat (own hand, an opponent's card backs, or
+their plate on small windows) into its place in the trick, which lies in the
+middle of the felt. The opponents wait while a card moves. After the third
+card the trick stays with the players' names on the cards, until the learner
+clicks the table (or presses Enter, Space or Escape there) or for 1, 2
+(default) or 4 seconds; then it moves to the winner's pile. Each player has a
+pile with the number of tricks won. A click (or Enter) on the pile holding the
+last trick lays that trick on the felt again; older tricks stay hidden. A click
+following another within 0.35 s neither takes a trick away nor plays a card.
+The settings `[table] trick_pause` and `animations` are saved; without
+animations cards appear in place, the pause stays.
+
+`godot/trick_flow.gd` only delays what is shown: the game in `skat-app` has
+already moved on. `interaction.gd` `trick_flow` (`GODOT_831_ONLY=1`, image
+sequence with `GODOT_TRICK_SHOTS=DIR` under `xvfb-run`) plays by mouse and keys
+in German and English at 1600 × 1000, 1280 × 820 at 150 % and 960 × 640. Other
+flows run without pause and movement (`GRAND_COACH_INSTANT_TABLE=1`).
+
 ## Table layout (D-72)
 
 One coach panel left; status line above the table; the table in the centre; last
