@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use skat_core::{
     Action, Call, Card, CompletedTrick, Contract, GameResult, GameType, KontraLevel,
-    OmniscientView, Phase, PlayerView, Seat,
+    OmniscientView, Phase, PlayerView, Seat, ValueCalculation,
 };
 
 use crate::bidding_advice::BiddingAdviceView;
@@ -74,6 +74,10 @@ pub struct TableView {
     pub legal_actions: Vec<Action>,
     /// Result once the game is finished.
     pub result: Option<ResultView>,
+    /// The two Skat cards, face up once the game is over (played or passed
+    /// in); `None` while it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_skat: Option<Vec<Card>>,
     /// Score sheet of the series.
     pub sheet: ScoreSheet,
     /// The named opponents of the series by physical seat (D-72).
@@ -172,7 +176,7 @@ pub struct TrickView {
 }
 
 /// A finished game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResultView {
     /// Declarer.
     pub declarer: PlayerId,
@@ -180,6 +184,12 @@ pub struct ResultView {
     pub result: GameResult,
     /// Seeger-Fabian points of this game per player.
     pub points: [i32; 3],
+    /// Card points of the defenders: all 120 minus the declarer's.
+    pub defender_augen: u8,
+    /// How the game value was counted; `None` for Null.
+    pub calculation: Option<ValueCalculation>,
+    /// Factor of Kontra (2) or Re (4); 1 without.
+    pub kontra_factor: i32,
 }
 
 /// A completed trick with players instead of seats.
@@ -254,6 +264,9 @@ pub(crate) fn build_view(
             declarer: player(result.outcome.declarer),
             result,
             points: PlayerId::ALL.map(|p| by_seat[p.seat(dealer).index()]),
+            defender_augen: 120 - result.outcome.declarer_augen,
+            calculation: result.calculation(),
+            kontra_factor: result.outcome.kontra.factor(),
         }
     });
     TableView {
@@ -296,6 +309,7 @@ pub(crate) fn build_view(
             view.legal_actions.clone()
         },
         result,
+        end_skat: None,
         sheet: sheet.clone(),
         cast: SeriesCast::for_seed(config.seed),
         series_finished,

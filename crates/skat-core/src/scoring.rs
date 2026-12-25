@@ -32,6 +32,55 @@ pub fn spitzen(game: GameType, declarer_cards: CardSet) -> Option<Spitzen> {
     Some(Spitzen { mit, count })
 }
 
+/// One step of the multiplier on top of the Spitzen (ISkO 5.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum ValueLevel {
+    /// The game itself ("Spiel").
+    Spiel,
+    /// Skat not picked up.
+    Hand,
+    /// Schneider counted.
+    Schneider,
+    /// Schneider announced.
+    SchneiderAngesagt,
+    /// Schwarz counted.
+    Schwarz,
+    /// Schwarz announced.
+    SchwarzAngesagt,
+    /// Ouvert.
+    Ouvert,
+}
+
+/// The levels of a suit or Grand game in the order they are counted.
+fn value_levels(contract: Contract, schneider: bool, schwarz: bool) -> Vec<ValueLevel> {
+    [
+        (true, ValueLevel::Spiel),
+        (contract.hand, ValueLevel::Hand),
+        (schneider, ValueLevel::Schneider),
+        (contract.schneider, ValueLevel::SchneiderAngesagt),
+        (schwarz, ValueLevel::Schwarz),
+        (contract.schwarz, ValueLevel::SchwarzAngesagt),
+        (contract.ouvert, ValueLevel::Ouvert),
+    ]
+    .into_iter()
+    .filter_map(|(counts, level)| counts.then_some(level))
+    .collect()
+}
+
+/// How the value of a suit or Grand game was counted: Spitzen plus one per
+/// level, times the base value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ValueCalculation {
+    /// Matadors.
+    pub spitzen: Spitzen,
+    /// Every level with the count reached after it ("Spiel 2, Hand 3").
+    pub steps: Vec<(ValueLevel, u8)>,
+    /// Base value of the game.
+    pub base: u16,
+}
+
 /// Kontra/Re level of a game (D-03).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -103,6 +152,23 @@ pub struct GameResult {
 }
 
 impl GameResult {
+    /// The calculation behind [`GameResult::game_value`]; `None` for Null,
+    /// which has a fixed value.
+    pub fn calculation(&self) -> Option<ValueCalculation> {
+        let contract = self.outcome.contract;
+        let base = contract.game.base_value()?;
+        let spitzen = self.outcome.spitzen?;
+        let steps = value_levels(contract, self.schneider, self.schwarz)
+            .into_iter()
+            .zip(spitzen.count + 1..)
+            .collect();
+        Some(ValueCalculation {
+            spitzen,
+            steps,
+            base,
+        })
+    }
+
     /// Seeger-Fabian contribution of each seat (index by [`Seat::index`]):
     /// the declarer gets `score + 50` if won, `score - 50` if lost; each
     /// defender gets 40 if the declarer lost. The 50 and 40 are not affected
@@ -155,14 +221,7 @@ fn settle_trump_game(o: &GameOutcome) -> (bool, bool, bool, bool, u16, u16) {
     let schneider = c.schneider || augen >= 90 || augen <= 30;
     let schwarz = c.schwarz || all_tricks || no_tricks;
     let spitzen = u16::from(o.spitzen.map_or(0, |s| s.count));
-    let multiplier = spitzen
-        + 1
-        + u16::from(c.hand)
-        + u16::from(schneider)
-        + u16::from(c.schneider)
-        + u16::from(schwarz)
-        + u16::from(c.schwarz)
-        + u16::from(c.ouvert);
+    let multiplier = spitzen + value_levels(c, schneider, schwarz).len() as u16;
     let game_value = base * multiplier;
     let ueberreizt = game_value < o.bid;
     let fulfilled = augen >= 61 && (!c.schneider || augen >= 90) && (!c.schwarz || all_tricks);
