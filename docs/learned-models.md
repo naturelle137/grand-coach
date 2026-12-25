@@ -544,28 +544,15 @@ seat-game at the end), as expected this early. No strength claim.
 The smoke run only shows that the loop runs, logs and resumes; it makes no
 strength claim. Long runs and the strength ladder follow in #716 and #717.
 
-**Null diagnosis (#753).** `nn-train null-diagnose MODEL --deals 200 --seed
-753 --max-risks 1` samples low hands with at most one unsafe suit. It forces the
-learner to win the bidding, lets it choose Hand and discard, and compares its
-sampled declaration with a forced Null against Strong defenders. It also plays
-that forced Null with Strong as declarer. It is a targeted diagnostic, not an
-estimate of how often Null occurs.
-
-Root cause of the Null collapse in `whole-run-02` (Null 0–1 % of declarations):
-
-1. Null hands are rare, and the pick-up and discard often spoil them, so the
-   learner hardly ever met a declaration that a Null reward could train.
-2. The shared network played Null cards badly (forced Null won 48/200 = 24 %
-   in the final run-02 model, which declares Null in 17/200 of the
-   suitable deals with mean Null policy mass 0.083; Strong wins about 55 %), so declaring Null lost
-   points.
-3. After run 02 learned that its Nulls lose, it passed Null hands, and the
-   rules anchor on bidding had decayed to zero: it no longer reached the
-   declaration (49 thrown-in games per iteration with free bidding, against 12).
-4. Card play for Null cannot be trained into the shared weights without
-   damaging the rest: supervised Null starts, mixed and self-labelled starts
-   and Null-row protection either stayed at 25–40 % forced Null or lost up to
-   40 gauntlet points outside Null.
+**Null diagnosis.** `nn-train null-diagnose MODEL --deals 200 --seed N
+[--max-risks 1] [--cpus N]` samples low hands with at most one unsafe suit. It
+forces the learner to win the bidding, lets it choose Hand and discard, and
+compares its sampled declaration with a forced Null against Strong defenders,
+also played by Strong as declarer (about 55 % won). It reports the win rate of
+the forced Null, of the same Null played greedily (as the app and ladder play)
+and of the Null games the model declared itself. Results do not depend on
+`--cpus`. It is a targeted diagnostic, not an estimate of how often Null
+occurs.
 
 **Separate Null network.** A model file may carry a second card-play network
 (`null_width` in the header, file format 3) that alone gives the card logits of
@@ -575,13 +562,23 @@ never disturb each other. Files without it stay format 2; older builds refuse a
 format 3 file and fall back to Classic. The 10 MB limit (D-63) applies to the
 whole file (4×384 plus a 4×384 Null network: 9.3 MB). `nn-train graft-null
 MODEL NULL_MODEL OUT` copies a network of the same layer count into MODEL. The
-current expert is a fine-tuning of run-02 weights on Null card rows only:
+current expert is a fine-tuning of run-02 weights on Null card rows only
+(14,700 deals, 231,540 training rows; generation stops and resumes per shard,
+so a data set may be trained on before it is complete):
 
 ```sh
-nn-train generate ../grand-coach-data/training-data/T-10-null-4k --table null-teacher --deals 4000 --seed 7531
-nn-train train NULL_OUT ../grand-coach-data/training-data/T-10-null-4k --start RUN02_2375.gcnn \
-  --hidden 384 --layers 4 --lr 2e-4 --epochs 60 --batch 512
+D=../grand-coach-data/training-data
+nn-train generate $D/T-10-null-4k --table null-teacher --deals 4000 --seed 7531
+nn-train generate $D/T-11-null-16k --table null-teacher --deals 16000 --seed 7532  # 2,700 done
+nn-train generate $D/T-12-null-16k --table null-teacher --deals 8000 --shard-deals 20 --seed 8141
+nn-train train NULL_OUT $D/T-10-null-4k $D/T-11-null-16k $D/T-12-null-16k \
+  --start RUN02_2375.gcnn --hidden 384 --layers 4 --lr 2e-4 --epochs 150 --batch 512 \
+  --patience 8 --lr-decay 0.3 --lr-decays 1 --seed 814 --device vulkan
 ```
+
+The data amount decided the result: 6,700 deals gave 44 % forced Null on the
+tuning seed however long it trained (soft targets from the teacher's values:
+42 %), 14,700 deals gave 50.5 %.
 
 **Null flags of `whole`, all off by default** (old recipes stay valid):
 
@@ -617,43 +614,93 @@ and `null_planned`. `nn-train gauntlet MODEL --games 360 --seed 7272
 as asked (540 seat-games, standard error about 4 points; the 12-deal gauntlets
 of a run are too small to compare models).
 
-**Pilot (#753).** A copy of the run-02 checkpoint (iteration 11,709: weights,
-optimizer and the eight pool snapshots), the current Null expert grafted into
-weights and start model, run-02's recipe plus the flags below, 20 iterations,
-`--cpus 4` under the idle scheduler on a loaded machine:
+**Current recipe (#814).** Three `whole` stages, each continuing the
+checkpoint of the one before, with Null experts grafted in between. All stages
+pass the same `--start` file: the #753 start model (run-02 at iteration 11,709
+with a Null network grafted in), whose hash the recipe stores. `whole` refuses
+to resume with other flags, so each change of stage was made by hand in the run
+directory (below). The command of the last pilot stage is:
 
 ```sh
-nn-train whole PILOT --start START_GRAFTED --games 240 --batch 512 --passes 2 \
+nn-train whole RUN --start START --games 240 --batch 512 --passes 2 \
   --lr 1e-4 --entropy-weight 0.01 --preplay-entropy-weight 0.02 \
   --anchor-weight 0.5 --anchor-decay 5000 --reference-weight 0.05 \
-  --snapshot-every 25 --pool-snapshots 8 --pool easy=2,medium=1,ref=2,snap=5 \
-  --seed 7272 --sparse-share 0.3 --contract-norm \
+  --snapshot-every 25 --pool-snapshots 8 --pool easy=2,medium=1,strong=3,ref=2,snap=5 \
+  --seed 7272 --sparse-share 0.3 \
   --declaration-entropy-floor 0.3 --declaration-floor-weight 1.0 \
-  --null-deal-share 0.25 --null-free-bid --null-bid-anchor 0.3 \
-  --null-anchor 0.08 --null-card-anchor 3 --null-filter --null-card-protect \
-  --null-card-epochs 3 --null-warm-games 100 --null-card-lr-scale 0.5 \
-  --gauntlet-every 5 --gauntlet-games 12 --iterations 11729 --minutes 600 --cpus 4
+  --null-deal-share 0.35 --null-free-bid --null-bid-anchor 0.1 \
+  --null-anchor 0 --null-card-anchor 0.001 --null-filter --null-card-protect \
+  --null-card-epochs 0 --null-warm-games 0 --null-card-lr-scale 0.5 \
+  --gauntlet-every 10 --gauntlet-games 12 --iterations N
 ```
 
-| | Run 02, last 50 iterations | Pilot, last 10 iterations |
+The earlier stages differ from it only in these flags:
+
+| Flag | #753 pilot | Stage A | Stage B |
+| --- | --- | --- | --- |
+| Iterations (from, to) | 20 (11,709 to 11,729) | 63 (to 11,792) | 32 (to 11,824) |
+| `--pool` `strong=` | none | 3 | 3 |
+| `--contract-norm` | set | set | not set |
+| `--null-deal-share` | 0.25 | 0.25 | 0.35 |
+| `--null-bid-anchor` | 0.3 | 0.3 | 0.1 |
+| `--null-anchor` | 0.08 | 0.02 | 0 |
+| `--null-card-anchor` | 3 | 3 | 0.001 |
+| `--null-card-epochs` | 3 | 4 | 0 |
+| `--null-warm-games` | 100 | 300 | 0 |
+| `--gauntlet-every` | 5 | 10 | 10 |
+
+The first expert (`E1`) is the training command above on T-10 and the 2,700
+T-11 deals only, with `--epochs 40 --patience 3` and neither `--lr-decay` nor
+`--lr-decays`. The hand-overs:
+
+1. #753 pilot to stage A: `graft-null` `E1` into the pilot's `model.gcnn`.
+2. Stage A to stage B: `graft-null` `E1` into stage A's `model.gcnn` again,
+   which discards the Null network stage A had trained.
+3. After stage B: `graft-null` the current expert (the training command above)
+   into stage B's `model.gcnn`.
+
+To continue a run with a grafted model or other flags, copy its directory and,
+in the copy, write the model file without its first 24 bytes to
+`checkpoint/<name>/weights.bpk` (`<name>` is `checkpoint[0]` in
+`checkpoint/state.json`), put that file's SHA-256 into `checkpoint[1][0]`, and
+change the flags' fields under `recipe.hyper` in the same JSON.
+
+Without `--contract-norm` the pool's results reach the declaration unscaled; in
+stage B the learner declared Null in 262 of 4,128 games and won 157 (60 %,
+against the mixed pool).
+
+| Check | #753 pilot | Current |
 | --- | --- | --- |
-| Null + Ouvert share of declarations | 0.06 % (3/5,052) | 4.08 % (54/1,322; no Null Ouvert) |
-| Null won | 0/3 | 50.0 % (27/54) |
-| Pass rate | 60.4 % | 52.2 % |
-| Strong gauntlet points (12 deals each) | 22.3 (five) | 27.9 (four) |
+| Forced Null, tuning seed 753 | 75/200 | 101/200 |
+| Forced Null, fresh seed 81424 | 78/200 | 99/200 (49.5 %) |
+| Own Null declarations won, seed 81424 | 46/123 | 66/146 |
+| Forced Null played greedily, seed 81424 | 79/200 | 94/200 |
+| Gauntlet seed 7272, 360 deals, `--null-filter` | +17.2 | +18.3 (before the last expert retraining) |
+| Gauntlet seed 8142, 360 deals, `--null-filter` | +19.0 | +17.8 |
 
-With `--null-bid-anchor 0.1` the share was 1.7 % (won 8/19), without it 0.4 %.
-On 360 deals (`gauntlet --games 360 --seed 7272 --null-filter`) the pilot
-model scores +17.2 points per seat-game against Strong (final run-02 model:
-+16.3), declaring one Null in 118 games there. `null-diagnose` on the pilot
-model: Null declared in 115/200 suitable deals (2 Ouvert; mean Null policy
-mass 0.57), forced Null won 75/200 (37.5 %). Against Strong defenders it
-therefore declares Null more often than its card play justifies; the in-run
-win rate is against the weaker pool.
+The 50 % target for the forced Null is missed on the fresh seed by one game
+(the standard error is about 3.5 points). The gauntlet differences are within
+its standard error of about 4 points. In those gauntlets the learner declared
+no Null (0 of 110 to 116 declarations): whether it declares Null at a real
+rate is what the evaluation below measures.
 
-The 50 % win rate is met with no margin, and 54 games leave a
-standard error of about 7 points: a longer run has to confirm it. Ouvert is
-not yet shown.
+**Long run `whole-run-03` and its evaluation**, fixed before the run:
+
+- Start: the pilot state above with a Null expert retrained the same way with
+  16,000 further deals (`T-13-null-16k`, seed 8143), put into stage B's run as
+  described above; its forced Null is checked on seeds 753 and 81425.
+- Purpose: see whether the recipe gains points against Strong and keeps Null
+  and Hand. Runtime: median 50 s per iteration in the pilot, so about 14 h or
+  more for the run. Stop rule: iteration 12,824 (1,000 iterations), no other.
+- Ladder: `ladder run --no-classic --engine "whole=nn:MODEL@strong+ak" --engine
+  strong=strong --deals 2000` (estimate 6 h 47 min on 8 threads). Reported:
+  points per seat-game with 95 % interval, contract mix, Null win rate,
+  Überreizt share, Kontra/Re. Also `null-diagnose` on seed 81426 and a 360-deal
+  gauntlet on seed 8144.
+- Shipping needs at least +3 points per seat-game with the interval above zero
+  (#717); otherwise the report names the weakest phase and the next step.
+
+No evaluation result yet.
 
 ## Target measurement record
 

@@ -117,6 +117,8 @@ pub struct Tally {
     pub kontra_declarer_swing: i64,
     /// Declarer games lost by overbidding (ISkO 5.4, `ueberreizt`).
     pub overbid: u32,
+    /// Null games (Null Ouvert included) won as declarer.
+    pub null_won: u32,
 }
 
 impl Tally {
@@ -148,6 +150,7 @@ impl Tally {
             self.declarer_games += 1;
             self.declarer_won += u32::from(result.won);
             self.overbid += u32::from(result.ueberreizt);
+            self.null_won += u32::from(contract.game == GameType::Null && result.won);
             self.declarer_points += points;
             self.kontra_faced += u32::from(game.kontra_by().is_some());
             self.re_said += u32::from(game.kontra() == KontraLevel::Re);
@@ -164,7 +167,7 @@ impl Tally {
     }
 
     /// Number of values in [`Tally::to_fields`].
-    pub const FIELDS: usize = 27;
+    pub const FIELDS: usize = 28;
 
     /// Every counter in declaration order (the contract bins in place), for
     /// lossless storage of partial results; see [`Tally::from_fields`].
@@ -200,6 +203,7 @@ impl Tally {
                 i64::from(self.kontra_declarer_won),
                 self.kontra_declarer_swing,
                 i64::from(self.overbid),
+                i64::from(self.null_won),
             ]);
         for (slot, value) in out.iter_mut().zip(all) {
             *slot = value;
@@ -237,6 +241,7 @@ impl Tally {
             kontra_declarer_won: u(24)?,
             kontra_declarer_swing: f[25],
             overbid: u(26)?,
+            null_won: u(27)?,
         })
     }
 
@@ -266,6 +271,7 @@ impl Tally {
         self.kontra_declarer_won += other.kontra_declarer_won;
         self.kontra_declarer_swing += other.kontra_declarer_swing;
         self.overbid += other.overbid;
+        self.null_won += other.null_won;
     }
 
     /// Reizen actions: denominator for bid, hold and pass action rates.
@@ -453,6 +459,49 @@ mod tests {
         let mut bad = fields;
         bad[0] = -1;
         assert_eq!(Tally::from_fields(&bad), None);
+    }
+
+    #[test]
+    fn null_wins_are_counted_for_the_declarer_only() {
+        use skat_core::{Action, Phase};
+        let (mut won, mut lost) = (0, 0);
+        for deal in 0..200 {
+            let mut game = Game::new(deal, RuleConfig { kontra_re: false });
+            let mut declarer = None;
+            while let Some(seat) = game.current_seat() {
+                let legal = game.view(seat).legal_actions;
+                let bidding = game.phase() == Phase::Reizen;
+                let action = legal
+                    .iter()
+                    .copied()
+                    .find(|&a| match a {
+                        Action::Pass => bidding && declarer.is_some_and(|d| d != seat),
+                        Action::Announce(x) => x.game == GameType::Null && !x.ouvert,
+                        _ => false,
+                    })
+                    .unwrap_or(legal[0]);
+                if bidding && action != Action::Pass {
+                    declarer.get_or_insert(seat);
+                }
+                game.apply(action).expect("legal action");
+            }
+            let Some(result) = game.result() else {
+                continue;
+            };
+            assert_eq!(result.outcome.contract.game, GameType::Null);
+            for seat in Seat::ALL {
+                let mut tally = Tally::default();
+                tally.add(seat, &game);
+                let expected = u32::from(seat == result.outcome.declarer && result.won);
+                assert_eq!(tally.null_won, expected);
+            }
+            if result.won {
+                won += 1;
+            } else {
+                lost += 1;
+            }
+        }
+        assert!(won > 0 && lost > 0, "both outcomes: {won} won, {lost} lost");
     }
 
     #[test]
