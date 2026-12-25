@@ -19,6 +19,8 @@ func run() -> void:
 	var rank_line := RegEx.create_from_string("^\\d\\. ")
 	var listed := 0
 	var notes := 0
+	# Hand and declaration decisions that name why the other choice is better.
+	var reasoned := {"hand": 0, "declaration": 0}
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		var better := "esser" if lang == "de" else "etter"
@@ -48,8 +50,20 @@ func run() -> void:
 			# The discard suggestion is not repeated below the review.
 			if post_game is Dictionary and post_game["items"].any(func(i): return i.get("discard") is Dictionary):
 				assert(not output.contains(table.texts.tr_key("coach-discard-review")), "%s: %s" % [lang, output])
+			if last is Dictionary and last.get("better") != null and last["why"].has("Advice") \
+					and coach["debriefing"] == null:
+				var advice: Dictionary = last["why"]["Advice"]
+				if advice.has("Declaration") or str(last["action"]) in ["Hand", "TakeSkat"]:
+					var why: String = _why(table, advice, last["action"])
+					assert(review[0].contains(why), "%s: note without '%s': %s" % [lang, why, output])
 			if not post_game is Dictionary:
 				continue
+			for item in post_game["items"]:
+				var kind: String = str(item["detector"]).get_slice("-", 0)
+				if reasoned.has(kind):
+					var why: String = _why(table, item["advice"], item["context"]["action"])
+					assert(output.contains(why), "%s: %s without '%s': %s" % [lang, item["detector"], why, output])
+					reasoned[kind] += 1
 			# Every listed decision once, each with a better choice.
 			var heads: Array[String] = []
 			for line in review:
@@ -62,6 +76,20 @@ func run() -> void:
 			if OS.has_environment("GODOT_812_PRINT"):
 				print(output, "\n---")
 	assert(listed > 0 and notes > 0)
+	assert(reasoned["hand"] > 0 and reasoned["declaration"] > 0, str(reasoned))
+	print("Post-game trace: reasons %s" % str(reasoned))
 	print("Post-game trace: %d listed decisions and %d notes in German and English" % [listed, notes])
 	table.queue_free()
 	quit(0)
+
+# The reason for the better Hand or declaration choice, as the table words it.
+# The weak-hand sentence alone is no reason.
+func _why(table: Node, advice: Dictionary, chosen: Variant) -> String:
+	if advice.has("Declaration"):
+		var a: Dictionary = advice["Declaration"]
+		var over: String = table._overannounced_reason(a, chosen)
+		return table._declaration_reason(a) if over.is_empty() else over
+	var bidding: Dictionary = advice["Bidding"]
+	if bidding["weak"]:
+		return table.texts.tr_key("coach-why-weak-hand" if bidding["hand"] else "coach-why-weak-pickup")
+	return table._bidding_reason(bidding)

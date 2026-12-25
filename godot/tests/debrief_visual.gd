@@ -44,7 +44,7 @@ func run() -> void:
 	# The comparison below is synthetic, so the visual result is deterministic;
 	# it is displayed over the actual finished game and its real containers.
 	table.set_process(false)
-	for variant in ["card", "pre-play", "declaration"]:
+	for variant in ["card", "pre-play", "weak", "declaration"]:
 		for lang in ["de", "en"]:
 			assert(table.texts.load_language(lang))
 			table._show()
@@ -56,7 +56,7 @@ func run() -> void:
 				var discard := {"tricks": [], "action": {"Discard": 3}, "bid": 18, "hand_game": false}
 				view["coach"]["last_move"] = null
 				view["coach"]["debriefing"] = {"Ready": []}
-				view["coach"]["post_game"] = _pre_play_review(context) if variant == "pre-play" else {"analysed": 9, "clear": 3, "items": [
+				view["coach"]["post_game"] = _pre_play_review(context) if variant == "pre-play" else _weak_review() if variant == "weak" else {"analysed": 9, "clear": 3, "items": [
 					{"actions": 2, "context": bidding, "alternative": "Pass", "facts": {"jacks": 1, "aces": 0, "suit": "Herz", "length": 3}, "cost": 30.0},
 					{"actions": 5, "context": discard, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 25.0},
 					{"actions": 11, "context": context, "better": 4, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.3}]}
@@ -83,7 +83,11 @@ func run() -> void:
 						var shot := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("declaration-%s-%dx%d.png" % [lang, size.x, size.y])
 						assert(root.get_texture().get_image().save_png(shot) == OK)
 					continue
-				if variant == "pre-play":
+				if variant == "weak":
+					# A weak hand still says why the other choice is better.
+					assert(note.text.contains(table.texts.tr_key("coach-why-weak-pickup")), note.text)
+					assert(note.text.contains(table.texts.tr_key("coach-why-announced-schwarz")), note.text)
+				elif variant == "pre-play":
 					# Chosen and better bid limit, Hand decision and game, with the
 					# losers of the advice and the cost.
 					assert(note.text.contains("33") and note.text.contains("27") and note.text.contains(table._game_name({"Farbe": "Karo"})), note.text)
@@ -95,7 +99,7 @@ func run() -> void:
 					assert(note.text.contains(table._card(0)) and note.text.contains(table._card(4)))
 					assert(note.text.contains(table.texts.tr_key("coach-card-draw")))
 				var links: Node = table.get_node("%PostGameLinks")
-				assert(links.visible and links.get_child_count() == 3 and links.get_child(0).size.x <= column.size.x + 1.0)
+				assert(links.visible and links.get_child_count() == (2 if variant == "weak" else 3) and links.get_child(0).size.x <= column.size.x + 1.0)
 				assert(table.get_node("%PostGameDismiss").visible)
 				assert(not note.text.contains(table.texts.tr_key("coach-debriefing-none")))
 				assert(note.size.x <= column.size.x + 1.0, "card review overflows coach column")
@@ -105,7 +109,7 @@ func run() -> void:
 				await process_frame
 				await RenderingServer.frame_post_draw
 				if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
-					var path := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("%s%s-%dx%d.png" % ["pre-play-" if variant == "pre-play" else "", lang, size.x, size.y])
+					var path := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("%s%s-%dx%d.png" % ["" if variant == "card" else variant + "-", lang, size.x, size.y])
 					assert(root.get_texture().get_image().save_png(path) == OK)
 	# Rendering is not needed after this: the exclusive recording window
 	# stops frame_post_draw, so the link is exercised last.
@@ -158,3 +162,21 @@ func _pre_play_review(_context: Dictionary) -> Dictionary:
 		{"actions": 6, "context": hand, "alternative": "Hand", "advice": {"Bidding": hand_advice}, "detector": "hand-missed", "cost": 12.5},
 		{"actions": 8, "context": declare, "alternative": {"Announce": _pre_play_announcement(true)}, "advice": {"Declaration": declaration},
 			"detector": "declaration-game", "cost": 22.0}]}
+
+# A hand that loses either way, with the longest loser lists: Hand played
+# instead of picking up, and Schwarz announced on top.
+func _weak_review() -> Dictionary:
+	var review := _pre_play_review({})
+	var hand: Dictionary = review["items"][1]
+	hand["detector"] = "hand-unneeded"
+	hand["context"] = {"tricks": [], "action": "Hand", "bid": 24, "hand_game": null}
+	hand["alternative"] = "TakeSkat"
+	var bidding: Dictionary = hand["advice"]["Bidding"]
+	bidding["weak"] = true
+	bidding["hand"] = false
+	bidding["losers"] = 127
+	var declare: Dictionary = review["items"][2]
+	declare["context"]["action"]["Announce"]["schwarz"] = true
+	declare["advice"]["Declaration"]["weak"] = true
+	declare["advice"]["Declaration"]["losers"] = 127
+	return {"analysed": 9, "clear": 2, "items": [hand, declare]}

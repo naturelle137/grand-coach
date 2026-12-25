@@ -1,13 +1,7 @@
 # Live coach
 
-After Skat pickup, a deliberate request can show a discard pair and game.
-The shared analysis evaluates every legal pair and pickup announcement on
-the same sampled hidden distributions, using the baseline players' own views.
-It names an exact card fact, not a proven cause of the estimated difference.
-Candidates within five Seeger-Fabian points are presented as close. A weaker
-pair is revisited in the debrief when its best sampled game is more than five
-points below the best pair and game. This is a model comparison, not a
-guarantee; the legacy pair-only double-dummy search does not supply it.
+After Skat pickup, a deliberate request shows a discard pair and game
+([Discard advice](#discard-advice-828)).
 
 The coach translates shared analysis into structured observations, hints and
 reviews. The GUI renders Fluent text in the player's language. The coach
@@ -60,6 +54,66 @@ God Mode, never bids and is shown with the sample count. A close call and a
 weak hand are said as such; where plain card counting points elsewhere the
 text says so without naming any opponent level. A new decision drops it.
 
+## Discard advice (#828)
+
+`skat_analysis::discard_advice::rank` compares every legal pair with every
+legal pickup announcement. Every seat plays the baseline rules of thumb from
+its own view; `skat-analysis::playout` replays that policy on bare card sets,
+so hundreds of thousands of games fit into one advice (a test holds it equal
+to the rule engine, move for move). Three stages, each on fresh deals, narrow
+all candidates to the best game of every pair and then to the finalists; the
+final estimate does not carry the luck that selected them.
+
+- **Null is solved open-handed** (double-dummy), as in the bidding advice:
+  the rules of thumb hardly defend a Null and would call almost any hand one.
+  Null is solved on fewer deals, and a hand with more than two cards that
+  can be forced to take a trick counts as a lost Null. Suit games and Grand
+  are played out.
+- **Equally good.** A choice is as good as the named one if their gap, deal by
+  deal, is within two standard errors or 3 Seeger-Fabian points. Up to three
+  are named ("Genauso gut").
+- **Same hand, same advice.** Among equally good choices the most natural is
+  named: keep trumps, Buben and Asse, the game with the most trumps, make a
+  suit void, put Augen away.
+- **Trump, Bube or side-suit Ass in the Skat** only if it beats every finalist
+  that keeps them by more than the noise margin plus 3 points **and**
+  open-handed (double-dummy) play on 16 further deals also prefers it to the
+  best ways of keeping the card in the same game; the
+  text then says so. The rules of thumb alone run a kept trump Ass into the
+  Buben and would favour discarding it.
+- **Review and drill** call a chosen pair a mistake only if it costs at least
+  the threshold (debrief 5, post-game review and drill 10 points) *and* more
+  than its own noise margin.
+- **Same game at the Ansage.** After a pickup the declaration advice uses the
+  same playouts for the announcements (`declaration_plan::coach_plan`), and
+  names another game as close by the same rule. Hand games are still solved
+  double-dummy.
+
+The playout is a model, not a proof: its defenders follow rules of thumb, so
+suit games and Grand are rated as against them, and open-handed Null is
+cautious.
+
+Measured with `cargo run --release -p skat-coach --example discard_probe --
+100 100000` (100 pickup hands). The evaluation shares only the rule engine
+with the advice: suit games and Grand played out, Null solved open-handed;
+2,000 deals screen all candidates (Null 200), 24,000 further deals (Null
+2,000) score the shortlist. "Before" is the advice before #828.
+
+| 100 hands from seed 100,000 | before | now |
+| --- | --- | --- |
+| Two seeds name the same choice or one shown as equally good | 42 | 96 |
+| Named choice costs 10 / 20 points or more | 40 / 29 | 4 / 2 |
+| Mean cost in points | 26.7 | 1.4 |
+| Trump, Bube or Ass discards not confirmed | 6 of 8 | 0 of 1 |
+| Declaration names the same game or says close | 70 | 100 |
+| Advice time median / p95 | 619 ms / 1.01 s | 297 ms / 1.05 s |
+
+Times are from one 20-core machine under other load, in separate runs; the
+slowest hand took 3.8 s, within the 8 s target for Drücken
+([latency targets](analysis.md#latency-target-and-benchmark)). Much of the
+"before" cost is Null named for hands that lose it against defenders who
+play it.
+
 ## Declaration advice (#741)
 
 At an own Ansage decision the same button asks **Declaration advice for my
@@ -68,9 +122,12 @@ Ouvert (only where the rules allow it), the game value range against the bid
 with the overbid risk, the named losers and one reason tied to the cards
 (Buben and standing Aces for Grand, Trumpf length for a suit, whether any card
 could be forced to take a trick for Null). The best other game is named with
-its value and win chance, as close when within 5 points. Everything comes from
-`skat-analysis::declaration_plan` (sampled opposing hands, double-dummy play,
-settled against the bid; [D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards));
+its value and win chance, as close when within 5 points (Hand) or within the
+paired noise margin (after a pickup). Everything comes from
+`skat-analysis::declaration_plan` (Hand: sampled opposing hands and Skat,
+double-dummy play; after a pickup: the playouts of the
+[discard advice](#discard-advice-828); settled against the bid;
+[D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards));
 the coach only labels it (`skat_coach::declaration::advise`). The job, view
 slot and rules of the bidding advice apply: background, no coach level,
 permitted view also in God Mode, shown with the sample count, never announces.
@@ -166,6 +223,9 @@ teacher would use: no model or sample vocabulary and no decimals; the cost is
 said as noticeable, costly (from 25 points) or very costly (from 50). A
 weaker move without a clearly better choice is called close or open. A
 declaration item names the better game and its reason, not the value table.
+A weak hand is said as such after the reason, which then compares no tiny win
+chances: Hand or pickup is explained by what the Skat offers, and a bolder
+announcement than advised by what it demands.
 `scripts/i18n/check_learner_words.py` checks these key families, and
 `crates/skat-app/tests/post_game_words.rs` with
 `godot/tests/post_game_trace.gd` check 20 seeded games (run by
@@ -183,9 +243,9 @@ decision with its historical comment selected (D-67/D-69, no file written).
 Without a clear gap it says "no clear mistake", or that no reliable comparison is available
 when none completed. The review can be closed. Costs are sampled
 estimates, no claim about mastery. Bidding uses the existing continuation
-model; its reason names the Buben, Asse and longest suit of the hand. Discard comparisons rank
-pair and game on shared sampled worlds; the deferred review uses at least 256
-worlds and requires an effective sample size of 20, a gap of at least 10
+model; its reason names the Buben, Asse and longest suit of the hand. Discard comparisons use the
+ranking of the [discard advice](#discard-advice-828) and require an effective
+sample size of 20, a gap of at least 10
 points and a gap above two paired standard errors. Card and bidding comparisons
 use the clear-gap reliability rules above. Selection lives in `skat-app`
 (`PostGameReview`). Each listed item is stored once per game (recording

@@ -7,7 +7,7 @@ mod common;
 
 use common::*;
 use skat_core::{
-    Contract, GameOutcome, GameType, KontraLevel, Seat, Spitzen, Suit, settle, spitzen,
+    Contract, GameOutcome, GameType, KontraLevel, Seat, Spitzen, Suit, ValueLevel, settle, spitzen,
 };
 
 fn contract(game: GameType, hand: bool, schneider: bool, schwarz: bool, ouvert: bool) -> Contract {
@@ -261,4 +261,43 @@ fn seeger_fabian_for_each_declarer_seat() {
     o.declarer = Seat::Mittelhand;
     o.declarer_augen = 80;
     assert_eq!(settle(&o).seeger_fabian(), [0, 68, 0]);
+}
+
+#[test]
+fn calculation_lists_every_counted_level() {
+    use ValueLevel::*;
+    // Kreuz mit 1: "mit 1, Spiel 2, x 12 = 24".
+    let r = settle(&outcome(plain(KREUZ), 18, mit(1), 70, 6));
+    let c = r.calculation().unwrap();
+    assert_eq!((c.spitzen, c.base), (mit(1).unwrap(), 12));
+    assert_eq!(c.steps, [(Spiel, 2)]);
+    // Grand ohne 2, Hand, Schneider and Schwarz announced, Ouvert, all
+    // tricks: 2 + Spiel, Hand, Schneider, angesagt, Schwarz, angesagt, Ouvert.
+    let r = settle(&outcome(
+        contract(GameType::Grand, true, true, true, true),
+        18,
+        ohne(2),
+        120,
+        10,
+    ));
+    let c = r.calculation().unwrap();
+    assert_eq!(
+        c.steps,
+        [
+            (Spiel, 3),
+            (Hand, 4),
+            (Schneider, 5),
+            (SchneiderAngesagt, 6),
+            (Schwarz, 7),
+            (SchwarzAngesagt, 8),
+            (Ouvert, 9),
+        ]
+    );
+    assert_eq!(u16::from(c.steps.last().unwrap().1) * c.base, r.game_value);
+    // Null has a fixed value and no calculation.
+    assert!(
+        settle(&outcome(plain(GameType::Null), 18, None, 0, 0))
+            .calculation()
+            .is_none()
+    );
 }

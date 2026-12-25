@@ -36,12 +36,16 @@ fn thirty_pickups_produce_cards_game_and_fact_or_close_alternative() {
         assert_eq!(advice.best.cards.len(), 2);
         assert!(advice.best.cards.is_subset(view.hand));
         assert!(
-            !advice.best.reasons.is_empty() || advice.alternative.is_some(),
+            !advice.best.reasons.is_empty() || !advice.equal.is_empty(),
             "seed {seed}"
         );
-        if let Some(other) = &advice.alternative {
-            assert!(advice.best.mean >= other.mean);
-            assert!(advice.best.mean - other.mean <= skat_coach::DISCARD_CLOSE_POINTS);
+        assert!(advice.equal.len() <= skat_coach::DISCARD_EQUALS);
+        for other in &advice.equal {
+            assert!(
+                (other.cards, other.game, other.ouvert)
+                    != (advice.best.cards, advice.best.game, advice.best.ouvert)
+            );
+            assert!(!advice.is_mistake(other.cards), "seed {seed}");
         }
     }
 }

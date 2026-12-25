@@ -452,6 +452,11 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 
+[node name="Result" type="PanelContainer" parent="Layout/Columns/Centre/Table"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="HandArea" type="VBoxContainer" parent="Layout/Columns/Centre/Table"]
 unique_name_in_owner = true
 layout_mode = 2

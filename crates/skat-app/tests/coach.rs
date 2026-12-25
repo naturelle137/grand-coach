@@ -239,7 +239,7 @@ fn requested_discard_advice_and_weaker_pair_reach_the_debrief() {
     let &(weaker, _) = advice
         .pairs
         .iter()
-        .find(|(_, score)| advice.best.mean - score > skat_app::coach_model::DISCARD_CLOSE_POINTS)
+        .find(|(pair, _)| advice.is_mistake(*pair))
         .expect("fixture has a weaker discard");
     s.execute(Command::Act(Action::Discard(weaker))).unwrap();
     for _ in 0..100 {

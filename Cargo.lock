@@ -5660,6 +5660,7 @@ dependencies = [
 name = "skat-coach"
 version = "1.2.0"
 dependencies = [
+ "rand_chacha 0.10.0",
  "serde",
  "skat-analysis",
  "skat-core",

@@ -4,12 +4,16 @@ extends Container
 # The Skat table seen from above. The two opponents sit in the upper corners,
 # mirrored; the Skat lies at the top centre; the trick lies in the middle of
 # the felt; the own hand lies on the felt along the lower edge, with the own
-# name plate beneath it. Children (by node name): Felt, Cast, SeatRows, Skat,
-# Trick, HandArea. Cast pairs and seat rows are laid out from here, so the
+# name plate beneath it. After the game the result lies in the middle instead
+# of Skat and trick. Children (by node name): Felt, Cast, SeatRows, Skat,
+# Trick, Result, HandArea. Cast pairs and seat rows are laid out from here, so the
 # nodes the logic fills keep their places in the tree.
 const GAP := 8.0
 const MIN_SEAT := 96.0
 const MAX_SEAT := 250.0
+# Widths of the result card: below MIN_RESULT it no longer fits between the seats.
+const MIN_RESULT := 330.0
+const MAX_RESULT := 500.0
 
 # Pixels between control edge and felt edge (shadow, rim and a little padding).
 var inset := 30.0
@@ -64,6 +68,18 @@ func _own_plate_height(width: float) -> float:
 	rows[0].size.x = width
 	return rows[0].get_combined_minimum_size().y
 
+# Where the result goes: between the seats, else below them; where neither
+# holds it, the opponents' plates make room. Returns its size and mode.
+func _plan_result(inner_w: float, plan: Dictionary, room: float) -> Dictionary:
+	var result: Control = $Result
+	var between: float = inner_w - 2.0 * plan["seat_w"] - 2.0 * GAP
+	var beside := between >= MIN_RESULT
+	var width := minf(between if beside else inner_w, MAX_RESULT)
+	result.size.x = width
+	var height := result.get_combined_minimum_size().y
+	var below: bool = not beside and plan["band"] + GAP + height <= room
+	return {"size": Vector2(width, height), "beside": beside, "below": below}
+
 func _get_minimum_size() -> Vector2:
 	var inner_w := maxf(size.x - 2.0 * inset, 1.0)
 	var plan := _plan(inner_w)
@@ -73,6 +89,9 @@ func _get_minimum_size() -> Vector2:
 	if not plan["beside"]:
 		middle = plan["band"] + GAP + (skat.y + GAP if skat.y > 0.0 else 0.0) + trick.y
 	var hand: float = _min_of($HandArea).y
+	if $Result.visible:
+		var placed := _plan_result(inner_w, plan, 0.0)
+		middle = maxf(plan["band"], placed["size"].y) if placed["beside"] else placed["size"].y
 	return Vector2(0, 2.0 * inset + middle + hand + _own_plate_height(inner_w) + 3.0 * GAP)
 
 func _notification(what: int) -> void:
@@ -120,6 +139,23 @@ func _sort() -> void:
 				if not is_equal_approx(line.custom_minimum_size.y, h):
 					line.custom_minimum_size.y = h
 					queue_sort.call_deferred()
+	var result_shown: bool = $Result.visible
+	var placed := {}
+	if result_shown:
+		placed = _plan_result(area.size.x, plan, hand_top - GAP - area.position.y)
+	# The seats keep their places unless the result needs their room.
+	var seats_shown: bool = not result_shown or placed["beside"] or placed["below"]
+	$Cast.modulate.a = 1.0 if seats_shown else 0.0
+	for seat in [1, 2]:
+		if rows.size() > seat:
+			rows[seat].modulate.a = 1.0 if seats_shown else 0.0
+	if result_shown:
+		var result: Control = $Result
+		var card: Vector2 = placed["size"]
+		var from := area.position.y + (band + GAP if placed["below"] else 0.0)
+		var y := from + maxf((hand_top - GAP - from - card.y) / 2.0, 0.0)
+		result.position = Vector2(area.position.x + (area.size.x - card.x) / 2.0, y)
+		result.size = card
 	# Skat and trick in the middle column, centred on the table's axis.
 	var trick: Control = $Trick
 	var skat: Control = $Skat
