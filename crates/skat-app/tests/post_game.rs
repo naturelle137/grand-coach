@@ -365,11 +365,11 @@ fn a_clear_bid_is_ranked_and_links_to_its_recording_position() {
 }
 
 /// #793: the listed weaker card of this seeded game hinged on where the
-/// Karo-Neun sat, which the player's own view made very probable.
+/// Karo-Ass sat, which the player's own view made very probable.
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn a_clearly_located_card_makes_the_weaker_play_a_reading_mistake() {
-    let mut s = session(12);
+    let mut s = session(1077);
     play(&mut s, true);
     let review = s.view().coach.post_game.expect("complete review");
     let found: Vec<_> = review
@@ -380,8 +380,8 @@ fn a_clearly_located_card_makes_the_weaker_play_a_reading_mistake() {
     let [(item, reading)] = found.as_slice() else {
         panic!("one reading mistake: {review:?}");
     };
-    assert_eq!(item.actions, 50);
-    assert_eq!(reading.card, Card::new(Suit::Karo, Rank::Neun));
+    assert_eq!(item.actions, 35);
+    assert_eq!(reading.card, Card::new(Suit::Karo, Rank::Ass));
     assert_eq!(reading.likelihood, Likelihood::VeryLikely);
     // Read from what the player saw: the card was hidden from them.
     assert!(!item.context.hand.contains(&reading.card));
