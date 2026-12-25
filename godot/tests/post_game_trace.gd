@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: EUPL-1.2
+# Wording of the post-game review and the debrief after a move over 20 seeded
+# games (#812), through the table's own formatter. The views come from
+# crates/skat-app/tests/post_game_words.rs.
+extends SceneTree
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var path := OS.get_environment("GRAND_COACH_POST_GAME_TRACE")
+	assert(not path.is_empty() and FileAccess.file_exists(path), "missing 20-game trace")
+	var records = JSON.parse_string(FileAccess.get_file_as_string(path))
+	assert(records is Array and records.size() >= 20)
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://post-game-trace.cfg"
+	root.add_child(table)
+	var forbidden := RegEx.create_from_string("(?i)modell|stichprobe|model|sample|\\d[.,]\\d")
+	var rank_line := RegEx.create_from_string("^\\d\\. ")
+	var listed := 0
+	var notes := 0
+	for lang in ["de", "en"]:
+		assert(table.texts.load_language(lang))
+		var better := "esser" if lang == "de" else "etter"
+		for record in records:
+			var view: Dictionary = record["view"]
+			var coach: Dictionary = view["coach"]
+			# The coach column as the table fills it.
+			table._show_coach_text(view)
+			table._debriefing_practice(coach["debriefing"])
+			var note: Label = table.get_node("%CoachNote")
+			var output: String = note.text if note.visible else ""
+			var review := PackedStringArray(output.split("\n"))
+			var post_game = coach.get("post_game")
+			var last = coach["last_move"]
+			if coach["debriefing"] == null and last is Dictionary and last.get("better") != null:
+				assert(review[0].contains(better), "%s: %s" % [lang, output])
+				notes += 1
+			var hit := forbidden.search(output)
+			assert(hit == null, "%s: forbidden '%s': %s" % [lang, hit.get_string() if hit else "", output])
+			assert(not output.contains("coach-") and not output.contains("{"), "%s: untranslated: %s" % [lang, output])
+			# One practice button per theme.
+			var labels: Array[String] = []
+			for button in table.get_node("%DebriefPractice").get_children():
+				if not button.is_queued_for_deletion():
+					assert(not labels.has(button.text), "%s: two buttons '%s'" % [lang, button.text])
+					labels.append(button.text)
+			# The discard suggestion is not repeated below the review.
+			if post_game is Dictionary and post_game["items"].any(func(i): return i.get("discard") is Dictionary):
+				assert(not output.contains(table.texts.tr_key("coach-discard-review")), "%s: %s" % [lang, output])
+			if not post_game is Dictionary:
+				continue
+			# Every listed decision once, each with a better choice.
+			var heads: Array[String] = []
+			for line in review:
+				if rank_line.search(line) != null:
+					assert(line.contains(better), "%s: no better choice: %s" % [lang, line])
+					assert(not heads.has(line.substr(3)), "%s: listed twice: %s" % [lang, output])
+					heads.append(line.substr(3))
+			assert(heads.size() == post_game["items"].size(), "%s: %s" % [lang, output])
+			listed += heads.size()
+			if OS.has_environment("GODOT_812_PRINT"):
+				print(output, "\n---")
+	assert(listed > 0 and notes > 0)
+	print("Post-game trace: %d listed decisions and %d notes in German and English" % [listed, notes])
+	table.queue_free()
+	quit(0)

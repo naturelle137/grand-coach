@@ -4640,21 +4640,25 @@ func coach_text_flow(lang: String) -> void:
 	assert(table._note_line(last).contains(t.tr_key("coach-note-computing")))
 	var moment := {"moment": {"concept": "ProvenVoid", "review": {"bid": 18, "hand_game": false, "status": "Complete",
 		"chosen": {"action": {"Play": 0}, "judgement": "Weak"}, "best": {"action": {"Play": 9}}}}}
-	var debrief := "\n".join(table._debriefing_lines({"Ready": [moment]}))
-	assert(debrief.contains(t.tr_key("coach-debriefing-title")))
-	assert(debrief.contains(t.tr_key("coach-moment-chosen-weak", {"action": table._card(0), "best": table._card(9)})))
-	assert(table._debriefing_lines({"Ready": []})[1] == t.tr_key("coach-debriefing-none"))
+	# The post-game review is the one list of decisions (#812).
+	assert(table._debriefing_lines({"Ready": [moment]}).is_empty())
+	# A weaker move names the better choice and why.
+	var weak := {"action": {"Play": 0}, "bid": 18, "hand_game": false, "note": "ClearlyWeaker",
+		"better": {"Play": 9}, "why": {"Card": "DrawTrump"}}
+	assert(table._note_line(weak).contains(t.tr_key("coach-note-better", {"best": table._card(9),
+		"reason": t.tr_key("coach-card-draw")})))
 	assert(table._debriefing_lines({"Computing": {"remaining": 2, "moments": []}})[1] == t.tr_key("coach-debriefing-computing", {"count": 2}))
 	# Exercise the serialized post-game review through the real widget (#735).
 	var card_context := {"tricks": [], "action": {"Play": 0}, "bid": 18, "hand_game": false}
-	var item := {"actions": 7, "context": card_context, "better": 9, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.25}
+	var item := {"actions": 7, "context": card_context, "better": 9, "reason": "DrawTrump", "detector": "draw-trump", "cost": 30.25}
 	var second := {"actions": 11, "context": card_context, "better": 3, "reason": null, "detector": "card-gap", "cost": 12.0}
 	view["coach"]["post_game"] = {"items": [item, second], "analysed": 8, "clear": 2}
 	table._show_coach_text(view)
 	var card_text: String = table.get_node("%CoachNote").text
-	assert(card_text.contains(t.tr_key("coach-post-game-title", {"shown": 2, "clear": 2, "analysed": 8})))
-	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(9)) and (card_text.contains("24.2") or card_text.contains("24.3")))
-	assert(card_text.contains(t.tr_key("coach-card-draw")) and card_text.contains(t.tr_key("coach-card-reason-unknown")))
+	assert(card_text.contains(t.tr_key("coach-post-game-title")))
+	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(9)) and not card_text.contains("30.2"))
+	assert(card_text.contains(t.tr_key("coach-weight-costly")) and card_text.contains(t.tr_key("coach-weight-some")))
+	assert(card_text.contains(t.tr_key("coach-card-draw")) and card_text.contains(t.tr_key("coach-why-card-unknown", {"best": table._card(3)})))
 	assert(not card_text.contains("coach-card-") and not card_text.contains("coach-post-game"))
 	assert(card_text.find(table._card(9)) < card_text.find(table._card(3)), "costliest first")
 	var links: Node = table.get_node("%PostGameLinks")
@@ -4662,13 +4666,13 @@ func coach_text_flow(lang: String) -> void:
 	assert(links.get_child(0).text == t.tr_key("coach-post-game-link", {"rank": 1, "trick": 1}))
 	var bid_context := {"tricks": [], "action": "Hold", "bid": 18, "hand_game": false}
 	var discard_context := {"tricks": [], "action": {"Discard": 3}, "bid": 18, "hand_game": false}
-	var bid_item := {"actions": 2, "context": bid_context, "alternative": "Pass", "bid_reason": {"Points": {"this": -10.0, "other": 10.0}}, "cost": 20.0}
+	var facts := {"jacks": 1, "aces": 0, "suit": "Herz", "length": 3}
+	var bid_item := {"actions": 2, "context": bid_context, "alternative": "Pass", "facts": facts, "cost": 20.0}
 	var discard_item := {"actions": 4, "context": discard_context, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 15.0}
 	view["coach"]["post_game"] = {"items": [bid_item, discard_item], "analysed": 8, "clear": 2}
 	table._show_coach_text(view)
 	card_text = table.get_node("%CoachNote").text
-	assert(card_text.contains(t.tr_key("coach-post-game-bid-reason")))
-	assert(card_text.contains(t.tr_key("coach-reason-points-less", {"other": t.tr_key("button-pass")})))
+	assert(card_text.contains(table._hand_reason(facts)) and card_text.contains(t.tr_key("button-pass")))
 	assert(card_text.contains(t.tr_key("coach-discard-points", {"points": 14})))
 	assert(links.get_child(0).text == t.tr_key("coach-post-game-bid-link", {"rank": 1}))
 	assert(links.get_child(1).text == t.tr_key("coach-post-game-discard-link", {"rank": 2}))
@@ -4678,11 +4682,11 @@ func coach_text_flow(lang: String) -> void:
 	table.post_game_dismissed = true
 	table._show_coach_text(view)
 	assert(not table.get_node("%PostGameDismiss").visible and not links.visible)
-	assert(not table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-bid-reason")))
+	assert(not table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-title")))
 	table.post_game_dismissed = false
 	view["coach"]["post_game"] = {"items": [], "analysed": 8, "clear": 0}
 	table._show_coach_text(view)
-	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-none", {"analysed": 8})))
+	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-none")))
 	assert(not links.visible)
 	view["coach"]["post_game"] = {"items": [], "analysed": 0, "clear": 0}
 	table._show_coach_text(view)

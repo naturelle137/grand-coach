@@ -98,8 +98,9 @@ pub use bidding_advice::{
     BIDDING_SAMPLES, BiddingAdviceJob, BiddingAdviceResult, BiddingAdviceView,
 };
 pub use coach::{
-    Advice, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView, Debriefing,
-    DebriefingMoment, KontraReview, KontraState, LastMove, LeadState, Pending, Unavailable,
+    Advice, BetterWhy, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView,
+    Debriefing, DebriefingMoment, KontraReview, KontraState, LastMove, LeadState, Pending,
+    Unavailable,
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};
@@ -123,8 +124,8 @@ pub use neural::{
     pre_play_model_available,
 };
 pub use post_game::{
-    DETECTOR_GAP, MAX_POST_GAME_ITEMS, MomentRole, PostGameItem, PostGameMoment, PostGameRecord,
-    PostGameReview,
+    DETECTOR_GAP, HandFacts, MAX_POST_GAME_ITEMS, MomentRole, PostGameItem, PostGameMoment,
+    PostGameRecord, PostGameReview,
 };
 pub use practice_comparison::{ComparisonRow, PracticeComparison};
 pub use pre_play::{

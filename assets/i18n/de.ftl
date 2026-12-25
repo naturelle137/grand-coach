@@ -243,7 +243,7 @@ coach-contrast-points = { $more } legt { $difference } Augen mehr in diesen Stic
 coach-status-no-lesson = Zu dieser Entscheidung hat der Coach keine geprüfte Lektion. Hinweise gibt es auf Nachfrage.
 button-coach-skip = Ausblenden
 coach-moment-focus = dein Schwerpunkt
-coach-moment-chosen-provisional = Du hast { $action } gewählt. Die Analyse ist hier nicht fertig geworden; das Modell bewertet den Zug deshalb nicht.
+coach-moment-chosen-provisional = Du hast { $action } gewählt. Ich bin mit dem Nachrechnen nicht fertig geworden und urteile deshalb nicht.
 coach-panel-title = Dein Coach
 coach-title = Coach
 button-coach-considerations = Was soll ich bedenken?
@@ -258,21 +258,40 @@ coach-section-figures = Zahlen je Option (ohne Wertung – vergleiche selbst)
 coach-note = Dein letzter Zug ({ $action }): { $note }
 coach-note-good = gut.
 coach-note-about-equal = etwa so gut wie der beste.
-coach-note-somewhat-weaker = etwas schwächer als der beste.
-coach-note-clearly-weaker = deutlich schwächer als der beste.
+coach-note-somewhat-weaker = da ging etwas mehr.
+coach-note-clearly-weaker = das war deutlich zu schwach.
 coach-note-forced = es gab keine Wahl.
-coach-note-uncertain = keine sichere Bewertung.
+coach-note-uncertain = knapp oder offen – hier kann ich nicht sicher sagen, ob es besser ging.
+coach-note-better = Besser: { $best }. { $reason }
+coach-why-hand = Auf deiner Hand: { $jacks ->
+        [0] kein Bube
+        [one] ein Bube
+       *[other] { $jacks } Buben
+    }, { $aces ->
+        [0] kein Ass
+        [one] ein Ass
+       *[other] { $aces } Asse
+    } und { $length ->
+        [one] eine Karte
+       *[other] { $length } Karten
+    } in { $suit }.
+coach-why-card-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } läuft das Spiel öfter besser.
+coach-why-discard-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } im Skat läuft das Spiel öfter besser.
+coach-why-weak = Mit diesem Blatt ist jede Wahl schwach: { $cards } sind Verlierer. So kommst du im Schnitt am besten davon.
+coach-why-weak-no-losers = Mit diesem Blatt ist jede Wahl schwach. So kommst du im Schnitt am besten davon.
+coach-weight-some = Ein spürbarer Fehler.
+coach-weight-costly = Ein teurer Fehler.
+coach-weight-very = Ein sehr teurer Fehler.
 coach-note-computing = der Coach bewertet ihn noch …
 coach-debriefing-title = Nachbesprechung
 coach-debriefing-computing = Der Coach wertet noch { $count } Entscheidungen aus …
-coach-debriefing-none = In diesem Spiel gab es keine Entscheidung mit einer geprüften Lektion.
 coach-moment-trick = Stich { $trick }
-coach-moment-chosen-best = Du hast { $action } gewählt. Das Modell bewertet das hier am höchsten.
-coach-moment-chosen-equivalent = Du hast { $action } gewählt. Das Modell bewertet das etwa so hoch wie { $best }.
-coach-moment-chosen-worse = Du hast { $action } gewählt. Das Modell bewertet das etwas niedriger als { $best }.
-coach-moment-chosen-weak = Du hast { $action } gewählt. Das Modell bewertet das deutlich niedriger als { $best }.
-coach-moment-chosen-unrated = Du hast { $action } gewählt. Das Modell hat dafür keine verlässliche Bewertung.
-coach-moment-no-reason = Die Lektion begründet nicht die Bewertung des Modells; den Modellvergleich findest du in den Analysedetails.
+coach-moment-chosen-best = Du hast { $action } gewählt. Soweit ich es sehe, war nichts besser.
+coach-moment-chosen-equivalent = Du hast { $action } gewählt. { $best } wäre etwa gleich gut gewesen.
+coach-moment-chosen-worse = Du hast { $action } gewählt. Etwas besser wäre { $best } gewesen.
+coach-moment-chosen-weak = Du hast { $action } gewählt. Deutlich besser wäre { $best } gewesen.
+coach-moment-chosen-unrated = Du hast { $action } gewählt. Ob es besser ging, kann ich hier nicht sicher sagen.
+coach-moment-no-reason = Die Erklärung darunter beschreibt die Lage, nicht den Unterschied zwischen den Möglichkeiten.
 coach-context-position = Damals: du in { $seat }, { $role }; Geber { $dealer }.
 coach-context-bid = Reizwert bis dahin: { $value }
 coach-context-no-bid = Noch kein Gebot.
@@ -292,15 +311,15 @@ coach-context-past-trick = Stich { $trick }: { $cards } – { $winner } sticht (
 coach-context-card = { $player } { $card }
 coach-context-no-tricks = Noch kein Stich gespielt.
 coach-details = Analysedetails
-coach-details-comparison = Modellvergleich von { $action } mit { $other }:
-coach-details-rating = Modellbewertung von { $action }: { $judgement }
+coach-details-comparison = Vergleich von { $action } mit { $other }:
+coach-details-rating = Einschätzung zu { $action }: { $judgement }
 coach-metric-label-win = Gewinnchance ({ $party })
 coach-metric-label-points = Bewertungswert (erwartete Seeger-Fabian-Punkte)
 coach-metric-label-points-defender = Bewertungswert (erwartete Seeger-Fabian-Punkte plus die Hälfte der verlorenen Spielpunkte des Alleinspielers)
 coach-metric-label-declarer = Spielpunkte des Alleinspielers (mit Kontra/Re)
 coach-metric-label-thrown-in = Chance, dass alle passen
-coach-moment-trap = { $trap } bewertet das Modell hier deutlich niedriger.
-coach-moment-trap-loss = Abstand im Bewertungswert des Modells: etwa { $points } Punkte.
+coach-moment-trap = { $trap } wäre hier deutlich schlechter gewesen.
+coach-moment-trap-loss = Unterschied: etwa { $points } Punkte.
 coach-status-analysing = Der Coach rechnet …
 coach-status-computing = Der Coach rechnet noch an deiner Frage …
 coach-status-idle = Frag den Coach, wenn du Hilfe möchtest.
@@ -335,7 +354,7 @@ coach-discard-null = Du legst { $card } ab und behältst die niedrigere Karte { 
 coach-discard-no-reason = Für diesen Vorschlag ist kein überprüfbarer Kartengrund erkannt.
 coach-discard-close = Es ist knapp: Auch { $cards } mit { $game } liegt höchstens 5 erwartete Seeger-Fabian-Punkte zurück.
 coach-discard-model = Vergleich aus { $count } möglichen Kartenverteilungen mit einfacher Fortsetzung.
-coach-discard-review = Beim Drücken war dieser Vorschlag im Vergleich stärker:
+coach-discard-review = Beim Drücken wäre noch etwas anderes möglich gewesen:
 coach-decision-announce = Spiel ansagen
 coach-decision-card = Karte spielen
 coach-decision-kontra = Kontra oder nicht
@@ -441,7 +460,7 @@ coach-lesson-trumpf-vulnerability-rule = Regel (ISkO): Wer bedienen kann, muss b
         [Schellen] keine
        *[other] kein
     } { $suit } hat, darf stechen – oder stattdessen abwerfen.
-coach-lesson-trumpf-vulnerability-exception = Achtung: Stechen können heißt nicht stechen werden. Ein möglicher Abstich allein zeigt nicht, dass vorher Trumpfziehen besser gewesen wäre; die Bewertung deines Zugs oben ist ein eigenes Modellurteil.
+coach-lesson-trumpf-vulnerability-exception = Achtung: Stechen können heißt nicht stechen werden. Ein möglicher Abstich allein zeigt nicht, dass vorher Trumpfziehen besser gewesen wäre; das Urteil über deinen Zug oben steht für sich.
 coach-lesson-trumpf-vulnerability-transfer = Bevor du ein Ass oder eine Zehn einer Fehlfarbe spielst: Wer spielt nach dir, kann er in der Farbe frei sein – und hat er noch Trumpf?
 coach-lesson-partner-overtake-evidence = { $declarer } hat als Alleinspieler { $best } ausgespielt; nach deiner Karte ({ $card }) nimmt sie den Stich weiterhin. { $player } spielt als Letzter.
 coach-lesson-partner-overtake-ways = { $player } kann sie { $way ->
@@ -462,7 +481,7 @@ coach-lesson-spitzen = { $case ->
         [mit] mit { $count }
        *[ohne] ohne { $count }
     }
-coach-lesson-preplay-model = Die Bewertung deines Zugs oben ist eine grobe Modellschätzung: Vor dem Kartenspiel simuliert das Modell nur wenige Verteilungen, und darin spielen alle so, als sähen sie alle Karten.
+coach-lesson-preplay-model = Das Urteil über deine Wahl oben ist nur eine grobe Einschätzung: Vor dem Kartenspiel lässt sich wenig sicher sagen.
 coach-lesson-hand-structure-question = Für jede Farbe und für Grand: Welche Buben und wie viele Trumpf hast du – und mit oder ohne wie viele?
 coach-lesson-hand-structure-game = { $game }: { $kind ->
         [grand] { $count } Buben
@@ -547,7 +566,7 @@ coach-reason-thrown-in-less = wird seltener eingepasst als { $other }
 coach-reason-same = führt zum selben Ergebnis wie { $other }
 coach-reason-uncertain = Der Unterschied liegt innerhalb der Unsicherheit der Schätzung.
 coach-more-options = … und { $count } weitere Optionen
-coach-basis-exact = Alle möglichen Verteilungen der verdeckten Karten wurden durchgerechnet (exakt im Modell).
+coach-basis-exact = Alle möglichen Verteilungen der verdeckten Karten wurden durchgerechnet.
 coach-basis-known = Berechnet mit der echten Kartenverteilung: Der Coach sieht alle Karten (God Mode).
 coach-basis-sampled = Schätzung über zufällig gezogene Verteilungen der verdeckten Karten.
 coach-basis-sampled-figures = Schätzung über { $finished } zufällig gezogene Verteilungen der verdeckten Karten.
@@ -691,7 +710,7 @@ replay-coach-option = Aktion { $number } · { $when } · { $action }
 replay-coach-forced-option = { $label } (einzige Möglichkeit)
 replay-coach-no-decisions = Diese Aufnahme enthält noch keine Entscheidung von dir. Es gibt nichts zu kommentieren.
 replay-coach-perspective-historical = Sicht: damaliger Wissensstand. Nur, was du vor diesem Zug sehen konntest; verdeckte Karten werden geschätzt.
-replay-coach-perspective-hindsight = RÜCKBLICK: alle Karten bekannt. Modellvergleich im tatsächlichen Blatt mit damals unbekannten Karten; kein Beweis, dass dein Zug damals ein Fehler war.
+replay-coach-perspective-hindsight = RÜCKBLICK: alle Karten bekannt. Verglichen wird im tatsächlichen Blatt, mit Karten, die du damals nicht kanntest; dein Zug kann damals trotzdem richtig gewesen sein.
 replay-coach-request = Kommentar anfordern
 replay-coach-retry = Erneut berechnen
 replay-coach-hindsight = Rückblick: mit allen Karten vergleichen
@@ -704,9 +723,9 @@ godot-replay-question-title = Frage zu diesem aufgezeichneten Zug
 godot-replay-question-note = Beantwortet aus dem Tisch, den du vor diesem Zug sehen konntest, nicht aus dem Ergebnis. Diese Antwort wird nicht in deinem Lernverlauf gespeichert und in keiner Wertung und keinem Nenner gezählt, weil du den Ausgang des Zuges vielleicht schon kennst.
 godot-replay-question-close = Frage schließen
 replay-coach-before = Der Tisch vor deinem aufgenommenen Zug
-replay-coach-alternative = Verglichen mit { $action } (Modellbewertung: { $judgement }).
+replay-coach-alternative = Verglichen mit { $action } (Einschätzung: { $judgement }).
 replay-coach-forced = Du hattest nur { $action }. Ohne Alternative gibt es keinen Vergleich.
-replay-coach-fallback = Zu dieser Entscheidung passt keine geprüfte Lektion. Es gibt nur den Modellvergleich, keine strategische Begründung.
+replay-coach-fallback = Zu dieser Entscheidung passt keine geprüfte Lektion. Ich kann nur vergleichen, aber keinen sicheren Grund nennen.
 replay-coach-provisional = Vorläufig: Die Analyse wurde nicht vollständig. Kleine Unterschiede entscheiden hier nichts.
 replay-coach-basis-known = Berechnet im tatsächlichen Blatt dieser Aufnahme: alle Karten bekannt (Rückblick).
 replay-coach-comment-historical = Kommentar aus damaliger Sicht: nur deine Karten und der öffentliche Verlauf bis zu diesem Zug.
@@ -805,10 +824,10 @@ guided-winner = Tatsächlicher Stichgewinner: { $seat }.
 guided-unknown = Weiß ich nicht – zeige es mir
 guided-reveal = Regelantwort bewusst aufdecken
 guided-return = Dialog überspringen / frei weiterspielen
-guided-figures = Modellvergleich separat anfordern
-guided-model-title = Modellvergleich der ursprünglichen Entscheidung – getrennt von Easy
-guided-budget = Spiel { $game }, Entscheidung nach { $actions } Aktionen. Arbeitsbudget: { $samples } Verteilungen, { $nodes } Suchknoten je Aufgabe.
-guided-model-unavailable = Für diese Entscheidung liegt kein verwendbarer Modellvergleich vor. Die Regelantwort benötigt keine Schätzung.
+guided-figures = Vergleich separat anfordern
+guided-model-title = Vergleich der ursprünglichen Entscheidung – getrennt von Easy
+guided-budget = Spiel { $game }, Entscheidung nach { $actions } Aktionen. Rechenaufwand: { $samples } Verteilungen, { $nodes } Schritte je Aufgabe.
+guided-model-unavailable = Für diese Entscheidung liegt kein verwendbarer Vergleich vor. Die Regelantwort braucht keine Schätzung.
 guided-basis-own = Grundlage: eingefrorene eigene Sicht, kein späteres Kartenwissen.
 guided-consider = Karte erwägen: { $card }
 guided-bid-current = Aktuelles öffentliches Gebot: { $bid }.
@@ -1402,7 +1421,6 @@ live-abstich-definition = Möglich bedeutet: mindestens eine, aber nicht alle er
 
 setting-debrief-model = Experimentell: Nachbesprechung mit Modellschätzungen priorisieren
 setting-debrief-model-description = Nur die Reihenfolge ändert sich. Jede Entscheidung wird klassisch geprüft. Modellschätzungen sind keine Fakten oder Fehlerbeweise. Ohne nutzbares Modell bleibt die klassische Reihenfolge aktiv.
-coach-debriefing-partial = Bereits geprüfte Momente. Die Auswahl kann sich mit weiteren Analysen ändern.
 
 mode-hybrid = Hybrid (experimentell)
 mode-hybrid-description = Experimentelle Vorschläge werden mit Classic-Suche geprüft; Leicht prüft mit einem Sample. Bei fehlendem Modell übernimmt die gewählte Classic-Stufe. Qualität und Geschwindigkeit sind nicht gemessen.
@@ -1747,24 +1765,23 @@ godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fer
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
 
-coach-post-game-title = Rückblick auf das Spiel, teuerste Entscheidungen zuerst: { $clear } von { $analysed } verglichenen Entscheidungen zeigen im Modell eine klare Lücke; die { $shown } teuersten stehen hier.
-coach-post-game-item = { $rank }. Stich { $trick }: Du hast { $chosen } gespielt; das Modell bevorzugt { $best }, in den Stichproben etwa { $cost } Punkte mehr. { $reason }
-coach-post-game-none = Kein klarer Fehler in den { $analysed } verglichenen Entscheidungen.
-coach-post-game-unavailable = Für dieses Spiel liegt kein verlässlicher Entscheidungsvergleich vor.
-coach-post-game-discard-item = { $rank }. Du hast { $chosen } gewählt; das Modell findet in den Stichproben etwa { $cost } Punkte mehr für die andere Wahl.
+coach-post-game-title = Rückblick: Das hätte ein starker Spieler anders gemacht, das Teuerste zuerst.
+coach-post-game-item = { $rank }. Stich { $trick }: Du hast { $chosen } gespielt, besser war { $best }. { $reason } { $weight }
+coach-post-game-none = Kein klarer Fehler in deinen geprüften Entscheidungen. Wo es knapp war, führen mehrere Wege zum Ziel.
+coach-post-game-unavailable = Für dieses Spiel kann ich keine Entscheidung verlässlich beurteilen.
+coach-post-game-discard-item = { $rank }. Deine Wahl: { $chosen }. Besser: { $best } und { $game } ansagen. { $reason } { $weight }
 coach-post-game-discard-link = { $rank }. Drücken in der Aufnahme zeigen
-coach-post-game-bid-item = { $rank }. Du hast { $chosen } gewählt; das Modell bevorzugt { $best }, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-bid-reason = Das Modell spielt das weitere Reizen mit einer festen Reizgrenze durch.
+coach-post-game-bid-item = { $rank }. Deine Wahl: { $chosen }. Besser: { $best }. { $reason } { $weight }
 coach-post-game-bid-link = { $rank }. Reizen in der Aufnahme zeigen
 coach-post-game-dismiss = Rückblick schließen
 coach-post-game-link = { $rank }. In der Aufnahme zeigen (Stich { $trick })
-coach-post-game-pre-bid-over-limit = { $rank }. Du hast { $chosen } gereizt; dieses Blatt trägt { $game } nur bis { $limit }. Besser: bei { $limit } aufhören, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-bid-over-limit-none = { $rank }. Du hast { $chosen } gereizt; dieses Blatt erreicht in den Stichproben keinen Reizwert sicher. Besser: passen, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-bid-passed-playable = { $rank }. Du hast gepasst; dieses Blatt trägt { $game } bis { $limit }. Besser: bis { $limit } weiterreizen, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-hand-missed = { $rank }. Du hast den Skat aufgenommen; mit diesem Blatt spielt sich { $game } als Hand besser, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-hand-unneeded = { $rank }. Du hast Hand gespielt; mit diesem Blatt spielt sich { $game } nach der Skataufnahme besser, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-declaration-game = { $rank }. Du hast { $chosen } angesagt; besser: { $best }, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-declaration-announcement = { $rank }. Du hast { $chosen } angesagt; besser: { $best } (Schneider, Schwarz und Ouvert verändern den Einsatz), in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-bid-over-limit = { $rank }. Du hast { $chosen } gereizt, aber dieses Blatt trägt { $game } nur bis { $limit }. Besser: bei { $limit } aufhören. { $weight }
+coach-post-game-pre-bid-over-limit-none = { $rank }. Du hast { $chosen } gereizt, aber dieses Blatt trägt kein Spiel sicher. Besser: passen. { $weight }
+coach-post-game-pre-bid-passed-playable = { $rank }. Du hast gepasst, aber dieses Blatt trägt { $game } bis { $limit }. Besser: bis { $limit } weiterreizen. { $weight }
+coach-post-game-pre-hand-missed = { $rank }. Du hast den Skat aufgenommen. Besser: { $game } als Hand spielen. { $weight }
+coach-post-game-pre-hand-unneeded = { $rank }. Du hast Hand gespielt. Besser: erst den Skat aufnehmen und dann { $game } spielen. { $weight }
+coach-post-game-pre-declaration-game = { $rank }. Deine Ansage: { $chosen }. Mit deinen Karten wäre { $best } besser gewesen. { $weight }
+coach-post-game-pre-declaration-announcement = { $rank }. Deine Ansage: { $chosen }. Besser: { $best }, denn Schneider, Schwarz und Ouvert verändern den Einsatz. { $weight }
 coach-post-game-pre-hand-link = { $rank }. Handspiel-Entscheidung in der Aufnahme zeigen
 coach-post-game-pre-declaration-link = { $rank }. Ansage in der Aufnahme zeigen
 godot-declaration-advice-start = Ansageempfehlung für mein Spiel
@@ -1779,7 +1796,11 @@ godot-declaration-advice-reason-grand = Grand: { $jacks } { $jacks ->
     [one] ein stehendes Ass
    *[other] { $aces } stehende Asse
   }.
-godot-declaration-advice-reason-trumps = { $game } als Trumpf: du hältst { $trumps } Trumpf, davon { $jacks } Buben.
+godot-declaration-advice-reason-trumps = { $game } als Trumpf: du hältst { $trumps } Trumpf, davon { $jacks ->
+    [0] kein Bube
+    [one] ein Bube
+   *[other] { $jacks } Buben
+  }.
 godot-declaration-advice-reason-null-safe = Null: keine deiner Karten zwingt dich, einen Stich zu nehmen.
 godot-declaration-advice-reason-null-risk = Null: { $losers } deiner Karten könnten dich zwingen, einen Stich zu nehmen.
 godot-declaration-advice-value = Das Spiel ist in den Probespielen { $low } bis { $high } wert, dein Reizwert ist { $bid }.
@@ -1936,7 +1957,7 @@ coach-card-null-shed = So wirst du meist die höhere Karte los und behältst die
 coach-card-null-partner = Meist gewinnt dann dein Partner diesen Stich und der Alleinspieler später einen Stich.
 coach-card-null-short = Der Alleinspieler kann höchstens { $count } Karte(n) dieser Farbe haben; meist muss er einen Stich nehmen.
 coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher } und nimmst diesen Stich meist nicht.
-coach-null-recommend = Spiel { $card }; die Modellrechnung bevorzugt diese Karte.
+coach-null-recommend = Spiel { $card }; das ist hier die beste Wahl.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
 coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
 training-group-Hand = Blatt und Spielwert

@@ -44,11 +44,11 @@ func run() -> void:
 	# The comparison below is synthetic, so the visual result is deterministic;
 	# it is displayed over the actual finished game and its real containers.
 	table.set_process(false)
-	for variant in ["card", "pre-play"]:
+	for variant in ["card", "pre-play", "declaration"]:
 		for lang in ["de", "en"]:
 			assert(table.texts.load_language(lang))
 			table._show()
-			for size in [Vector2i(1152, 648), Vector2i(960, 640)]:
+			for size in [Vector2i(1600, 1000), Vector2i(960, 640)]:
 				root.size = size
 				root.content_scale_factor = 1.0
 				var context := {"tricks": [], "action": {"Play": 0}, "bid": 18, "hand_game": false}
@@ -57,20 +57,37 @@ func run() -> void:
 				view["coach"]["last_move"] = null
 				view["coach"]["debriefing"] = {"Ready": []}
 				view["coach"]["post_game"] = _pre_play_review(context) if variant == "pre-play" else {"analysed": 9, "clear": 3, "items": [
-					{"actions": 2, "context": bidding, "alternative": "Pass", "bid_reason": {"Points": {"this": -10.0, "other": 10.0}}, "cost": 30.0},
+					{"actions": 2, "context": bidding, "alternative": "Pass", "facts": {"jacks": 1, "aces": 0, "suit": "Herz", "length": 3}, "cost": 30.0},
 					{"actions": 5, "context": discard, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 25.0},
 					{"actions": 11, "context": context, "better": 4, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.3}]}
+				if variant == "declaration":
+					# The note right after the announcement, during the game.
+					view["coach"]["debriefing"] = null
+					view["coach"]["post_game"] = null
+					var advised: Dictionary = _pre_play_review(context)["items"][2]["advice"]
+					view["coach"]["last_move"] = {"action": {"Announce": _pre_play_announcement(false)}, "bid": 24, "hand_game": false,
+						"note": "ClearlyWeaker", "better": {"Announce": _pre_play_announcement(true)}, "why": {"Advice": advised}}
 				table._show_coach_text(view)
+				table._debriefing_practice(view["coach"]["debriefing"])
 				await process_frame
 				await process_frame
 				var note: Label = table.get_node("%CoachNote")
 				var column: ScrollContainer = table.get_node("%CoachColumn")
 				assert(note.visible)
+				if variant == "declaration":
+					assert(note.text.contains(table._announcement_name(_pre_play_announcement(true), false)), note.text)
+					assert(note.text.contains(table._declaration_reason(_pre_play_review(context)["items"][2]["advice"]["Declaration"])), note.text)
+					assert(not column.get_v_scroll_bar().visible, "coach column scrolls at %s %s" % [size, lang])
+					await RenderingServer.frame_post_draw
+					if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
+						var shot := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("declaration-%s-%dx%d.png" % [lang, size.x, size.y])
+						assert(root.get_texture().get_image().save_png(shot) == OK)
+					continue
 				if variant == "pre-play":
 					# Chosen and better bid limit, Hand decision and game, with the
 					# losers of the advice and the cost.
 					assert(note.text.contains("33") and note.text.contains("27") and note.text.contains(table._game_name({"Farbe": "Karo"})), note.text)
-					assert(note.text.contains(table._game_name("Grand")) and note.text.contains("12.5"), note.text)
+					assert(note.text.contains(table._game_name("Grand")) and not note.text.contains("12.5"), note.text)
 					assert(note.text.contains(table._announcement_name(_pre_play_announcement(false), false)), note.text)
 					assert(note.text.contains(table._announcement_name(_pre_play_announcement(true), false)), note.text)
 					assert(note.text.contains(table._card_list([4, 5])), note.text)
@@ -82,6 +99,7 @@ func run() -> void:
 				assert(table.get_node("%PostGameDismiss").visible)
 				assert(not note.text.contains(table.texts.tr_key("coach-debriefing-none")))
 				assert(note.size.x <= column.size.x + 1.0, "card review overflows coach column")
+				assert(not column.get_v_scroll_bar().visible, "coach column scrolls at %s %s %s" % [size, lang, variant])
 				assert(note.get_theme_font_size("font_size") >= 14, "card review font too small")
 				column.scroll_vertical = 0
 				await process_frame
@@ -89,11 +107,6 @@ func run() -> void:
 				if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
 					var path := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("%s%s-%dx%d.png" % ["pre-play-" if variant == "pre-play" else "", lang, size.x, size.y])
 					assert(root.get_texture().get_image().save_png(path) == OK)
-					column.ensure_control_visible(links.get_child(2))
-					await process_frame
-					await RenderingServer.frame_post_draw
-					var bottom_path := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("%s%s-%dx%d-bottom.png" % ["pre-play-" if variant == "pre-play" else "", lang, size.x, size.y])
-					assert(root.get_texture().get_image().save_png(bottom_path) == OK)
 	# Rendering is not needed after this: the exclusive recording window
 	# stops frame_post_draw, so the link is exercised last.
 	table._show()
@@ -117,7 +130,7 @@ func run() -> void:
 	table._replay_close()
 	table.queue_free()
 	await process_frame
-	print("Card debrief visual: real finished game, German and English at 1152x648 and 960x640")
+	print("Card debrief visual: real finished game, German and English at 1600x1000 and 960x640")
 	quit()
 
 func _pre_play_announcement(grand: bool) -> Dictionary:
