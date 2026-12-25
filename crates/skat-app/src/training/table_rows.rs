@@ -248,10 +248,16 @@ mod tests {
 
     #[test]
     fn replacements_come_from_the_position_the_deal_then_new_deals() {
-        // Row 0: same position, new value. Row 1 (a duplicate place): the
-        // deal's other position. Row 2: its deal yields nothing, so the first
-        // new deal does; row 3 takes the next one.
-        let rows = [row(3, 0, 0), row(3, 0, 30), row(2, 0, 20), row(2, 1, 21)];
+        // Row 0: same position, new value. Row 2 lists row 1 again: the
+        // deal's other position. Row 3: its deal yields nothing, so the first
+        // new deal does; row 4 takes the next one.
+        let rows = [
+            row(1, 0, 99),
+            row(3, 0, 30),
+            row(3, 0, 30),
+            row(2, 0, 20),
+            row(2, 1, 21),
+        ];
         let found = replace_stale(&rows, &[], 10);
         let new: Vec<_> = found
             .iter()
@@ -260,14 +266,14 @@ mod tests {
         assert_eq!(
             new,
             vec![
-                (0, (row(3, 0, 30), RowSource::SamePosition)),
-                (1, (row(3, 1, 31), RowSource::SameDeal)),
-                (2, (row(5, 0, 50), RowSource::NewDeal)),
-                (3, (row(7, 0, 70), RowSource::NewDeal)),
+                (0, (row(1, 0, 10), RowSource::SamePosition)),
+                (2, (row(3, 1, 31), RowSource::SameDeal)),
+                (3, (row(5, 0, 50), RowSource::NewDeal)),
+                (4, (row(7, 0, 70), RowSource::NewDeal)),
             ]
         );
         // The search is bounded.
-        assert_eq!(replace_stale(&[row(2, 0, 20)], &[], 2)[0].replacement, None);
+        assert_eq!(replace_stale(&[row(10, 0, 1)], &[], 2)[0].replacement, None);
     }
 
     #[test]
