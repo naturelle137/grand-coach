@@ -58,6 +58,13 @@ func run() -> void:
 		print("Pre-play themes: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_823_ONLY"):
+		for lang in ["de", "en"]:
+			await mistakes_flow(lang)
+			await learner_mistakes_flow(lang)
+		print("Own mistakes drill: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
@@ -79,6 +86,7 @@ func run() -> void:
 		await fresh_side_ass_flow(lang)
 		await fresh_themes_flow(lang)
 		await mistakes_flow(lang)
+		await learner_mistakes_flow(lang)
 		await themes_flow(lang)
 		await pre_themes_flow(lang)
 		await series_mistakes_flow(lang)
@@ -1014,6 +1022,44 @@ func mistakes_flow(lang: String) -> void:
 	# Three answers and four presentations are stored; the file reloads.
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
 	assert(saved["mistake_entries"].size() == 7 and saved["mistakes"].size() == 3)
+	table.queue_free()
+	await process_frame
+
+# #823: the drill as the learner reads it (developer option off) has no research
+# wording, in the reason reused from the post-game review or anywhere else.
+func learner_mistakes_flow(lang: String) -> void:
+	var history := "user://interaction-learner-mistakes-" + lang + ".json"
+	var file := FileAccess.open(history, FileAccess.WRITE)
+	file.store_string(FileAccess.get_file_as_string("res://tests/fixtures/own-mistakes-history.json"))
+	file.close()
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-learner-mistakes-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	table.developer = false
+	assert(table.texts.load_language(lang))
+	table._show()
+	var window: Node = table.get_node("TrainingWindow")
+	var text: Label = window.get_node("Content/Scroll/Text")
+	var extra: Node = window.get_node("Content/FocusControls")
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	window.get_node("Content/MistakesEntry").pressed.emit()
+	await process_frame
+	for number in [1, 2, 3]:
+		var view: Dictionary = JSON.parse_string(table.app.mistake_view())
+		extra.find_child("Card%d" % int(view["legal"][0]), false, false).pressed.emit()
+		await process_frame
+		assert(text.text.contains(table.texts.tr_key("coach-card-save-trump")), text.text)
+		for word in ["modell", "model", "stichprobe", "sample", "mechanism", "seed"]:
+			assert(not text.text.to_lower().contains(word), text.text)
+		if OS.has_environment("GODOT_823_SCREENSHOTS") and number == 1:
+			for _i in 4:
+				await process_frame
+			await RenderingServer.frame_post_draw
+			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_823_SCREENSHOTS").path_join("answer-" + lang + ".png")) == OK)
+		extra.find_child("Next", false, false).pressed.emit()
+		await process_frame
 	table.queue_free()
 	await process_frame
 
@@ -4503,6 +4549,10 @@ func coach_flow(lang: String) -> void:
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+# Fluent wraps arguments in invisible isolation marks.
+func _plain(line: String) -> String:
+	return line.replace("\u2068", "").replace("\u2069", "")
+
 # Hints on request, the note on the last move and the debriefing come from the
 # permitted view; texts follow the language and nothing ranks an option
 # before the move.
@@ -4527,7 +4577,7 @@ func coach_text_flow(lang: String) -> void:
 	for expected in [t.tr_key("coach-decision-card"), t.tr_key("coach-role-defender"),
 			t.tr_key("coach-objective-augen-defender", {"target": 61}),
 			t.tr_key("coach-lesson-proven-void-question"),
-			t.tr_key("coach-fact-void", {"player": table._player(1), "class": t.tr_key("quiz-class-trumpf")}),
+			t.tr_key("coach-fact-void", {"player": table._player(1), "follow": "trumpf"}),
 			t.tr_key("coach-fact-trumps-out", {"count": 3}),
 			t.tr_key("coach-reading-very-likely", {"card": table._card(4),
 				"where": t.tr_key("coach-reading-at-player", {"player": table._player(2)}),
@@ -4535,6 +4585,48 @@ func coach_text_flow(lang: String) -> void:
 			t.tr_key("coach-situation-several", {"count": 2}), t.tr_key("coach-important"),
 			t.tr_key("coach-question-compare"), "• " + table._card(0), "• " + table._card(9)]:
 		assert(text.contains(expected), expected)
+	# #838: singular, plural and the gender of the class, on the shipped path.
+	var peter: String = table._player(1)
+	var trump_void := {"Void": {"seat": "Mittelhand", "follow": "Trumpf"}}
+	var facts := {
+		"de": [[trump_void, "%s hat keinen Trumpf mehr (nicht bedient)." % peter],
+			[{"TrumpsOut": {"count": 1}}, "Noch 1 Trumpf bei den anderen oder im Skat."],
+			[{"TrumpsOut": {"count": 3}}, "Noch 3 Trümpfe bei den anderen oder im Skat."]],
+		"en": [[trump_void, "%s has no trumps left (did not follow suit)." % peter],
+			[{"TrumpsOut": {"count": 1}}, "1 trump is still with the others or in the Skat."],
+			[{"TrumpsOut": {"count": 3}}, "3 trumps are still with the others or in the Skat."],
+			[{"TrumpfSets": {"unseen": 1}}, "You have not seen 1 trump yet."],
+			[{"Structure": {"game": "Grand", "trumpf": 1}}, "%s: you hold 1 trump." % table._game_name("Grand")]]}
+	for entry in facts[lang]:
+		var line: String = table._fact_line(view, entry[0])
+		assert(_plain(line) == entry[1], "%s != %s" % [line, entry[1]])
+	# German gender depends on the suit name: every suit in both decks.
+	var shipped_deck: String = table.deck
+	var suits := {"de": {"german": ["keine Eichel", "kein Laub", "kein Herz", "keine Schellen"],
+			"french4": ["kein Kreuz", "kein Pik", "kein Herz", "kein Karo"]},
+		"en": {"german": ["no Acorns", "no Leaves", "no Hearts", "no Bells"],
+			"french4": ["no Clubs", "no Spades", "no Hearts", "no Diamonds"]}}
+	for deck_name in suits[lang]:
+		table.deck = deck_name
+		for farbe in table.SUITS:
+			var index: int = table.SUITS[farbe]
+			var none: String = suits[lang][deck_name][index]
+			var suit: String = table._suit_name(index)
+			var line: String = table._fact_line(view, {"Void": {"seat": "Mittelhand", "follow": {"Farbe": farbe}}})
+			var sentence := "%s hat %s mehr (nicht bedient)." if lang == "de" else "%s has %s left (did not follow suit)."
+			assert(_plain(line) == sentence % [peter, none], _plain(line))
+			if lang != "de":
+				continue
+			var args := {"player": peter, "class": suit, "suit": suit, "follow": "suit", "trick": 1,
+				"card": "K", "led": "L", "certainty": "certain", "count": 1, "trumps": 1}
+			assert(_plain(t.tr_key("coach-lesson-proven-void-evidence", args)).ends_with("%s hat %s mehr." % [peter, none]), none)
+			assert(_plain(t.tr_key("coach-lesson-trumpf-vulnerability-evidence", args)).contains("hat %s mehr und" % none), none)
+			args["certainty"] = "possible"
+			assert(_plain(t.tr_key("coach-lesson-trumpf-vulnerability-evidence", args)).contains("wenn er %s mehr und" % none), none)
+			assert(_plain(t.tr_key("coach-lesson-trumpf-vulnerability-rule", args)).contains("Nur wer %s hat" % none), none)
+	table.deck = shipped_deck
+	var discard := {"de": "Du behältst deinen einzigen Trumpf auf der Hand.", "en": "You keep your only trump in your hand."}
+	assert(_plain(t.tr_key("coach-discard-trumps", {"count": 1})) == discard[lang])
 	# The reading line never shows figures, counts or model wording.
 	var reading_line := ""
 	for line in table._advice_lines(view, {"Ready": hints}):
@@ -6591,11 +6683,193 @@ func entry_flow(lang: String) -> void:
 	root.gui_embed_subwindows = root.gui_embed_subwindows or OS.has_environment("GODOT_795_SCREENSHOTS")
 	await entry_complete_game(lang)
 	await entry_partial_game(lang)
+	await entry_corrections(lang)
+	await entry_hand_flags_and_kontra(lang)
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
 	for file in ["entry-test.cfg", "entry-test-learning.json"]:
 		if FileAccess.file_exists("user://" + file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + file))
+
+# The cell of the card of `player` (0 own, 1 left, 2 right) in `trick`.
+func entry_cell(trick: int, player: int) -> String:
+	return "Trick%dPlayer%d" % [trick, player]
+
+func entry_cell_of(entry: Control, card: int) -> String:
+	for trick in entry.view["tricks"].size():
+		for play in entry.view["tricks"][trick]:
+			if play[1] == card:
+				return entry_cell(trick, entry._player_of(play[0]))
+	assert(false, "card %d is not on the table" % card)
+	return ""
+
+func entry_saved(table: Node) -> String:
+	var path := "user://entry-test-fix.json"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	assert(table.get_node("%Entry").save_to(ProjectSettings.globalize_path(path)) == "")
+	var text := FileAccess.get_file_as_string(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return text
+
+# A complete Grand of the learner in Mittelhand, entered correctly.
+func entry_full_grand(table: Node) -> void:
+	var entry: Control = table.get_node("%Entry")
+	table.app.entry_discard()
+	entry._restart()
+	var deal := entry_deal()
+	var hands := {"Vorhand": deal[0], "Mittelhand": deal[1].duplicate(), "Hinterhand": deal[2]}
+	entry_press(table, "SeatMittelhand")
+	for card in hands["Mittelhand"]:
+		entry_press(table, "Card%d" % card)
+	entry_press(table, "Declarer0")
+	entry_press(table, "Bid18")
+	for twice in 2:
+		for card in deal[3]:
+			entry_press(table, "Card%d" % card)
+	entry_press(table, "Game4")
+	for _n in range(30):
+		if entry.view["expected"] == null:
+			break
+		entry_press(table, "Card%d" % entry_next(entry.view, hands))
+	assert(entry.view["phase"] == "Beendet", str(entry.view))
+
+# Correcting entered steps (#829).
+func entry_corrections(lang: String) -> void:
+	var table = await entry_table(lang)
+	var entry: Control = table.get_node("%Entry")
+	entry_full_grand(table)
+	var correct: Dictionary = entry.view.duplicate(true)
+	var correct_file := entry_saved(table)
+	# The slip: a card of an early trick and a later one exchanged, so that
+	# the wrong game is complete too.
+	var cards: Array[int] = []
+	for trick in correct["tricks"]:
+		for play in trick:
+			cards.append(play[1])
+	var early := -1
+	var late := -1
+	for i in range(3, 9):
+		for j in range(12, 27):
+			entry_press(table, entry_cell_of(entry, cards[i]))
+			entry_press(table, "Card%d" % cards[j])
+			if entry.editing.is_empty() and entry.view["blocked"] != null:
+				if i == 3 and early < 0:
+					var named: int = entry.view["blocked"]["action"]["Play"]
+					assert(entry_text(table, "Message").contains(table._card(named)), entry_text(table, "Message"))
+					assert(entry.buttons["Review"].disabled and entry.buttons["Save"].disabled)
+					await entry_fits(table, "blocked")
+				entry_press(table, "Card%d" % cards[i])
+				if entry.view["blocked"] == null and entry.view["phase"] == "Beendet":
+					early = i
+					late = j
+					break
+			# Back to the correct game for the next try.
+			while entry.history.size() > 0 and entry.view["log"] != correct["log"]:
+				entry_press(table, "Undo")
+			entry._cancel_edit()
+		if early >= 0:
+			break
+	assert(early >= 0, "no two cards of this deal can be exchanged")
+	assert(entry.view["log"] != correct["log"])
+	# The correction, counted.
+	var clicks := entry_clicks
+	entry_press(table, entry_cell_of(entry, cards[late]))
+	await entry_fits(table, "correct-card")
+	entry_press(table, "Card%d" % cards[early])
+	assert(entry.view["blocked"] != null, str(entry.view))
+	await entry_fits(table, "correct-next")
+	entry_press(table, "Card%d" % cards[late])
+	assert(entry_clicks - clicks <= 4, "the correction took %d clicks" % (entry_clicks - clicks))
+	print("Club game entry %s: card corrected in %d clicks" % [lang, entry_clicks - clicks])
+	assert(entry.view["blocked"] == null and entry.view["log"] == correct["log"], str(entry.view))
+	assert(entry_saved(table) == correct_file, "the review reads the same game")
+	# The announcement: Null cannot have lasted ten tricks; nothing is lost.
+	entry_press(table, "EditAnnounce")
+	await entry_fits(table, "correct-announce")
+	entry_press(table, "Game5")
+	assert(entry.view["announcement"]["game"] == "Null" and entry.view["blocked"] != null, str(entry.view))
+	assert(entry.view["log"].size() + int(entry.view["blocked"]["kept"]) == correct["log"].size())
+	await entry_fits(table, "blocked-announce")
+	entry_press(table, "Undo")
+	assert(entry.view["log"] == correct["log"])
+	# The discard, and Hand instead of the pickup: the discard is named.
+	entry_press(table, "EditDiscard")
+	await entry_fits(table, "correct-discard")
+	entry_press(table, "Cancel")
+	entry_press(table, "EditSkat")
+	entry_press(table, "Hand")
+	assert(entry.view["blocked"] != null and entry.view["blocked"]["action"].has("Discard"), str(entry.view))
+	assert(entry_text(table, "Message") == table.texts.tr_key("godot-entry-kept-superfluous", {"step": table.texts.tr_key("godot-entry-change-discard"), "count": int(entry.view["blocked"]["kept"])}), entry_text(table, "Message"))
+	await entry_fits(table, "blocked-discard")
+	entry_press(table, "RemoveKept")
+	assert(entry.view["hand_game"] == true, str(entry.view))
+	while entry.view["log"] != correct["log"]:
+		entry_press(table, "Undo")
+	# The bidding result: another value keeps the game.
+	entry_press(table, "EditBidding")
+	await entry_fits(table, "correct-bidding")
+	entry_press(table, "Bid20")
+	assert(entry.view["bid"] == 20 and entry.view["tricks"] == correct["tricks"], str(entry.view))
+	# A card of the own hand: chosen, then replaced.
+	entry_press(table, "Undo")
+	entry_press(table, "EditHand")
+	var own: int = correct["hand"][0]
+	entry_press(table, "Card%d" % own)
+	await entry_fits(table, "correct-hand")
+	var other: int = range(32).filter(func(card): return not card in correct["hand"])[0]
+	entry_press(table, "Card%d" % other)
+	assert(entry.editing.is_empty() or entry_text(table, "Message") != "")
+	if entry.editing.is_empty():
+		assert(other in entry.view["hand"] and not own in entry.view["hand"])
+		assert(entry.view["log"].size() + (0 if entry.view["blocked"] == null else int(entry.view["blocked"]["kept"])) == correct["log"].size())
+	table.queue_free()
+	await process_frame
+
+# The two defects of the #821 review.
+func entry_hand_flags_and_kontra(lang: String) -> void:
+	var table = await entry_table(lang)
+	var entry: Control = table.get_node("%Entry")
+	table.app.entry_discard()
+	entry._restart()
+	var deal := entry_deal()
+	for card in deal[0]:
+		entry_press(table, "Card%d" % card)
+	entry.find_child("Kontra", true, false).button_pressed = true
+	entry_press(table, "Declarer2")
+	entry_press(table, "Bid20")
+	entry_press(table, "Hand")
+	entry.find_child("Schneider", true, false).button_pressed = true
+	entry.find_child("Schwarz", true, false).button_pressed = true
+	entry_press(table, "Undo")
+	entry_press(table, "TakeSkat")
+	entry_press(table, "Game4")
+	assert(entry_text(table, "Message") != entry.table.texts.tr_key("error-invalid-announcement"))
+	assert(entry.view["phase"] == "Spiel" and entry.view["announcement"]["schwarz"] == false and entry.view["announcement"]["schneider"] == false, str(entry.view))
+	# By the result alone no defender may say Kontra: the screen says so.
+	assert(entry.view["kontra_needs_sequence"] and entry.find_child("Kontra", true, false) == null)
+	assert(entry_text(table, "Message") == table.texts.tr_key("godot-entry-kontra-sequence"), entry_text(table, "Message"))
+	await entry_fits(table, "kontra-hint")
+	entry_press(table, "EditBidding")
+	entry_press(table, "EnterSequence")
+	await entry_fits(table, "kept-bidding")
+	for press in ["Bid18", "Hold", "Pass", "Bid20", "Pass"]:
+		entry_press(table, press)
+	assert(entry.view["blocked"] == null and entry.view["phase"] == "Spiel", str(entry.view))
+	assert(entry.view["announcement"]["game"] == "Grand" and not entry.view["bid_result_only"])
+	await entry_fits(table, "kontra")
+	entry_press(table, "Kontra")
+	assert(entry.view["legal"].has("Re"), str(entry.view))
+	# Each call of a sequence can be chosen and said again.
+	entry_press(table, "EditBidding")
+	await entry_fits(table, "correct-sequence")
+	entry_press(table, "Call0")
+	assert(entry.editing["index"] == 0)
+	entry_press(table, "Cancel")
+	entry_press(table, "RemoveKontra")
+	assert(not entry.view["legal"].has("Re"))
+	table.queue_free()
+	await process_frame
 
 # The learner sits in Mittelhand (one click more than the default seat), wins
 # the bidding, picks up the Skat, discards and plays a Grand.

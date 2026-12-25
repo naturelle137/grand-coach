@@ -131,7 +131,7 @@ impl Plan {
     /// Everything that changes results; the number of deals does not.
     pub fn fingerprint(&self) -> String {
         let mut s = format!(
-            "ladder-run 2\nsuite={}\nrules=kontra_re\nchunk={}\n",
+            "ladder-run 3\nsuite={}\nrules=kontra_re\nchunk={}\n",
             self.suite, self.chunk
         );
         if self.first > 0 {
@@ -211,7 +211,7 @@ fn chunk_path(out: &Path, pair: &str, start: usize) -> PathBuf {
 }
 
 fn encode(pair: &str, start: usize, len: usize, records: &[DealRecord]) -> String {
-    let mut s = format!("ladder-chunk 3\t{pair}\t{start}\t{len}\n");
+    let mut s = format!("ladder-chunk 4\t{pair}\t{start}\t{len}\n");
     for r in records {
         match &r.outcome {
             None => {
@@ -235,7 +235,7 @@ fn encode(pair: &str, start: usize, len: usize, records: &[DealRecord]) -> Strin
 
 fn decode(text: &str, pair: &str, start: usize, len: usize) -> Option<Vec<DealRecord>> {
     let mut lines = text.lines();
-    if lines.next()? != format!("ladder-chunk 3\t{pair}\t{start}\t{len}") {
+    if lines.next()? != format!("ladder-chunk 4\t{pair}\t{start}\t{len}") {
         return None;
     }
     let mut out = Vec::new();
@@ -723,7 +723,7 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
             per(t.defender_points, t.defender_games),
         );
     }
-    md.push_str("\n## Contract mix and passes\n\nContract rates over declarer games; Schneider/Schwarz mean announced, not achieved; Hand and Ouvert overlap the contract bins; Überreizt = declarer games lost by overbidding. Pass rate over all Reizen actions.\n\n| Engine | Declarer games | Null | Grand | Suit | Hand | Ouvert | Schneider | Schwarz | Überreizt | Passes | Thrown in |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    md.push_str("\n## Contract mix and passes\n\nContract rates over declarer games; Schneider/Schwarz mean announced, not achieved; Hand and Ouvert overlap the contract bins; Überreizt = declarer games lost by overbidding. Pass rate over all Reizen actions.\n\n| Engine | Declarer games | Null | Null won | Grand | Suit | Hand | Ouvert | Schneider | Schwarz | Überreizt | Passes | Thrown in |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     let mut engine_json = Vec::new();
     for (e, t) in tallies
         .iter()
@@ -733,10 +733,11 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
         let suit: u32 = t.contracts[..4].iter().sum();
         let _ = writeln!(
             md,
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} ({}) | {} / {} |",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} ({}) | {} / {} |",
             plan.engines[e].name,
             t.declarer_games,
             pct(t.contracts[5], t.declarer_games),
+            pct(t.null_won, t.contracts[5]),
             pct(t.contracts[4], t.declarer_games),
             pct(suit, t.declarer_games),
             pct(t.hand, t.declarer_games),
@@ -808,7 +809,7 @@ pub fn report(plan: &Plan, out: &Path) -> (String, Value) {
         "missing_pairs": missing, "ranking": rank_json, "unranked": unranked,
         "pairs": pair_json, "engines": engine_json,
         "kontra_re": kontra_json, "timed_out_deals": timed_out_json,
-        "tally_field_order": "seat_games, points, declarer_games, declarer_won, declarer_points, defender_games, defender_won, defender_points, bids, holds, passes, contracts[kreuz,pik,herz,karo,grand,null], hand, schneider_announced, schwarz_announced, ouvert, kontra_said, kontra_faced, re_said, kontra_declarer_won, kontra_declarer_swing, overbid",
+        "tally_field_order": "seat_games, points, declarer_games, declarer_won, declarer_points, defender_games, defender_won, defender_points, bids, holds, passes, contracts[kreuz,pik,herz,karo,grand,null], hand, schneider_announced, schwarz_announced, ouvert, kontra_said, kontra_faced, re_said, kontra_declarer_won, kontra_declarer_swing, overbid, null_won",
     });
     (md, json)
 }

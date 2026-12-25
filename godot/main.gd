@@ -4900,7 +4900,7 @@ func _fact_line(view: Dictionary, fact: Dictionary) -> String:
 	match kind:
 		"Void":
 			return texts.tr_key("coach-fact-void", {"player": _coach_seat_player(view, data["seat"]),
-				"class": _class_name(data["follow"])})
+				"class": _class_name(data["follow"]), "follow": "trumpf" if data["follow"] is String else "suit"})
 		"TrumpsOut":
 			return texts.tr_key("coach-fact-trumps-out", {"count": int(data["count"])})
 		"AugenWon":
