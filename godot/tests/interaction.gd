@@ -4666,13 +4666,13 @@ func coach_text_flow(lang: String) -> void:
 	assert(links.get_child(0).text == t.tr_key("coach-post-game-link", {"rank": 1, "trick": 1}))
 	var bid_context := {"tricks": [], "action": "Hold", "bid": 18, "hand_game": false}
 	var discard_context := {"tricks": [], "action": {"Discard": 3}, "bid": 18, "hand_game": false}
-	var facts := {"jacks": 1, "aces": 0, "suit": "Herz", "length": 3}
-	var bid_item := {"actions": 2, "context": bid_context, "alternative": "Pass", "facts": facts, "cost": 20.0}
+	var bid_facts := {"jacks": 1, "aces": 0, "suit": "Herz", "length": 3}
+	var bid_item := {"actions": 2, "context": bid_context, "alternative": "Pass", "facts": bid_facts, "cost": 20.0}
 	var discard_item := {"actions": 4, "context": discard_context, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 15.0}
 	view["coach"]["post_game"] = {"items": [bid_item, discard_item], "analysed": 8, "clear": 2}
 	table._show_coach_text(view)
 	card_text = table.get_node("%CoachNote").text
-	assert(card_text.contains(table._hand_reason(facts)) and card_text.contains(t.tr_key("button-pass")))
+	assert(card_text.contains(table._hand_reason(bid_facts)) and card_text.contains(t.tr_key("button-pass")))
 	assert(card_text.contains(t.tr_key("coach-discard-points", {"points": 14})))
 	assert(links.get_child(0).text == t.tr_key("coach-post-game-bid-link", {"rank": 1}))
 	assert(links.get_child(1).text == t.tr_key("coach-post-game-discard-link", {"rank": 2}))
