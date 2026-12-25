@@ -1,6 +1,6 @@
 [
 {"theme":"CountPoints","deal":12,"step":30,"weaker":9,"better":7,"close":[15],"reason":{"CountPoints":{"target":61,"needed":7}}},
-{"theme":"CountPoints","deal":46,"step":28,"weaker":0,"better":3,"close":[11,14],"reason":{"CountPoints":{"target":61,"needed":11}}},
+{"theme":"CountPoints","deal":46,"step":28,"weaker":0,"better":3,"close":[14],"reason":{"CountPoints":{"target":61,"needed":11}}},
 {"theme":"CountPoints","deal":46,"step":31,"weaker":0,"better":3,"close":[14],"reason":{"CountPoints":{"target":61,"needed":1}}},
 {"theme":"CountPoints","deal":47,"step":27,"weaker":5,"better":3,"close":[19],"reason":{"CountPoints":{"target":61,"needed":7}}},
 {"theme":"CountPoints","deal":50,"step":27,"weaker":24,"better":31,"close":[],"reason":{"CountPoints":{"target":61,"needed":6}}},
