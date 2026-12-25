@@ -171,19 +171,36 @@ trick-winner = { $player } takes the trick ({ $augen } card points)
 
 ## Results
 
-result-title = Result
-result-won = { $player } wins { $game }.
-result-lost = { $player } loses { $game }.
-result-augen = Declarer's card points: { $augen }
+result-won = { $who ->
+        [you] You win
+       *[other] { $player } wins
+    }
+result-lost = { $who ->
+        [you] You lose
+       *[other] { $player } loses
+    }
+result-game = Game: { $game }
+result-augen = Augen { $declarer } : { $defenders } (declarer : defenders)
 result-tricks = Declarer's tricks: { $count }
-result-spitzen-mit = With { $count }
-result-spitzen-ohne = Without { $count }
-result-schneider = Schneider
-result-schwarz = Schwarz
-result-value = Game value: { $value }
-result-ueberreizt = Overbid: bid { $bid }, scored as { $value }
-result-score = Score: { $score }
-result-points = { $player }: { $points } points (Seeger-Fabian)
+result-spitzen-mit = with { $count }
+result-spitzen-ohne = without { $count }
+result-level-spiel = game
+result-level-hand = Hand
+result-level-schneider = Schneider
+result-level-schneider-angesagt = announced
+result-level-schwarz = Schwarz
+result-level-schwarz-angesagt = announced
+result-level-ouvert = Ouvert
+result-calculation = { $steps }, × { $base } = { $value }
+result-null-value = Fixed game value: { $value }
+result-ueberreizt = Overbid: bid { $bid }, game worth only { $counted }. Scored as { $value }.
+result-kontra = Kontra: the points count double.
+result-re = Kontra and Re: the points count four times.
+result-score = Written down: { $score }
+result-score-counted = Written down: { $score } ({ $formula })
+result-score-lost = Written down: { $score } (a loss counts double: { $formula })
+result-points = Seeger-Fabian: { $points }
+result-eingepasst-title = Passed in
 result-eingepasst = Everybody passed – the deal is thrown in.
 
 ## Score sheet and series

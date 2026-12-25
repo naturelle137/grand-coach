@@ -744,6 +744,10 @@
       "dealer": 2,
       "declarer": 0,
       "declarer_cards": null,
+      "end_skat": [
+        30,
+        29
+      ],
       "game_number": 1,
       "hand": [
         4,
@@ -811,7 +815,10 @@
       ],
       "practice": false,
       "result": {
+        "calculation": null,
         "declarer": 0,
+        "defender_augen": 99,
+        "kontra_factor": 1,
         "points": [
           -120,
           40,
@@ -1656,6 +1663,10 @@
       "dealer": 2,
       "declarer": 0,
       "declarer_cards": null,
+      "end_skat": [
+        31,
+        30
+      ],
       "game_number": 1,
       "hand": [
         7,
@@ -1726,7 +1737,10 @@
       ],
       "practice": false,
       "result": {
+        "calculation": null,
         "declarer": 0,
+        "defender_augen": 105,
+        "kontra_factor": 1,
         "points": [
           -96,
           40,
@@ -2565,6 +2579,10 @@
       "dealer": 2,
       "declarer": 0,
       "declarer_cards": null,
+      "end_skat": [
+        31,
+        30
+      ],
       "game_number": 1,
       "hand": [
         7,
@@ -2632,7 +2650,10 @@
       ],
       "practice": false,
       "result": {
+        "calculation": null,
         "declarer": 0,
+        "defender_augen": 95,
+        "kontra_factor": 1,
         "points": [
           -120,
           40,
@@ -3477,6 +3498,10 @@
       "dealer": 2,
       "declarer": 0,
       "declarer_cards": null,
+      "end_skat": [
+        31,
+        30
+      ],
       "game_number": 1,
       "hand": [
         7,
@@ -3547,7 +3572,10 @@
       ],
       "practice": false,
       "result": {
+        "calculation": null,
         "declarer": 0,
+        "defender_augen": 105,
+        "kontra_factor": 1,
         "points": [
           -96,
           40,

@@ -30,6 +30,8 @@ pub use card::{Card, CardSet, CardSetIter, InvalidCardIndex, Rank, Suit};
 pub use deal::{Deal, DealError};
 pub use game::{Action, CompletedTrick, Event, Game, Phase, RuleConfig, RuleError, Trick};
 pub use rules::{Announcement, Contract, Follow, GameType, legal_cards, trick_winner};
-pub use scoring::{GameOutcome, GameResult, KontraLevel, Spitzen, settle, spitzen};
+pub use scoring::{
+    GameOutcome, GameResult, KontraLevel, Spitzen, ValueCalculation, ValueLevel, settle, spitzen,
+};
 pub use seat::Seat;
 pub use view::{OmniscientView, PlayerView};
