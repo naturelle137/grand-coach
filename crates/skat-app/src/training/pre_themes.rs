@@ -32,7 +32,7 @@ use skat_core::{
     Action, Card, CardSet, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Seat, Suit,
 };
 
-use super::{MistakeAction, MistakeEntry};
+use super::{MistakeAction, MistakeEntry, TableRow};
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 
 /// Positions of one drill.
@@ -786,6 +786,47 @@ fn moments_of(
     found
 }
 
+impl TableRow for PreEntry {
+    fn place(&self) -> (&'static str, u64, u16) {
+        (self.theme.id(), self.deal, self.step)
+    }
+
+    fn same_kind(&self, other: &Self) -> bool {
+        // A bid limit above 60 stays one, so high limits remain asked.
+        let high = |e: &PreEntry| matches!(e.better, PreAnswer::Limit(l) if l > 60);
+        self.theme == other.theme
+            && answer_class(self) == answer_class(other)
+            && high(self) == high(other)
+    }
+
+    fn is_rare(&self) -> bool {
+        false
+    }
+
+    fn rederived(&self) -> Option<Self> {
+        // The same walk as `scan_pre_deal`, analysing only this row's step.
+        let mut game = Game::new(self.deal, rules(self.theme));
+        let mut seen_reizen = HashSet::new();
+        for _ in 0..self.step {
+            let view = game.view(game.current_seat()?);
+            if view.phase == Phase::Reizen && view.declarer.is_none() {
+                seen_reizen.insert(view.seat);
+            }
+            game.apply(step_action(&view, self.kontra_said)?).ok()?;
+        }
+        let view = game.view(game.current_seat()?);
+        let moment = moments_of(&view, self.deal, &[self.theme], &mut seen_reizen)
+            .into_iter()
+            .next()?;
+        (!self.kontra_said || view.declarer == Some(view.seat))
+            .then(|| PreEntry::of(moment, self.deal, self.step, self.kontra_said))
+    }
+
+    fn scan(&self, deal: u64) -> Vec<Self> {
+        scan_pre_deal(deal, &[self.theme])
+    }
+}
+
 /// The shipped table of generated positions.
 pub fn pre_theme_table() -> &'static [PreEntry] {
     static TABLE: std::sync::OnceLock<Vec<PreEntry>> = std::sync::OnceLock::new();
@@ -1218,13 +1259,4 @@ pub struct PreRecent {
     /// The same answers, latest first: `true` where the answer equalled the
     /// coach's.
     pub latest_first: Vec<bool>,
-}
-
-/// Re-derives a table entry with the shared analysis (tests).
-pub fn rederive(entry: &PreEntry) -> Option<PreMoment> {
-    let view = entry.view()?;
-    let mut seen = HashSet::new();
-    moments_of(&view, entry.deal, &[entry.theme], &mut seen)
-        .into_iter()
-        .find(|m| m.theme == entry.theme)
 }

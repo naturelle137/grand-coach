@@ -32,7 +32,7 @@
 {"theme":"DrawTrumpf","deal":10026,"step":21,"weaker":29,"better":20,"close":[28],"reason":"DrawTrump"},
 {"theme":"DrawTrumpf","deal":10026,"step":24,"weaker":27,"better":28,"close":[],"reason":"DrawTrump"},
 {"theme":"DrawTrumpf","deal":10032,"step":18,"weaker":5,"better":20,"close":[27,28],"reason":"DrawTrump"},
-{"theme":"DrawTrumpf","deal":10032,"step":18,"weaker":5,"better":20,"close":[27,28],"reason":"DrawTrump"},
+{"theme":"DrawTrumpf","deal":1020125,"step":16,"weaker":16,"better":20,"close":[28,13,23],"reason":"DrawTrump"},
 {"theme":"DrawTrumpf","deal":10045,"step":18,"weaker":14,"better":3,"close":[7,9,13],"reason":"SaveTrump"},
 {"theme":"DrawTrumpf","deal":10047,"step":24,"weaker":3,"better":14,"close":[],"reason":"DrawTrump"},
 {"theme":"GuardTen","deal":300050,"step":24,"weaker":15,"better":30,"close":[],"reason":{"GuardTen":{"ten":27}}},

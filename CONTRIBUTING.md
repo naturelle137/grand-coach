@@ -18,10 +18,12 @@ Skat terms stay German; see the [glossary](docs/glossary.md).
 
 ## Development setup
 
-Install Rust stable (minimum 1.95) via [rustup](https://rustup.rs), including
-the `rustfmt` and `clippy` components, and a native linker.
+Install Rust via [rustup](https://rustup.rs) and a native linker. rustup takes
+the version pinned in `rust-toolchain.toml`, with `rustfmt` and `clippy`
+([Rust version](docs/testing.md#rust-version); the minimum supported is 1.95).
 Alternatively, in a Fedora Distrobox, install the distribution packages
-(verified on Fedora 44 with Rust 1.99.1). The second line adds the
+(verified on Fedora 44 with Rust 1.99.1). `scripts/check.sh` requires exactly the
+pinned version. The second line adds the
 libraries the game window needs at runtime (EGL/OpenGL and Wayland):
 
 ```sh
