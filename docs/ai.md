@@ -62,8 +62,12 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   5.0 %, Hand 14.7 %; Easy: Null 9.2 %, Hand 16.8 %, Überreizt 0.6 %.
 - **Level order** (same run, points per seat-game [95 %]): Strong − Medium
   +5.45 [+0.92, +9.98], Medium − Easy +13.35 [+7.94, +18.76].
-- **Strength** of Strong against `strong-points` and `strong-rules` (1,200
-  paired deals per baseline, `--first 10000`) is not measured yet (#804).
+- **Strength** (ladder, 1,200 paired deals per baseline, `--first 10000`,
+  points per seat-game [95 %], before #809): Strong − `strong-points` +0.51
+  [−1.16, +2.19], Strong − `strong-rules` +2.10 [+0.41, +3.80]. #804 asks for
+  a lower bound of at least −1: **not met** against `strong-points`. Strong in
+  this run (6,968 declarer games): Null 9.6 %, Hand 15.2 %, Überreizt 0.0 %.
+  [Report](pr-artifacts/804-bidding/strength-report.md).
 - **Latency** (`latency` example, 12 positions per kind, release, 20 cores
   under load 15–34; median/p90/max): Reizen Easy 0.65/1.49/2.03 s, Medium
   0.79/1.92/2.49 s, Strong 1.56/2.90/3.25 s; Strong's Hand or pickup
