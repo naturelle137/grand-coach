@@ -3908,6 +3908,42 @@ func hand_value_flow(lang: String) -> void:
 # The Drücken question (#677): its own entry beside the Drücken dialogue, two
 # marked cards and a game, the two-part answer and the history line; nothing is
 # discarded.
+# The longest discard advice (#828): a trump in the Skat with its proof and
+# fact, and three choices as good. Every line stays reachable by paging.
+func check_longest_discard_advice(table: Node, suggestion: Dictionary, lang: String) -> void:
+	var best := suggestion.duplicate(true)
+	best["reasons"] = [{"ClearlyBetter": {"card": 30}}, {"SecuredPoints": {"points": 22}}]
+	var other := suggestion.duplicate(true)
+	var lines: Array[String] = table._discard_advice_lines({"best": best, "equal": [other, other, other]})
+	assert(lines.size() == 6, str(lines))
+	assert(lines[1] == table.texts.tr_key("coach-discard-precious", {"card": table._card(30)}))
+	assert(lines[3].contains(table._mask_cards(int(other["cards"]))))
+	table.set_process(false)
+	var label: Label = table.get_node("%CoachAdvice")
+	table._set_advice_text(label, table.get_node("%CoachAdvicePages"), "\n".join(lines))
+	for entry_size in [[960, 640, 1.0], [1280, 820, 1.5]]:
+		root.size = Vector2i(entry_size[0], entry_size[1])
+		root.content_scale_factor = entry_size[2]
+		for i in 4:
+			await process_frame
+		await check_advice_pages(table, label, table.get_node("%CoachAdvicePages"), "longest discard %s %s" % [lang, entry_size])
+		if OS.has_environment("GODOT_DISCARD_SCREENSHOTS"):
+			for page in 3:
+				for i in 4:
+					await process_frame
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("longest-%s-%d-page%d.png" % [lang, entry_size[0], page + 1]))
+				var next: Button = table.get_node("%CoachAdvicePages").get_node("Next")
+				if next.disabled:
+					break
+				next.pressed.emit()
+			var previous: Button = table.get_node("%CoachAdvicePages").get_node("Previous")
+			while not previous.disabled:
+				previous.pressed.emit()
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	table.set_process(true)
+
 func live_discard_flow(lang: String) -> void:
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://interaction-live-discard.cfg"
@@ -3971,6 +4007,7 @@ func live_discard_flow(lang: String) -> void:
 	if OS.has_environment("GODOT_DISCARD_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("discard-" + lang + ".png")) == OK)
+	await check_longest_discard_advice(table, suggestion, lang)
 	var start: Button = entry.get_node("Discard")
 	assert(entry.visible and start.visible and not entry.get_node("Guided").visible and not entry.get_node("HandValue").visible, str([entry.visible, start.visible, entry.get_node("Guided").visible, entry.get_node("HandValue").visible]))
 	assert(start.text == texts.tr_key("godot-live-discard-start"))
