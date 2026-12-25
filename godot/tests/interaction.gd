@@ -5050,7 +5050,8 @@ func play_series(lang: String) -> void:
 		assert(table.get_node("%Trick").visible == (str(view["phase"]) == "Spiel"))
 		assert(hand_nodes.size() == view["hand"].size())
 		var last = view["last_trick"]["cards"].map(func(p): return p["card"]) if view["last_trick"] != null else []
-		check_faces(table, table.get_node("%HandArea/OwnSkat"), view["own_skat"] if view["own_skat"] is Array else [])
+		# After the game the discard lies in the result card only (#813).
+		check_faces(table, table.get_node("%HandArea/OwnSkat"), view["own_skat"] if view["own_skat"] is Array and view["end_skat"] == null else [])
 		saw_last_trick = saw_last_trick or not last.is_empty()
 		saw_own_skat_faces = saw_own_skat_faces or view["own_skat"] is Array
 		for node in hand_nodes + trick_nodes:
@@ -5102,7 +5103,7 @@ func play_series(lang: String) -> void:
 			announce(table, view, announces)
 			saw_announce = true
 			continue
-		if view["own_skat"] is Array:
+		if view["own_skat"] is Array and view["end_skat"] == null:
 			saw_skat = true
 			assert(table.get_node("%HandArea/OwnSkat").get_child_count() == 2)
 		if view["series_finished"]:
