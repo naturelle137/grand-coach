@@ -6,7 +6,7 @@ extends Container
 # the felt; the own hand lies on the felt along the lower edge, with the own
 # name plate beneath it. After the game the result lies in the middle instead
 # of Skat and trick. Children (by node name): Felt, Cast, SeatRows, Skat,
-# Trick, Result, HandArea. Cast pairs and seat rows are laid out from here, so the
+# Trick, Result, HandArea, Piles. Cast pairs and seat rows are laid out from here, so the
 # nodes the logic fills keep their places in the tree.
 const GAP := 8.0
 const MIN_SEAT := 96.0
@@ -80,12 +80,26 @@ func _plan_result(inner_w: float, plan: Dictionary, room: float) -> Dictionary:
 	var below: bool = not beside and plan["band"] + GAP + height <= room
 	return {"size": Vector2(width, height), "beside": beside, "below": below}
 
+func _piles() -> Array:
+	return $Piles.get_children() if $Piles.visible else []
+
+func _pile_height() -> float:
+	var height := 0.0
+	for pile in _piles():
+		height = maxf(height, pile.custom_minimum_size.y)
+	return height
+
 func _get_minimum_size() -> Vector2:
 	var inner_w := maxf(size.x - 2.0 * inset, 1.0)
 	var plan := _plan(inner_w)
 	var trick: Vector2 = _min_of($Trick)
 	var skat: Vector2 = _min_of($Skat)
+	# Beside the trick the piles need either room below the plates or, where the
+	# plates are tall, above the trick: whichever makes the lower table.
+	var pile_h := _pile_height()
 	var middle := maxf(plan["band"], trick.y)
+	if pile_h > 0.0:
+		middle = minf(maxf(plan["band"] + GAP + pile_h, trick.y), maxf(plan["band"], trick.y + GAP + pile_h))
 	if not plan["beside"]:
 		middle = plan["band"] + GAP + (skat.y + GAP if skat.y > 0.0 else 0.0) + trick.y
 	var hand: float = _min_of($HandArea).y
@@ -106,6 +120,10 @@ func _sort() -> void:
 	var seat_w: float = plan["seat_w"]
 	var pairs := _cast_pairs()
 	var rows := _seat_rows()
+	# A plate grows once its text has wrapped; the piles lie below it.
+	for row in rows:
+		if not row.minimum_size_changed.is_connected(queue_sort):
+			row.minimum_size_changed.connect(queue_sort, CONNECT_DEFERRED)
 	# Own name plate on the bottom edge, the hand above it.
 	var plate_h := _own_plate_height(area.size.x)
 	if not rows.is_empty():
@@ -164,14 +182,21 @@ func _sort() -> void:
 	var top := area.position.y
 	var bottom := hand_top - GAP
 	var cx := area.position.x + area.size.x / 2.0
+	var pile_h := _pile_height()
+	var crowded: bool = pile_h > 0.0 and plan["beside"] and top + float(plan["band"]) + GAP + pile_h > bottom + 0.5
 	var room := true
 	if plan["beside"]:
 		var column := trick_size.y + (skat_size.y + GAP if skat.visible else 0.0)
 		room = column <= bottom - top + 0.5
-		var y := top + maxf((bottom - top - column) / 2.0, 0.0)
+		# The Skat lies at the top, the trick in the middle of the felt, as far
+		# as the hand below leaves room.
+		var above := top
 		if skat.visible and room:
-			skat.position = Vector2(cx - skat_size.x / 2.0, y)
-			y += skat_size.y + GAP
+			skat.position = Vector2(cx - skat_size.x / 2.0, top)
+			above += skat_size.y + GAP
+		if crowded:
+			above += pile_h + GAP
+		var y := clampf((size.y - trick_size.y) / 2.0, above, maxf(bottom - trick_size.y, above))
 		trick.position = Vector2(cx - trick_size.x / 2.0, y)
 	else:
 		var y := top + band + GAP
@@ -183,6 +208,28 @@ func _sort() -> void:
 	skat.size = skat_size
 	skat.modulate.a = 1.0 if room else 0.0
 	trick.size = trick_size
+	# Each pile lies before its player: the opponents' below their plates, the
+	# own one beside the trick above the hand.
+	$Piles.position = Vector2.ZERO
+	$Piles.size = size
+	for player in range($Piles.get_child_count()):
+		var pile: Control = $Piles.get_child(player)
+		var pile_size := pile.custom_minimum_size
+		var x: float = [minf(trick.position.x + trick_size.x + GAP, area.end.x - pile_size.x), area.position.x, area.end.x - pile_size.x][player]
+		var y: float = bottom - pile_size.y if player == 0 else minf(top + band + GAP, bottom - pile_size.y)
+		if not plan["beside"]:
+			# Below the plates: the opponents' piles level with the top of the
+			# trick, the own one level with its foot.
+			x = [area.end.x - pile_size.x, area.position.x, area.end.x - pile_size.x][player]
+			y = trick.position.y + (trick_size.y - pile_size.y if player == 0 else 0.0)
+		elif crowded:
+			# The opponents' piles above the trick, the own one in the free lower
+			# right corner of the trick's triangle.
+			var card := trick_size.x / 2.5
+			x = [trick.position.x + 1.75 * card + 1.0, trick.position.x, trick.position.x + trick_size.x - pile_size.x][player]
+			y = trick.position.y + trick_size.y - pile_size.y if player == 0 else top
+		pile.position = Vector2(x, y)
+		pile.size = pile_size
 	# Seat heights may change once their width is known; settle next frame.
 	if absf(band - float(get_meta("band", 0.0))) > 0.5:
 		set_meta("band", band)
