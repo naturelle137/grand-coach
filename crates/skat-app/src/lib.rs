@@ -103,7 +103,9 @@ pub use coach::{
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};
-pub use entry::{EntryAction, EntryArg, EntryDerived, EntryError, EntryGame, EntryStep, EntryView};
+pub use entry::{
+    EntryAction, EntryArg, EntryBlock, EntryDerived, EntryError, EntryGame, EntryStep, EntryView,
+};
 pub use figures::{
     FAMILIAR_WEIGHT, FIGURES, Figure, FigureId, FigurePool, Gender, RARE_WEIGHT, SeriesCast,
 };

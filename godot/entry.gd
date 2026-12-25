@@ -23,6 +23,10 @@ var history: Array[int] = []  # entry calls per click, so one undo takes one cli
 var bid_values: Array = []
 var toggles := {"schneider": false, "schwarz": false, "ouvert": false}
 var error_text := ""
+var notice := ""  # said once after a correction
+# The correction under way (#829): {} none, {"index": i} a step of the log,
+# {"hand": card or -1} a card of the own hand, {"bidding": true}.
+var editing := {}
 
 var summary := Label.new()
 var prompt := Label.new()
@@ -75,6 +79,7 @@ func open() -> void:
 	if view.is_empty() and chosen.is_empty():
 		kontra_re = table.kontra_re
 	error_text = ""
+	_cancel_edit()
 	table.get_node("Layout").hide()
 	show()
 	refresh()
@@ -102,7 +107,13 @@ func _restart() -> void:
 	kontra_re = table.kontra_re
 	toggles = {"schneider": false, "schwarz": false, "ouvert": false}
 	error_text = ""
+	_cancel_edit()
 	refresh()
+
+func _cancel_edit() -> void:
+	editing = {}
+	picks = []
+	notice = ""
 
 # Parses an adapter answer; a refusal becomes the shown message.
 func _answer(result: String) -> bool:
@@ -121,14 +132,27 @@ func _answer(result: String) -> bool:
 	return true
 
 func _start() -> void:
-	if _answer(table.app.entry_start(JSON.stringify(seat), JSON.stringify(chosen), kontra_re)):
+	var hand: Array = chosen if view.is_empty() else view["hand"]
+	if _answer(table.app.entry_start(JSON.stringify(seat), JSON.stringify(hand), kontra_re)):
 		history = []
 		picks = []
 
-# One click: one step, followed by the steps that leave no choice.
+# The state the controls act on: before the corrected step, or the game's end.
+func _shown() -> Dictionary:
+	if not editing.has("index"):
+		return view
+	return table._integers(JSON.parse_string(table.app.entry_view_before(editing["index"])))
+
+# One click: one step or correction, followed by the steps that leave no choice.
 func _step(action: Variant) -> void:
-	if view.is_empty() or view["expected"] == null:
+	if view.is_empty():
 		return
+	if editing.has("index"):
+		_correct(table.app.entry_replace(editing["index"], JSON.stringify(action)))
+		return
+	if view["expected"] == null:
+		return
+	notice = ""
 	var step := {"seat": view["expected"], "action": action}
 	if _answer(table.app.entry_step(JSON.stringify(step))):
 		history.append(1)
@@ -136,7 +160,29 @@ func _step(action: Variant) -> void:
 		_forced_steps()
 	refresh()
 
-# Another player's discard carries no choice; neither does a single card left.
+# Takes over a changed entry; a refusal leaves the correction open.
+func _correct(result: String) -> void:
+	var before := _seats()
+	if _answer(result):
+		history.append(1)
+		_cancel_edit()
+		_forced_steps()
+		var after := _seats()
+		for card in after:
+			if before.has(card) and before[card] != after[card]:
+				notice = table.texts.tr_key("godot-entry-reseated")
+	refresh()
+
+# Who played which card.
+func _seats() -> Dictionary:
+	var seats := {}
+	for trick in view["tricks"]:
+		for play in trick:
+			seats[play[1]] = play[0]
+	return seats
+
+# Another player's discard carries no choice; neither does a single card left,
+# unless an entered card is still waiting for that place.
 func _forced_steps() -> void:
 	for _n in range(40):
 		if view["expected"] == null:
@@ -144,7 +190,7 @@ func _forced_steps() -> void:
 		var action: Variant = null
 		if view["phase"] == "Druecken" and view["expected"] != view["learner"]:
 			action = {"Discard": null}
-		elif view["phase"] == "Spiel" and view["legal"].is_empty() and view["playable"].size() == 1:
+		elif view["blocked"] == null and view["phase"] == "Spiel" and view["legal"].is_empty() and view["playable"].size() == 1:
 			action = {"Play": view["playable"][0]}
 		else:
 			return
@@ -153,16 +199,30 @@ func _forced_steps() -> void:
 		history[-1] += 1
 
 func _bid_result(value: int) -> void:
+	notice = ""
 	if result_declarer < 0:
 		error_text = table.texts.tr_key("godot-entry-pick-declarer")
-	elif _answer(table.app.entry_bid_result(JSON.stringify(_seat_of(result_declarer)), value)):
+		refresh()
+		return
+	var declarer := JSON.stringify(_seat_of(result_declarer))
+	if editing.has("bidding"):
+		_correct(table.app.entry_replace_bid_result(declarer, value))
+		return
+	# A bidding taken out keeps later steps; the result brings them back.
+	if view["blocked"] != null:
+		_correct(table.app.entry_replace_bid_result(declarer, value))
+		return
+	if _answer(table.app.entry_bid_result(declarer, value)):
 		history.append(1)
 	refresh()
 
 func _undo() -> void:
 	error_text = ""
+	notice = ""
 	if not picks.is_empty():
 		picks.pop_back()
+	elif not editing.is_empty():
+		_cancel_edit()
 	elif view.is_empty():
 		if not chosen.is_empty():
 			chosen.pop_back()
@@ -177,6 +237,7 @@ func _undo() -> void:
 	refresh()
 
 func _card_pressed(card: int) -> void:
+	notice = ""
 	if view.is_empty():
 		if card in chosen:
 			chosen.erase(card)
@@ -186,9 +247,19 @@ func _card_pressed(card: int) -> void:
 				_start()
 		refresh()
 		return
-	match str(view["phase"]):
+	if editing.has("hand"):
+		if card in view["hand"]:
+			editing["hand"] = card
+			error_text = ""
+		elif editing["hand"] >= 0:
+			_correct(table.app.entry_replace_hand(editing["hand"], card))
+			return
+		refresh()
+		return
+	var shown := _shown()
+	match str(shown["phase"]):
 		"SkatAufnahme", "Druecken":
-			if view["expected"] != view["learner"]:
+			if shown["expected"] != shown["learner"]:
 				return
 			if card in picks:
 				picks.erase(card)
@@ -198,15 +269,29 @@ func _card_pressed(card: int) -> void:
 			if picks.size() == 2:
 				var pair := picks.duplicate()
 				picks = []
-				_step({"TakeSkat": pair} if view["phase"] == "SkatAufnahme" else {"Discard": pair})
+				_step({"TakeSkat": pair} if shown["phase"] == "SkatAufnahme" else {"Discard": pair})
 			else:
 				refresh()
-		"Spiel", "Beendet":
-			if view["expected"] == null:
+		"Spiel", "Beendet", "Ansage", "Reizen", "Eingepasst":
+			if shown["expected"] == null:
 				error_text = table.app.entry_error_text(table.texts.language, table.deck == "german", JSON.stringify("GameOver"))
 				refresh()
 			else:
 				_step({"Play": card})
+
+# Opens the correction of one entered step, hand card or the bidding.
+func _edit(what: Dictionary) -> void:
+	_cancel_edit()
+	error_text = ""
+	editing = what
+	if what.has("bidding"):
+		sequence = not view["bid_result_only"]
+		result_declarer = -1 if view["declarer"] == null else _player_of(view["declarer"])
+	refresh()
+
+func _reopen_bidding() -> void:
+	sequence = true
+	_correct(table.app.entry_reopen_bidding())
 
 func _set_seat(value: String) -> void:
 	seat = value
@@ -221,12 +306,15 @@ func _set_kontra(on: bool) -> void:
 	refresh()
 
 func _announce(game: Variant) -> void:
-	var schwarz: bool = toggles["schwarz"]
+	# The Schneider and Schwarz boxes only exist in a Hand game.
+	var hand: bool = _shown()["hand_game"] == true
+	var schneider: bool = hand and toggles["schneider"]
+	var schwarz: bool = hand and toggles["schwarz"]
 	var ouvert: bool = toggles["ouvert"]
 	# Above Null, Ouvert announces Schwarz, and Schwarz announces Schneider.
 	if ouvert and not (game is String and game == "Null"):
 		schwarz = true
-	_step({"Announce": {"game": game, "schneider": toggles["schneider"] or schwarz, "schwarz": schwarz, "ouvert": ouvert}})
+	_step({"Announce": {"game": game, "schneider": schneider or schwarz, "schwarz": schwarz, "ouvert": ouvert}})
 
 func _save() -> void:
 	table.entry_save_dialog()
@@ -293,7 +381,7 @@ func refresh() -> void:
 	buttons["Review"].text = tr.call("godot-entry-review" if not view.is_empty() and view["phase"] == "Beendet" else "godot-entry-review-partial")
 	buttons["Close"].text = tr.call("godot-entry-close")
 	buttons["Undo"].disabled = view.is_empty() and chosen.is_empty()
-	var reviewable: bool = not view.is_empty() and view["steps"] > 0 and view["phase"] != "Eingepasst"
+	var reviewable: bool = not view.is_empty() and view["steps"] > 0 and view["phase"] != "Eingepasst" and view["blocked"] == null
 	buttons["Save"].disabled = not reviewable
 	buttons["Review"].disabled = not reviewable
 	table._clear(controls)
@@ -302,7 +390,8 @@ func refresh() -> void:
 	table._clear(bottom)
 	bids.visible = false
 	grid.visible = false
-	if view.is_empty() or view["steps"] == 0:
+	var shown := {} if view.is_empty() else _shown()
+	if view.is_empty() or (view["steps"] == 0 and view["blocked"] == null and editing.is_empty()):
 		_label(tr.call("godot-entry-seat"))
 		for value in SEATS:
 			_choice(table._seat_name(value), "Seat" + value, _set_seat.bind(value), seat == value)
@@ -312,15 +401,18 @@ func refresh() -> void:
 		kontra.button_pressed = kontra_re
 		kontra.toggled.connect(_set_kontra)
 		controls.add_child(kontra)
-	var phase := "" if view.is_empty() else str(view["phase"])
-	var expected: int = -1 if view.is_empty() or view["expected"] == null else _player_of(view["expected"])
+	var phase := "" if view.is_empty() else str(shown["phase"])
+	var expected: int = -1 if view.is_empty() or shown["expected"] == null else _player_of(shown["expected"])
 	var cards := true
+	# The hand and the bidding have their own correction controls.
+	if editing.has("hand") or editing.has("bidding"):
+		phase = "Fix"
 	match phase:
 		"":
 			prompt.text = tr.call("godot-entry-hand", {"count": chosen.size()})
 		"Reizen":
 			cards = false
-			prompt.text = _bidding(tr, expected)
+			prompt.text = _bidding(tr, shown, expected)
 		"SkatAufnahme":
 			cards = expected == 0
 			prompt.text = tr.call("godot-entry-skat-own" if expected == 0 else "godot-entry-skat-other", {"player": _name(expected)})
@@ -332,27 +424,40 @@ func refresh() -> void:
 		"Ansage":
 			cards = false
 			prompt.text = tr.call("godot-entry-announce", {"player": _name(expected)})
-			_announcements(tr)
+			_announcements(tr, shown)
 		"Spiel":
-			var tricks: Array = view["tricks"]
+			var tricks: Array = shown["tricks"]
 			var trick := tricks.size() if not tricks.is_empty() and tricks[-1].size() < 3 else tricks.size() + 1
 			var calls := {"Kontra": "button-kontra", "KeinKontra": "button-kein-kontra", "Re": "button-re", "KeinRe": "button-kein-re"}
-			for action in view["legal"]:
+			for action in shown["legal"]:
 				if action is String and calls.has(action):
 					_button(tr.call(calls[action]), action, _step.bind(action))
-			var only_call: bool = view["playable"].is_empty()
+			var only_call: bool = shown["playable"].is_empty()
 			cards = not only_call
-			prompt.text = tr.call("godot-entry-call" if only_call else "godot-entry-play", {"player": _name(expected), "trick": mini(trick, 10)})
+			var key := "godot-entry-call" if only_call else "godot-entry-play"
+			prompt.text = tr.call(key + ("-own" if expected == 0 else ""), {"player": _name(expected), "trick": mini(trick, 10)})
 		"Beendet":
 			cards = false
 			prompt.text = tr.call("godot-entry-complete")
 		"Eingepasst":
 			cards = false
 			prompt.text = tr.call("godot-entry-passed-in")
+		"Fix":
+			cards = editing.has("hand")
+			if cards:
+				prompt.text = tr.call("godot-entry-fix-hand") if editing["hand"] < 0 else tr.call("godot-entry-fix-hand-new", {"card": table._card(editing["hand"])})
+			else:
+				prompt.text = _bidding_fix(tr)
+	if editing.has("index"):
+		prompt.text = tr.call("godot-entry-fixing", {"prompt": prompt.text})
 	grid.visible = cards
 	if cards:
-		_card_grid()
-	message.text = error_text
+		_card_grid(shown)
+	_corrections(tr)
+	message.text = _message(tr)
+	# Red for what does not fit, plain for a hint.
+	var wrong: bool = error_text != "" or (not view.is_empty() and view["blocked"] != null and editing.is_empty() and not view["blocked"]["waiting"])
+	message.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45) if wrong else Color(1.0, 0.87, 0.55))
 	summary.text = _summary(tr)
 	_bottom(tr)
 	if focus_name != "":
@@ -360,34 +465,127 @@ func refresh() -> void:
 		if again is Control and again.is_visible_in_tree():
 			again.grab_focus()
 
-func _bidding(tr: Callable, expected: int) -> String:
-	if view["steps"] == 0:
+# The buttons that open a correction, and those for kept steps.
+func _corrections(tr: Callable) -> void:
+	if view.is_empty():
+		return
+	if not editing.is_empty():
+		_button(tr.call("godot-entry-cancel"), "Cancel", func():
+			_cancel_edit()
+			error_text = ""
+			refresh())
+		return
+	if view["blocked"] != null:
+		_button(tr.call("godot-entry-remove-step"), "RemoveKept", func(): _correct(table.app.entry_remove(int(view["log"].size()))))
+		_button(tr.call("godot-entry-drop-kept", {"count": int(view["blocked"]["kept"])}), "DropKept", func(): _correct(table.app.entry_drop_kept()))
+	_label(tr.call("godot-entry-change"))
+	_button(tr.call("godot-entry-change-hand"), "EditHand", _edit.bind({"hand": -1}))
+	var found := {}
+	var calls := []
+	for index in view["log"].size():
+		var action: Variant = view["log"][index]["action"]
+		if action is String:
+			if action == "Hand":
+				found["skat"] = index
+			elif action in ["Kontra", "Re"]:
+				calls.append([action, index])
+		elif action.has("TakeSkat"):
+			found["skat"] = index
+		elif action.has("Discard") and action["Discard"] != null:
+			found["discard"] = index
+		elif action.has("Announce"):
+			found["announce"] = index
+	if view["declarer"] != null or view["steps"] > 0:
+		_button(tr.call("godot-entry-change-bidding"), "EditBidding", _edit.bind({"bidding": true}))
+	for entry in [["skat", "EditSkat"], ["discard", "EditDiscard"], ["announce", "EditAnnounce"]]:
+		if found.has(entry[0]):
+			_button(tr.call("godot-entry-change-" + entry[0]), entry[1], _edit.bind({"index": found[entry[0]]}))
+	for call in calls:
+		var index: int = call[1]
+		_button(tr.call("godot-entry-remove-call", {"call": tr.call("button-" + str(call[0]).to_lower())}), "Remove" + str(call[0]),
+			func(): _correct(table.app.entry_remove(index)))
+
+func _message(tr: Callable) -> String:
+	if error_text != "" or view.is_empty():
+		return error_text
+	var block: Variant = view["blocked"]
+	if block != null and editing.is_empty():
+		if block["waiting"]:
+			return tr.call("godot-entry-kept-waiting", {"count": int(block["kept"])})
+		# A step the corrected game no longer has, such as a discard in Hand.
+		var error: Variant = block["error"]
+		if error is Dictionary and error.has("Rule") and error["Rule"] is Dictionary and error["Rule"].has("UnexpectedAction"):
+			return tr.call("godot-entry-kept-superfluous", {"step": _step_name(tr, block), "count": int(block["kept"])})
+		var reason: String = table.app.entry_error_text(table.texts.language, table.deck == "german", JSON.stringify(block["error"]))
+		return tr.call("godot-entry-kept-broken", {"step": _step_name(tr, block), "reason": reason, "count": int(block["kept"])})
+	if notice != "":
+		return notice
+	if view["kontra_needs_sequence"] and editing.is_empty():
+		return tr.call("godot-entry-kontra-sequence")
+	return ""
+
+func _step_name(tr: Callable, block: Dictionary) -> String:
+	var action: Variant = block["action"]
+	if action is Dictionary and action.has("Play"):
+		return tr.call("godot-entry-step-card", {"trick": int(block["trick"]), "card": table._card(action["Play"])})
+	var kind: String = action if action is String else str(action.keys()[0])
+	if kind in ["Kontra", "Re", "KeinKontra", "KeinRe"]:
+		return tr.call("button-" + {"Kontra": "kontra", "Re": "re", "KeinKontra": "kein-kontra", "KeinRe": "kein-re"}[kind])
+	var key: String = {"Discard": "discard", "Announce": "announce", "Hand": "skat", "TakeSkat": "skat"}.get(kind, "bidding")
+	return tr.call("godot-entry-change-" + key)
+
+# Result entries are replaced as a whole, sequences bid by bid.
+func _bidding_fix(tr: Callable) -> String:
+	bids.visible = true
+	if view["bid_result_only"]:
+		_result_choices(tr)
+		_button(tr.call("godot-entry-enter-sequence"), "EnterSequence", _reopen_bidding)
+		return tr.call("godot-entry-fix-result")
+	bids.visible = false
+	for index in view["log"].size():
+		var step: Dictionary = view["log"][index]
+		var action: Variant = step["action"]
+		var said := ""
+		if action is String and action in ["Hold", "Pass"]:
+			said = tr.call("godot-entry-held") if action == "Hold" else tr.call("button-pass")
+		elif action is Dictionary and action.has("Bid"):
+			said = str(int(action["Bid"]))
+		else:
+			continue
+		_button("%s: %s" % [_name(_player_of(step["seat"])), said], "Call%d" % index, _edit.bind({"index": index}))
+	return tr.call("godot-entry-fix-call")
+
+func _result_choices(tr: Callable) -> void:
+	_label(tr.call("godot-entry-declarer"))
+	for player in 3:
+		_choice(_name(player), "Declarer%d" % player, _set_declarer.bind(player), result_declarer == player)
+	for value in bid_values:
+		_bid_button(value, _bid_result.bind(value), true)
+
+func _bidding(tr: Callable, shown: Dictionary, expected: int) -> String:
+	if shown["steps"] == 0 and editing.is_empty():
 		_choice(tr.call("godot-entry-result"), "Result", _set_sequence.bind(false), not sequence)
 		_choice(tr.call("godot-entry-sequence"), "Sequence", _set_sequence.bind(true), sequence)
-		for action in view["legal"]:
+		for action in shown["legal"]:
 			if action is Dictionary and action.has("Bid") and not action["Bid"] in bid_values:
 				bid_values.append(action["Bid"])
 		bid_values.sort()
 	bids.visible = true
 	var legal := {}
-	for action in view["legal"]:
+	for action in shown["legal"]:
 		if action is Dictionary and action.has("Bid"):
 			legal[action["Bid"]] = true
 	if not sequence:
-		_label(tr.call("godot-entry-declarer"))
-		for player in 3:
-			_choice(_name(player), "Declarer%d" % player, _set_declarer.bind(player), result_declarer == player)
-		for value in bid_values:
-			_bid_button(value, _bid_result.bind(value), true)
+		_result_choices(tr)
 		return tr.call("godot-entry-bid-result")
-	for action in view["legal"]:
+	for action in shown["legal"]:
 		if action is String and action == "Hold":
-			_button(tr.call("button-hold", {"value": int(view["bid"])}), "Hold", _step.bind("Hold"))
+			_button(tr.call("button-hold", {"value": int(shown["bid"])}), "Hold", _step.bind("Hold"))
 		elif action is String and action == "Pass":
 			_button(tr.call("button-pass"), "Pass", _step.bind("Pass"))
 	for value in bid_values:
 		_bid_button(value, _step.bind({"Bid": value}), legal.has(value))
-	return tr.call("godot-entry-bid-turn", {"player": _name(expected)})
+	return tr.call("godot-entry-bid-turn-own" if expected == 0 else "godot-entry-bid-turn", {"player": _name(expected)})
 
 # A value that is not legal now stays clickable: the API says why.
 func _bid_button(value: int, action: Callable, legal: bool) -> void:
@@ -410,8 +608,8 @@ func _set_declarer(player: int) -> void:
 	error_text = ""
 	refresh()
 
-func _announcements(tr: Callable) -> void:
-	var hand: bool = view["hand_game"] == true
+func _announcements(tr: Callable, shown: Dictionary) -> void:
+	var hand: bool = shown["hand_game"] == true
 	var games := [{"Farbe": "Kreuz"}, {"Farbe": "Pik"}, {"Farbe": "Herz"}, {"Farbe": "Karo"}, "Grand", "Null"]
 	for index in games.size():
 		var game: Variant = games[index]
@@ -428,7 +626,10 @@ func _announcements(tr: Callable) -> void:
 
 # Card height follows the window so that nothing needs scrolling.
 func _card_height() -> float:
-	return clampf(floorf(size.y * 0.11), 40.0, 108.0)
+	# A low window also has to hold the correction row and a two-line message.
+	# Measured on the table: this screen grows with content that does not fit.
+	var high := table.size.y
+	return clampf(floorf(minf(high * 0.11, (high - 330.0) / 4.0)), 40.0, 108.0)
 
 func _face_button(card: int, height: float) -> TextureButton:
 	var node: TextureButton = table._card_node(card, table._card(card))
@@ -437,32 +638,34 @@ func _face_button(card: int, height: float) -> TextureButton:
 	node.custom_minimum_size = Vector2(floorf(height * 2.0 / 3.0), height)
 	return node
 
-func _frame(node: Control) -> void:
+func _frame(node: Control, colour := Color(1.0, 0.85, 0.2)) -> void:
 	var frame := ReferenceRect.new()
 	frame.name = "Frame"
 	frame.editor_only = false
-	frame.border_color = Color(1.0, 0.85, 0.2)
+	frame.border_color = colour
 	frame.border_width = 3.0
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
 	node.add_child(frame)
 
 # Every card stays clickable; the dimmed ones let the API say why not.
-func _card_grid() -> void:
+func _card_grid(shown: Dictionary) -> void:
 	var played := {}
 	var playable := {}
 	var own := {}
 	var discardable := {}
-	var phase := "" if view.is_empty() else str(view["phase"])
+	var phase := "" if view.is_empty() else str(shown["phase"])
+	if editing.has("hand"):
+		phase = "Fix"
 	if not view.is_empty():
-		for trick in view["tricks"]:
+		for trick in shown["tricks"]:
 			for play in trick:
 				played[play[1]] = true
-		for card in view["playable"]:
+		for card in shown["playable"]:
 			playable[card] = true
-		for card in view["hand"]:
+		for card in shown["hand"]:
 			own[card] = true
-		for card in view["discard_from"]:
+		for card in shown["discard_from"]:
 			discardable[card] = true
 	var height := _card_height()
 	for suit in 4:
@@ -476,6 +679,9 @@ func _card_grid() -> void:
 						_frame(node)
 					elif not chosen.is_empty():
 						node.modulate = Color(1, 1, 1, 0.75)
+				"Fix":
+					if own.has(card):
+						_frame(node, Color(0.4, 0.9, 1.0) if card == editing["hand"] else Color(1.0, 0.85, 0.2))
 				"SkatAufnahme":
 					if own.has(card):
 						node.modulate = DIM
@@ -504,6 +710,11 @@ func _summary(tr: Callable) -> String:
 		var a: Dictionary = view["announcement"]
 		var hand: bool = view["hand_game"] == true
 		parts.append(" · ".join(table._contract_parts(a["game"], hand, a)))
+	if view["derived"] != null:
+		var skat: Array[String] = []
+		for card in view["derived"]["skat"]:
+			skat.append(table._card(card))
+		parts.append(tr.call("godot-entry-skat", {"cards": ", ".join(skat)}))
 	return " · ".join(parts)
 
 # The tricks entered so far, one column per trick, one row per player; during
@@ -511,7 +722,8 @@ func _summary(tr: Callable) -> String:
 func _bottom(tr: Callable) -> void:
 	if view.is_empty():
 		return
-	var height := clampf(floorf(size.y * 0.06), 30.0, 60.0)
+	# Played cards open their correction, so they stay large enough to hit.
+	var height := clampf(floorf(table.size.y * 0.066), 36.0, 60.0)
 	if view["tricks"].is_empty() and view["phase"] != "Spiel":
 		if not grid.visible:
 			var row := HBoxContainer.new()
@@ -524,6 +736,11 @@ func _bottom(tr: Callable) -> void:
 	rows.name = "Tricks"
 	rows.columns = 11
 	bottom.add_child(rows)
+	var steps := {}  # card -> index in the log
+	for index in view["log"].size():
+		var action: Variant = view["log"][index]["action"]
+		if action is Dictionary and action.has("Play"):
+			steps[action["Play"]] = index
 	for player in 3:
 		var label := Label.new()
 		label.text = _name(player)
@@ -534,20 +751,17 @@ func _bottom(tr: Callable) -> void:
 				var plays: Array = view["tricks"][trick]
 				for index in plays.size():
 					if _player_of(plays[index][0]) == player:
-						cell = _face_picture(plays[index][1], height)
-						if index == 0:
+						var card: int = plays[index][1]
+						var button := _face_button(card, height)
+						button.pressed.connect(_edit.bind({"index": steps[card]}))
+						cell = button
+						if editing.get("index", -1) == steps[card]:
+							_frame(cell, Color(0.4, 0.9, 1.0))
+						elif index == 0:
 							_frame(cell)
 			cell.custom_minimum_size = Vector2(floorf(height * 2.0 / 3.0), height)
 			cell.name = "Trick%dPlayer%d" % [trick, player]
 			rows.add_child(cell)
-	if view["derived"] != null:
-		var skat: Array[String] = []
-		for card in view["derived"]["skat"]:
-			skat.append(table._card(card))
-		var label := Label.new()
-		label.name = "Skat"
-		label.text = tr.call("godot-entry-skat", {"cards": ", ".join(skat)})
-		bottom.add_child(label)
 
 func _face_picture(card: int, height: float) -> TextureRect:
 	var face := TextureRect.new()
