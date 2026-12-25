@@ -1973,6 +1973,21 @@ theme-schmieren = Schmieren
 theme-play-through = Durch den Alleinspieler spielen
 theme-guard-ten = Zehn blank / Stopper halten
 theme-count-points = Bis 61 und 90 zählen
+theme-null-play = Null spielen
+theme-null-stay-under = Bleib mit { $card } drunter: { $higher } liegt höher.
+theme-null-shed-high = Weg mit { $card }, behalte { $low }: Damit kommst du später drunter.
+theme-null-keep-guard = Behalte { $guard } als Deckung für { $high }.
+theme-null-throw-off = Du kannst nicht bedienen: Wirf { $card } ab, sonst bleibst du später damit hängen.
+theme-null-avoid = Spiel { $card }: So bleibst du auch in den späteren Stichen drunter.
+theme-null-leave-partner = Lass deinem Partner den Stich: So bringt ihr den Alleinspieler später noch zum Stich.
+theme-null-leave-declarer = Bleib mit { $card } drunter: Dann gehört der Stich ihm.
+theme-null-lead-short = Spiel { $card }: Von der Farbe kann er höchstens { $count ->
+    [one] eine Karte
+   *[other] { $count } Karten
+} haben, da kommt er schwer drunter.
+theme-null-same-suit = Spiel weiter { $suit }: Da muss er irgendwann drüber.
+theme-null-force = Spiel { $card }: So muss er am Ende selbst einen Stich nehmen.
+theme-open-hand = Offene Karten des Alleinspielers: { $cards }
 theme-banner = { $theme } – Stellung { $number } von { $count }
 theme-own = Diese Stellung stammt aus einer deiner Partien.
 theme-question = Welche Karte spielst du hier? Wähle eine der erlaubten Karten unten.

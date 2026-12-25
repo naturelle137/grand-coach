@@ -1959,6 +1959,21 @@ theme-schmieren = Schmieren
 theme-play-through = Lead through the declarer
 theme-guard-ten = Bare ten / hold the stopper
 theme-count-points = Counting to 61 and 90
+theme-null-play = Playing Null
+theme-null-stay-under = Stay under with { $card }: { $higher } is higher.
+theme-null-shed-high = Get rid of { $card } and keep { $low }: that lets you stay under later.
+theme-null-keep-guard = Keep { $guard } as cover for { $high }.
+theme-null-throw-off = You cannot follow suit: throw { $card } away, or it will catch you later.
+theme-null-avoid = Play { $card }: that way you stay under in the later tricks too.
+theme-null-leave-partner = Leave the trick to your partner: you can still make the declarer take one later.
+theme-null-leave-declarer = Stay under with { $card }: then the trick is the declarer's.
+theme-null-lead-short = Play { $card }: the declarer can hold at most { $count ->
+    [one] one card
+   *[other] { $count } cards
+} of that suit and will struggle to stay under.
+theme-null-same-suit = Keep playing { $suit }: the declarer has to go over at some point.
+theme-null-force = Play { $card }: that way the declarer ends up taking a trick.
+theme-open-hand = The declarer's open cards: { $cards }
 theme-banner = { $theme } – position { $number } of { $count }
 theme-own = This position comes from one of your games.
 theme-question = Which card do you play here? Choose one of the legal cards below.

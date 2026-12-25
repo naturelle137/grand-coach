@@ -115,12 +115,21 @@ pub fn replace_stale<R: TableRow>(rows: &[R], earlier: &[R], new_deals: u64) -> 
         .filter(|i| !stale.contains(i))
         .map(|i| rows[i].place())
         .collect();
-    let last = rows.iter().map(|r| r.place().1).max().unwrap_or(0);
+    // Per theme: a theme may have its own deal range (Null, #832).
+    let last_of = |theme: &str| {
+        rows.iter()
+            .map(R::place)
+            .filter(|p| p.0 == theme)
+            .map(|p| p.1)
+            .max()
+            .unwrap_or(0)
+    };
     let mut scans: HashMap<(&'static str, u64), Vec<R>> = HashMap::new();
     stale
         .into_iter()
         .map(|index| {
             let row = &rows[index];
+            let last = last_of(row.place().0);
             let replacement = replacement(row, earlier, last, new_deals, &taken, &mut scans);
             if let Some((new, _)) = &replacement {
                 taken.insert(new.place());
@@ -201,7 +210,9 @@ mod tests {
 
     impl TableRow for Fake {
         fn place(&self) -> (&'static str, u64, u16) {
-            ("fake", self.deal, self.step)
+            // Deals from 1000 on stand for a theme with its own range.
+            let theme = if self.deal < 1000 { "fake" } else { "far" };
+            (theme, self.deal, self.step)
         }
         fn same_kind(&self, other: &Self) -> bool {
             self.rare == other.rare
@@ -274,6 +285,16 @@ mod tests {
         );
         // The search is bounded.
         assert_eq!(replace_stale(&[row(10, 0, 1)], &[], 2)[0].replacement, None);
+    }
+
+    #[test]
+    fn a_theme_with_its_own_deal_range_does_not_move_the_others_there() {
+        let found = replace_stale(&[row(2, 0, 20), row(2000, 0, 1)], &[], 10);
+        assert_eq!(
+            found[0].replacement,
+            Some((row(3, 0, 30), RowSource::NewDeal))
+        );
+        assert_eq!(found[1].replacement, None);
     }
 
     #[test]

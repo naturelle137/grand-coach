@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Card-play theme drills (#776): five themes, 5-8 positions each, own
+//! Card-play theme drills (#776): six themes, 5-8 positions each, own
 //! moments first, generated positions from the shipped table, feedback with
 //! the better card, deciding cards and one reason, and the learning counts.
 
@@ -231,6 +231,106 @@ fn theme_answers_persist_and_reload() {
         .answered,
         1
     );
+}
+
+#[test]
+fn the_null_table_has_both_roles_ouvert_and_plain_and_clear_positions() {
+    let rows: Vec<_> = theme_table()
+        .iter()
+        .filter(|e| e.theme == CardTheme::NullPlay)
+        .map(|e| (e, e.open().unwrap().view))
+        .collect();
+    assert!(rows.len() >= 16, "{}", rows.len());
+    for declarer in [true, false] {
+        for ouvert in [true, false] {
+            let n = rows
+                .iter()
+                .filter(|(_, v)| {
+                    (v.declarer == Some(v.seat)) == declarer && v.contract.unwrap().ouvert == ouvert
+                })
+                .count();
+            assert!(n >= 3, "declarer {declarer} ouvert {ouvert}: {n}");
+        }
+    }
+    for (e, v) in &rows {
+        assert_eq!(v.contract.unwrap().game, GameType::Null);
+        assert!(e.close.len() <= 2, "a real answer: deal {}", e.deal);
+    }
+}
+
+#[test]
+fn a_null_drill_mixes_the_roles_and_ouvert_and_every_answer_has_its_sentence() {
+    for seed in 1..=10 {
+        let mut history = LearningHistory::new();
+        let mut session = ThemeSession::start(&mut history, CardTheme::NullPlay, seed).unwrap();
+        assert_eq!(session.view().count, DRILL_POSITIONS);
+        let mut kinds = std::collections::BTreeMap::new();
+        for _ in 0..DRILL_POSITIONS {
+            let view = session.view();
+            assert_eq!(view.feedback, None);
+            let pos = view.position;
+            assert!(view.legal.len() >= 2);
+            session.skip(&mut history).unwrap();
+            let f = session.view().feedback.unwrap();
+            let declarer = pos.declarer == Some(pos.seat);
+            *kinds
+                .entry((declarer, pos.contract.unwrap().ouvert))
+                .or_insert(0) += 1;
+            let line = f.null.expect("a Null sentence");
+            assert_eq!(
+                matches!(
+                    line,
+                    NullLine::StayUnder { .. }
+                        | NullLine::ShedHigh { .. }
+                        | NullLine::KeepGuard { .. }
+                        | NullLine::ThrowOff { .. }
+                        | NullLine::Avoid { .. }
+                ),
+                declarer,
+                "seed {seed}: {line:?}"
+            );
+            assert!(f.deciding.contains(&f.better));
+            session.next(&mut history).unwrap();
+        }
+        assert_eq!(kinds.len(), 4, "seed {seed}: {kinds:?}");
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|(k, _)| k.0)
+                .map(|(_, n)| n)
+                .sum::<i32>(),
+            3,
+            "seed {seed}: {kinds:?}"
+        );
+    }
+}
+
+#[test]
+fn own_null_mistakes_come_first_in_the_null_drill() {
+    let entry = theme_table()
+        .iter()
+        .find(|e| e.theme == CardTheme::NullPlay)
+        .unwrap();
+    let mine = entry.open().unwrap();
+    let mut history = LearningHistory::new();
+    history.record_mistake(&mine).unwrap();
+    assert_eq!(
+        ThemeSession::own_available(&history, CardTheme::NullPlay),
+        1
+    );
+    let mut session = ThemeSession::start(&mut history, CardTheme::NullPlay, 1).unwrap();
+    assert!(session.view().own);
+    assert_eq!(session.view().position, mine.view);
+    session.answer(&mut history, mine.chosen).unwrap();
+    let f = session.view().feedback.unwrap();
+    assert_eq!(f.played, Some(mine.chosen));
+    assert!(f.null.is_some() && !f.correct);
+    let recent = history.theme_recent();
+    let null = recent
+        .iter()
+        .find(|r| r.theme == CardTheme::NullPlay)
+        .unwrap();
+    assert_eq!((null.answered, null.matched), (1, 0));
 }
 
 /// The places of the stale rows, for a failure message.

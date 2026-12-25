@@ -23,9 +23,11 @@ use serde::{Deserialize, Serialize};
 use skat_ai::BaselineOpponent;
 use skat_analysis::Budget;
 use skat_analysis::debrief::{Reason, sampled_divergences};
+use skat_analysis::hand::null_risk_cards;
 use skat_analysis::play::{self, PlayPlan};
+use skat_analysis::policy;
 use skat_coach::{Explanation, Judgement, Status, Verdict, advise};
-use skat_core::{Action, Card, Game, Phase, PlayerView, Rank, RuleConfig};
+use skat_core::{Action, Card, CardSet, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Seat};
 
 use super::{MistakeAction, MistakeEntry, StoredMistake, TableRow};
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
@@ -57,16 +59,20 @@ pub enum CardTheme {
     GuardTen,
     /// "Bis 61 und 90 zählen" (count-points).
     CountPoints,
+    /// "Null spielen", as declarer and as defender (#832; the Null
+    /// detectors).
+    NullPlay,
 }
 
 impl CardTheme {
     /// All themes in catalogue order.
-    pub const ALL: [CardTheme; 5] = [
+    pub const ALL: [CardTheme; 6] = [
         CardTheme::DrawTrumpf,
         CardTheme::Schmieren,
         CardTheme::PlayThrough,
         CardTheme::GuardTen,
         CardTheme::CountPoints,
+        CardTheme::NullPlay,
     ];
 
     /// A cheap test before a decision is analysed: could the better card
@@ -95,6 +101,7 @@ impl CardTheme {
                     })
             }
             CardTheme::CountPoints => view.tricks.len() >= 4,
+            CardTheme::NullPlay => is_null(view),
         }
     }
 
@@ -106,6 +113,15 @@ impl CardTheme {
             CardTheme::PlayThrough => &["lead-through", "short-way"],
             CardTheme::GuardTen => &["guard-ten", "save-ace"],
             CardTheme::CountPoints => &["count-points"],
+            CardTheme::NullPlay => &[
+                "null-stay-under",
+                "null-keep-guard",
+                "null-shed-high",
+                "null-partner",
+                "null-lead-short",
+                "null-avoid-trick",
+                "null-force-trick",
+            ],
         }
     }
 
@@ -124,8 +140,37 @@ impl CardTheme {
             CardTheme::PlayThrough => "play-through",
             CardTheme::GuardTen => "guard-ten",
             CardTheme::CountPoints => "count-points",
+            CardTheme::NullPlay => "null-play",
         }
     }
+}
+
+fn is_null(view: &PlayerView) -> bool {
+    view.contract.is_some_and(|c| c.game == GameType::Null)
+}
+
+/// An own card decision a drill can ask: a Farbspiel or Grand
+/// ([`play::is_requestable`]) or a Null, each with at least two legal cards.
+fn requestable(view: &PlayerView) -> bool {
+    play::is_requestable(view)
+        || (is_null(view)
+            && view.phase == Phase::Spiel
+            && view.current_seat == Some(view.seat)
+            && view
+                .legal_actions
+                .iter()
+                .filter(|a| matches!(a, Action::Play(_)))
+                .count()
+                >= 2)
+}
+
+/// Declarer or defender, Null or Null Ouvert: the four kinds a Null drill
+/// mixes.
+fn null_class(view: &PlayerView) -> (bool, bool) {
+    (
+        view.declarer == Some(view.seat),
+        view.contract.is_some_and(|c| c.ouvert),
+    )
 }
 
 /// One position of a drill.
@@ -146,6 +191,149 @@ impl ThemePosition {
     }
 }
 
+/// What a Null position's answer says (#832): the reason of the debrief,
+/// made concrete with the cards on the table and in the played tricks of the
+/// permitted view. It claims nothing about hidden cards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum NullLine {
+    /// Declarer: the card stays under the card winning the trick.
+    StayUnder {
+        /// The card to play.
+        card: Card,
+        /// The card winning the trick so far.
+        higher: Card,
+    },
+    /// Declarer: a higher card goes, a lower one stays.
+    ShedHigh {
+        /// The card to play.
+        card: Card,
+        /// The lower card kept.
+        low: Card,
+    },
+    /// Declarer: a lower card stays as cover for a higher one.
+    KeepGuard {
+        /// The cover.
+        guard: Card,
+        /// The covered card.
+        high: Card,
+    },
+    /// Declarer: the card cannot follow suit and is thrown away.
+    ThrowOff {
+        /// The card to play.
+        card: Card,
+    },
+    /// Declarer, otherwise: the card avoids a later trick.
+    Avoid {
+        /// The card to play.
+        card: Card,
+    },
+    /// Defender: the partner keeps the trick.
+    LeaveToPartner {
+        /// The card to play.
+        card: Card,
+    },
+    /// Defender: the declarer is winning the trick, the card stays under.
+    LeaveToDeclarer {
+        /// The card to play.
+        card: Card,
+    },
+    /// Defender's lead: the declarer can hold few cards of the suit.
+    LeadShort {
+        /// The card to lead.
+        card: Card,
+        /// Most cards of the suit the declarer can hold.
+        count: u8,
+    },
+    /// Defender's lead of a suit that was led before and that the declarer
+    /// has not shown out of.
+    SameSuitAgain {
+        /// The card to lead.
+        card: Card,
+    },
+    /// Defender, otherwise: the card forces a later trick on the declarer.
+    Force {
+        /// The card to play.
+        card: Card,
+    },
+}
+
+/// The card winning the running trick, if one lies on the table, and whether
+/// the declarer played it.
+fn winning_card(view: &PlayerView) -> Option<(Card, bool)> {
+    let trick = &view.current_trick;
+    let led = trick.led()?;
+    let mut winner: Option<(Card, bool)> = None;
+    for (i, card) in trick.cards.iter().enumerate() {
+        let Some(card) = *card else { continue };
+        let beats = winner.is_none_or(|(w, _)| GameType::Null.beats(card, w, led));
+        if beats {
+            winner = Some((
+                card,
+                trick.leader.map(|l| Seat::from_index(l.index() + i)) == view.declarer,
+            ));
+        }
+    }
+    winner
+}
+
+/// The suit of `card` was led before and the declarer has not shown out.
+fn suit_still_open(view: &PlayerView, card: Card) -> bool {
+    let suit = card.suit();
+    view.tricks.iter().any(|t| t.cards[0].suit() == suit)
+        && view
+            .declarer
+            .is_some_and(|d| (view.proven_voids()[d.index()] & suit.cards()).is_empty())
+}
+
+fn null_line(view: &PlayerView, card: Card, reason: &Reason) -> NullLine {
+    let led = view.current_trick.led();
+    let follows = led.is_some_and(|l| l.suit() == card.suit());
+    let under =
+        winning_card(view).filter(|&(w, _)| led.is_some_and(|l| !GameType::Null.beats(card, w, l)));
+    if view.declarer == Some(view.seat) {
+        return match *reason {
+            Reason::NullShedHigh { low } => NullLine::ShedHigh { card, low },
+            Reason::NullKeepGuard { guard, high } => NullLine::KeepGuard { guard, high },
+            _ => match under {
+                Some((higher, _)) if follows => NullLine::StayUnder { card, higher },
+                _ if led.is_some() && !follows => NullLine::ThrowOff { card },
+                _ => NullLine::Avoid { card },
+            },
+        };
+    }
+    match *reason {
+        Reason::NullPartner => return NullLine::LeaveToPartner { card },
+        Reason::NullLeadShort { count } => return NullLine::LeadShort { card, count },
+        _ => {}
+    }
+    if follows && under.is_some_and(|(_, declarer)| declarer) {
+        return NullLine::LeaveToDeclarer { card };
+    }
+    if led.is_none() && suit_still_open(view, card) {
+        return NullLine::SameSuitAgain { card };
+    }
+    NullLine::Force { card }
+}
+
+/// Whether the reason tells the two cards apart at the table: the partner
+/// keeps the trick only if the weaker card would take it from them.
+fn explains(view: &PlayerView, weaker: Card, better: Card, reason: &Reason) -> bool {
+    if *reason != Reason::NullPartner {
+        return true;
+    }
+    let (Some(led), Some((winner, declarer))) = (view.current_trick.led(), winning_card(view))
+    else {
+        return false;
+    };
+    !declarer
+        && GameType::Null.beats(weaker, winner, led)
+        && !GameType::Null.beats(better, winner, led)
+}
+
+/// Most cards as good as the better one a Null position may have: with more,
+/// the question has no real answer.
+const NULL_MAX_CLOSE: usize = 2;
+
 /// The cards a reason rests on, the better card first. Only cards of the
 /// permitted view: the own hand, the table and the unseen cards.
 fn deciding_cards(view: &PlayerView, better: Card, reason: &Reason) -> Vec<Card> {
@@ -164,6 +352,20 @@ fn deciding_cards(view: &PlayerView, better: Card, reason: &Reason) -> Vec<Card>
             }
         }
         Reason::FeedPartner => cards.extend(facts.and_then(|f| f.table_card)),
+        // The card winning the trick, as the answer sentence names it.
+        Reason::NullStayUnder { higher } => {
+            cards.push(winning_card(view).map_or(higher, |(w, _)| w));
+        }
+        Reason::NullKeepGuard { guard, high } => cards.extend([guard, high]),
+        Reason::NullShedHigh { low } => cards.push(low),
+        // Every other Null reason rests on the card and what lies on the
+        // table.
+        Reason::NullPartner
+        | Reason::NullLeadShort { .. }
+        | Reason::NullAvoidTrick { .. }
+        | Reason::NullForceTrick { .. } => {
+            cards.extend(view.current_trick.cards.iter().flatten().copied());
+        }
         Reason::DrawTrump | Reason::SaveTrump => {
             if let Some(f) = facts {
                 let game = view.contract.map(|c| c.game);
@@ -257,11 +459,22 @@ fn evaluate(view: &PlayerView, seed: u64, themes: &[CardTheme]) -> Vec<TableEntr
         let Some(theme) = CardTheme::of_reason(&reason) else {
             continue;
         };
-        if found.iter().any(|f| f.theme == theme)
-            || !themes.contains(&theme)
-            || !theme.plausible(view)
+        if !themes.contains(&theme) || !theme.plausible(view) {
+            continue;
+        }
+        if theme == CardTheme::NullPlay
+            && (!explains(view, weaker, better, &reason)
+                || close_cards(&e, better).len() > NULL_MAX_CLOSE)
         {
             continue;
+        }
+        // One entry per theme; a specific Null pattern replaces a general one.
+        if let Some(at) = found.iter().position(|f| f.theme == theme) {
+            if theme != CardTheme::NullPlay || !found[at].reason.is_general() || reason.is_general()
+            {
+                continue;
+            }
+            found.remove(at);
         }
         found.push(TableEntry {
             theme,
@@ -348,8 +561,61 @@ pub struct TableEntry {
 /// reaches. Lower seeds are plain baseline play.
 const VARIED_FROM: u64 = 1_000_000;
 
+/// First deal seed of the Null deals (#832): the baseline opponent hardly
+/// ever plays Null, so from here on the seat with a Null hand bids, picks up
+/// (or plays Hand, every fourth deal) and announces Null, Ouvert on even
+/// seeds. The card play is the varied playout.
+const NULL_FROM: u64 = 2_000_000;
+
+/// Cards that could be forced to take a trick ([`null_risk_cards`]) up to
+/// which a seat of a Null deal bids Null: the two it presses can go.
+const NULL_BID_RISKS: usize = 3;
+
+/// The two cards a Null deal puts away: cards at risk first, then the
+/// highest.
+fn null_discard(cards: CardSet) -> CardSet {
+    let risky = null_risk_cards(cards);
+    let mut ranked: Vec<Card> = policy::discard_for(GameType::Null, cards).iter().collect();
+    let mut at_risk: Vec<Card> = risky.iter().collect();
+    // Within one suit the higher card is later in the set.
+    at_risk.reverse();
+    at_risk.append(&mut ranked);
+    let mut put = CardSet::default();
+    for card in at_risk {
+        if put.len() < 2 {
+            put |= CardSet::single(card);
+        }
+    }
+    put
+}
+
+/// The bidding and declaring actions of a Null deal; none in the card play.
+fn null_deal_action(view: &PlayerView, deal: u64) -> Option<Action> {
+    let legal = &view.legal_actions;
+    let hand_game = deal % 4 == 1;
+    match view.phase {
+        Phase::Reizen => {
+            let wants = null_risk_cards(view.hand).len() <= NULL_BID_RISKS;
+            let limit = if wants { 23 } else { 0 };
+            Some(policy::bid(limit, view.bid, legal))
+        }
+        Phase::SkatAufnahme => legal
+            .iter()
+            .copied()
+            .find(|a| matches!(a, Action::Hand) == hand_game),
+        Phase::Druecken => Some(Action::Discard(null_discard(view.hand))),
+        Phase::Ansage => legal.iter().copied().find(|a| {
+            matches!(a, Action::Announce(x) if x.game == GameType::Null && x.ouvert == deal.is_multiple_of(2))
+        }),
+        _ => None,
+    }
+}
+
 /// The action of the deterministic playout of `deal` at `step`.
 fn playout(view: &PlayerView, deal: u64, step: u16) -> Option<Action> {
+    if deal >= NULL_FROM && view.phase != Phase::Spiel {
+        return null_deal_action(view, deal);
+    }
     if deal >= VARIED_FROM && view.phase == Phase::Spiel {
         let h = (deal ^ u64::from(step).wrapping_mul(0x9e37_79b9_7f4a_7c15))
             .wrapping_mul(0xff51_afd7_ed55_8ccd);
@@ -381,7 +647,7 @@ impl TableEntry {
     pub fn open(&self) -> Option<StoredMistake> {
         let view = replay(self.deal, self.step)?;
         let moment = StoredMistake::new(&view, self.weaker, self.better, Some(self.reason))?;
-        play::is_requestable(&view).then_some(moment)
+        requestable(&view).then_some(moment)
     }
 
     fn position(&self) -> Option<ThemePosition> {
@@ -403,7 +669,7 @@ pub fn scan_deal(deal: u64, themes: &[CardTheme]) -> Vec<TableEntry> {
     let mut found = Vec::new();
     while let Some(seat) = game.current_seat() {
         let view = game.view(seat);
-        if view.phase == Phase::Spiel && play::is_requestable(&view) {
+        if view.phase == Phase::Spiel && requestable(&view) {
             for mut entry in evaluate(&view, deal, themes) {
                 entry.deal = deal;
                 entry.step = step;
@@ -427,7 +693,9 @@ impl TableRow for TableEntry {
     }
 
     fn same_kind(&self, other: &Self) -> bool {
+        let class = |e: &Self| replay(e.deal, e.step).map(|v| null_class(&v));
         self.theme == other.theme
+            && (self.theme != CardTheme::NullPlay || class(self) == class(other))
     }
 
     fn is_rare(&self) -> bool {
@@ -436,7 +704,7 @@ impl TableRow for TableEntry {
 
     fn rederived(&self) -> Option<Self> {
         let view = replay(self.deal, self.step)?;
-        if view.phase != Phase::Spiel || !play::is_requestable(&view) {
+        if view.phase != Phase::Spiel || !requestable(&view) {
             return None;
         }
         let mut entry = evaluate(&view, self.deal, &[self.theme]).pop()?;
@@ -459,12 +727,15 @@ pub fn theme_table() -> &'static [TableEntry] {
 }
 
 /// Up to `count` generated positions of `theme` for `seed` from the table,
-/// none of them in `taken`. Deterministic in its arguments.
+/// none of them in `taken`. A Null drill takes the kind ([`null_class`]) the
+/// drill has fewest of so far, counting `own`, so roles and Ouvert are mixed.
+/// Deterministic in its arguments.
 fn generated(
     theme: CardTheme,
     seed: u64,
     count: usize,
     taken: &HashSet<u64>,
+    own: &[ThemePosition],
 ) -> Vec<ThemePosition> {
     let entries: Vec<&TableEntry> = theme_table().iter().filter(|e| e.theme == theme).collect();
     let mut found: Vec<ThemePosition> = Vec::new();
@@ -472,14 +743,33 @@ fn generated(
         return found;
     }
     let start = (seed.wrapping_mul(count.max(1) as u64)) as usize % entries.len();
-    for i in 0..entries.len() {
-        if found.len() >= count {
-            break;
+    let mut pool = (0..entries.len())
+        .filter_map(|i| entries[(start + i) % entries.len()].position())
+        .filter(|p| !taken.contains(&p.moment.id));
+    if theme != CardTheme::NullPlay {
+        for p in pool {
+            if found.len() >= count {
+                break;
+            }
+            if found.iter().all(|f| f.moment.id != p.moment.id) {
+                found.push(p);
+            }
         }
-        if let Some(p) = entries[(start + i) % entries.len()].position()
-            && !taken.contains(&p.moment.id)
-            && found.iter().all(|f| f.moment.id != p.moment.id)
-        {
+        return found;
+    }
+    let mut pool: Vec<ThemePosition> = pool.by_ref().collect();
+    while found.len() < count && !pool.is_empty() {
+        let used = |class: (bool, bool)| {
+            let same = |p: &&ThemePosition| null_class(&p.moment.view) == class;
+            let role = |p: &&ThemePosition| null_class(&p.moment.view).0 == class.0;
+            let drill = || own.iter().chain(&found);
+            (drill().filter(role).count(), drill().filter(same).count())
+        };
+        let next = (0..pool.len())
+            .min_by_key(|&i| used(null_class(&pool[i].moment.view)))
+            .expect("pool is not empty");
+        let p = pool.remove(next);
+        if found.iter().all(|f| f.moment.id != p.moment.id) {
             found.push(p);
         }
     }
@@ -519,6 +809,8 @@ pub struct ThemeFeedback {
     pub reason: Reason,
     /// The learner's own card of the original game (own moments only).
     pub played: Option<Card>,
+    /// The Null drill's answer sentence.
+    pub null: Option<NullLine>,
 }
 
 /// The drill as the frontend sees it; no hint before the answer.
@@ -581,7 +873,8 @@ impl ThemeSession {
             .map(|m| position_of(m, true, seed.wrapping_add(m.id)))
             .collect();
         let missing = DRILL_POSITIONS.saturating_sub(items.len());
-        items.extend(generated(theme, seed, missing, &taken));
+        let more = generated(theme, seed, missing, &taken, &items);
+        items.extend(more);
         items
     }
 
@@ -662,6 +955,7 @@ impl ThemeSession {
             deciding: item.deciding.clone(),
             reason: item.reason(),
             played: item.own.then_some(m.chosen),
+            null: is_null(&m.view).then(|| null_line(&m.view, m.better, &item.reason())),
         });
         Ok(())
     }
