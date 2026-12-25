@@ -46,8 +46,9 @@ target profile**, not physical target hardware
 ## Reproduce and inspect
 
 Use a clean committed checkout, Python 3.11+, native Rust 1.95.0, Cargo and a
-native linker (GCC on Linux; MSVC C++ Build Tools on Windows). Fetch locked
-dependencies before disconnecting. `build` runs `scripts/godot-export.sh` (the
+native linker (GCC on Linux; MSVC C++ Build Tools on Windows). With rustup,
+set `RUSTUP_TOOLCHAIN=1.95.0`, which overrides the development pin in
+`rust-toolchain.toml`. Fetch locked dependencies before disconnecting. `build` runs `scripts/godot-export.sh` (the
 pinned Godot 4.5.1 and its SHA-512-verified export templates are the only
 network access) with `SOURCE_DATE_EPOCH` and `GRAND_COACH_BUILD_COMMIT` set,
 then packages the export.

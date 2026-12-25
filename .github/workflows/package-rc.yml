@@ -18,6 +18,8 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       CARGO_INCREMENTAL: '0'
+      # Packages are built with the minimum version, not rust-toolchain.toml.
+      RUSTUP_TOOLCHAIN: '1.95.0'
     defaults:
       run:
         shell: bash

@@ -27,7 +27,7 @@ use skat_analysis::play::{self, PlayPlan};
 use skat_coach::{Explanation, Judgement, Status, Verdict, advise};
 use skat_core::{Action, Card, Game, Phase, PlayerView, Rank, RuleConfig};
 
-use super::{MistakeAction, MistakeEntry, StoredMistake};
+use super::{MistakeAction, MistakeEntry, StoredMistake, TableRow};
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 
 /// Positions of one drill.
@@ -419,6 +419,35 @@ pub fn scan_deal(deal: u64, themes: &[CardTheme]) -> Vec<TableEntry> {
         step += 1;
     }
     found
+}
+
+impl TableRow for TableEntry {
+    fn place(&self) -> (&'static str, u64, u16) {
+        (self.theme.id(), self.deal, self.step)
+    }
+
+    fn same_kind(&self, other: &Self) -> bool {
+        self.theme == other.theme
+    }
+
+    fn is_rare(&self) -> bool {
+        matches!(self.theme, CardTheme::GuardTen | CardTheme::PlayThrough)
+    }
+
+    fn rederived(&self) -> Option<Self> {
+        let view = replay(self.deal, self.step)?;
+        if view.phase != Phase::Spiel || !play::is_requestable(&view) {
+            return None;
+        }
+        let mut entry = evaluate(&view, self.deal, &[self.theme]).pop()?;
+        entry.deal = self.deal;
+        entry.step = self.step;
+        Some(entry)
+    }
+
+    fn scan(&self, deal: u64) -> Vec<Self> {
+        scan_deal(deal, &[self.theme])
+    }
 }
 
 /// The shipped table of generated positions.
