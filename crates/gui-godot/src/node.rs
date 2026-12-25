@@ -640,6 +640,58 @@ impl SkatApp {
         self.entry_call(Adapter::entry_undo)
     }
 
+    /// Replaces the entered step at `index` with the action (JSON).
+    #[func]
+    fn entry_replace(&mut self, index: i64, action: GString) -> GString {
+        let index = usize::try_from(index).unwrap_or(usize::MAX);
+        self.entry_call(|a| a.entry_replace(index, &action.to_string()))
+    }
+
+    /// Takes the entered step at `index` out.
+    #[func]
+    fn entry_remove(&mut self, index: i64) -> GString {
+        let index = usize::try_from(index).unwrap_or(usize::MAX);
+        self.entry_call(|a| a.entry_remove(index))
+    }
+
+    /// Discards the kept steps that do not fit.
+    #[func]
+    fn entry_drop_kept(&mut self) -> GString {
+        self.entry_call(Adapter::entry_drop_kept)
+    }
+
+    /// Exchanges a card of the own hand.
+    #[func]
+    fn entry_replace_hand(&mut self, old: i64, new: i64) -> GString {
+        let (old, new) = (
+            u8::try_from(old).unwrap_or(u8::MAX),
+            u8::try_from(new).unwrap_or(u8::MAX),
+        );
+        self.entry_call(|a| a.entry_replace_hand(old, new))
+    }
+
+    /// Replaces the bidding by its result: declarer seat (JSON) and value.
+    #[func]
+    fn entry_replace_bid_result(&mut self, declarer: GString, value: i64) -> GString {
+        let Ok(value) = u16::try_from(value) else {
+            return GString::from(r#"{"error":{"Invalid":"bid value"}}"#);
+        };
+        self.entry_call(|a| a.entry_replace_bid_result(&declarer.to_string(), value))
+    }
+
+    /// Takes the bidding out to enter its sequence.
+    #[func]
+    fn entry_reopen_bidding(&mut self) -> GString {
+        self.entry_call(Adapter::entry_reopen_bidding)
+    }
+
+    /// The entry view before the step at `index`.
+    #[func]
+    fn entry_view_before(&mut self, index: i64) -> GString {
+        let index = usize::try_from(index).unwrap_or(usize::MAX);
+        self.entry_call(|a| a.entry_view_before(index))
+    }
+
     /// The entry view as JSON.
     #[func]
     fn entry_view(&self) -> GString {
