@@ -160,6 +160,8 @@ position asks for a card and the feedback uses the card debrief's detectors
 (below) for the better card, the deciding cards and one reason; it is the same
 analysis, not a second evaluator. See the
 [theme drills](practice-catalogue.md#card-play-theme-drills-776).
+A Null answer states only what every declarer hand allowed by the view bears
+out; a table position needs such a reason (`NullLine`).
 
 The pre-play themes (#797) do the same for the decisions before the first card:
 the better bid limit, Hand or pickup, discard pair, game or Kontra call comes

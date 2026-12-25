@@ -6,6 +6,7 @@
 
 use skat_analysis::debrief::Reason;
 use skat_app::*;
+use skat_core::{Card, CardSet, PlayerView, Rank, Seat};
 
 fn views() -> Vec<PlayerView> {
     [
@@ -290,6 +291,9 @@ fn a_null_drill_mixes_the_roles_and_ouvert_and_every_answer_has_its_sentence() {
                 "seed {seed}: {line:?}"
             );
             assert!(f.deciding.contains(&f.better));
+            if matches!(line, NullLine::Lead { .. } | NullLine::KeepLow { .. }) {
+                assert!(f.deciding.len() >= 2, "the reason names its cards: {f:?}");
+            }
             session.next(&mut history).unwrap();
         }
         assert_eq!(kinds.len(), 4, "seed {seed}: {kinds:?}");
@@ -302,6 +306,107 @@ fn a_null_drill_mixes_the_roles_and_ouvert_and_every_answer_has_its_sentence() {
             3,
             "seed {seed}: {kinds:?}"
         );
+    }
+}
+
+/// The Null order, lowest first, written out apart from the rule engine.
+fn null_rank(card: Card) -> usize {
+    use Rank::*;
+    [Sieben, Acht, Neun, Zehn, Bube, Dame, Koenig, Ass]
+        .iter()
+        .position(|&r| r == card.rank())
+        .unwrap()
+}
+
+/// Every card under `lead` the declarer may still hold; asserts that they may
+/// hold a higher one of its suit.
+fn under_lead(v: &PlayerView, lead: Card, deal: u64) -> CardSet {
+    let declarer = v.declarer.unwrap();
+    assert!(
+        (v.proven_voids()[declarer.index()] & lead.suit().cards()).is_empty(),
+        "deal {deal}: the declarer has no {lead:?} suit"
+    );
+    let mut held = v.declarer_cards.unwrap_or_else(|| {
+        let mut unseen = !v.hand;
+        for t in &v.tricks {
+            for c in t.cards {
+                unseen -= CardSet::single(c);
+            }
+        }
+        for c in v.current_trick.cards.iter().flatten() {
+            unseen -= CardSet::single(*c);
+        }
+        unseen
+    });
+    held &= lead.suit().cards();
+    assert!(
+        held.iter().any(|c| null_rank(c) > null_rank(lead)),
+        "deal {deal}: nothing can go over {lead:?}"
+    );
+    held.iter()
+        .filter(|&c| null_rank(c) < null_rank(lead))
+        .collect()
+}
+
+#[test]
+fn every_null_defender_row_states_a_reason_that_holds_in_its_position() {
+    for e in theme_table()
+        .iter()
+        .filter(|e| e.theme == CardTheme::NullPlay)
+    {
+        let v = e.open().unwrap().view;
+        if v.declarer == Some(v.seat) {
+            continue;
+        }
+        let deal = e.deal;
+        let trick = &v.current_trick;
+        let table: Vec<Card> = trick.cards.iter().flatten().copied().collect();
+        // The winner so far and whether the declarer played it.
+        let winner = trick.led().map(|led| {
+            let (i, card) = trick
+                .cards
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| c.map(|c| (i, c)))
+                .filter(|(_, c)| c.suit() == led.suit())
+                .max_by_key(|&(_, c)| null_rank(c))
+                .unwrap();
+            let seat = Seat::from_index(trick.leader.unwrap().index() + i);
+            (card, Some(seat) == v.declarer)
+        });
+        let takes = |c: Card, w: Card| c.suit() == w.suit() && null_rank(c) > null_rank(w);
+        match e.null_line().unwrap() {
+            NullLine::Lead { card, below } => {
+                assert!(table.is_empty() && card == e.better, "deal {deal}");
+                assert_eq!(below, under_lead(&v, card, deal), "deal {deal}");
+                assert!(below.len() <= 2, "deal {deal}");
+                assert!(
+                    v.declarer_cards.is_none() || below.is_empty(),
+                    "deal {deal}"
+                );
+            }
+            NullLine::KeepLow { card, keep, below } => {
+                assert_eq!((card, keep), (e.better, e.weaker), "deal {deal}");
+                assert!(takes(card, keep), "deal {deal}");
+                assert_eq!(below, under_lead(&v, keep, deal), "deal {deal}");
+                assert!(below.len() <= 2, "deal {deal}");
+                assert!(
+                    v.declarer_cards.is_none() || below.is_empty(),
+                    "deal {deal}"
+                );
+            }
+            NullLine::LeaveToPartner { .. } => {
+                let (w, declarer) = winner.unwrap();
+                assert!(!declarer, "deal {deal}");
+                assert!(takes(e.weaker, w) && !takes(e.better, w), "deal {deal}");
+            }
+            NullLine::LeaveToDeclarer { .. } => {
+                let (w, declarer) = winner.unwrap();
+                assert!(declarer && table.len() == 2, "deal {deal}");
+                assert!(takes(e.weaker, w) && !takes(e.better, w), "deal {deal}");
+            }
+            line => panic!("deal {deal}: no reason for this position: {line:?}"),
+        }
     }
 }
 

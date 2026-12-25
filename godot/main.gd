@@ -738,14 +738,16 @@ func _theme_null(line: Dictionary) -> String:
 	var data: Dictionary = line[kind]
 	var args := {}
 	for key in data:
-		args[key] = int(data[key]) if key == "count" else _card(int(data[key]))
-	if kind == "SameSuitAgain":
-		args["suit"] = _suit_name(int(data["card"]) / 8)
-	return texts.tr_key({"StayUnder": "theme-null-stay-under", "ShedHigh": "theme-null-shed-high",
+		args[key] = _focus_cards(int(data[key])) if key == "below" else _card(int(data[key]))
+	var key: String = {"StayUnder": "theme-null-stay-under", "ShedHigh": "theme-null-shed-high",
 		"KeepGuard": "theme-null-keep-guard", "ThrowOff": "theme-null-throw-off", "Avoid": "theme-null-avoid",
 		"LeaveToPartner": "theme-null-leave-partner", "LeaveToDeclarer": "theme-null-leave-declarer",
-		"LeadShort": "theme-null-lead-short", "SameSuitAgain": "theme-null-same-suit",
-		"Force": "theme-null-force"}[kind], args)
+		"Lead": "theme-null-lead", "KeepLow": "theme-null-keep-low", "Force": "theme-null-force"}[kind]
+	if data.has("below"):
+		args["suit"] = _suit_name(int(data["card"]) / 8)
+		if int(data["below"]) == 0:
+			key += "-only-higher"
+	return texts.tr_key(key, args)
 
 # The learning page lists each card-play theme with how many of the learner's
 # recent answers matched the coach's card, and a button to practise it again.

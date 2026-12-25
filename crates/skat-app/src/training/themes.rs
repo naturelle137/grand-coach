@@ -192,8 +192,8 @@ impl ThemePosition {
 }
 
 /// What a Null position's answer says (#832): the reason of the debrief,
-/// made concrete with the cards on the table and in the played tricks of the
-/// permitted view. It claims nothing about hidden cards.
+/// made concrete with the permitted view. About the declarer's hidden cards it
+/// says only what holds for every hand the view allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum NullLine {
     /// Declarer: the card stays under the card winning the trick.
@@ -237,20 +237,25 @@ pub enum NullLine {
         /// The card to play.
         card: Card,
     },
-    /// Defender's lead: the declarer can hold few cards of the suit.
-    LeadShort {
+    /// Defender's lead: the declarer can be forced to go over it.
+    Lead {
         /// The card to lead.
         card: Card,
-        /// Most cards of the suit the declarer can hold.
-        count: u8,
+        /// Every card of the suit the declarer may still hold under it; with
+        /// none of them, following suit means going over.
+        below: CardSet,
     },
-    /// Defender's lead of a suit that was led before and that the declarer
-    /// has not shown out of.
-    SameSuitAgain {
-        /// The card to lead.
+    /// Defender: a lower card of the suit stays, to force the declarer later.
+    KeepLow {
+        /// The card to play.
         card: Card,
+        /// The lower card kept.
+        keep: Card,
+        /// Every card of the suit the declarer may still hold under `keep`.
+        below: CardSet,
     },
-    /// Defender, otherwise: the card forces a later trick on the declarer.
+    /// Defender, otherwise: no single fact of the view explains the card (own
+    /// moments only; a table position needs one of the lines above).
     Force {
         /// The card to play.
         card: Card,
@@ -276,20 +281,52 @@ fn winning_card(view: &PlayerView) -> Option<(Card, bool)> {
     winner
 }
 
-/// The suit of `card` was led before and the declarer has not shown out.
-fn suit_still_open(view: &PlayerView, card: Card) -> bool {
-    let suit = card.suit();
-    view.tricks.iter().any(|t| t.cards[0].suit() == suit)
-        && view
-            .declarer
-            .is_some_and(|d| (view.proven_voids()[d.index()] & suit.cards()).is_empty())
+/// The declarer's open cards in Ouvert, else every card not yet seen.
+fn declarer_may_hold(view: &PlayerView) -> CardSet {
+    view.declarer_cards.unwrap_or_else(|| {
+        let played: CardSet = view
+            .tricks
+            .iter()
+            .flat_map(|t| t.cards)
+            .chain(view.current_trick.cards.iter().flatten().copied())
+            .collect();
+        !(view.hand | played)
+    })
 }
 
-fn null_line(view: &PlayerView, card: Card, reason: &Reason) -> NullLine {
+/// Most cards under a lead the sentence names: with more, the declarer is
+/// hardly forced.
+const NULL_MAX_BELOW: usize = 2;
+
+/// If the declarer can be forced to go over `card` when it is led: every card
+/// of its suit they may hold under it. Their open cards in Ouvert, else the
+/// unseen ones. `None` if nothing they may hold is higher, if the open hand has
+/// a card under it, or if too many cards may lie under it.
+fn forcing(view: &PlayerView, card: Card) -> Option<CardSet> {
+    let declarer = view.declarer?;
+    let suit = card.suit().cards();
+    if !(view.proven_voids()[declarer.index()] & suit).is_empty() {
+        return None;
+    }
+    let held = declarer_may_hold(view) & suit;
+    let below: CardSet = held
+        .iter()
+        .filter(|&c| GameType::Null.beats(card, c, card))
+        .collect();
+    let allowed = if view.declarer_cards.is_some() {
+        0
+    } else {
+        NULL_MAX_BELOW
+    };
+    (below.len() < held.len() && below.len() <= allowed).then_some(below)
+}
+
+fn null_line(view: &PlayerView, card: Card, weaker: Card, reason: &Reason) -> NullLine {
     let led = view.current_trick.led();
     let follows = led.is_some_and(|l| l.suit() == card.suit());
-    let under =
-        winning_card(view).filter(|&(w, _)| led.is_some_and(|l| !GameType::Null.beats(card, w, l)));
+    let winner = winning_card(view);
+    let beats = |c: Card, w: Card| led.is_some_and(|l| GameType::Null.beats(c, w, l));
+    let under = winner.filter(|&(w, _)| !beats(card, w));
     if view.declarer == Some(view.seat) {
         return match *reason {
             Reason::NullShedHigh { low } => NullLine::ShedHigh { card, low },
@@ -301,33 +338,62 @@ fn null_line(view: &PlayerView, card: Card, reason: &Reason) -> NullLine {
             },
         };
     }
-    match *reason {
-        Reason::NullPartner => return NullLine::LeaveToPartner { card },
-        Reason::NullLeadShort { count } => return NullLine::LeadShort { card, count },
-        _ => {}
+    // The partner keeps the trick only if the weaker card would take it.
+    if *reason == Reason::NullPartner
+        && winner.is_some_and(|(w, declarer)| !declarer && beats(weaker, w) && !beats(card, w))
+    {
+        return NullLine::LeaveToPartner { card };
     }
-    if follows && under.is_some_and(|(_, declarer)| declarer) {
+    // Last to play, so staying under leaves the declarer the trick, and the
+    // weaker card would take it from them.
+    if follows
+        && view.current_trick.cards.iter().flatten().count() == 2
+        && under.is_some_and(|(w, declarer)| declarer && beats(weaker, w))
+    {
         return NullLine::LeaveToDeclarer { card };
     }
-    if led.is_none() && suit_still_open(view, card) {
-        return NullLine::SameSuitAgain { card };
+    if led.is_none()
+        && let Some(below) = forcing(view, card)
+    {
+        return NullLine::Lead { card, below };
+    }
+    if card.suit() == weaker.suit()
+        && GameType::Null.beats(card, weaker, weaker)
+        && let Some(below) = forcing(view, weaker)
+    {
+        return NullLine::KeepLow {
+            card,
+            keep: weaker,
+            below,
+        };
     }
     NullLine::Force { card }
 }
 
-/// Whether the reason tells the two cards apart at the table: the partner
-/// keeps the trick only if the weaker card would take it from them.
+/// Whether a table position has a sentence that tells its cards apart.
 fn explains(view: &PlayerView, weaker: Card, better: Card, reason: &Reason) -> bool {
-    if *reason != Reason::NullPartner {
-        return true;
-    }
-    let (Some(led), Some((winner, declarer))) = (view.current_trick.led(), winning_card(view))
-    else {
-        return false;
+    !matches!(
+        null_line(view, better, weaker, reason),
+        NullLine::Force { .. }
+    )
+}
+
+/// The cards a forced-to-go-over sentence rests on: the card to play, the card
+/// kept, and the declarer's possible cards under it, else those above it.
+fn line_cards(view: &PlayerView, line: NullLine) -> Option<Vec<Card>> {
+    let (mut cards, led, below) = match line {
+        NullLine::Lead { card, below } => (vec![card], card, below),
+        NullLine::KeepLow { card, keep, below } => (vec![card, keep], keep, below),
+        _ => return None,
     };
-    !declarer
-        && GameType::Null.beats(weaker, winner, led)
-        && !GameType::Null.beats(better, winner, led)
+    if below.is_empty() {
+        let held = declarer_may_hold(view) & led.suit().cards();
+        let above: Vec<Card> = held.iter().filter(|c| !cards.contains(c)).collect();
+        cards.extend(above);
+    } else {
+        cards.extend(below.iter());
+    }
+    Some(cards)
 }
 
 /// Most cards as good as the better one a Null position may have: with more,
@@ -650,6 +716,12 @@ impl TableEntry {
         requestable(&view).then_some(moment)
     }
 
+    /// The answer sentence of a Null row.
+    pub fn null_line(&self) -> Option<NullLine> {
+        let view = replay(self.deal, self.step)?;
+        is_null(&view).then(|| null_line(&view, self.better, self.weaker, &self.reason))
+    }
+
     fn position(&self) -> Option<ThemePosition> {
         let moment = self.open()?;
         Some(ThemePosition {
@@ -929,6 +1001,7 @@ impl ThemeSession {
         }
         let item = &self.items[self.index];
         let m = &item.moment;
+        let null = is_null(&m.view).then(|| null_line(&m.view, m.better, m.chosen, &item.reason()));
         let correct = given == Some(m.better);
         let action = match given {
             Some(given) => MistakeAction::Answer {
@@ -952,10 +1025,12 @@ impl ThemeSession {
             given,
             correct,
             close: given.is_some_and(|g| item.close.contains(&g)),
-            deciding: item.deciding.clone(),
+            deciding: null
+                .and_then(|line| line_cards(&m.view, line))
+                .unwrap_or_else(|| item.deciding.clone()),
             reason: item.reason(),
             played: item.own.then_some(m.chosen),
-            null: is_null(&m.view).then(|| null_line(&m.view, m.better, &item.reason())),
+            null,
         });
         Ok(())
     }
@@ -1065,6 +1140,25 @@ impl LearningHistory {
 mod tests {
     use super::*;
     use crate::TrainingFixture;
+    use skat_core::Suit;
+
+    #[test]
+    fn a_lead_is_not_called_forcing_where_the_declarer_stays_under() {
+        // The rows the review of #858 refuted: an open card under the lead,
+        // nothing above it, or too many cards that may lie under it.
+        for (deal, step, suit, rank) in [
+            (2_000_082, 25, Suit::Herz, Rank::Zehn),
+            (2_000_380, 27, Suit::Pik, Rank::Zehn),
+            (2_000_187, 27, Suit::Pik, Rank::Koenig),
+            (2_000_550, 21, Suit::Kreuz, Rank::Dame),
+            (2_000_057, 20, Suit::Herz, Rank::Dame),
+        ] {
+            let view = replay(deal, step).unwrap();
+            let card = Card::new(suit, rank);
+            assert!(view.legal_actions.contains(&Action::Play(card)), "{deal}");
+            assert_eq!(forcing(&view, card), None, "{deal}");
+        }
+    }
 
     #[test]
     fn a_card_as_good_as_the_better_one_is_said_to_be_close() {

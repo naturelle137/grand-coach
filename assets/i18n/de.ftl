@@ -1978,15 +1978,14 @@ theme-null-stay-under = Bleib mit { $card } drunter: { $higher } liegt höher.
 theme-null-shed-high = Weg mit { $card }, behalte { $low }: Damit kommst du später drunter.
 theme-null-keep-guard = Behalte { $guard } als Deckung für { $high }.
 theme-null-throw-off = Du kannst nicht bedienen: Wirf { $card } ab, sonst bleibst du später damit hängen.
-theme-null-avoid = Spiel { $card }: So bleibst du auch in den späteren Stichen drunter.
-theme-null-leave-partner = Lass deinem Partner den Stich: So bringt ihr den Alleinspieler später noch zum Stich.
+theme-null-avoid = Spiel { $card }: Damit kommst du am ehesten auch durch die späteren Stiche.
+theme-null-leave-partner = Lass deinem Partner den Stich: So habt ihr die bessere Chance, den Alleinspieler noch zum Stich zu bringen.
 theme-null-leave-declarer = Bleib mit { $card } drunter: Dann gehört der Stich ihm.
-theme-null-lead-short = Spiel { $card }: Von der Farbe kann er höchstens { $count ->
-    [one] eine Karte
-   *[other] { $count } Karten
-} haben, da kommt er schwer drunter.
-theme-null-same-suit = Spiel weiter { $suit }: Da muss er irgendwann drüber.
-theme-null-force = Spiel { $card }: So muss er am Ende selbst einen Stich nehmen.
+theme-null-lead = Spiel { $card }: In { $suit } bleibt er nur mit { $below } drunter. Hat er davon keine, aber eine höhere, muss er drüber.
+theme-null-lead-only-higher = Spiel { $card }: In { $suit } kann er nur noch höhere Karten haben. Bedient er, muss er drüber.
+theme-null-keep-low = Spiel { $card } und behalte { $keep }: Darunter bleibt er nur mit { $below }. Spielst du { $keep } später aus und er hat davon keine, aber eine höhere, muss er drüber.
+theme-null-keep-low-only-higher = Spiel { $card } und behalte { $keep }: In { $suit } kann er nur noch höhere Karten haben. Spielst du { $keep } später aus und er bedient, muss er drüber.
+theme-null-force = Spiel { $card }: So hast du die beste Chance, dass er noch einen Stich nehmen muss.
 theme-open-hand = Offene Karten des Alleinspielers: { $cards }
 theme-banner = { $theme } – Stellung { $number } von { $count }
 theme-own = Diese Stellung stammt aus einer deiner Partien.
