@@ -534,8 +534,8 @@ The coach level must not be off. Null is not covered.
   roles, Farbspiel, Grand, Ouvert, recomputed from the view),
   `godot/tests/interaction.gd` (`count_lines_flow`).
 - **Post-game `count-points`:** the debrief item names the missed threshold
-  (61 or 60, 90) and the better card ("Mit X erreichst du in vielen
-  Modellverläufen N Augen; vor dem Stich fehlten M"); defenders count to 60.
+  (61 or 60, 90) and the better card ("Mit X erreichst du meist
+  N Augen; vor dem Stich fehlten M"); defenders count to 60.
 - **Honesty:** the text calls the result an estimate over possible deals;
   equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
   and an unranked suggestion is explicitly uncertain. The panel shows one block;

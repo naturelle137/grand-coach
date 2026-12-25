@@ -1,13 +1,58 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: EUPL-1.2
+import re
 import unittest
+from pathlib import Path
 
-from check_learner_words import violations
+from check_learner_words import DEVELOPER_ONLY, ENTRY, learner_facing, violations
+
+ROOT = Path(__file__).resolve().parents[2]
+# Table functions that write drill, learning-page and series-summary texts.
+# A new one belongs here.
+DRILL_FUNCTIONS = {
+    "_themes_texts", "_themes_show", "_theme_reason", "_theme_rows", "_add_recent_marks",
+    "_pre_rows", "_pre_texts", "_pre_answer", "_pre_reason", "_pre_show",
+    "_mistakes_show", "_card_reason", "_series_mistakes_show", "_series_decisions_show",
+}
+
+
+def drill_keys():
+    """Translation keys named in the table's drill functions."""
+    script = (ROOT / "godot/main.gd").read_text(encoding="utf-8")
+    keys = {
+        m.group(1)
+        for line in (ROOT / "assets/i18n/de.ftl").read_text(encoding="utf-8").splitlines()
+        if (m := ENTRY.match(line))
+    }
+    used = set()
+    found = set()
+    for body in re.split(r"(?m)^(?=func |const )", script):
+        head = re.match(r"(?:func|const) (\w+)", body)
+        if not head or head.group(1) not in DRILL_FUNCTIONS | {"CARD_THEMES", "PRE_THEMES"}:
+            continue
+        found.add(head.group(1))
+        for literal in re.findall(r'"([a-z0-9-]+)"', body):
+            if literal.endswith("-"):  # completed at runtime
+                used |= {k for k in keys if k.startswith(literal)}
+            elif literal in keys:
+                used.add(literal)
+    missing = DRILL_FUNCTIONS - found
+    assert not missing, f"drill functions gone from main.gd: {sorted(missing)}"
+    return used
 
 
 class LearnerWords(unittest.TestCase):
     def test_flags_model_in_learner_key(self):
         self.assertEqual(violations("theme-x = Das Modell sagt")[0][1], "theme-x")
+
+    def test_flags_drill_reason_reused_from_the_debrief(self):
+        self.assertTrue(violations("coach-card-cut = In vielen Modellverläufen stichst du."))
+
+    def test_flags_continuation_line(self):
+        self.assertEqual(violations("pre-x = a\n    [one] Stichprobe\n  }.")[0][:2], (2, "pre-x"))
+
+    def test_flags_disclaimer_sentence(self):
+        self.assertTrue(violations("series-mistakes-note = Das sagt nichts über dein Können."))
 
     def test_allows_clean_and_developer_keys(self):
         self.assertEqual(violations("theme-x = Spiel die Zehn\nmistakes-limits = Modellvergleich"), [])
@@ -17,6 +62,13 @@ class LearnerWords(unittest.TestCase):
 
     def test_flags_english_seed(self):
         self.assertTrue(violations("mistakes-y = The seed is 4"))
+
+    def test_covers_every_key_the_drills_show(self):
+        used = drill_keys()
+        self.assertTrue({"coach-card-cut", "theme-reason-draw", "pre-kontra-yes", "coach-discard-void",
+                         "training-contract"} <= used, "drill scan broken")
+        missing = sorted(k for k in used - DEVELOPER_ONLY if not learner_facing(k))
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":
