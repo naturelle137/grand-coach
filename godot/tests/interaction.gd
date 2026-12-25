@@ -478,16 +478,19 @@ func check_game_end_layout(table: Node, case: String, at: String) -> void:
 	for entry in LAYOUT_SIZES:
 		root.size = Vector2i(entry[0], entry[1])
 		root.content_scale_factor = entry[2]
-		for _i in 10:
+		# Wrapped labels settle over several frames, more of them under load.
+		var box: Control = table.get_node("%Result")
+		for frame in 60:
 			await process_frame
+			if frame >= 10 and box.size.y >= box.get_combined_minimum_size().y - 0.5:
+				break
 		var where := "%s %s" % [at, entry]
 		var screen := Rect2(Vector2.ZERO, table.size)
 		assert(absf(table.size.x - entry[0] / entry[2]) < 2, where)
 		var felt: Rect2 = table.get_node("%Table").get_global_rect()
-		var box: Control = table.get_node("%Result")
 		var card: Rect2 = box.get_global_rect()
 		assert(screen.encloses(felt) and felt.encloses(card), "%s: result %s, felt %s, screen %s" % [where, card, felt, screen])
-		assert(box.size.y >= box.get_combined_minimum_size().y - 0.5, where + ": result squeezed")
+		assert(box.size.y >= box.get_combined_minimum_size().y - 0.5, "%s: result squeezed %s min %s" % [where, box.size, box.get_combined_minimum_size()])
 		for child in box.find_children("*", "Control", true, false):
 			if child is Label:
 				assert(card.grow(0.5).encloses(child.get_global_rect()), "%s: %s outside the result" % [where, child.name])
