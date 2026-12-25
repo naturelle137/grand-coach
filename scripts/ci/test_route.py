@@ -23,6 +23,7 @@ class Routing(unittest.TestCase):
         # Git hooks export repository/index variables; fixtures own their state.
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         shutil.copytree(ROOT / "scripts", self.repo / "scripts")
+        self.write("rust-toolchain.toml", '[toolchain]\nchannel = "1.2.3"\n')
         self.git("init", "-q")
         self.git("config", "user.email", "fixture@example.invalid")
         self.git("config", "user.name", "CI fixture")
@@ -85,6 +86,51 @@ class Routing(unittest.TestCase):
                     self.assertEqual(route["gui"], "true")
                 self.base = self.git("rev-parse", "HEAD").strip()
 
+    def test_analysis_changes_run_the_slow_tests_before_merge(self):
+        def regression(path):
+            self.write(path, path)
+            self.git("add", ".")
+            self.git("commit", "-qm", path)
+            route = self.route()
+            self.base = self.git("rev-parse", "HEAD").strip()
+            return route["regression"]
+
+        for path in (
+            "crates/skat-analysis/src/sampling.rs", "crates/skat-core/src/deal.rs",
+            "crates/skat-nn/src/model.rs", "crates/skat-ai/src/baseline.rs",
+            "crates/skat-coach/src/kontra.rs", "crates/skat-app/src/training.rs",
+            "crates/skat-app/src/training/themes.rs",
+            "crates/skat-app/src/training/theme_table.json",
+            "crates/skat-app/src/training/pre_theme_table.json",
+            "crates/skat-app/src/post_game.rs", "crates/skat-app/src/pre_play.rs",
+            "crates/skat-app/tests/theme_drills.rs",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(regression(path), "true")
+        for path in (
+            "docs/analysis.md", "godot/main.gd", "crates/gui-godot/src/lib.rs",
+            "crates/skat-app/src/session.rs", "tools/nn-train/src/main.rs",
+            "Cargo.lock", "assets/i18n/de.ftl",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(regression(path), "false")
+        # Unknown base: conservative. Deleting an analysis file counts.
+        self.assertIn("regression=true", self.check("route", "--base", "missing"))
+        self.git("rm", "-q", "crates/skat-analysis/src/sampling.rs")
+        self.git("commit", "-qm", "delete")
+        self.assertEqual(self.route()["regression"], "true")
+        # The required result is then mandatory: a failed or skipped run is red.
+        route = self.route()
+        results = {"changes": {"result": "success", "outputs": route}}
+        for job in ("lint", "portable", "native", "msrv", "regression"):
+            results[job] = {"result": "success"}
+        for job in ("complete", "deep"):
+            results[job] = {"result": "skipped"}
+        self.check("ci-ok", env={"CI_NEEDS": json.dumps(results)})
+        for result in ("failure", "skipped"):
+            results["regression"] = {"result": result}
+            self.check("ci-ok", env={"CI_NEEDS": json.dumps(results)}, ok=False)
+
     def test_deleted_and_renamed_paths(self):
         self.git("mv", "crates/skat-core/src/lib.rs", "docs-moved.md")
         self.git("commit", "-qm", "rename code to docs")
@@ -123,6 +169,7 @@ class Routing(unittest.TestCase):
     def test_deep_entrypoint_and_cargo_failures(self):
         self.write("fake-bin/cargo", '#!/bin/sh\nprintf "%s|%s|%s\\n" "$SKAT_RANDOM_GAMES" "$SKAT_MEPHISTO_GAMES" "$*" >> "$CI_CALLS"\n')
         (self.repo / "fake-bin/cargo").chmod(0o755)
+        self.fake_rustc("1.2.3")
         calls = self.repo / "calls"
         env = {"PATH": str(self.repo / "fake-bin") + ":" + os.environ["PATH"],
                "CI_CALLS": str(calls), "SKAT_RANDOM_GAMES": "", "SKAT_MEPHISTO_GAMES": ""}
@@ -134,6 +181,34 @@ class Routing(unittest.TestCase):
         self.check("pr", env=env, ok=False)
         self.check("complete", env=env, ok=False)
         self.check("native", env=env, ok=False)
+
+    def fake_rustc(self, version):
+        self.write("fake-bin/rustc", f'#!/bin/sh\necho "rustc {version} (abc 2000-01-01)"\n')
+        (self.repo / "fake-bin/rustc").chmod(0o755)
+
+    def test_only_the_pinned_rust_passes(self):
+        self.write("fake-bin/cargo", '#!/bin/sh\necho "$*" >> "$CI_CALLS"\n')
+        (self.repo / "fake-bin/cargo").chmod(0o755)
+        calls = self.repo / "calls"
+        env = {"PATH": str(self.repo / "fake-bin") + ":" + os.environ["PATH"], "CI_CALLS": str(calls)}
+        for version in ("1.2.4", "1.2.3-beta.1", "1.2"):
+            with self.subTest(version=version):
+                self.fake_rustc(version)
+                for tier in ("pr", "native", "regression", "complete", "deep", "quick", "push"):
+                    self.check(tier, env=env, ok=False)
+                self.assertFalse(calls.exists(), "nothing compiles with another version")
+        self.fake_rustc("1.2.3")
+        self.check("native", env=env)
+        self.assertTrue(calls.exists())
+        # No pin, no gate. Routing needs no Rust at all.
+        (self.repo / "rust-toolchain.toml").unlink()
+        self.check("native", env=env, ok=False)
+        self.fake_rustc("9.9.9")
+        self.route()
+
+    def test_workflows_name_no_second_version(self):
+        workflows = ROOT / ".github/workflows"
+        self.assertNotIn("rust-toolchain@stable", "".join(p.read_text() for p in workflows.glob("*.yml")))
 
     def test_required_results_fail_closed(self):
         for invalid in ("{}", "null", "invalid-json"):

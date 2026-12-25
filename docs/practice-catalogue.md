@@ -1229,7 +1229,8 @@ counting or mechanism judgement.
   opening it replays the deal (no analysis, instant). The drill seed (the
   theme's presentations so far plus one) rotates through the table, so a repeat
   brings other positions and the same history the same drill. An ignored test
-  re-derives one entry per theme with the analysis.
+  re-derives every row with the analysis; the `theme_tables` example replaces
+  stale ones ([theme tables](testing.md#theme-tables)).
 - **Answer.** Every legal card is clickable; the drill never says which. The
   feedback names the better card, the deciding cards (the better card plus the
   cards the reason rests on: the top unseen card, the ten and its ace, the
@@ -1285,10 +1286,10 @@ registry family.
   its seed. An entry stores deal seed, step, seat, better
   answer, close answers, deciding cards and the reason data; opening it replays
   the deal and needs no analysis, so answers appear instantly. A test
-  re-derives one entry per theme with the analysis (ignored: slow).
+  re-derives every row with the analysis (ignored: slow).
 - **Kontra rows.** The table keeps seven positions per role and answer. After
-  a change to the shared analysis, rescan deals for `kontra` and replace these
-  rows; the ignored table test catches stale answers.
+  a change to the shared analysis, run `theme_tables`: it keeps each replaced
+  row's role and answer; the ignored table test catches stale answers.
 - **Answer.** The drill never hints. The bid limit is chosen from every bid
   value (up to 60 as buttons, higher ones in a drop-down; a neighbouring value
   is "close"); Hand and Kontra are two buttons; the

@@ -80,12 +80,8 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      # Always installed, so an issue that creates the Cargo workspace can
-      # build and test it, too.
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - name: Install the pinned Rust (rust-toolchain.toml)
+        run: rustup toolchain install
 
       - name: Rust cache
         if: ${{ hashFiles('Cargo.lock') != '' }}

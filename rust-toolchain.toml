@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: EUPL-1.2
+# The one Rust version of CI and local development (docs/testing.md). Raise it
+# on purpose, in a PR of its own. The minimum supported version is
+# `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
