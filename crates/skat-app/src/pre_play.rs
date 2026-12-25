@@ -9,7 +9,7 @@
 //! margin of [`skat_coach::MARGIN_SE`] standard errors).
 
 use serde::{Deserialize, Serialize};
-use skat_analysis::declaration_plan::declare;
+use skat_analysis::declaration_plan::coach_plan;
 use skat_analysis::hand_plan::{PlanStatus, evaluate};
 use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise};
@@ -109,7 +109,7 @@ pub(crate) fn compare(
         _ => Unavailable::Failed,
     };
     if view.phase == Phase::Ansage {
-        let plan = declare(view, budget, seed, cancel).map_err(unavailable)?;
+        let plan = coach_plan(view, budget, seed, cancel).map_err(unavailable)?;
         let advice = advise_declaration(&plan, view.hand).ok_or(Unavailable::Failed)?;
         let Action::Announce(chosen) = action else {
             return Err(Unavailable::Failed);

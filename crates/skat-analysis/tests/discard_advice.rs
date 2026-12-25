@@ -2,9 +2,30 @@
 
 //! Discard facts and paired sampled outcome comparisons.
 
-use skat_analysis::discard_advice::{DiscardReason, rank, reasons};
-use skat_analysis::policy;
+use skat_analysis::declaration_plan::coach_plan;
+use skat_analysis::discard_advice::{
+    DiscardCandidate, DiscardReason, equally_good, precious, rank, reasons,
+};
+use skat_analysis::{Budget, policy};
 use skat_core::{Action, Card, CardSet, Game, GameType, Rank, RuleConfig, Suit};
+
+/// The declarer at the discard of deal `seed` after a bid of 18.
+fn pickup(seed: u64) -> Game {
+    let mut game = Game::new(seed, RuleConfig::default());
+    for action in [
+        Action::Bid(18),
+        Action::Pass,
+        Action::Pass,
+        Action::TakeSkat,
+    ] {
+        game.apply(action).unwrap();
+    }
+    game
+}
+
+fn choice(c: &DiscardCandidate) -> (CardSet, GameType, bool) {
+    (c.cards, c.game, c.ouvert)
+}
 
 fn set(cards: &[(Suit, Rank)]) -> CardSet {
     cards.iter().map(|&(s, r)| Card::new(s, r)).collect()
@@ -24,7 +45,9 @@ fn ranks_every_pair_and_game_reproducibly_from_the_declarer_view() {
     let view = game.view(game.current_seat().unwrap());
     let ranked = rank(&view, 1, 42, None).unwrap();
     assert_eq!(ranked.len(), 462);
-    assert!(ranked.windows(2).all(|p| p[0].mean >= p[1].mean));
+    // The named choice first, the rest by their estimate.
+    assert!(ranked[1..].windows(2).all(|p| p[0].mean >= p[1].mean));
+    assert!(!ranked[0].equal);
     for pair in &view.legal_actions {
         let Action::Discard(cards) = pair else {
             panic!("discard")
@@ -100,6 +123,81 @@ fn thirty_seeded_pickups_have_explained_or_close_candidates() {
         }
     }
     eprintln!("discard policy disagreements: {disagreements}/30");
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_precious_discard_is_named_only_with_its_proof() {
+    let mut given = 0;
+    for seed in 0..40 {
+        let game = pickup(seed);
+        let ranked = rank(&game.view(game.current_seat().unwrap()), 24, seed, None).unwrap();
+        let named = &ranked[0];
+        let proven = matches!(
+            named.reasons.first(),
+            Some(DiscardReason::ClearlyBetter { .. })
+        );
+        assert_eq!(
+            proven,
+            !precious(named.cards, named.game).is_empty(),
+            "seed {seed}: {named:?}"
+        );
+        given += usize::from(proven);
+        if !proven {
+            // Nothing that gives such a card away is offered as equally good.
+            assert!(
+                ranked
+                    .iter()
+                    .filter(|c| c.equal)
+                    .all(|c| precious(c.cards, c.game).is_empty()),
+                "seed {seed}"
+            );
+        }
+    }
+    assert!(given < 8, "{given} of 40 give a trump, Bube or Ass away");
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn another_seed_names_the_same_choice_or_one_shown_as_equal() {
+    let shown = |ranked: &[DiscardCandidate]| {
+        std::iter::once(&ranked[0])
+            .chain(ranked.iter().filter(|c| c.equal).take(3))
+            .map(choice)
+            .collect::<Vec<_>>()
+    };
+    let mut agree = 0;
+    for seed in 0..20 {
+        let game = pickup(seed);
+        let view = game.view(game.current_seat().unwrap());
+        let a = shown(&rank(&view, 24, 1_000 + seed, None).unwrap());
+        let b = shown(&rank(&view, 24, 2_000 + seed, None).unwrap());
+        agree += usize::from(a.contains(&b[0]) && b.contains(&a[0]));
+    }
+    // 90 % on the 100 measured hands (docs/coach.md); 24 samples at random
+    // gave 44 %.
+    assert!(agree >= 16, "{agree} of 20");
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn the_ansage_names_the_game_of_the_discard_advice_or_calls_it_close() {
+    for seed in 0..20 {
+        let mut game = pickup(seed);
+        let seat = game.current_seat().unwrap();
+        let named = rank(&game.view(seat), 24, seed, None).unwrap().remove(0);
+        game.apply(Action::Discard(named.cards)).unwrap();
+        let plan = coach_plan(&game.view(seat), Budget::INTERACTIVE, seed + 77, None).unwrap();
+        let best = &plan.options[0];
+        if best.announcement.game != named.game {
+            let other = plan
+                .options
+                .iter()
+                .find(|o| o.announcement.game == named.game)
+                .unwrap();
+            assert!(equally_good(best, other, seat), "seed {seed}: {named:?}");
+        }
+    }
 }
 
 #[test]

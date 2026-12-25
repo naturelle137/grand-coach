@@ -350,8 +350,8 @@ coach-discard-trumps = { $count ->
     }
 coach-discard-null = You discard { $card } and keep the lower card { $lower }.
 coach-discard-no-reason = No checkable card reason was found for this suggestion.
-coach-discard-close = It is close: { $cards } with { $game } is within 5 expected Seeger-Fabian points.
-coach-discard-model = Compared over { $count } possible card distributions with a simple continuation.
+coach-discard-close = Just as good: { $cards } with { $game }.
+coach-discard-precious = { $card } belongs in the Skat here: every choice that keeps such cards is clearly weaker.
 coach-discard-review = At the discard, this suggestion scored higher in the comparison:
 coach-decision-announce = Announce the game
 coach-decision-card = Play a card
