@@ -171,19 +171,36 @@ trick-winner = { $player } sticht ({ $augen } Augen)
 
 ## Results
 
-result-title = Ergebnis
-result-won = { $player } gewinnt { $game }.
-result-lost = { $player } verliert { $game }.
-result-augen = Augen des Alleinspielers: { $augen }
+result-won = { $who ->
+        [you] Du gewinnst
+       *[other] { $player } gewinnt
+    }
+result-lost = { $who ->
+        [you] Du verlierst
+       *[other] { $player } verliert
+    }
+result-game = Alleinspiel: { $game }
+result-augen = Augen { $declarer } : { $defenders } (Alleinspieler : Gegner)
 result-tricks = Stiche des Alleinspielers: { $count }
-result-spitzen-mit = Mit { $count }
-result-spitzen-ohne = Ohne { $count }
-result-schneider = Schneider
-result-schwarz = Schwarz
-result-value = Spielwert: { $value }
-result-ueberreizt = Überreizt: Reizwert { $bid }, gewertet mit { $value }
-result-score = Listenpunkte: { $score }
-result-points = { $player }: { $points } Punkte (Seeger-Fabian)
+result-spitzen-mit = mit { $count }
+result-spitzen-ohne = ohne { $count }
+result-level-spiel = Spiel
+result-level-hand = Hand
+result-level-schneider = Schneider
+result-level-schneider-angesagt = angesagt
+result-level-schwarz = Schwarz
+result-level-schwarz-angesagt = angesagt
+result-level-ouvert = Ouvert
+result-calculation = { $steps }, × { $base } = { $value }
+result-null-value = Fester Spielwert: { $value }
+result-ueberreizt = Überreizt: gereizt { $bid }, Spielwert nur { $counted }. Gewertet wird { $value }.
+result-kontra = Kontra: Die Punkte zählen doppelt.
+result-re = Kontra und Re: Die Punkte zählen vierfach.
+result-score = Angeschrieben: { $score }
+result-score-counted = Angeschrieben: { $score } ({ $formula })
+result-score-lost = Angeschrieben: { $score } (verloren zählt doppelt: { $formula })
+result-points = Seeger-Fabian: { $points }
+result-eingepasst-title = Eingepasst
 result-eingepasst = Alle haben gepasst – das Spiel ist eingepasst.
 
 ## Score sheet and series
@@ -333,8 +350,8 @@ coach-discard-trumps = { $count ->
     }
 coach-discard-null = Du legst { $card } ab und behältst die niedrigere Karte { $lower }.
 coach-discard-no-reason = Für diesen Vorschlag ist kein überprüfbarer Kartengrund erkannt.
-coach-discard-close = Es ist knapp: Auch { $cards } mit { $game } liegt höchstens 5 erwartete Seeger-Fabian-Punkte zurück.
-coach-discard-model = Vergleich aus { $count } möglichen Kartenverteilungen mit einfacher Fortsetzung.
+coach-discard-close = Genauso gut: { $cards } mit { $game }.
+coach-discard-precious = { $card } gehört hier in den Skat: Jede Wahl, die solche Karten behält, ist klar schwächer.
 coach-discard-review = Beim Drücken war dieser Vorschlag im Vergleich stärker:
 coach-decision-announce = Spiel ansagen
 coach-decision-card = Karte spielen

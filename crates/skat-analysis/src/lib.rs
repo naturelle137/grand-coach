@@ -46,6 +46,7 @@ pub mod null_exposure;
 pub mod partner_takes;
 pub mod partner_trumpf;
 pub mod play;
+mod playout;
 pub mod policy;
 pub mod preplay;
 pub mod prompt;

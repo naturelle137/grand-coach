@@ -195,13 +195,11 @@ impl CoachJob {
                 outcome: Err(Unavailable::Failed),
             };
         }
-        // Discard outcomes are cheap baseline rollouts but bidding evidence
-        // can give the worlds very unequal weights. The deferred review uses
-        // more samples so it can reach the same effective-sample threshold
-        // as a clear card comparison without delaying the player's choice.
+        // The deferred review of a discard never compares on fewer deals than
+        // the live advice does by default, so both name the same choice.
         let analysis_budget = if self.review && self.view.phase == skat_core::Phase::Druecken {
             Budget {
-                samples: self.budget.samples.max(256),
+                samples: self.budget.samples.max(Budget::INTERACTIVE.samples),
                 ..self.budget
             }
         } else {
