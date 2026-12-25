@@ -144,7 +144,8 @@ not only by the single game's expected points. Where that changes the advice
 (`skat_coach::bidding::advise_in_series`, `skat_coach::declaration::advise_in_series`
 return a `series` entry), the text names the gap to first place or the lead, the
 games left, one reason sentence (the advised option wins less often but is the
-better bet for first place, or wins more often and keeps the lead) and the
+better bet for first place, or wins more often and keeps the lead; with equal
+rounded shares it says both win about as often and the points decide) and the
 first-place chance in words (gut / offen / gering), never as a number. Free
 series, practice attempts and positions where both rankings agree give the
 unchanged single-game advice. Tests: `crates/skat-coach/tests/series_advice.rs`,
@@ -504,8 +505,16 @@ suit, that bid up to a value or passed at one, or counting. Example:
 gereizt." No figures, sample counts or model wording appear in any text,
 also not with the figures setting. If no card is decisive the section is
 absent: the coach does not name a card to fill the line. `Consideration::Reading`
-replaced `Consideration::Inferred`. Play signals (Schmieren, discards)
-are not evidence yet.
+replaced `Consideration::Inferred`. Play signals (#793) are evidence too:
+"… : Peter hat Schellen-Zehn in den Stich des Partners geschmiert", a
+withheld Schmier, a thrown card or the way the Skat was put away.
+
+In the post-game review a weaker card gets a second line, *Lesefehler*, when
+a certain or very probable location made the difference
+(`docs/analysis.md#card-reading-792`): the card, where it sat, why the
+player could know it, and that with the card elsewhere the played card would
+have cost little. Without such a location the review says nothing about
+reading.
 
 ## Requested advice (D-49)
 
@@ -582,8 +591,8 @@ The coach level must not be off. Null is not covered.
   roles, Farbspiel, Grand, Ouvert, recomputed from the view),
   `godot/tests/interaction.gd` (`count_lines_flow`).
 - **Post-game `count-points`:** the debrief item names the missed threshold
-  (61 or 60, 90) and the better card ("Mit X erreichst du in vielen
-  Modellverläufen N Augen; vor dem Stich fehlten M"); defenders count to 60.
+  (61 or 60, 90) and the better card ("Mit X erreichst du meist
+  N Augen; vor dem Stich fehlten M"); defenders count to 60.
 - **Honesty:** the text calls the result an estimate over possible deals;
   equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
   and an unranked suggestion is explicitly uncertain. The panel shows one block;

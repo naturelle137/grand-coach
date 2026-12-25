@@ -1109,7 +1109,7 @@ struct WholeManifest<'a> {
 fn null_diagnose(args: &[String]) {
     let path = args
         .first()
-        .expect("null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");
+        .expect("null-diagnose MODEL [--deals N] [--seed N] [--max-risks N] [--cpus N]");
     let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let deals = flag(args, "--deals", 200);
     assert!(deals > 0, "--deals must be positive");
@@ -1118,6 +1118,11 @@ fn null_diagnose(args: &[String]) {
         deals,
         flag(args, "--seed", 753),
         flag(args, "--max-risks", 1),
+        flag(
+            args,
+            "--cpus",
+            std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get),
+        ),
     )
     .expect("diagnosis");
     println!("{d:#?}");
@@ -1130,6 +1135,10 @@ fn null_diagnose(args: &[String]) {
         d.forced_won,
         d.forced_games,
         100.0 * d.forced_win_rate()
+    );
+    println!(
+        "Null games the model declared itself won {}/{}",
+        d.free_null_won, d.free_null
     );
     println!(
         "Forced Null played greedily won {}/{}",
@@ -1771,7 +1780,9 @@ fn main() {
                  [--declaration-floor-weight X] [--null-anchor X] [--null-bid-anchor X] [--null-card-anchor X] [--null-deal-share X] [--null-free-bid] [--null-plan] [--null-card-epochs N] [--null-warm-games N] [--null-card-lr-scale X] [--null-card-protect] [--null-filter] [--gauntlet-every K] [--gauntlet-games N] \
                  [--minutes N] [--iterations N] [--cpus N] [--workers N]"
             );
-            eprintln!("       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N]");
+            eprintln!(
+                "       nn-train null-diagnose MODEL [--deals N] [--seed N] [--max-risks N] [--cpus N]"
+            );
             eprintln!(
                 "       nn-train gauntlet MODEL [--games N] [--seed N] [--null-filter] [--cpus N]"
             );

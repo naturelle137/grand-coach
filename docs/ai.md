@@ -5,6 +5,10 @@ modes. The frontend advances computer turns through `skat-app`. Each
 ordinary opponent decides from its own legal actions and permitted history.
 Deal, opponent and coach seeds use separate streams.
 
+The sampling opponents weight distributions by the bidding only; the card
+play evidence the coach reads (#793) is not part of their decisions, whose
+strength has not been measured with it (`docs/analysis.md`).
+
 ## Levels
 
 | Level | Bidding | Hand or pickup, announcement | Kontra | Card play, Re | Budget |
@@ -349,7 +353,7 @@ cargo run --locked --release -p skat-ai --example ladder -- run   --run R --deal
   declarer/defender split, the Kontra and Re table per engine (Kontra said,
   defender games and rate, Kontra faced, declarer win rate after Kontra, Re
   said and rate, mean absolute point swing of declarer games with Kontra; the
-  same fields in `report.json` under `kontra_re`), contract mix (Null, Grand, suit, Hand, Ouvert, overbid losses,
+  same fields in `report.json` under `kontra_re`), contract mix (Null and Null win rate, Grand, suit, Hand, Ouvert, overbid losses,
   announced Schneider/Schwarz), declarer games lost by overbidding, passes and
   Einpassen. The profile specs `easy-rules`, `medium-rules` and `strong-rules`
   are the levels with the rules of thumb for Hand, pickup and announcement

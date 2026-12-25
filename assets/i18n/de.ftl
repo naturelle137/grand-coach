@@ -31,8 +31,8 @@ option-open-display-description = Offene Anzeige: Du siehst beim Spielen alle H�
 option-open-display-god = Im God Mode sind immer alle Karten offen.
 option-open-display-mephisto = Mephisto sieht weiterhin alle Karten, mit oder ohne offene Anzeige.
 status-open-display = Offene Anzeige: alle Karten
-status-coach-own-view = Coach: nur deine Karten
-status-coach-real-deal = Coach: alle Karten (God Mode)
+status-coach-own-view = nur deine Karten
+status-coach-real-deal = alle Karten (God Mode)
 coach-basis-own-view-open = Der Tisch zeigt alle Karten, doch der Coach urteilt nur aus dem, was du am geschlossenen Tisch wissen konntest.
 coach-basis-real-deal = God Mode: Der Coach bewertet die Optionen im echten Blatt mit allen Karten.
 series-seed = Startwert (Seed):
@@ -244,6 +244,7 @@ coach-status-no-lesson = Zu dieser Entscheidung hat der Coach keine geprüfte Le
 button-coach-skip = Ausblenden
 coach-moment-focus = dein Schwerpunkt
 coach-moment-chosen-provisional = Du hast { $action } gewählt. Die Analyse ist hier nicht fertig geworden; das Modell bewertet den Zug deshalb nicht.
+coach-panel-title = Dein Coach
 coach-title = Coach
 button-coach-considerations = Was soll ich bedenken?
 button-coach-situation = Wie ist die Lage?
@@ -326,7 +327,10 @@ coach-discard-void = Damit machst du { $suit } frei.
 coach-discard-points = Damit sicherst du { $points } Augen im Skat.
 coach-discard-guard = Du behältst { $ten } zusammen mit { $guard }.
 coach-discard-loose-ten = Du legst die ungedeckte { $ten } in den Skat.
-coach-discard-trumps = Du behältst alle { $count } Trumpf auf der Hand.
+coach-discard-trumps = { $count ->
+        [one] Du behältst deinen einzigen Trumpf auf der Hand.
+       *[other] Du behältst alle { $count } Trumpf auf der Hand.
+    }
 coach-discard-null = Du legst { $card } ab und behältst die niedrigere Karte { $lower }.
 coach-discard-no-reason = Für diesen Vorschlag ist kein überprüfbarer Kartengrund erkannt.
 coach-discard-close = Genauso gut: { $cards } mit { $game }.
@@ -352,8 +356,18 @@ coach-section-facts = Was du sicher weißt
 coach-section-inferred = Was wahrscheinlich ist (geschätzt, nicht sicher)
 coach-section-options = Mögliche Züge (ohne Wertung)
 coach-section-basis = Worauf die Schätzung beruht
-coach-fact-void = { $player } hat keine { $class } mehr (nicht bedient).
-coach-fact-trumps-out = Noch { $count } Trümpfe bei den anderen oder im Skat.
+coach-fact-void = { $follow ->
+        [trumpf] { $player } hat keinen Trumpf mehr (nicht bedient).
+       *[suit] { $player } hat { $class ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $class } mehr (nicht bedient).
+    }
+coach-fact-trumps-out = { $count ->
+        [one] Noch 1 Trumpf bei den anderen oder im Skat.
+       *[other] Noch { $count } Trümpfe bei den anderen oder im Skat.
+    }
 coach-fact-augen-won = Augen in Stichen: Alleinspieler { $declarer }, Gegenspieler { $defenders }.
 coach-fact-augen-out = Noch { $augen } Augen bei den anderen oder im Skat.
 coach-fact-skat-known = Im Skat liegen: { $cards }.
@@ -397,7 +411,11 @@ coach-lesson-remaining-trumpf-transfer = Beim nächsten Trumpfstich: Wie viele T
 coach-lesson-proven-void-question = Hat gerade jemand nicht bedient? Was weißt du dadurch sicher über seine Karten?
 coach-lesson-proven-void-evidence = Stich { $trick }: { $player } hat { $card } auf { $led } gespielt, also nicht { $class } bedient. Wer bedienen kann, muss bedienen (ISkO) – { $player } hat { $follow ->
         [trumpf] keinen Trumpf
-       *[suit] kein { $class }
+       *[suit] { $class ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $class }
     } mehr.
 coach-lesson-proven-void-exception = { $case ->
         [trumpf] Das schließt nur Trumpf aus. Wer einen späteren Stich gewinnt, folgt daraus nicht.
@@ -407,10 +425,22 @@ coach-lesson-proven-void-exception = { $case ->
 coach-lesson-proven-void-transfer = Wenn wieder { $class } gespielt wird: Wer kann dann noch bedienen?
 coach-section-lesson-mechanism = Was in diesem Stich möglich war
 coach-lesson-trumpf-vulnerability-evidence = { $player } spielt in diesem Stich nach deiner Karte ({ $card }). { $certainty ->
-        [certain] Sicher ist: { $player } hat kein { $suit } mehr und mindestens einen Trumpf (folgt aus den gesehenen Karten und den bewiesenen Fehlfarben) – { $player } kann also stechen.
-       *[possible] { $player } kann nur stechen, wenn er kein { $suit } mehr und mindestens einen Trumpf hat. Beides ist möglich, nicht sicher: { $count } { $suit } und { $trumps } Trumpf hast du nicht gesehen.
+        [certain] Sicher ist: { $player } hat { $suit ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $suit } mehr und mindestens einen Trumpf (folgt aus den gesehenen Karten und den bewiesenen Fehlfarben) – { $player } kann also stechen.
+       *[possible] { $player } kann nur stechen, wenn er { $suit ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $suit } mehr und mindestens einen Trumpf hat. Beides ist möglich, nicht sicher: { $count } { $suit } und { $trumps } Trumpf hast du nicht gesehen.
     }
-coach-lesson-trumpf-vulnerability-rule = Regel (ISkO): Wer bedienen kann, muss bedienen. Nur wer kein { $suit } hat, darf stechen – oder stattdessen abwerfen.
+coach-lesson-trumpf-vulnerability-rule = Regel (ISkO): Wer bedienen kann, muss bedienen. Nur wer { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } hat, darf stechen – oder stattdessen abwerfen.
 coach-lesson-trumpf-vulnerability-exception = Achtung: Stechen können heißt nicht stechen werden. Ein möglicher Abstich allein zeigt nicht, dass vorher Trumpfziehen besser gewesen wäre; die Bewertung deines Zugs oben ist ein eigenes Modellurteil.
 coach-lesson-trumpf-vulnerability-transfer = Bevor du ein Ass oder eine Zehn einer Fehlfarbe spielst: Wer spielt nach dir, kann er in der Farbe frei sein – und hat er noch Trumpf?
 coach-lesson-partner-overtake-evidence = { $declarer } hat als Alleinspieler { $best } ausgespielt; nach deiner Karte ({ $card }) nimmt sie den Stich weiterhin. { $player } spielt als Letzter.
@@ -487,6 +517,13 @@ coach-reading-because-void = { $player } hat dazu nicht bedient.
 coach-reading-because-bid = { $player } hat bis { $value } gereizt.
 coach-reading-because-pass = { $player } hat bei { $value } gepasst.
 coach-reading-because-counting = Nach den Karten, die du siehst, bleibt kaum ein anderer Platz.
+coach-reading-because-schmier = { $player } hat { $played } in den Stich des Partners geschmiert.
+coach-reading-because-noschmier = { $player } hat in den Stich des Partners nur { $played } gegeben.
+coach-reading-because-discard = { $player } hat { $played } abgeworfen.
+coach-reading-because-druecken = { $player } hat gedrückt, und dabei bleiben Karten meist so liegen.
+coach-reading-past-certain = { $card } saß sicher { $where }: { $because }
+coach-reading-past-very-likely = { $card } saß sehr wahrscheinlich { $where }: { $because }
+coach-reading-mistake = Lesefehler: { $line } Darum war { $better } besser. Läge die Karte woanders, hätte { $chosen } kaum weniger gebracht.
 coach-judgement-best = am besten
 coach-judgement-equivalent = etwa gleich gut
 coach-judgement-worse = etwas schwächer
@@ -1770,6 +1807,7 @@ godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games
   }.
 godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
 godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } % der Probespiele). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
 godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
     [good] gut
     [open] offen
@@ -1777,18 +1815,18 @@ godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
   }.
 
 coach-card-unclear = Stich { $trick }: Bei { $chosen } ist nicht klar, ob eine andere Karte besser war.
-coach-card-better = Stich { $trick }: Nach { $chosen } wäre { $best } im Modell besser. { $reason }
+coach-card-better = Stich { $trick }: Statt { $chosen } wäre { $best } besser gewesen. { $reason }
 coach-card-reason-unknown = Der Grund ist nicht sicher erkennbar.
-coach-card-draw = In vielen Modellverläufen zieht sie Trumpf und gewinnt den Stich.
-coach-card-save-trump = In vielen Modellverläufen bleibt ein Trumpf für einen späteren Stich erhalten.
-coach-card-feed = In vielen Modellverläufen erhält dein Partner damit mehr Augen.
-coach-card-cut = In vielen Modellverläufen stichst du damit die Fehlfarbe.
-coach-card-guard = In vielen Modellverläufen bleibt die Deckung für deine { $card } erhalten.
-coach-card-save-ace = In vielen Modellverläufen gewinnt dein zurückgehaltenes { $card } später einen Stich.
-coach-card-count = In vielen Modellverläufen erreichst du damit { $target } Augen; vor dem Stich fehlten { $needed }.
-coach-card-lead-through = Spiel { $card } durch den Alleinspieler (langer Weg): Er spielt in der Mitte, dein Partner dahinter kann mit { $top } übernehmen, falls er sie hat. In vielen Modellverläufen nimmt dein Partner den Stich.
-coach-card-short-way = Spiel { $card } auf dem kurzen Weg zum Partner: Er spielt direkt nach dir und kann mit { $top } übernehmen, falls er sie hat, der Alleinspieler spielt zuletzt. In vielen Modellverläufen nimmt dein Partner den Stich.
-coach-card-lead-into = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen und der Alleinspieler spielt direkt hinter deiner { $card }. In vielen Modellverläufen nimmt er den Stich.
+coach-card-draw = Damit ziehst du meist Trumpf und gewinnst den Stich.
+coach-card-save-trump = So bleibt dir meist ein Trumpf für einen späteren Stich.
+coach-card-feed = Damit erhält dein Partner meist mehr Augen.
+coach-card-cut = Damit stichst du meist die Fehlfarbe.
+coach-card-guard = So bleibt meist die Deckung für deine { $card } erhalten.
+coach-card-save-ace = Dein zurückgehaltenes { $card } gewinnt dann meist später einen Stich.
+coach-card-count = Damit erreichst du meist { $target } Augen; vor dem Stich fehlten { $needed }.
+coach-card-lead-through = Spiel { $card } durch den Alleinspieler (langer Weg): Er spielt in der Mitte, dein Partner dahinter kann mit { $top } übernehmen, falls er sie hat. Meist nimmt dann dein Partner den Stich.
+coach-card-short-way = Spiel { $card } auf dem kurzen Weg zum Partner: Er spielt direkt nach dir und kann mit { $top } übernehmen, falls er sie hat, der Alleinspieler spielt zuletzt. Meist nimmt dann dein Partner den Stich.
+coach-card-lead-into = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen und der Alleinspieler spielt direkt hinter deiner { $card }. Meist nimmt er dann den Stich.
 coach-card-take-trick = Meist gewinnst du mit { $card } diesen Stich, statt ihn den Gegnern zu überlassen.
 coach-card-partner-trick = Mit { $card } nimmt meist dein Partner den Stich statt des Alleinspielers.
 coach-card-spare-augen = Der Stich geht so oder so an die Gegner; mit { $card } schenkst du ihnen meist weniger Augen.
@@ -1804,6 +1842,7 @@ header-no-bid = Noch kein Gebot
 header-trick = Stich { $number }/10
 role-declarer = Alleinspieler
 role-defender = Gegenspieler
+card-recommended = Empfehlung des Coachs
 card-legal = spielbar
 card-illegal = nicht spielbar
 
@@ -1824,7 +1863,7 @@ series-standing-games = Noch { $games } { $games ->
    *[other] Spiele
   }.
 series-decision-title = Serienentscheidungen
-series-decision-note = Für den Stand der Serie gab es hier eine klar bessere Wahl. Das sagt nichts über dein Können im Einzelspiel.
+series-decision-note = Für den Stand der Serie gab es hier eine klar bessere Wahl.
 series-decision-kind-bid = Dein Reizen
 series-decision-kind-hand = Hand oder Skat aufnehmen
 series-decision-kind-declaration = Deine Ansage
@@ -1846,7 +1885,7 @@ series-decision-chance-pass = Chance auf Platz 1 mit der anderen Wahl: { $better
    *[low] gering
   }.
 series-mistakes-title = Wiederkehrende Fehler dieser Serie
-series-mistakes-note = Gezählt wird, wie oft die Nachbesprechung eine Entscheidung dieses Musters nannte. Das sagt nichts über dein Können.
+series-mistakes-note = So oft hat die Nachbesprechung eine Entscheidung dieses Musters genannt.
 series-mistake-line = { $pattern } ({ $role }): { $count }× in { $games } Spielen
 series-mistake-line-open = { $pattern }: { $count }× in { $games } Spielen
 series-role-declarer = als Alleinspieler
@@ -1892,11 +1931,11 @@ series-pattern-discard-guarded-ten = Drücken: gedeckte Zehn gedrückt
 series-pattern-discard-loose-ten = Drücken: ungedeckte Zehn gedrückt
 series-pattern-discard-kept-trumps = Drücken: Trümpfe nicht behalten
 series-pattern-discard-null-higher = Drücken beim Null: höhere Karte behalten
-coach-card-null-guard = In vielen Modellverläufen behältst du damit die { $guard } als Deckung für deine { $high }.
-coach-card-null-shed = In vielen Modellverläufen wirst du die höhere Karte los und behältst die { $low }.
-coach-card-null-partner = In vielen Modellverläufen gewinnt dein Partner diesen Stich und der Alleinspieler später einen Stich.
-coach-card-null-short = Der Alleinspieler kann höchstens { $count } Karte(n) dieser Farbe haben; in vielen Modellverläufen muss er einen Stich nehmen.
-coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher } und nimmst diesen Stich in vielen Modellverläufen nicht.
+coach-card-null-guard = So behältst du meist die { $guard } als Deckung für deine { $high }.
+coach-card-null-shed = So wirst du meist die höhere Karte los und behältst die { $low }.
+coach-card-null-partner = Meist gewinnt dann dein Partner diesen Stich und der Alleinspieler später einen Stich.
+coach-card-null-short = Der Alleinspieler kann höchstens { $count } Karte(n) dieser Farbe haben; meist muss er einen Stich nehmen.
+coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher } und nimmst diesen Stich meist nicht.
 coach-null-recommend = Spiel { $card }; die Modellrechnung bevorzugt diese Karte.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
 coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
@@ -2029,7 +2068,7 @@ coach-count-open-reach = Gewinnt { $card } den Stich, stehst du bei mindestens {
     [schneider] Schneider ({ $target }).
    *[save] die { $target }, also keinen Schneider.
 } Ob der Stich dir bleibt, ist offen.
-coach-card-count-card = Mit { $card } erreichst du in vielen Modellverläufen { $target } Augen; vor dem Stich fehlten { $needed }.
+coach-card-count-card = Mit { $card } erreichst du meist { $target } Augen; vor dem Stich fehlten { $needed }.
 
 # Club game entry (#794): messages of the entry steps
 entry-error-hand-size = Die eigene Hand braucht genau zehn verschiedene Karten ({ $count } gewählt).

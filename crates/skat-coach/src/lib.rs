@@ -988,7 +988,7 @@ pub enum Note {
 
 /// Result of comparing a played card after the decision. A model pattern
 /// is conditional evidence from sampled lines, never a known hidden card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CardDebrief {
     /// There is not enough evidence to call a card better.
@@ -999,6 +999,13 @@ pub enum CardDebrief {
         card: Card,
         /// Supported model pattern, or none when its cause is unclear.
         reason: Option<skat_analysis::debrief::Reason>,
+        /// The clearly located card that made the difference: a reading
+        /// mistake ([`skat_analysis::reading::mistake_reading`]).
+        #[cfg_attr(
+            feature = "serde",
+            serde(default, skip_serializing_if = "Option::is_none")
+        )]
+        reading: Option<CardReading>,
     },
 }
 
@@ -1037,6 +1044,7 @@ pub fn card_debrief(
     Some(CardDebrief::Better {
         card: best,
         reason: paired.and_then(|p| p.supported_pattern()),
+        reading: None,
     })
 }
 

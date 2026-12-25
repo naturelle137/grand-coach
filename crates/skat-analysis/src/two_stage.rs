@@ -185,7 +185,8 @@ pub fn analyze_two_stage(
         Kernel::Classic => Worlds::Sampled,
         Kernel::Experimental => Worlds::Experimental(None),
     };
-    let (analysis, report) = analyze_inner(view, budget, seed, cancel, source, Some(screening))?;
+    let (analysis, report) =
+        analyze_inner(view, budget, seed, cancel, source, Some(screening), false)?;
     Ok(TwoStageAnalysis {
         analysis,
         report: report.expect("requested screening always reports"),
