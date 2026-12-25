@@ -16,13 +16,13 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CardTheme,
-    CoachResult, Command, ComparisonRow, EntryGame, EntryStep, FocusAnswer, FocusCommand,
-    GameRecording, LearningFileError, LearningHistory, MistakeSession, OpponentMove, PlayerId,
-    PracticeComparison, PreAnswer, PreSession, PreTheme, PriorExposure, REPLAY_COACH_TIME_LIMIT,
-    REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd, RecordingFileError,
-    ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult, RetrievalEvent, Session,
-    SessionConfig, ThemeSession, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
-    ValidationEvidence, ValidationResponse,
+    CoachResult, Command, ComparisonRow, EntryAction, EntryGame, EntryStep, FocusAnswer,
+    FocusCommand, GameRecording, LearningFileError, LearningHistory, MistakeSession, OpponentMove,
+    PlayerId, PracticeComparison, PreAnswer, PreSession, PreTheme, PriorExposure,
+    REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd,
+    RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult,
+    RetrievalEvent, Session, SessionConfig, ThemeSession, TrainingCommand, TrainingFixture,
+    TrainingSession, TrainingTopic, ValidationEvidence, ValidationResponse,
     practice_catalogue::{Observation, PracticeFamily, ValidationSet},
 };
 
@@ -1129,10 +1129,76 @@ impl Adapter {
         self.entry_view_json()
     }
 
-    /// Takes back the last step (a synthesised bidding as a whole).
+    /// Takes back the last change: a step, a bidding result or a correction.
     pub fn entry_undo(&mut self) -> Result<String, AdapterError> {
         self.entering()?.undo().map_err(AdapterError::Entry)?;
         self.entry_view_json()
+    }
+
+    /// Replaces the step at `index` with the `EntryAction` (JSON) (#829).
+    pub fn entry_replace(
+        &mut self,
+        index: usize,
+        action_json: &str,
+    ) -> Result<String, AdapterError> {
+        let action: EntryAction =
+            serde_json::from_str(action_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        self.entering()?
+            .replace(index, action)
+            .map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
+    /// Takes the step at `index` out.
+    pub fn entry_remove(&mut self, index: usize) -> Result<String, AdapterError> {
+        self.entering()?
+            .remove(index)
+            .map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
+    /// Discards the kept steps that do not fit.
+    pub fn entry_drop_kept(&mut self) -> Result<String, AdapterError> {
+        self.entering()?.drop_kept();
+        self.entry_view_json()
+    }
+
+    /// Exchanges the card `old` of the own hand for `new`.
+    pub fn entry_replace_hand(&mut self, old: u8, new: u8) -> Result<String, AdapterError> {
+        let card =
+            |i: u8| Card::from_index(i).ok_or_else(|| AdapterError::Invalid(format!("card {i}")));
+        let (old, new) = (card(old)?, card(new)?);
+        self.entering()?
+            .replace_hand(old, new)
+            .map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
+    /// Replaces the bidding by its result.
+    pub fn entry_replace_bid_result(
+        &mut self,
+        declarer_json: &str,
+        value: u16,
+    ) -> Result<String, AdapterError> {
+        let declarer: skat_app::Seat = serde_json::from_str(declarer_json)
+            .map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        self.entering()?
+            .replace_bid_result(declarer, value)
+            .map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
+    /// Takes the bidding out to enter its sequence; later steps are kept.
+    pub fn entry_reopen_bidding(&mut self) -> Result<String, AdapterError> {
+        self.entering()?.reopen_bidding();
+        self.entry_view_json()
+    }
+
+    /// The entry view before the step at `index`: what can replace it.
+    pub fn entry_view_before(&self, index: usize) -> Result<String, AdapterError> {
+        let entry = self.entry.as_ref().ok_or(AdapterError::NoEntry)?;
+        let view = entry.view_before(index);
+        Ok(serde_json::to_string(&view).expect("plain data serialises"))
     }
 
     /// The entry as JSON `EntryView`: whose step is next, the legal
