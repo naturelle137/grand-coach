@@ -358,7 +358,11 @@ coach-section-options = Mögliche Züge (ohne Wertung)
 coach-section-basis = Worauf die Schätzung beruht
 coach-fact-void = { $follow ->
         [trumpf] { $player } hat keinen Trumpf mehr (nicht bedient).
-       *[suit] { $player } hat kein { $class } mehr (nicht bedient).
+       *[suit] { $player } hat { $class ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $class } mehr (nicht bedient).
     }
 coach-fact-trumps-out = { $count ->
         [one] Noch 1 Trumpf bei den anderen oder im Skat.
@@ -407,7 +411,11 @@ coach-lesson-remaining-trumpf-transfer = Beim nächsten Trumpfstich: Wie viele T
 coach-lesson-proven-void-question = Hat gerade jemand nicht bedient? Was weißt du dadurch sicher über seine Karten?
 coach-lesson-proven-void-evidence = Stich { $trick }: { $player } hat { $card } auf { $led } gespielt, also nicht { $class } bedient. Wer bedienen kann, muss bedienen (ISkO) – { $player } hat { $follow ->
         [trumpf] keinen Trumpf
-       *[suit] kein { $class }
+       *[suit] { $class ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $class }
     } mehr.
 coach-lesson-proven-void-exception = { $case ->
         [trumpf] Das schließt nur Trumpf aus. Wer einen späteren Stich gewinnt, folgt daraus nicht.
@@ -417,10 +425,22 @@ coach-lesson-proven-void-exception = { $case ->
 coach-lesson-proven-void-transfer = Wenn wieder { $class } gespielt wird: Wer kann dann noch bedienen?
 coach-section-lesson-mechanism = Was in diesem Stich möglich war
 coach-lesson-trumpf-vulnerability-evidence = { $player } spielt in diesem Stich nach deiner Karte ({ $card }). { $certainty ->
-        [certain] Sicher ist: { $player } hat kein { $suit } mehr und mindestens einen Trumpf (folgt aus den gesehenen Karten und den bewiesenen Fehlfarben) – { $player } kann also stechen.
-       *[possible] { $player } kann nur stechen, wenn er kein { $suit } mehr und mindestens einen Trumpf hat. Beides ist möglich, nicht sicher: { $count } { $suit } und { $trumps } Trumpf hast du nicht gesehen.
+        [certain] Sicher ist: { $player } hat { $suit ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $suit } mehr und mindestens einen Trumpf (folgt aus den gesehenen Karten und den bewiesenen Fehlfarben) – { $player } kann also stechen.
+       *[possible] { $player } kann nur stechen, wenn er { $suit ->
+            [Eichel] keine
+            [Schellen] keine
+           *[other] kein
+        } { $suit } mehr und mindestens einen Trumpf hat. Beides ist möglich, nicht sicher: { $count } { $suit } und { $trumps } Trumpf hast du nicht gesehen.
     }
-coach-lesson-trumpf-vulnerability-rule = Regel (ISkO): Wer bedienen kann, muss bedienen. Nur wer kein { $suit } hat, darf stechen – oder stattdessen abwerfen.
+coach-lesson-trumpf-vulnerability-rule = Regel (ISkO): Wer bedienen kann, muss bedienen. Nur wer { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } hat, darf stechen – oder stattdessen abwerfen.
 coach-lesson-trumpf-vulnerability-exception = Achtung: Stechen können heißt nicht stechen werden. Ein möglicher Abstich allein zeigt nicht, dass vorher Trumpfziehen besser gewesen wäre; die Bewertung deines Zugs oben ist ein eigenes Modellurteil.
 coach-lesson-trumpf-vulnerability-transfer = Bevor du ein Ass oder eine Zehn einer Fehlfarbe spielst: Wer spielt nach dir, kann er in der Farbe frei sein – und hat er noch Trumpf?
 coach-lesson-partner-overtake-evidence = { $declarer } hat als Alleinspieler { $best } ausgespielt; nach deiner Karte ({ $card }) nimmt sie den Stich weiterhin. { $player } spielt als Letzter.
