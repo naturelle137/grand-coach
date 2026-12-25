@@ -2385,7 +2385,7 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
 	else:
 		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 	for assumption in review["assumptions"]:
 		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
@@ -4957,7 +4957,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
 		lines.append(texts.tr_key(basis_key))
-		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
@@ -5085,11 +5085,15 @@ func _reading_line(view: Dictionary, reading: Dictionary, past := false) -> Stri
 				because = texts.tr_key("coach-reading-because-bid", {"player": player, "value": int(data["value"])})
 			"Pass":
 				because = texts.tr_key("coach-reading-because-pass", {"player": player, "value": int(data["value"])})
+			"Declarer":
+				because = texts.tr_key("coach-reading-because-declarer", {"player": player})
 			"Druecken":
 				because = texts.tr_key("coach-reading-because-druecken", {"player": player})
 			"Play":
 				var suffix: String = {"Schmier": "schmier", "NoSchmier": "noschmier", "Discard": "discard"}[str(data["signal"])]
 				because = texts.tr_key("coach-reading-because-" + suffix, {"player": player, "played": _card(int(data["card"]))})
+	elif cause == "Kontra":
+		because = texts.tr_key("coach-reading-because-kontra")
 	var key: String = {"Certain": "coach-reading-certain", "VeryLikely": "coach-reading-very-likely"}.get(str(reading["likelihood"]), "coach-reading-rather")
 	if past:
 		key = "coach-reading-past-certain" if str(reading["likelihood"]) == "Certain" else "coach-reading-past-very-likely"
