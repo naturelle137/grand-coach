@@ -292,8 +292,9 @@ coach-why-hand = Auf deiner Hand: { $jacks ->
         [one] eine Karte
        *[other] { $length } Karten
     } in { $suit }.
-coach-why-card-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } läuft das Spiel öfter besser.
-coach-why-discard-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } im Skat läuft das Spiel öfter besser.
+coach-why-card-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } läuft das Spiel im Schnitt besser.
+coach-why-discard-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } im Skat läuft das Spiel im Schnitt besser.
+coach-why-no-game-reason = Warum { $best } hier besser ist als { $chosen }, kann ich an keiner Karte festmachen.
 coach-why-weak = Mit diesem Blatt ist jede Wahl schwach: { $cards } sind Verlierer. So kommst du im Schnitt am besten davon.
 coach-why-weak-no-losers = Mit diesem Blatt ist jede Wahl schwach. So kommst du im Schnitt am besten davon.
 coach-why-weak-hand = Hand, denn der Skat ändert an diesem Blatt kaum etwas.

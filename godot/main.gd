@@ -2483,6 +2483,18 @@ func _replay_lesson_lines(lesson: Dictionary, context: Dictionary) -> Array[Stri
 				lines.append(texts.tr_key(key))
 	return lines
 
+# The lesson below the note on the last move. Below a named better choice it
+# must not argue against it (#812): the value table and the hand counts say that
+# no choice is better, and a mechanism's caveat says the same about its card.
+func _note_lesson_lines(lesson: Dictionary, context: Dictionary, better: bool) -> Array[String]:
+	var kind: String = lesson.keys()[0]
+	if better and kind in ["HandStructure", "GameValue"]:
+		return []
+	var lines := _replay_lesson_lines(lesson, context)
+	if better and kind in ["TrumpfVulnerability", "PartnerOvertake"]:
+		lines.erase(texts.tr_key("coach-lesson-%s-exception" % _kebab(kind).to_lower()))
+	return lines
+
 func _kebab(name: String) -> String:
 	var out := ""
 	for i in range(name.length()):
@@ -4583,7 +4595,7 @@ func _show_coach_text(view: Dictionary) -> void:
 			var context := {"seats": [null, null, null]}
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
-			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
+			note_lines.append_array(_note_lesson_lines(last["lesson"], context, last.get("better") != null))
 	var kontra_reviews: Array = coach.get("kontra_reviews", [])
 	var post_game = coach.get("post_game")
 	if post_game == null:
@@ -5276,6 +5288,9 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 			reason = _declaration_reason(a)
 		elif not a["weak"]:
 			reason += " " + _declaration_reason(a)
+		var missing := _no_game_reason(a, chosen)
+		if not missing.is_empty():
+			reason += " " + missing
 	elif str(chosen) in ["Hand", "TakeSkat"]:
 		# No comparison of tiny win chances for a weak hand.
 		if a["weak"]:
@@ -5293,6 +5308,21 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 	var weak := texts.tr_key("coach-why-weak-no-losers") if losers.is_empty() \
 		else texts.tr_key("coach-why-weak", {"cards": _card_list(losers)})
 	return weak if reason.is_empty() else reason + " " + weak
+
+# The advice describes only the better game's cards. Where that says nothing
+# about the chosen game (a weak hand, or one suit against another), say so
+# instead of inventing a comparison. A Schneider or Schwarz too many is itself
+# a reason against the chosen announcement.
+func _no_game_reason(a: Dictionary, chosen: Variant) -> String:
+	if not (chosen is Dictionary and chosen.has("Announce")):
+		return ""
+	var made: Dictionary = chosen["Announce"]
+	var better: Dictionary = a["announcement"]
+	var suits: bool = made["game"] is Dictionary and better["game"] is Dictionary
+	if str(made["game"]) == str(better["game"]) or not (a["weak"] or suits) \
+			or (made["schneider"] and not better["schneider"]) or (made["schwarz"] and not better["schwarz"]):
+		return ""
+	return texts.tr_key("coach-why-no-game-reason", {"best": _game_name(better["game"]), "chosen": _game_name(made["game"])})
 
 # What the chosen announcement demands beyond the better one, if anything.
 func _overannounced_reason(a: Dictionary, chosen: Variant) -> String:

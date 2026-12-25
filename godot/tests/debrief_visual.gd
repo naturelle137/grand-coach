@@ -6,7 +6,6 @@ func _initialize() -> void:
 
 func run() -> void:
 	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://debrief-visual-data"))
-	OS.set_environment("GRAND_COACH_SEED", "1")
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://debrief-visual.cfg"
 	table.learning_path = "user://debrief-visual-history.json"
@@ -44,7 +43,7 @@ func run() -> void:
 	# The comparison below is synthetic, so the visual result is deterministic;
 	# it is displayed over the actual finished game and its real containers.
 	table.set_process(false)
-	for variant in ["card", "pre-play", "weak", "declaration"]:
+	for variant in ["card", "pre-play", "weak"]:
 		for lang in ["de", "en"]:
 			assert(table.texts.load_language(lang))
 			table._show()
@@ -60,13 +59,6 @@ func run() -> void:
 					{"actions": 2, "context": bidding, "alternative": "Pass", "facts": {"jacks": 1, "aces": 0, "suit": "Herz", "length": 3}, "cost": 30.0},
 					{"actions": 5, "context": discard, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 25.0},
 					{"actions": 11, "context": context, "better": 4, "reason": "DrawTrump", "detector": "draw-trump", "cost": 24.3}]}
-				if variant == "declaration":
-					# The note right after the announcement, during the game.
-					view["coach"]["debriefing"] = null
-					view["coach"]["post_game"] = null
-					var advised: Dictionary = _pre_play_review(context)["items"][2]["advice"]
-					view["coach"]["last_move"] = {"action": {"Announce": _pre_play_announcement(false)}, "bid": 24, "hand_game": false,
-						"note": "ClearlyWeaker", "better": {"Announce": _pre_play_announcement(true)}, "why": {"Advice": advised}}
 				table._show_coach_text(view)
 				table._debriefing_practice(view["coach"]["debriefing"])
 				await process_frame
@@ -74,15 +66,6 @@ func run() -> void:
 				var note: Label = table.get_node("%CoachNote")
 				var column: ScrollContainer = table.get_node("%CoachColumn")
 				assert(note.visible)
-				if variant == "declaration":
-					assert(note.text.contains(table._announcement_name(_pre_play_announcement(true), false)), note.text)
-					assert(note.text.contains(table._declaration_reason(_pre_play_review(context)["items"][2]["advice"]["Declaration"])), note.text)
-					assert(not column.get_v_scroll_bar().visible, "coach column scrolls at %s %s" % [size, lang])
-					await RenderingServer.frame_post_draw
-					if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
-						var shot := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("declaration-%s-%dx%d.png" % [lang, size.x, size.y])
-						assert(root.get_texture().get_image().save_png(shot) == OK)
-					continue
 				if variant == "weak":
 					# A weak hand still says why the other choice is better.
 					assert(note.text.contains(table.texts.tr_key("coach-why-weak-pickup")), note.text)
@@ -132,10 +115,102 @@ func run() -> void:
 	assert(table.replay_active and table.replay_index == prefix)
 	assert(opened["selected"] != null and int(decisions[int(opened["selected"])]["prefix"]) == prefix, "link selects its decision")
 	table._replay_close()
+	table.set_process(true)
+	await _declaration_note(table)
 	table.queue_free()
 	await process_frame
 	print("Card debrief visual: real finished game, German and English at 1600x1000 and 960x640")
 	quit()
+
+# The note right after a poor announcement, from a real game: bid, pick up the
+# Skat and announce Null Ouvert. A seed whose bidding leaves the learner out, or
+# whose cards make that right, is skipped.
+func _declaration_note(table: Node) -> void:
+	var view := {}
+	for game_seed in range(1, 30):
+		table.seed_value = game_seed
+		table._start_series()
+		view = await _announce_poorly(table)
+		if not view.is_empty():
+			break
+	assert(not view.is_empty(), "no seed led to a noted announcement")
+	var last: Dictionary = view["coach"]["last_move"]
+	assert(last["lesson"] is Dictionary and last["lesson"].has("GameValue"), str(last))
+	table.set_process(false)
+	for lang in ["de", "en"]:
+		assert(table.texts.load_language(lang))
+		for size in [Vector2i(1600, 1000), Vector2i(960, 640)]:
+			root.size = size
+			root.content_scale_factor = 1.0
+			table._show()
+			await process_frame
+			await process_frame
+			var note: Label = table.get_node("%CoachNote")
+			var column: ScrollContainer = table.get_node("%CoachColumn")
+			assert(note.visible)
+			assert(note.text.contains(table._label(last["better"], int(last["bid"]), last["hand_game"])), note.text)
+			assert(note.text.contains(table.texts.tr_key("coach-why-announced-ouvert")), note.text)
+			assert(not note.text.contains(table.texts.tr_key("coach-section-lesson-review")), note.text)
+			assert(not note.text.contains(table.texts.tr_key("coach-lesson-game-value-exception")), note.text)
+			assert(not column.get_v_scroll_bar().visible, "coach column scrolls at %s %s" % [size, lang])
+			await RenderingServer.frame_post_draw
+			if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
+				var shot := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("declaration-%s-%dx%d.png" % [lang, size.x, size.y])
+				assert(root.get_texture().get_image().save_png(shot) == OK)
+				# The note pages during the game: the rest of it, page by page.
+				var next: Button = table.get_node("%CoachNotePages/Next")
+				var page := 1
+				while size.x == 1600 and next.is_visible_in_tree() and not next.disabled and page < 8:
+					next.pressed.emit()
+					page += 1
+					await process_frame
+					await RenderingServer.frame_post_draw
+					shot = OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("declaration-%s-%dx%d-page%d.png" % [lang, size.x, size.y, page])
+					assert(root.get_texture().get_image().save_png(shot) == OK)
+				note.lines_skipped = 0
+	table.set_process(true)
+
+# The view with the judged announcement, or nothing for an unsuitable game.
+func _announce_poorly(table: Node) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		var last = view["coach"]["last_move"]
+		if last is Dictionary and last["action"] is Dictionary and last["action"].has("Announce"):
+			if last["note"] == null or str(last["note"]) == "Computing" or view["coach"]["pending"] != null:
+				if view["coach"]["pending"] != null:
+					table._act("ProceedAnyway")
+				continue
+			if last.get("better") == null:
+				return {}
+			# The counts of the hand are shown until its advice arrives.
+			if last["why"].has("Advice"):
+				return view
+			continue
+		if view["opponent_to_move"]:
+			continue
+		if view["coach"]["pending"] != null:
+			table._act("ProceedAnyway")
+			continue
+		var legal: Array = view["legal_actions"]
+		if view["can_next_game"] or view["series_finished"]:
+			return {}
+		if legal.is_empty():
+			continue
+		var choice: Variant = legal[0]
+		for action in legal:
+			if view["phase"] == "Reizen" and str(action) != "Pass":
+				choice = action
+				break
+			if str(action) == "TakeSkat":
+				choice = action
+			if action is Dictionary and action.has("Announce") and str(action["Announce"]["game"]) == "Null" and action["Announce"]["ouvert"]:
+				choice = action
+		table._act({"Act": choice})
+	assert(false, "no announcement and no game end within two minutes")
+	return {}
 
 func _pre_play_announcement(grand: bool) -> Dictionary:
 	return {"game": "Grand" if grand else {"Farbe": "Kreuz"}, "schneider": false, "schwarz": false, "ouvert": false}

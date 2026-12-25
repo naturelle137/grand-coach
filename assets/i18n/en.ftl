@@ -292,8 +292,9 @@ coach-why-hand = In your hand: { $jacks ->
         [one] one card
        *[other] { $length } cards
     } in { $suit }.
-coach-why-card-unknown = I see no single reason, but with { $best } the game goes better more often.
-coach-why-discard-unknown = I see no single reason, but with { $best } in the Skat the game goes better more often.
+coach-why-card-unknown = I see no single reason, but with { $best } the game goes better on average.
+coach-why-discard-unknown = I see no single reason, but with { $best } in the Skat the game goes better on average.
+coach-why-no-game-reason = I cannot tie to any card why { $best } is better than { $chosen } here.
 coach-why-weak = Every choice is weak with this hand: { $cards } are losers. This way you come off best on average.
 coach-why-weak-no-losers = Every choice is weak with this hand. This way you come off best on average.
 coach-why-weak-hand = Hand, because the Skat changes little about these cards.
@@ -426,7 +427,7 @@ coach-lesson-class-trumpf = trumps
 coach-lesson-remaining-trumpf-question = Count: which trumps have you not seen yet, and where can they be?
 coach-lesson-remaining-trumpf-total = { $kind ->
         [grand] In Grand only the { $count } Jacks are trumps.
-       *[suit] In a { $game } game there are { $count } trumps: the 4 Jacks and the 7 { $game } cards.
+       *[suit] With { $game } as trumps there are { $count } trumps: the 4 Jacks and the 7 { $game } cards.
     }
 coach-lesson-remaining-trumpf-own = In your hand: { $count ->
         [0] none.

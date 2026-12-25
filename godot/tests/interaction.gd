@@ -5015,7 +5015,10 @@ func coach_text_flow(lang: String) -> void:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
 		view_now = JSON.parse_string(table.app.view())
-		if view_now["coach"]["last_move"] is Dictionary and view_now["coach"]["last_move"]["lesson"] is Dictionary:
+		# A named better choice leaves out the value table and the hand counts.
+		if view_now["coach"]["last_move"] is Dictionary and view_now["coach"]["last_move"]["lesson"] is Dictionary \
+				and not (view_now["coach"]["last_move"].get("better") != null \
+				and view_now["coach"]["last_move"]["lesson"].keys()[0] in ["HandStructure", "GameValue"]):
 			assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-section-lesson-review")) or table.get_node("%CoachNote").text.contains(t.tr_key("coach-section-lesson-mechanism")))
 			if not saw_lesson and OS.has_environment("GODOT_COACH_SCREENSHOT"):
 				await scroll_to(table.get_node("%CoachNote"))

@@ -20,7 +20,9 @@ func run() -> void:
 	var listed := 0
 	var notes := 0
 	# Hand and declaration decisions that name why the other choice is better.
-	var reasoned := {"hand": 0, "declaration": 0}
+	var reasoned := {"hand": 0, "declaration": 0, "against": 0}
+	# Notes whose view carries a lesson that would deny the named better choice.
+	var silenced := {"HandStructure": 0, "GameValue": 0}
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		var better := "esser" if lang == "de" else "etter"
@@ -38,6 +40,9 @@ func run() -> void:
 			if coach["debriefing"] == null and last is Dictionary and last.get("better") != null:
 				assert(review[0].contains(better), "%s: %s" % [lang, output])
 				notes += 1
+				_check_lesson(table, view, output, silenced)
+				if OS.has_environment("GODOT_812_PRINT") and post_game == null:
+					print(output, "\n---")
 			var hit := forbidden.search(output)
 			assert(hit == null, "%s: forbidden '%s': %s" % [lang, hit.get_string() if hit else "", output])
 			assert(not output.contains("coach-") and not output.contains("{"), "%s: untranslated: %s" % [lang, output])
@@ -63,6 +68,10 @@ func run() -> void:
 				if reasoned.has(kind):
 					var why: String = _why(table, item["advice"], item["context"]["action"])
 					assert(output.contains(why), "%s: %s without '%s': %s" % [lang, item["detector"], why, output])
+					if item["advice"].has("Declaration"):
+						var missing: String = table._no_game_reason(item["advice"]["Declaration"], item["context"]["action"])
+						assert(missing.is_empty() or output.contains(missing), "%s: %s" % [lang, output])
+						reasoned["against"] += int(not missing.is_empty())
 					reasoned[kind] += 1
 			# Every listed decision once, each with a better choice.
 			var heads: Array[String] = []
@@ -76,7 +85,9 @@ func run() -> void:
 			if OS.has_environment("GODOT_812_PRINT"):
 				print(output, "\n---")
 	assert(listed > 0 and notes > 0)
-	assert(reasoned["hand"] > 0 and reasoned["declaration"] > 0, str(reasoned))
+	assert(reasoned.values().all(func(n): return n > 0), str(reasoned))
+	assert(silenced["GameValue"] > 0, str(silenced))
+	print("Post-game trace: lessons left out %s" % str(silenced))
 	print("Post-game trace: reasons %s" % str(reasoned))
 	print("Post-game trace: %d listed decisions and %d notes in German and English" % [listed, notes])
 	table.queue_free()
@@ -93,3 +104,20 @@ func _why(table: Node, advice: Dictionary, chosen: Variant) -> String:
 	if bidding["weak"]:
 		return table.texts.tr_key("coach-why-weak-hand" if bidding["hand"] else "coach-why-weak-pickup")
 	return table._bidding_reason(bidding)
+
+# Below a named better choice stands no value table and nothing that says no
+# choice is better.
+func _check_lesson(table: Node, view: Dictionary, output: String, silenced: Dictionary) -> void:
+	assert(not output.contains(table.texts.tr_key("coach-lesson-game-value-exception")), output)
+	for key in ["coach-lesson-hand-structure-exception", "coach-lesson-trumpf-vulnerability-exception",
+			"coach-lesson-partner-overtake-exception"]:
+		assert(not output.contains(table.texts.tr_key(key)), "%s: %s" % [key, output])
+	var lesson = view["coach"]["last_move"].get("lesson")
+	if not lesson is Dictionary or not silenced.has(lesson.keys()[0]):
+		return
+	var context := {"seats": [null, null, null]}
+	for player in view["players"]:
+		context["seats"][int(player["player"])] = player["seat"]
+	for line in table._replay_lesson_lines(lesson, context).slice(1):
+		assert(not output.contains(line), "lesson line '%s': %s" % [line, output])
+	silenced[lesson.keys()[0]] += 1

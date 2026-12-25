@@ -226,6 +226,10 @@ declaration item names the better game and its reason, not the value table.
 A weak hand is said as such after the reason, which then compares no tiny win
 chances: Hand or pickup is explained by what the Skat offers, and a bolder
 announcement than advised by what it demands.
+Where nothing in the advice speaks about the chosen game (a weak hand, or
+one suit against another), the text says that no card explains the difference.
+Below a named better choice the note shows no lesson that argues against it:
+neither the value table nor the hand counts, and no mechanism caveat.
 `scripts/i18n/check_learner_words.py` checks these key families, and
 `crates/skat-app/tests/post_game_words.rs` with
 `godot/tests/post_game_trace.gd` check 20 seeded games (run by
