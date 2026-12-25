@@ -4509,6 +4509,10 @@ func coach_flow(lang: String) -> void:
 	await process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+# Fluent wraps arguments in invisible isolation marks.
+func _plain(line: String) -> String:
+	return line.replace("\u2068", "").replace("\u2069", "")
+
 # Hints on request, the note on the last move and the debriefing come from the
 # permitted view; texts follow the language and nothing ranks an option
 # before the move.
@@ -4533,7 +4537,7 @@ func coach_text_flow(lang: String) -> void:
 	for expected in [t.tr_key("coach-decision-card"), t.tr_key("coach-role-defender"),
 			t.tr_key("coach-objective-augen-defender", {"target": 61}),
 			t.tr_key("coach-lesson-proven-void-question"),
-			t.tr_key("coach-fact-void", {"player": table._player(1), "class": t.tr_key("quiz-class-trumpf")}),
+			t.tr_key("coach-fact-void", {"player": table._player(1), "follow": "trumpf"}),
 			t.tr_key("coach-fact-trumps-out", {"count": 3}),
 			t.tr_key("coach-reading-very-likely", {"card": table._card(4),
 				"where": t.tr_key("coach-reading-at-player", {"player": table._player(2)}),
@@ -4541,6 +4545,48 @@ func coach_text_flow(lang: String) -> void:
 			t.tr_key("coach-situation-several", {"count": 2}), t.tr_key("coach-important"),
 			t.tr_key("coach-question-compare"), "• " + table._card(0), "• " + table._card(9)]:
 		assert(text.contains(expected), expected)
+	# #838: singular, plural and the gender of the class, on the shipped path.
+	var peter: String = table._player(1)
+	var trump_void := {"Void": {"seat": "Mittelhand", "follow": "Trumpf"}}
+	var facts := {
+		"de": [[trump_void, "%s hat keinen Trumpf mehr (nicht bedient)." % peter],
+			[{"TrumpsOut": {"count": 1}}, "Noch 1 Trumpf bei den anderen oder im Skat."],
+			[{"TrumpsOut": {"count": 3}}, "Noch 3 Trümpfe bei den anderen oder im Skat."]],
+		"en": [[trump_void, "%s has no trumps left (did not follow suit)." % peter],
+			[{"TrumpsOut": {"count": 1}}, "1 trump is still with the others or in the Skat."],
+			[{"TrumpsOut": {"count": 3}}, "3 trumps are still with the others or in the Skat."],
+			[{"TrumpfSets": {"unseen": 1}}, "You have not seen 1 trump yet."],
+			[{"Structure": {"game": "Grand", "trumpf": 1}}, "%s: you hold 1 trump." % table._game_name("Grand")]]}
+	for entry in facts[lang]:
+		var line: String = table._fact_line(view, entry[0])
+		assert(_plain(line) == entry[1], "%s != %s" % [line, entry[1]])
+	# German gender depends on the suit name: every suit in both decks.
+	var shipped_deck: String = table.deck
+	var suits := {"de": {"german": ["keine Eichel", "kein Laub", "kein Herz", "keine Schellen"],
+			"french4": ["kein Kreuz", "kein Pik", "kein Herz", "kein Karo"]},
+		"en": {"german": ["no Acorns", "no Leaves", "no Hearts", "no Bells"],
+			"french4": ["no Clubs", "no Spades", "no Hearts", "no Diamonds"]}}
+	for deck_name in suits[lang]:
+		table.deck = deck_name
+		for farbe in table.SUITS:
+			var index: int = table.SUITS[farbe]
+			var none: String = suits[lang][deck_name][index]
+			var suit: String = table._suit_name(index)
+			var line: String = table._fact_line(view, {"Void": {"seat": "Mittelhand", "follow": {"Farbe": farbe}}})
+			var sentence := "%s hat %s mehr (nicht bedient)." if lang == "de" else "%s has %s left (did not follow suit)."
+			assert(_plain(line) == sentence % [peter, none], _plain(line))
+			if lang != "de":
+				continue
+			var args := {"player": peter, "class": suit, "suit": suit, "follow": "suit", "trick": 1,
+				"card": "K", "led": "L", "certainty": "certain", "count": 1, "trumps": 1}
+			assert(_plain(t.tr_key("coach-lesson-proven-void-evidence", args)).ends_with("%s hat %s mehr." % [peter, none]), none)
+			assert(_plain(t.tr_key("coach-lesson-trumpf-vulnerability-evidence", args)).contains("hat %s mehr und" % none), none)
+			args["certainty"] = "possible"
+			assert(_plain(t.tr_key("coach-lesson-trumpf-vulnerability-evidence", args)).contains("wenn er %s mehr und" % none), none)
+			assert(_plain(t.tr_key("coach-lesson-trumpf-vulnerability-rule", args)).contains("Nur wer %s hat" % none), none)
+	table.deck = shipped_deck
+	var discard := {"de": "Du behältst deinen einzigen Trumpf auf der Hand.", "en": "You keep your only trump in your hand."}
+	assert(_plain(t.tr_key("coach-discard-trumps", {"count": 1})) == discard[lang])
 	# The reading line never shows figures, counts or model wording.
 	var reading_line := ""
 	for line in table._advice_lines(view, {"Ready": hints}):

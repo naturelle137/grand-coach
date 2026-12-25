@@ -327,7 +327,10 @@ coach-discard-void = This leaves you void in { $suit }.
 coach-discard-points = This secures { $points } card points in the Skat.
 coach-discard-guard = You keep { $ten } with { $guard }.
 coach-discard-loose-ten = You put the unguarded { $ten } in the Skat.
-coach-discard-trumps = You keep all { $count } trumps in your hand.
+coach-discard-trumps = { $count ->
+        [one] You keep your only trump in your hand.
+       *[other] You keep all { $count } trumps in your hand.
+    }
 coach-discard-null = You discard { $card } and keep the lower card { $lower }.
 coach-discard-no-reason = No checkable card reason was found for this suggestion.
 coach-discard-close = It is close: { $cards } with { $game } is within 5 expected Seeger-Fabian points.
@@ -353,15 +356,27 @@ coach-section-facts = What you know for sure
 coach-section-inferred = What is likely (estimated, not certain)
 coach-section-options = Possible moves (not judged)
 coach-section-basis = What the estimate rests on
-coach-fact-void = { $player } has no { $class } left (did not follow suit).
-coach-fact-trumps-out = { $count } trumps are still with the others or in the Skat.
+coach-fact-void = { $follow ->
+        [trumpf] { $player } has no trumps left (did not follow suit).
+       *[suit] { $player } has no { $class } left (did not follow suit).
+    }
+coach-fact-trumps-out = { $count ->
+        [one] 1 trump is still with the others or in the Skat.
+       *[other] { $count } trumps are still with the others or in the Skat.
+    }
 coach-fact-augen-won = Augen in tricks: declarer { $declarer }, defenders { $defenders }.
 coach-fact-augen-out = { $augen } Augen are still with the others or in the Skat.
 coach-fact-skat-known = The Skat holds: { $cards }.
 coach-fact-bid-shown = { $player } bid up to { $value }.
 coach-fact-kontra-eligible = { $player } may still say Kontra.
-coach-fact-trumpf-unseen = You have not seen { $count } trumps yet.
-coach-fact-structure = { $game }: you hold { $count } trumps.
+coach-fact-trumpf-unseen = { $count ->
+        [one] You have not seen 1 trump yet.
+       *[other] You have not seen { $count } trumps yet.
+    }
+coach-fact-structure = { $count ->
+        [one] { $game }: you hold 1 trump.
+       *[other] { $game }: you hold { $count } trumps.
+    }
 coach-fact-game-values = { $game }: possible game values { $value }.
 coach-fact-commitment = The game must be worth at least { $value }.
 coach-section-lesson = What to look at
