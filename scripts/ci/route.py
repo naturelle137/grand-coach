@@ -21,20 +21,38 @@ def docs(path):
     )
 
 
+# The shared analysis, the crates whose code decides the shipped theme tables
+# and seeded records, and what skat-app derives from it. A pull request that
+# touches one of these runs the ignored (slow) tests before merge.
+ANALYSIS = (
+    "crates/skat-core/",
+    "crates/skat-nn/",
+    "crates/skat-analysis/",
+    "crates/skat-ai/",
+    "crates/skat-coach/",
+    "crates/skat-app/src/training",  # training.rs, training/ and the tables
+    "crates/skat-app/src/post_game.rs",
+    "crates/skat-app/src/pre_play.rs",
+    "crates/skat-app/src/coach.rs",
+    "crates/skat-app/src/bidding_advice.rs",
+    "crates/skat-app/tests/theme_drills.rs",
+)
+
+
 def classify(base, event, schedule, deep):
     if event not in {"pull_request", "push", "schedule", "workflow_dispatch"}:
         raise ValueError("unsupported event")
     full = event in {"schedule", "workflow_dispatch"}
     run_deep = deep or (event == "schedule" and schedule == "23 3 * * 1")
     if full:
-        code, gui = True, True
+        code, gui, analysis = True, True, False
     else:
         try:
             mb = git("merge-base", base, "HEAD").decode().strip() if base else ""
         except subprocess.CalledProcessError:
             mb = ""  # Unknown base: complete FAST + native, never docs-only.
         if not mb:
-            code, gui = True, True
+            code, gui, analysis = True, True, True
         else:
             # Disable rename detection: both the deleted and added paths count.
             # A failed diff is an error, never an empty docs-only diff.
@@ -44,11 +62,12 @@ def classify(base, event, schedule, deep):
             names = [p.decode("utf-8", errors="strict") for p in paths]
             code = not names or any(not docs(p) for p in names)
             gui = any(p.startswith(("godot/", "crates/gui-godot/", "crates/skat-app/", "assets/")) for p in names)
+            analysis = any(p.startswith(ANALYSIS) and not docs(p) for p in names)
     return {
         "code": str(code).lower(),
         "gui": str(gui).lower(),
         "full": str(full).lower(),
-        "regression": str(event == "push" and code).lower(),
+        "regression": str(event == "push" and code or event == "pull_request" and analysis).lower(),
         "deep": str(run_deep).lower(),
     }
 

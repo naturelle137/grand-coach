@@ -12,7 +12,7 @@ and agents only call it, so they cannot drift apart.
 | `pre-commit` (`.githooks/`) | every commit | `quick` | local feedback; can be skipped by humans |
 | `pre-push` (`.githooks/`) | every push | `push --base` | local feedback; can be skipped by humans |
 | `implement-issue.yml` | after the agent, before the PR | `full --base` | red gate → draft PR with a warning |
-| CI `ci.yml`, job `ci-ok` | every PR and push to `main` | `lint`; code: Ubuntu `pr`, Windows `native`, MSRV; main adds `regression`; nightly/manual adds `complete` on both platforms | **required status check on `main`; the only hard gate** |
+| CI `ci.yml`, job `ci-ok` | every PR and push to `main` | `lint`; code: Ubuntu `pr`, Windows `native`, MSRV; main and analysis PRs add `regression`; nightly/manual adds `complete` on both platforms | **required status check on `main`; the only hard gate** |
 | CI `ci.yml`, job `deep` | weekly and on demand | `deep` | scheduled-run failure mails the maintainer |
 
 Hooks are fast feedback, not security: anyone can skip them. Merge
@@ -30,6 +30,26 @@ git config core.hooksPath .githooks
 
 The hooks check the working tree, not exactly the staged or pushed
 snapshot; CI checks the real commit.
+
+## Rust version
+
+CI and local development use one Rust version, the `channel` in
+[`rust-toolchain.toml`](../rust-toolchain.toml). Raise it on purpose, in a
+PR of its own that also fixes the new Clippy lints.
+
+- With rustup (CI, Windows, most Linux setups) nothing to do: rustup reads
+  the file; CI installs it with `rustup toolchain install`.
+- The `skat-dev` toolbox has no rustup and uses Fedora's `rust` packages.
+  Keep them at the pinned version. When the pin moves past them or Fedora
+  moves past the pin, either raise the pin or install rustup in the toolbox
+  (`sudo dnf install rustup && rustup-init`, then put `~/.cargo/bin` first
+  on `PATH`).
+- Every `scripts/check.sh` tier that runs Rust stops when `rustc --version`
+  differs from the pin, so a green local gate means the same as a green CI.
+
+Two jobs deliberately override the pin with `RUSTUP_TOOLCHAIN`: the MSRV job
+(`rust-version` in `Cargo.toml`, D-34) and the RC packages
+([packaging](packaging.md)), both at the minimum version.
 
 ## Tiers of `scripts/check.sh`
 
@@ -52,8 +72,9 @@ snapshot; CI checks the real commit.
 
 **Slow tests.** A test that takes 2 s or more (measured alone,
 `--test-threads=1`) gets `#[ignore = "slow: CI only (docs/testing.md)"]`.
-Hooks and the FAST workspace skip it. Main Ubuntu regression and nightly,
-manual and RC complete suites on both platforms run every ignored case.
+Hooks and the FAST workspace skip it. Ubuntu regression (main and analysis
+PRs) and the nightly, manual and RC complete suites on both platforms run
+every ignored case.
 No test or assertion is removed or reclassified by this change. Randomized
 core tests (10,000 games) still run in FAST; ignored analysis/AI strength,
 GUI full-series/variant/coach-soak cases move to those complete owners.
@@ -89,6 +110,15 @@ training is verified by hand (`nn-train smoke vulkan`).
   repeating clippy. Every main code push owns this broader Ubuntu regression
   alongside prompt FAST integration and Windows native validation. A failure
   needs immediate agent triage, not deferral to release.
+- **Analysis PRs** run the same `regression` job before merge, and `ci-ok`
+  requires it: a change under `crates/skat-core`, `skat-nn`,
+  `skat-analysis` (with the sampler), `skat-ai`, `skat-coach`, in
+  `crates/skat-app/src/training*` (the theme tables and their code),
+  `post_game.rs`, `pre_play.rs`, `coach.rs`, `bidding_advice.rs` or
+  `tests/theme_drills.rs`. The list is `ANALYSIS` in `scripts/ci/route.py`.
+  Other PRs keep the shorter route. It adds about 45 minutes in a job of its
+  own, next to `portable`. Run `scripts/check.sh regression` before pushing
+  such a change.
 - `route --base REV --event EVENT`: conservative classifier; `ci-ok` consumes
   `CI_NEEDS` JSON and strictly checks every mandatory job result. Python 3
   and Git are required. `lint` runs real temporary-repository routing and
@@ -164,6 +194,25 @@ Linters missing locally are skipped with a warning; CI sets
 `CHECK_STRICT=1`, where a missing linter fails. Local install (Fedora):
 `sudo dnf install nodejs ShellCheck python3` (markdownlint runs via `npx`),
 actionlint from its [releases](https://github.com/rhysd/actionlint/releases).
+
+## Theme tables
+
+`theme_table.json` and `pre_theme_table.json` (`crates/skat-app/src/training/`)
+hold the shared analysis' answers, so analysis changes can stale them. The
+slow tests in `skat-app/tests/theme_drills.rs` re-derive **every** row, and
+fail on a stale row or one listed twice. Repair with:
+
+```sh
+cargo run --release -p skat-app --example theme_tables             # repair
+cargo run --release -p skat-app --example theme_tables -- --check  # list only
+```
+
+It replaces each stale row at its place in the file, keeping theme and answer
+class: first the same position with today's answer; for the rare themes
+GuardTen and PlayThrough then a row of an earlier table version (`git log`);
+then another position of the same deal; last, new deals (`--deals N`,
+default 2000 per row). Exit status 1 means stale rows remain. Review the diff
+and run the theme tests again.
 
 ## Offline Markdown links
 
