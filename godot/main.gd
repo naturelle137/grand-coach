@@ -4327,8 +4327,6 @@ func _show_coach_text(view: Dictionary) -> void:
 		post_game_dismissed = false
 	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
-	if (shown_post_game is Dictionary and not shown_post_game["items"].is_empty()) or not kontra_reviews.is_empty():
-		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
 	note_lines.append_array(_post_game_lines(shown_post_game))
 	note_lines.append_array(_kontra_review_lines(kontra_reviews))
@@ -5111,7 +5109,7 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 			if int(a["limit"]) == 0:
 				key += "-none"
 		lines.append(texts.tr_key(key, params))
-		lines.append(_advice_reason(advice, "Hand" if detector.begins_with("hand-") else "Bid"))
+		lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
 	else:
 		var a: Dictionary = advice["Declaration"]
 		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
