@@ -10,6 +10,15 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(base)
 	OS.set_environment("GRAND_COACH_DATA", base)
 	OS.set_environment("GRAND_COACH_SEED", "1")
+	# Every other flow plays without the pause and the movement of a trick
+	# (#831); trick_flow() switches them on.
+	OS.set_environment("GRAND_COACH_INSTANT_TABLE", "1")
+	if OS.has_environment("GODOT_831_ONLY"):
+		for lang in ["de", "en"]:
+			await trick_flow(lang)
+		print("Trick flow: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_725_ONLY"):
 		for lang in ["de", "en"]:
 			await lead_recommendation_flow(lang)
@@ -84,6 +93,7 @@ func run() -> void:
 	await layout_flow()
 	await developer_text_flow()
 	for lang in ["de", "en"]:
+		await trick_flow(lang)
 		await coach_panel_flow(lang)
 		await game_end_flow(lang)
 	await accessibility_flow()
@@ -269,7 +279,7 @@ func keyboard_reachability_flow() -> void:
 # 1200 px the hand area spans the window. The own hand and every legal action
 # are on screen without scrolling at the listed window sizes and scales.
 const LAYOUT_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.0], [1152, 648, 1.0], [960, 640, 1.0], [1280, 820, 1.5], [960, 640, 1.25], [960, 640, 1.5], [390, 844, 1.0]]
-const SETTINGS := ["Scale", "Language", "Deck", "KontraRe", "OpenDisplay", "CountingAid", "Quiz", "CoachLevel", "CoachWarnings", "ShowFigures",
+const SETTINGS := ["Scale", "Language", "Deck", "TrickPause", "Animations", "KontraRe", "OpenDisplay", "CountingAid", "Quiz", "CoachLevel", "CoachWarnings", "ShowFigures",
 	"CoachFocus", "DebriefModel", "Retrieval", "RetrievalLevel", "SeriesKind", "SeriesGames", "Developer", "Seed", "Mode", "Engine", "Opponents"]
 
 func layout_flow() -> void:
@@ -787,6 +797,12 @@ func check_table_geometry(table: Node, context: String) -> void:
 	var rect: Rect2 = felt.get_global_rect()
 	var shader := table.get_node("%Felt").material as ShaderMaterial
 	assert(shader != null and shader.shader.code.contains("felt") and shader.shader.code.contains("wood"), context)
+	if table.get_node("%Piles").is_visible_in_tree():
+		var places: Array = [table.get_node("%HandArea").get_global_rect()]
+		for node in table.get_node("%Trick").get_children() + table.get_node("%SeatRows").get_children():
+			if not node.is_queued_for_deletion() and node.is_visible_in_tree():
+				places.append(node.get_global_rect())
+		check_pile_places(table, places, context)
 	var axis := rect.position.x + rect.size.x / 2.0
 	var trick: Control = table.get_node("%Trick")
 	if trick.is_visible_in_tree():
@@ -7213,3 +7229,354 @@ func entry_partial_game(lang: String) -> void:
 	await entry_review_opened(table, "partial")
 	table.queue_free()
 	await process_frame
+
+# The course of a trick at the table (#831), played by real clicks and keys:
+# the card moves from its seat, the finished trick waits and goes to the
+# winner's pile, the pile shows it again, and animations can be switched off.
+# GODOT_TRICK_SHOTS=DIR under xvfb writes the image sequence.
+const TRICK_SIZES := [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]
+
+func trick_flow(lang: String) -> void:
+	var path := "user://interaction-trick-%s.cfg" % lang
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1600, 1000)
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = path
+	table.learning_path = "user://interaction-trick-history-%s.json" % lang
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table.coach_level = "Off"
+	table._send_coach()
+	table._show()
+	var flow: Node = table.flow
+	await reach_trick(table)
+	flow.instant = false
+	var pause: OptionButton = table.get_node("%TrickPause")
+	assert(flow.pause == 2.0 and flow.animate and pause.selected == 1)
+	pause.select(3)
+	pause.item_selected.emit(3)
+	assert(flow.pause == 0.0)
+	for shot in TRICK_SIZES.size():
+		await resize_table(TRICK_SIZES[shot])
+		var at := "%s %s" % [lang, TRICK_SIZES[shot]]
+		var name := "%s-%dx%d-%d" % [lang, TRICK_SIZES[shot][0], TRICK_SIZES[shot][1], int(TRICK_SIZES[shot][2] * 100)]
+		await play_held_trick(table, at, name)
+		# Quick clicking: the card under the pointer is not played, the trick
+		# not taken by the click that came with the last one.
+		var before := played_state(table)
+		var card := legal_hand_card(table)
+		var point: Vector2 = card_point(card) if card != null else table.get_node("%Table").get_global_rect().get_center()
+		flow.hold["age"] = 0.0
+		click(point)
+		assert(not flow.hold.is_empty(), at + ": the trick was skipped")
+		await create_timer(0.5).timeout
+		click(point)
+		assert(flow.hold.is_empty() and played_state(table) == before, at + ": the dismissing click played")
+		click(point)
+		assert(played_state(table) == before, at + ": the second quick click played")
+		# It goes to the winner's pile; meanwhile nobody plays.
+		assert(flow.collecting() and flow.flights.size() == 3, at)
+		await process_frame
+		await process_frame
+		assert(played_state(table) == before)
+		await capture_trick(table, name + "-3-collect")
+		await wait_until(func(): return flow.flights.is_empty(), at + ": the trick never arrived")
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		check_piles(table, view, at)
+		if str(view["phase"]) != "Spiel":
+			break
+		# The pile of the last trick shows it again, with who played what.
+		var winner := int(view["last_trick"]["winner"])
+		var pile: Button = table.get_node("%%Piles/Pile%d" % winner)
+		await past_guard(flow)
+		click(pile.get_global_rect().get_center())
+		await process_frame
+		assert(flow.peek, at + ": the pile did not open")
+		check_shown_trick(table, view["last_trick"], at)
+		assert(table.get_node("%Status").text == table.texts.tr_key("godot-trick-last-shown", {"who": "you" if winner == 0 else "other", "player": table._player(winner)}))
+		for node in table.get_node("%Hand").get_children():
+			assert(node.disabled, at)
+		var state := played_state(table)
+		await create_timer(0.4).timeout
+		assert(played_state(table) == state, at + ": opponents played under the last trick")
+		await capture_trick(table, name + "-4-last")
+		click(point)
+		assert(not flow.peek and played_state(table) == state, at)
+		await past_guard(flow)
+	await resize_table(TRICK_SIZES[0])
+
+	# Keyboard: Enter plays the focused card, Enter takes the trick away.
+	await wait_until(func(): return legal_hand_card(table) != null, lang + ": no card to play by key", table)
+	while flow.hold.is_empty():
+		var card := legal_hand_card(table)
+		if card != null:
+			card.grab_focus()
+			var held: int = JSON.parse_string(table.app.view())["hand"].size()
+			await press_key(KEY_ENTER)
+			assert(JSON.parse_string(table.app.view())["hand"].size() == held - 1, lang + ": Enter did not play")
+		await process_frame
+	await create_timer(0.5).timeout
+	var state := played_state(table)
+	await press_key(KEY_ENTER)
+	assert(flow.hold.is_empty() and played_state(table) == state, lang + ": Enter did not only take the trick")
+	await wait_until(func(): return flow.flights.is_empty(), lang + ": keyboard collect")
+
+	# A short time instead of a click.
+	pause.select(0)
+	pause.item_selected.emit(0)
+	await play_until_held(table, lang)
+	var started := Time.get_ticks_msec()
+	await wait_until(func(): return flow.hold.is_empty(), lang + ": the pause never ended")
+	assert(Time.get_ticks_msec() - started >= 500, lang + ": the trick did not stay")
+
+	# Animations off: nothing moves, the trick still waits.
+	var animations: CheckBox = table.get_node("%Animations")
+	animations.button_pressed = false
+	assert(not flow.animate and not table.get_node("%Hand").animate)
+	await wait_until(func(): return flow.flights.is_empty(), lang + ": flights left")
+	while flow.hold.is_empty() and str(JSON.parse_string(table.app.view())["phase"]) == "Spiel":
+		var card := legal_hand_card(table)
+		if card != null:
+			click(card_point(card))
+		assert(flow.flights.is_empty(), lang + ": a card moved with animations off")
+		await process_frame
+	assert(not flow.hold.is_empty())
+	await wait_until(func():
+		assert(flow.flights.is_empty(), lang + ": a card moved with animations off")
+		return flow.hold.is_empty(), lang + ": no end without animations")
+	assert(flow.flights.is_empty())
+
+	# The last trick of the game waits too, before the result.
+	pause.select(3)
+	pause.item_selected.emit(3)
+	while str(JSON.parse_string(table.app.view())["phase"]) == "Spiel":
+		if not flow.hold.is_empty():
+			await past_guard(flow)
+			click(table.get_node("%Table").get_global_rect().get_center())
+		var card := legal_hand_card(table)
+		if card != null:
+			click(card_point(card))
+		await process_frame
+	assert(not flow.hold.is_empty() and table.get_node("%Trick").visible and not table.get_node("%Result").visible, lang + ": last trick not held")
+	await past_guard(flow)
+	click(table.get_node("%Table").get_global_rect().get_center())
+	await process_frame
+	assert(table.get_node("%Result").visible and not table.get_node("%Trick").visible and not table.get_node("%Piles").visible)
+
+	# Both settings are kept.
+	table.queue_free()
+	await process_frame
+	table = load("res://main.tscn").instantiate()
+	table.settings_path = path
+	root.add_child(table)
+	assert(table.flow.pause == 0.0 and not table.flow.animate and not table.get_node("%Animations").button_pressed)
+	table.queue_free()
+	await process_frame
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+
+# Play the bidding without pauses up to the first own card of a game.
+func reach_trick(table: Node) -> void:
+	table.flow.instant = true
+	await wait_until(func():
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"] or view["legal_actions"].is_empty():
+			return false
+		if str(view["phase"]) == "Spiel":
+			return true
+		table._act({"Act": series_action(view)})
+		return false, "no card play reached", table)
+
+func resize_table(entry: Array) -> void:
+	root.content_scale_factor = entry[2]
+	root.size = Vector2i(entry[0], entry[1])
+	for i in 5:
+		await process_frame
+
+# A bounded wait; the flows wait for opponents and movements, never for frames.
+func wait_until(done: Callable, what: String, table: Node = null) -> void:
+	var deadline := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < deadline:
+		assert(table == null or not table.failed, what)
+		if done.call():
+			return
+		await process_frame
+	assert(false, what)
+
+# The quick-click guard runs on the wall clock, timers on frame deltas, which a
+# long frame (a screenshot) can cut short.
+func past_guard(flow: Node) -> void:
+	await wait_until(func(): return Time.get_ticks_msec() > flow._guard_until and (flow.hold.is_empty() or flow.hold["age"] > flow.GUARD), "the guard never ended")
+
+func click(point: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = point
+		event.global_position = point
+		root.push_input(event, true)
+
+func press_key(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)
+	await process_frame
+
+# A point of a hand card no neighbour in the fan covers.
+func card_point(card: Control) -> Vector2:
+	return card.get_global_transform() * Vector2(card.size.x * 0.1, card.size.y / 2.0)
+
+func legal_hand_card(table: Node) -> BaseButton:
+	for node in table.get_node("%Hand").get_children():
+		if not node.is_queued_for_deletion() and not node.disabled and node.get_meta("legal", "") == "legal":
+			return node
+	return null
+
+func play_until_held(table: Node, at: String) -> void:
+	await wait_until(func():
+		if not table.flow.hold.is_empty():
+			return true
+		var card := legal_hand_card(table)
+		if card != null:
+			click(card_point(card))
+		return false, at + ": no trick finished", table)
+
+# The places of hand and seats; they must not move while a trick runs.
+func table_places(table: Node) -> Array:
+	var places := [table.get_node("%Hand").get_global_rect()]
+	for row in table.get_node("%SeatRows").get_children():
+		if not row.is_queued_for_deletion() and row.is_visible_in_tree():
+			places.append(row.get_global_rect())
+	return places
+
+# Play one trick by clicking: each own card leaves the hand and flies in, the
+# opponents wait for it, hand and seats stay put, and the trick then waits.
+func play_held_trick(table: Node, at: String, shot: String) -> void:
+	var flow: Node = table.flow
+	await wait_until(func(): return flow.flights.is_empty(), at + ": flights before the trick")
+	await wait_until(func(): return legal_hand_card(table) != null, at + ": not my turn", table)
+	await process_frame
+	var places := table_places(table)
+	# With two cards lying already, only the own card is still to come.
+	var opponents_due: bool = JSON.parse_string(table.app.view())["current_trick"].size() < 2
+	var own: Array = []  # cards played from the own hand
+	var opponent_flown := false
+	var deadline := Time.get_ticks_msec() + 60000
+	while flow.hold.is_empty() and Time.get_ticks_msec() < deadline:
+		var card := legal_hand_card(table)
+		if card != null and flow.flights.is_empty():
+			var from: Vector2 = card.get_global_transform() * (card.size / 2.0)
+			var number := int(card.name.trim_prefix("Card"))
+			click(card_point(card))
+			own.append(number)
+			if flow.hold.is_empty() or flow.flights.size() == 1:
+				assert(flow.flights.size() == 1 and flow.flights[0]["card"] == number, at + ": own card did not fly")
+				assert(Vector2(flow.flights[0]["from"]["centre"]).distance_to(from) < 2.0, at + ": not from the hand")
+				var target: Control = table.get_node("%%Trick/Card%d" % number)
+				assert(target.modulate.a == 0.0, at + ": the card lies there before it arrives")
+				await capture_trick(table, shot + "-1-play")
+		for flight in flow.flights:
+			if not own.has(flight["card"]):
+				# From the opponent's side of the table, and nothing else moves then.
+				assert(Vector2(flight["from"]["centre"]).y < table.get_node("%HandArea").get_global_rect().position.y, at + ": opponent card not from the seat")
+				opponent_flown = true
+		await process_frame
+		# Rebuilt rows are sorted at the end of the frame, before it is drawn.
+		assert(places == table_places(table), "%s: hand or seats moved %s %s" % [at, places, table_places(table)])
+	assert(not flow.hold.is_empty() and not own.is_empty() and (opponent_flown or not opponents_due), at + ": no finished trick")
+	await wait_until(func(): return flow.flights.is_empty(), at + ": the third card never landed")
+	await process_frame
+	await process_frame
+	assert(places == table_places(table), "%s: hand or seats moved at the finished trick %s %s" % [at, places, table_places(table)])
+	var view: Dictionary = JSON.parse_string(table.app.view())
+	check_shown_trick(table, view["last_trick"], at)
+	var winner := int(view["last_trick"]["winner"])
+	assert(table.get_node("%Status").text == table.texts.tr_key("godot-trick-taken", {"who": "you" if winner == 0 else "other", "player": table._player(winner)}), at)
+	# Nothing to do but look: no action, no card, and the opponents wait.
+	assert(table.get_node("%Actions").get_child_count() == 0 and legal_hand_card(table) == null, at)
+	var state := played_state(table)
+	await create_timer(0.6).timeout
+	assert(not flow.hold.is_empty() and played_state(table) == state, at + ": the trick did not wait")
+	if str(view["phase"]) == "Spiel":
+		check_trick_places(table, view, at)
+	await capture_trick(table, shot + "-2-held")
+
+func check_shown_trick(table: Node, last: Dictionary, at: String) -> void:
+	var cards: Array = table.get_node("%Trick").get_children().filter(func(n): return not n is Panel and not n.is_queued_for_deletion())
+	assert(cards.size() == 3, "%s: %d cards shown" % [at, cards.size()])
+	for i in range(3):
+		var played: Dictionary = last["cards"][i]
+		assert(cards[i].name == "Card%d" % int(played["card"]) and cards[i].modulate.a == 1.0, at)
+		assert(cards[i].get_node("Who").text == table._player(int(played["player"])), at)
+
+# Each pile shows the tricks its player won; only the last trick's pile opens.
+func check_piles(table: Node, view: Dictionary, at: String) -> void:
+	if str(view["phase"]) != "Spiel":
+		return
+	for info in view["players"]:
+		var pile: Button = table.get_node("%%Piles/Pile%d" % int(info["player"]))
+		assert(pile.is_visible_in_tree() and pile.get_node("Count").text == str(int(info["tricks"])), "%s: pile %s shows %s" % [at, info["player"], pile.get_node("Count").text])
+		var open := int(view["last_trick"]["winner"]) == int(info["player"])
+		assert(pile.disabled != open and (pile.focus_mode == Control.FOCUS_ALL) == open, at)
+
+# Trick in the middle of the felt and on its axis, its cards clearly larger
+# than the opponents' backs, the piles free of everything else.
+func check_trick_places(table: Node, view: Dictionary, at: String) -> void:
+	var felt: Rect2 = table.get_node("%Table").get_global_rect()
+	var trick: Rect2 = table.get_node("%Trick").get_global_rect()
+	var hand: Rect2 = table.get_node("%HandArea").get_global_rect()
+	assert(absf(trick.get_center().x - felt.get_center().x) <= 1.5, at + ": trick off the axis")
+	assert(trick.get_center().y >= felt.get_center().y - 1.5 or hand.position.y - trick.end.y <= 9.0, "%s: trick above the middle %s %s %s" % [at, trick, felt, hand])
+	assert(felt.encloses(trick) and not trick.intersects(hand), "%s: trick %s hand %s" % [at, trick, hand])
+	var card: Control = table.get_node("%Trick").get_children().filter(func(n): return not n is Panel and not n.is_queued_for_deletion())[0]
+	var taken: Array = [hand]
+	for place in table.get_node("%Trick").get_children():
+		if not place.is_queued_for_deletion():
+			taken.append(place.get_global_rect())
+	for row in table.get_node("%SeatRows").get_children():
+		if row.is_queued_for_deletion() or not row.is_visible_in_tree():
+			continue
+		taken.append(row.get_global_rect())
+		var strip = row.get_node_or_null("Cards")
+		if strip != null and strip.is_visible_in_tree() and strip.get_child_count() > 0:
+			assert(card.size.x >= 1.4 * strip.get_child(0).size.x, "%s: trick card %s back %s" % [at, card.size, strip.get_child(0).size])
+	check_pile_places(table, taken, at)
+	for player in range(3):
+		taken.append(table.get_node("%%Piles/Pile%d" % player).get_global_rect())
+	# Who played what: every name whole, on the felt, none over another or a pile.
+	var names: Array = []
+	for who in table.get_node("%Trick").find_children("Who", "Label", true, false):
+		var rect: Rect2 = who.get_global_rect()
+		assert(rect.size.x >= who.get_combined_minimum_size().x and not who.clip_text, "%s: name cut %s" % [at, who.text])
+		assert(felt.encloses(rect), "%s: name %s off the felt" % [at, who.text])
+		for other in names + taken.slice(taken.size() - 3):
+			assert(not rect.intersects(other), "%s: name %s %s covered %s" % [at, who.text, rect, other])
+		names.append(rect)
+	assert(names.size() == 3, at)
+
+# The piles lie on the felt, clear of each other and of everything in `taken`.
+func check_pile_places(table: Node, taken: Array, at: String) -> void:
+	var felt: Rect2 = table.get_node("%Table").get_global_rect()
+	var others := taken.duplicate()
+	for player in range(3):
+		var pile: Rect2 = table.get_node("%%Piles/Pile%d" % player).get_global_rect()
+		assert(felt.encloses(pile), "%s: pile %d off the felt %s %s" % [at, player, pile, felt])
+		for other in others:
+			assert(not pile.intersects(other), "%s: pile %d %s covers %s" % [at, player, pile, other])
+		others.append(pile)
+
+func capture_trick(table: Node, name: String) -> void:
+	if not OS.has_environment("GODOT_TRICK_SHOTS"):
+		return
+	if name.ends_with("-1-play"):
+		await create_timer(0.1).timeout  # the card halfway to its place
+	await RenderingServer.frame_post_draw
+	var folder := OS.get_environment("GODOT_TRICK_SHOTS")
+	DirAccess.make_dir_recursive_absolute(folder)
+	assert(root.get_texture().get_image().save_png(folder.path_join(name + ".png")) == OK)

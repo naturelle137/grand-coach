@@ -2162,3 +2162,25 @@ godot-entry-remove-step = Diese Eingabe streichen
 godot-entry-drop-kept = Gespeicherte verwerfen ({ $count })
 godot-entry-reseated = Durch die Korrektur gehören spätere Karten jetzt anderen Spielern – bitte prüfe die Stiche.
 godot-entry-kontra-sequence = Fehlt die Kontra-Taste, gib unter „Ändern: Reizen“ die Reizfolge statt des Ergebnisses ein; deine Eingaben bleiben erhalten.
+
+# Ablauf eines Stichs am Tisch (#831)
+godot-setting-trick-pause = Fertiger Stich bleibt liegen
+godot-trick-pause-time = Stich bleibt { $seconds ->
+    [one] { $seconds } Sekunde
+   *[other] { $seconds } Sekunden
+}
+godot-trick-pause-click = Stich bleibt bis zum Klick
+godot-setting-animations = Karten bewegen
+godot-trick-taken = { $who ->
+    [you] Dein Stich.
+   *[other] Stich an { $player }.
+}
+godot-trick-last-shown = { $who ->
+    [you] Letzter Stich: Er ging an Dich.
+   *[other] Letzter Stich: Er ging an { $player }.
+}
+godot-pile = { $who ->
+    [you] Deine Stiche: { $count }.
+   *[other] Stiche von { $player }: { $count }.
+}
+godot-pile-open = Letzten Stich ansehen.

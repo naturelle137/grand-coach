@@ -2148,3 +2148,25 @@ godot-entry-remove-step = Remove this entry
 godot-entry-drop-kept = Drop the kept ones ({ $count })
 godot-entry-reseated = With this correction later cards belong to other players now – please check the tricks.
 godot-entry-kontra-sequence = If the Kontra button is missing, enter the bid sequence instead of the result under “Change: Bidding”; your entries are kept.
+
+# Course of a trick at the table (#831)
+godot-setting-trick-pause = A finished trick stays
+godot-trick-pause-time = Trick stays { $seconds ->
+    [one] { $seconds } second
+   *[other] { $seconds } seconds
+}
+godot-trick-pause-click = Trick stays until a click
+godot-setting-animations = Move the cards
+godot-trick-taken = { $who ->
+    [you] Your trick.
+   *[other] { $player } takes the trick.
+}
+godot-trick-last-shown = { $who ->
+    [you] Last trick: you took it.
+   *[other] Last trick: { $player } took it.
+}
+godot-pile = { $who ->
+    [you] Your tricks: { $count }.
+   *[other] Tricks of { $player }: { $count }.
+}
+godot-pile-open = Look at the last trick.
