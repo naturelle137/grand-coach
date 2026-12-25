@@ -39,7 +39,7 @@ var compare_open := false  # UI only; the session owns the comparison
 var quiz_id := ""
 var pending_setting := {}
 var comparison_shown := false
-var trick_cards_shown := 0
+var flow := preload("res://trick_flow.gd").new()
 var post_game_dismissed := false
 var replay_active := false
 var replay_index := 0
@@ -132,6 +132,10 @@ func _ready() -> void:
 		if saved_assistance in ASSISTANCE:
 			assistance = saved_assistance
 		series_free = settings.get_value("game", "series_free", false) == true
+		var saved_pause = settings.get_value("table", "trick_pause", flow.pause)
+		if saved_pause in flow.PAUSES:
+			flow.pause = saved_pause
+		flow.animate = settings.get_value("table", "animations", true) == true
 		var saved_games = settings.get_value("game", "series_games", 3)
 		if saved_games is int and saved_games >= 3 and saved_games <= 72:
 			series_games = saved_games
@@ -155,6 +159,19 @@ func _ready() -> void:
 		_coerce_rookie()
 	if not texts.load_language(language):
 		texts.load_language("de")
+	flow.name = "TrickFlow"
+	flow.table = self
+	flow.instant = OS.get_environment("GRAND_COACH_INSTANT_TABLE") == "1"
+	add_child(flow)
+	%Hand.animate = flow.animate
+	for seconds in flow.PAUSES:
+		%TrickPause.add_item("")
+	%TrickPause.select(flow.PAUSES.find(flow.pause))
+	%TrickPause.item_selected.connect(_trick_pause_changed)
+	%Animations.button_pressed = flow.animate
+	%Animations.toggled.connect(_animations_changed)
+	for player in range(3):
+		%Piles.get_node("Pile%d" % player).pressed.connect(flow.show_last)
 	for percent in [100, 125, 150]:
 		%Scale.add_item("%d%%" % percent)
 	%Scale.select([1.0, 1.25, 1.5].find(display_scale))
@@ -2385,7 +2402,7 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
 	else:
 		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 	for assumption in review["assumptions"]:
 		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
@@ -2770,6 +2787,16 @@ func _deck_changed(index: int) -> void:
 	_save_setting("display", "deck", deck)
 	_show()
 
+func _trick_pause_changed(index: int) -> void:
+	flow.pause = flow.PAUSES[index]
+	_save_setting("table", "trick_pause", flow.pause)
+	_show()
+
+func _animations_changed(enabled: bool) -> void:
+	flow.animate = enabled
+	%Hand.animate = enabled
+	_save_setting("table", "animations", enabled)
+
 func _kontra_re_changed(enabled: bool) -> void:
 	%KontraRe.set_pressed_no_signal(kontra_re)
 	pending_setting = {"kontra_re": enabled}
@@ -2879,6 +2906,8 @@ func _process(_delta: float) -> void:
 	if app.poll_bidding_advice():
 		_show()
 	app.start_bidding_advice()
+	if flow.busy():
+		return
 	var events := app.poll_opponent()
 	if events != "":
 		if not _report_error(events):
@@ -3249,7 +3278,6 @@ func _show_table_info(view: Dictionary) -> void:
 		%LastTrickWinner.text = texts.tr_key("trick-winner", {"player": _player(int(last["winner"])), "augen": int(last["augen"])})
 	else:
 		%LastTrickWinner.text = "–"
-	_show_seats(view)
 
 # Seat rows (#726): name, role, cards and tricks, last call, and one card back
 # per remaining card of each opponent (faces when the view carries open cards).
@@ -3530,6 +3558,8 @@ func _show() -> void:
 	var focus_path := NodePath()
 	if focus_owner != null and (%Hand.is_ancestor_of(focus_owner) or %Actions.is_ancestor_of(focus_owner)):
 		focus_path = get_path_to(focus_owner)
+	flow.observe(view)
+	var table_view: Dictionary = flow.shown(view)
 	_show_augen(view)
 	var comparison_ready := app.comparison() != ""
 	%PracticeControls/Compare.visible = comparison_ready
@@ -3565,6 +3595,11 @@ func _show() -> void:
 	%Deck.accessibility_name = %Deck.tooltip_text
 	for j in range(DECKS.size()):
 		%Deck.set_item_text(j, texts.tr_key("deck-" + DECKS[j]))
+	%TrickPause.tooltip_text = texts.tr_key("godot-setting-trick-pause")
+	%TrickPause.accessibility_name = %TrickPause.tooltip_text
+	for j in range(flow.PAUSES.size()):
+		%TrickPause.set_item_text(j, texts.tr_key("godot-trick-pause-click") if flow.PAUSES[j] == 0.0 else texts.tr_key("godot-trick-pause-time", {"seconds": int(flow.PAUSES[j])}))
+	%Animations.text = texts.tr_key("godot-setting-animations")
 	%KontraRe.text = texts.tr_key("option-kontra-re")
 	%OpenDisplay.text = texts.tr_key("option-open-display")
 	%OpenDisplay.tooltip_text = texts.tr_key("option-open-display-description")
@@ -3622,34 +3657,49 @@ func _show() -> void:
 	%Quiz.tooltip_text = texts.tr_key("setting-quiz-description")
 	for j in range(ENGINES.size()):
 		%Engine.set_item_text(j, texts.tr_key(ENGINE_KEYS[j]))
-	_show_sheet(view)
+	_show_sheet(table_view)
 	%EndSeries.text = texts.tr_key("menu-end-series")
 	%EndSeries.visible = view["can_end_series"] == true
 	_show_table_info(view)
+	_show_seats(table_view)
 	var holding := _show_assist(view["assist"])
 	holding = _show_coach(view) or holding
 	_show_coach_text(view)
 	# An open Abstich question refuses game actions until the learner returns.
 	holding = _show_dialogue(view, holding) or holding
+	holding = holding or flow.held()
 	%OpenCards.text = _open_cards(view["open_cards"])
 	%OpenCards.visible = view["open_cards"] != null
-	_show_header(view)
+	_show_header(table_view)
 	_clear(%Hand)
 	for card in view["hand"]:
 		var node := _card_node(int(card), _card(int(card)))
 		node.disabled = true
 		node.add_child(_card_shadow())
 		%Hand.add_child(node)
-	_fill_trick(%Trick, view["current_trick"], func(card: int, label: String) -> Control:
+	_fill_trick(%Trick, table_view["current_trick"], func(card: int, label: String) -> Control:
 		var node := _card_node(card, label)
 		node.disabled = true
 		return node)
-	%Trick.visible = str(view["phase"]) == "Spiel"
-	_show_skat(view)
-	_show_result(view)
+	%Trick.visible = str(table_view["phase"]) == "Spiel"
+	if flow.held():
+		_name_trick_cards()
+	_show_piles(table_view)
+	_show_skat(table_view)
+	_show_result(table_view)
 	# After the game the result shows the Skat; no second copy under the hand.
-	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array and view.get("end_skat") == null else [])
+	_faces(%Hand, "OwnSkat", view["own_skat"] if view["own_skat"] is Array and table_view.get("end_skat") == null else [])
 	%Status.text = texts.tr_key("status-waiting", {"player": texts.tr_key(["player-human", "player-left", "player-right"][int(view["acting"])])}) if view["opponent_to_move"] and view["acting"] != null else ""
+	# While a trick is under way the status line keeps its place, so the hand
+	# does not move between turns.
+	var trick_on := str(table_view["phase"]) == "Spiel"
+	if flow.held():
+		var last: Dictionary = view["last_trick"]
+		%Status.text = texts.tr_key("godot-trick-last-shown" if flow.peek else "godot-trick-taken",
+			{"who": "you" if int(last["winner"]) == 0 else "other", "player": _player(int(last["winner"]))})
+	%Status.autowrap_mode = TextServer.AUTOWRAP_OFF if trick_on else TextServer.AUTOWRAP_WORD_SMART
+	%Status.clip_text = trick_on
+	%Status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if trick_on else HORIZONTAL_ALIGNMENT_LEFT
 	_clear(%Actions)
 	if not view["opponent_to_move"] and not holding:
 		var discards := {}
@@ -3681,14 +3731,16 @@ func _show() -> void:
 	if not focus_path.is_empty():
 		var replacement := get_node_or_null(focus_path) as Control
 		if replacement != null and replacement.is_visible_in_tree() and replacement.focus_mode != Control.FOCUS_NONE:
-			if not replacement is BaseButton or not replacement.disabled:
+			# A held trick keeps the keyboard's place for afterwards.
+			if not replacement is BaseButton or not replacement.disabled or flow.held():
 				replacement.grab_focus.call_deferred()
 
 	_mark_legal(view, holding)
-	_mark_recommended(view)
-	%Status.visible = %Status.text != ""
+	if not flow.held():
+		_mark_recommended(view)
+	%Status.visible = %Status.text != "" or trick_on
 	_fit()
-	_settle_trick(view)
+	flow.launch()
 
 # Contract header (#726): during play the game with its announcements, the
 # declarer, the bid and "Stich n/10"; during bidding the current bid and who
@@ -3882,6 +3934,7 @@ func _fit() -> void:
 			else:
 				button.remove_theme_font_size_override("font_size")
 	_place_trick(%Trick, trick_card)
+	_place_trick_names(trick_card, maxi(13, ceili(15.0 / get_window().content_scale_factor)))
 	_place_skat(trick_card * 0.62)
 	_place_result(tall, medium)
 	# Short windows: cards left after the game make room for the result.
@@ -3912,6 +3965,11 @@ func _fit() -> void:
 		for picture in strip.get_children():
 			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
 		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
+		strip.custom_minimum_size.y = back_width * 1.5   # an empty hand keeps the plate's height
+	_size_piles(12.0 if lean else (28.0 if tall else 22.0), plate_font)
+	# The last card gone, the hand's place stays until the trick is taken.
+	%Hand.reserve = Vector2(hand_card, hand_card * 1.5) if %Trick.visible else Vector2.ZERO
+	%Hand.update_minimum_size()
 	_wrap(%CoachItems)
 	%HandArea.add_theme_constant_override("separation", 0 if lean else 4)
 	%Table.update_minimum_size()
@@ -4210,20 +4268,86 @@ func _place_trick(box: Control, width: float) -> void:
 		node.position = TRICK_SLOTS[node.get_meta("player")] * width
 		node.size = Vector2(width, width * 1.5)
 
-# The card that was played last settles onto the felt with a short pop.
-func _settle_trick(view: Dictionary) -> void:
-	var played: Array = view["current_trick"]
-	var count := played.size()
-	if count > trick_cards_shown and %Trick.visible and is_inside_tree():
-		var newest: Control = null
-		for node in %Trick.get_children():
-			if not node is Panel and not node.is_queued_for_deletion():
-				newest = node
-		if newest != null:
-			newest.pivot_offset = newest.size / 2.0
-			newest.scale = Vector2(1.18, 1.18)
-			newest.create_tween().tween_property(newest, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	trick_cards_shown = count
+# Who played each card of a finished trick, written at the card's foot. Placed
+# by _place_trick_names once the card size and font are known.
+func _name_trick_cards() -> void:
+	for node in %Trick.get_children():
+		if node is Panel or node.is_queued_for_deletion():
+			continue
+		var who := Label.new()
+		who.name = "Who"
+		who.text = _player(int(node.get_meta("player")))
+		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		who.z_index = 1   # above the card played over this one
+		var plate := StyleBoxFlat.new()
+		plate.bg_color = Color(0, 0, 0, 0.78)
+		plate.set_content_margin_all(0)
+		plate.content_margin_left = 3
+		plate.content_margin_right = 3
+		who.add_theme_stylebox_override("normal", plate)
+		who.add_theme_color_override("font_color", Color(0.97, 0.95, 0.88))
+		node.add_child(who)
+
+# Names are never cut: the side cards' names reach outwards, clear of the own
+# card between them, the own name is centred.
+func _place_trick_names(card_width: float, font: int) -> void:
+	for who in %Trick.find_children("Who", "Label", true, false):
+		who.add_theme_font_size_override("font_size", font)
+		who.size = who.get_combined_minimum_size()
+		var x: float = (card_width - who.size.x) / 2.0
+		match int(who.get_parent().get_meta("player")):
+			1:
+				x = minf(x, 0.73 * card_width - who.size.x)
+			2:
+				x = maxf(x, 0.27 * card_width)
+		who.position = Vector2(x, card_width * 1.5 - who.size.y)
+
+# The piles of won tricks, one before each player, with their number. Only the
+# pile holding the last trick can be opened; older tricks stay hidden.
+func _show_piles(view: Dictionary) -> void:
+	var last: Variant = view["last_trick"]
+	var playing := str(view["phase"]) == "Spiel"
+	%Piles.visible = playing
+	for info in view["players"]:
+		var player := int(info["player"])
+		var pile: Button = %Piles.get_node("Pile%d" % player)
+		# A held trick is not in its pile yet (the view already says so), nor is one in the air.
+		var count := flow.pile_count(player, int(info["tricks"]))
+		var open: bool = playing and flow.hold.is_empty() and not flow.collecting() and last is Dictionary and int(last["winner"]) == player
+		pile.disabled = not open
+		pile.focus_mode = Control.FOCUS_ALL if open else Control.FOCUS_NONE
+		pile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if open else Control.CURSOR_ARROW
+		pile.get_node("Count").text = str(count)
+		for i in range(3):
+			var back: TextureRect = pile.get_node("Back%d" % i)
+			back.texture = _back()
+			back.visible = i < count
+		pile.get_node("Slot").visible = count == 0
+		var label := texts.tr_key("godot-pile", {"who": "you" if player == 0 else "other", "player": _player(player), "count": count})
+		if open:
+			label += " " + texts.tr_key("godot-pile-open")
+		pile.tooltip_text = label
+		pile.accessibility_name = label
+
+# Pile size by the card backs of the window: up to three backs, the number on them.
+func _size_piles(width: float, font: int) -> void:
+	for player in range(3):
+		var pile: Button = %Piles.get_node("Pile%d" % player)
+		var card := Vector2(width, width * 1.5)
+		pile.set_meta("card", card)
+		for node_name in ["Back0", "Back1", "Back2", "Slot"]:
+			var node: Control = pile.get_node(node_name)
+			var step := 0 if node_name == "Slot" else int(node_name.right(1))
+			node.position = Vector2(2 + 2 * step, 6 - 2 * step)
+			node.size = card
+		# The number lies on the cards: a pile takes no more room than a card.
+		var count: Label = pile.get_node("Count")
+		count.add_theme_font_size_override("font_size", font)
+		var area := Vector2(maxf(card.x + 4, ceilf(font * 1.5)), card.y + 8)
+		count.position = Vector2(0, 0)
+		count.size = area
+		pile.custom_minimum_size = area
 
 # A trick triangle of plain faces for snapshots and the recording window.
 func _trick_faces(box_name: String, played: Array) -> Control:
@@ -4956,7 +5080,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
 		lines.append(texts.tr_key(basis_key))
-		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
@@ -5084,11 +5208,15 @@ func _reading_line(view: Dictionary, reading: Dictionary, past := false) -> Stri
 				because = texts.tr_key("coach-reading-because-bid", {"player": player, "value": int(data["value"])})
 			"Pass":
 				because = texts.tr_key("coach-reading-because-pass", {"player": player, "value": int(data["value"])})
+			"Declarer":
+				because = texts.tr_key("coach-reading-because-declarer", {"player": player})
 			"Druecken":
 				because = texts.tr_key("coach-reading-because-druecken", {"player": player})
 			"Play":
 				var suffix: String = {"Schmier": "schmier", "NoSchmier": "noschmier", "Discard": "discard"}[str(data["signal"])]
 				because = texts.tr_key("coach-reading-because-" + suffix, {"player": player, "played": _card(int(data["card"]))})
+	elif cause == "Kontra":
+		because = texts.tr_key("coach-reading-because-kontra")
 	var key: String = {"Certain": "coach-reading-certain", "VeryLikely": "coach-reading-very-likely"}.get(str(reading["likelihood"]), "coach-reading-rather")
 	if past:
 		key = "coach-reading-past-certain" if str(reading["likelihood"]) == "Certain" else "coach-reading-past-very-likely"

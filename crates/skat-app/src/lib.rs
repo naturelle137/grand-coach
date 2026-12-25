@@ -204,8 +204,8 @@ pub use training::{
     NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, ObservationCounts, ObservationEntry,
     ObservationResponse, ObservationView, PRE_DRILL_POSITIONS, PreAnswer, PreEntry, PreFeedback,
     PreMoment, PreReason, PreRecent, PreSession, PreTheme, PreThemeError, PreView, PriorExposure,
-    StoredMistake, TableEntry, ThemeError, ThemeFeedback, ThemeRecent, ThemeSession, ThemeView,
-    ValidationCounts, ValidationEvidence, ValidationResponse, ValidationSummary, bid_ladder,
-    focus_expected, pre_theme_of_detector, pre_theme_table, rederive, scan_deal, scan_pre_deal,
-    theme_table,
+    RowSource, StaleRow, StoredMistake, TableEntry, TableRow, ThemeError, ThemeFeedback,
+    ThemeRecent, ThemeSession, ThemeView, ValidationCounts, ValidationEvidence, ValidationResponse,
+    ValidationSummary, bid_ladder, focus_expected, pre_theme_of_detector, pre_theme_table,
+    replace_stale, scan_deal, scan_pre_deal, stale_rows, theme_table,
 };

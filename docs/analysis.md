@@ -244,13 +244,13 @@ part of the fact.
   read. The sampling opponents keep reading the bidding only
   (`analyze_bidding_evidence`, `docs/ai.md`).
 
-### Declarer model at Kontra decisions (#807)
+### Declarer model (#807, #809)
 
 Uniform sampling with those mild weights deals the declarer a far weaker hand
 than a player holds who bid, picked up and announced, so a defender's Kontra
 looked right nearly always (declarer win share 8 % where those games end with
-about 50 %). `declarer` therefore conditions the distributions where Kontra is
-offered or refused to a defender (concealed declarer; not Ouvert):
+about 50 %). `declarer` therefore conditions the distributions of a defender
+in card play (concealed declarer; not Ouvert):
 
 - a uniform draw is kept with the likelihood that the continuation policy
   declares so: the declarer's cards (twelve after a pickup) choose the
@@ -258,15 +258,62 @@ offered or refused to a defender (concealed declarer; not Ouvert):
   the ways to be dealt ten);
 - after a pickup the Skat is what the policy puts away, where voids and played
   cards allow;
-- if the policy would hardly ever declare so (an overbid, a house style), the
-  most plausible rejected draws fill up.
+- if the policy would hardly ever declare so (an overbid, a house style, the
+  Classic levels' own announcement), the most plausible of a sample's rejected
+  draws stands in (2,000 draws per sample at Kontra, 200 in card play);
+- at the Kontra decision every draw is conditioned; at later decisions every
+  third stays uniform. Without that share the reading says *very probable*
+  more often than it is right (80.6 % on 100 tuning deals), because real
+  declarers do not all announce and put away like the policy.
 
-The defenders' bidding weights apply on top, the estimates name
-`DeclarerModel`, and the post-play card review and the card reading of such a
-turn (#793) sample the same way. Other decisions keep the uniform sampler. `skat-app`
-`tests/kontra_calibration.rs` holds the share within 10 points of how the
-baseline's games on fixed seeds end. This calibrates against policy
-declarers, not against observed human play.
+A declarer facing Kontra in a trump game is dealt defenders of which at least
+one holds the five trumps the policy says Kontra with (same uniform share).
+The defenders' bidding weights apply on top; estimates name `DeclarerModel` or
+`KontraModel`, and the post-play card review and the card reading (#793)
+sample the same way. Draws are
+enumerated, without the model, once no more distributions exist than the
+sample budget. Decisions before card play keep the uniform sampler.
+
+This calibrates against the app's rule players, not against observed human
+play.
+
+#### Measurement (#809)
+
+`HiddenModel::Kontra` is the earlier behaviour (conditioned at Kontra only,
+so uniform in card play), `Play` the shipped one. Same deals, contracts and
+decisions; `skat-ai` example `declarer_model` (`reading`, `play`, `re`).
+
+Reading of a defender against the real deal (mean negative log probability of
+the true place per hidden card; words as in the card reading, unproven cards;
+measured with the bidding weights only, before the play evidence of #793):
+
+| pre-play, deals | model | log loss | very probable right | rather right |
+|---|---|---|---|---|
+| Easy, 10000–10999 (991 played) | Kontra | 0.858 | 85.2 % of 3041 | 68.3 % |
+| | Play | 0.805 | 86.7 % of 9163 | 68.9 % |
+| Strong, 5000–5299 (293 played) | Kontra | 0.856 | 85.8 % of 788 | 68.6 % |
+| | Play | 0.794 | 89.0 % of 2713 | 69.8 % |
+
+Per-deal log loss differences: −0.055 ± 0.004 and −0.064 ± 0.006 (95 %);
+better in every trick group and for suit and Grand games. Null is too rare
+among these declarers to be measured.
+
+Card play, both defenders with one model or the other against a Strong
+declarer, Play − Kontra per deal (95 %):
+
+| defenders, deals | declarer points | declarer wins | Brier of the estimated declarer win |
+|---|---|---|---|
+| Medium, 597 played | −5.95 ± 5.82 | −2.2 ± 2.6 % points | 0.292 → 0.174 |
+| Strong, 299 played | −13.55 ± 7.55 | −6.0 ± 3.7 % points | 0.264 → 0.132 |
+
+Declarer after a Kontra (200 Re decisions of 2,500 Easy deals, the declarer
+won 9.5 %): estimated win chance 18.2 % → 11.1 %, Brier 0.146 → 0.093; Re
+advised 22 times (won 6) → 6 times (won 4).
+
+`skat-app` `tests/kontra_calibration.rs` holds the Kontra share within 10
+points of how the baseline's games on fixed seeds end,
+`tests/declarer_calibration.rs` that the card-play distributions fit the real
+deals better than uniform ones.
 
 ## Card reading (#792)
 
@@ -285,8 +332,9 @@ the coach only selects and words them. Permitted view only.
 - **Evidence by leave-one-out**: a proven void of another seat (a hard
   constraint) is named first. Otherwise each factor (a bid above or a pass
   below the policy limit per seat, the Skat, every signal play) is removed
-  in turn and the likelihood recomputed; the one whose removal lowers it most, by at least
-  0.03, is the evidence. None: counting only.
+  in turn, and so is the declarer model (against uniform draws with the same
+  weights), and the likelihood recomputed; the one whose removal lowers it
+  most, by at least 0.03, is the evidence. None: counting only.
 - **Stake**: on the evaluated distributions, how many points knowing
   whether the card is at its likeliest place gains: the best option per
   group (there / elsewhere) against the best option overall, counted only

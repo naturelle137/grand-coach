@@ -543,6 +543,8 @@ coach-reading-in-skat = in the Skat
 coach-reading-because-void = { $player } did not follow suit.
 coach-reading-because-bid = { $player } bid up to { $value }.
 coach-reading-because-pass = { $player } passed at { $value }.
+coach-reading-because-declarer = That fits what { $player } bid and announced.
+coach-reading-because-kontra = That fits the opponents' Kontra.
 coach-reading-because-counting = From the cards you can see, there is hardly another place for it.
 coach-reading-because-schmier = { $player } fed { $played } into the partner's trick.
 coach-reading-because-noschmier = { $player } put only { $played } into the partner's trick.
@@ -580,6 +582,7 @@ coach-basis-sampled = Estimate over randomly drawn distributions of the hidden c
 coach-basis-sampled-figures = Estimate over { $finished } randomly drawn distributions of the hidden cards.
 coach-assumption-uniform = Assumption: the hidden cards are equally likely anywhere the rules allow.
 coach-assumption-bidding = Assumption: the opponents bid by rules of thumb; distributions that do not fit their bidding count less.
+coach-assumption-kontra = Assumption: whoever said Kontra holds as many trumps as the rules of thumb ask for.
 coach-assumption-declarer = Assumption: the declarer bid, put away and announced as the rules of thumb would.
 coach-assumption-double-dummy = Assumption: in card play everybody plays as if seeing every card.
 coach-assumption-policy = Assumption: later decisions before card play follow the rules of thumb.
@@ -2174,3 +2177,25 @@ godot-entry-remove-step = Remove this entry
 godot-entry-drop-kept = Drop the kept ones ({ $count })
 godot-entry-reseated = With this correction later cards belong to other players now – please check the tricks.
 godot-entry-kontra-sequence = If the Kontra button is missing, enter the bid sequence instead of the result under “Change: Bidding”; your entries are kept.
+
+# Course of a trick at the table (#831)
+godot-setting-trick-pause = A finished trick stays
+godot-trick-pause-time = Trick stays { $seconds ->
+    [one] { $seconds } second
+   *[other] { $seconds } seconds
+}
+godot-trick-pause-click = Trick stays until a click
+godot-setting-animations = Move the cards
+godot-trick-taken = { $who ->
+    [you] Your trick.
+   *[other] { $player } takes the trick.
+}
+godot-trick-last-shown = { $who ->
+    [you] Last trick: you took it.
+   *[other] Last trick: { $player } took it.
+}
+godot-pile = { $who ->
+    [you] Your tricks: { $count }.
+   *[other] Tricks of { $player }: { $count }.
+}
+godot-pile-open = Look at the last trick.

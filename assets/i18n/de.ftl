@@ -557,6 +557,8 @@ coach-reading-in-skat = im Skat
 coach-reading-because-void = { $player } hat dazu nicht bedient.
 coach-reading-because-bid = { $player } hat bis { $value } gereizt.
 coach-reading-because-pass = { $player } hat bei { $value } gepasst.
+coach-reading-because-declarer = Dafür spricht, was { $player } gereizt und angesagt hat.
+coach-reading-because-kontra = Dafür spricht das Kontra der Gegner.
 coach-reading-because-counting = Nach den Karten, die du siehst, bleibt kaum ein anderer Platz.
 coach-reading-because-schmier = { $player } hat { $played } in den Stich des Partners geschmiert.
 coach-reading-because-noschmier = { $player } hat in den Stich des Partners nur { $played } gegeben.
@@ -594,6 +596,7 @@ coach-basis-sampled = Schätzung über zufällig gezogene Verteilungen der verde
 coach-basis-sampled-figures = Schätzung über { $finished } zufällig gezogene Verteilungen der verdeckten Karten.
 coach-assumption-uniform = Annahme: Die verdeckten Karten sind gleich wahrscheinlich verteilt, soweit die Regeln es erlauben.
 coach-assumption-bidding = Annahme: Die Gegner reizen nach Faustregeln; Verteilungen, die nicht zum Reizen passen, zählen weniger.
+coach-assumption-kontra = Annahme: Wer Kontra sagt, hält so viele Trümpfe, wie es die Faustregeln verlangen.
 coach-assumption-declarer = Annahme: Der Alleinspieler hat so stark gereizt, gedrückt und angesagt, wie es die Faustregeln tun würden.
 coach-assumption-double-dummy = Annahme: Im Kartenspiel spielen alle so, als sähen sie alle Karten.
 coach-assumption-policy = Annahme: Spätere Entscheidungen vor dem Kartenspiel folgen den Faustregeln.
@@ -2188,3 +2191,25 @@ godot-entry-remove-step = Diese Eingabe streichen
 godot-entry-drop-kept = Gespeicherte verwerfen ({ $count })
 godot-entry-reseated = Durch die Korrektur gehören spätere Karten jetzt anderen Spielern – bitte prüfe die Stiche.
 godot-entry-kontra-sequence = Fehlt die Kontra-Taste, gib unter „Ändern: Reizen“ die Reizfolge statt des Ergebnisses ein; deine Eingaben bleiben erhalten.
+
+# Ablauf eines Stichs am Tisch (#831)
+godot-setting-trick-pause = Fertiger Stich bleibt liegen
+godot-trick-pause-time = Stich bleibt { $seconds ->
+    [one] { $seconds } Sekunde
+   *[other] { $seconds } Sekunden
+}
+godot-trick-pause-click = Stich bleibt bis zum Klick
+godot-setting-animations = Karten bewegen
+godot-trick-taken = { $who ->
+    [you] Dein Stich.
+   *[other] Stich an { $player }.
+}
+godot-trick-last-shown = { $who ->
+    [you] Letzter Stich: Er ging an Dich.
+   *[other] Letzter Stich: Er ging an { $player }.
+}
+godot-pile = { $who ->
+    [you] Deine Stiche: { $count }.
+   *[other] Stiche von { $player }: { $count }.
+}
+godot-pile-open = Letzten Stich ansehen.

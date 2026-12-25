@@ -32,7 +32,7 @@ use skat_core::{
 };
 
 use crate::budget::{Budget, Cancel, Interrupted, Meter};
-use crate::declarer;
+use crate::declarer::{self, HiddenModel};
 use crate::double_dummy::{DdValue, Position, Solver, Stakes};
 use crate::evidence::{self, Evidence};
 use crate::knowledge::{Knowledge, TrumpfSets};
@@ -194,12 +194,17 @@ pub enum Observation {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Assumption {
     /// Hidden cards are distributed uniformly within the hard constraints.
+    /// Absent where [`Assumption::DeclarerModel`] or
+    /// [`Assumption::KontraModel`] replaces it.
     UniformHiddenCards,
     /// Distributions are weighted by bidding evidence (`evidence`).
     BiddingEvidence,
     /// The declarer's cards are conditioned on its bid, discard and
     /// announcement ([`crate::declarer`]).
     DeclarerModel,
+    /// A declarer facing Kontra: the defenders' cards are conditioned on
+    /// one of them holding the trumps to say it ([`crate::declarer`]).
+    KontraModel,
     /// Card play is double-dummy: every seat plays as if it saw all cards.
     DoubleDummyPlay,
     /// Later decisions before card play follow the continuation policy.
@@ -281,6 +286,19 @@ pub fn analyze(
     analyze_with(view, budget, seed, cancel, Worlds::Sampled)
 }
 
+/// [`analyze_bidding_evidence`] with an explicit declarer model: what the
+/// sampling opponents use in card play, and paired measurements (`skat-ai`,
+/// example `declarer_model`).
+pub fn analyze_modelled(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+    model: HiddenModel,
+) -> Result<Analysis, Vec<Diagnostic>> {
+    analyze_with(view, budget, seed, cancel, Worlds::Modelled(model))
+}
+
 /// Like [`analyze`], but the seat does not remember where the `forgotten`
 /// cards went (cards of completed tricks): in every sampled distribution
 /// each forgotten card takes the place of a randomly chosen hidden card,
@@ -360,6 +378,8 @@ pub(crate) enum Worlds<'a> {
     Experimental(Option<&'a mut dyn FnMut(&Analysis)>),
     /// Sampled (or enumerated) from the seat's information set.
     Sampled,
+    /// Sampled with an explicit declarer model (measurements).
+    Modelled(HiddenModel),
     /// Sampled, then forgotten cards swapped in.
     Forgetful(CardSet),
     /// One given distribution.
@@ -373,7 +393,8 @@ fn analyze_with(
     cancel: Option<&Cancel>,
     source: Worlds<'_>,
 ) -> Result<Analysis, Vec<Diagnostic>> {
-    let play = !matches!(source, Worlds::Forgetful(_));
+    // Opponents (forgetful, or with their declarer model) never read card play.
+    let play = !matches!(source, Worlds::Forgetful(_) | Worlds::Modelled(_));
     analyze_inner(view, budget, seed, cancel, source, None, play).map(|(a, _)| a)
 }
 
@@ -390,7 +411,8 @@ pub(crate) fn analyze_inner(
 ) -> Result<(Analysis, Option<StageReport>), Vec<Diagnostic>> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(200);
     let hidden = HiddenCards::from_view(view)?;
-    let model = if play_evidence {
+    // How much each distribution counts; `model` below says how they are drawn.
+    let weighting = if play_evidence {
         Evidence::new(view)
     } else {
         Evidence::bidding_only(view)
@@ -400,8 +422,18 @@ pub(crate) fn analyze_inner(
     let observations = observations(view);
     let known = matches!(source, Worlds::Known(_));
     let mut assumptions = assumptions(view.phase, known);
-    if !known && declarer::applies(view) {
-        assumptions.push(Assumption::DeclarerModel);
+    let model = match source {
+        Worlds::Modelled(model) => model,
+        _ => HiddenModel::default(),
+    };
+    // With no more distributions than samples all are enumerated, unconditioned.
+    if !known && model.conditions(view) && hidden.count() > u128::from(budget.samples.max(1)) {
+        assumptions.retain(|a| *a != Assumption::UniformHiddenCards);
+        assumptions.push(if view.declarer == Some(view.seat) {
+            Assumption::KontraModel
+        } else {
+            Assumption::DeclarerModel
+        });
     }
     let distributions = hidden.count() as f64;
     if view.legal_actions.is_empty() {
@@ -443,8 +475,8 @@ pub(crate) fn analyze_inner(
             }
             (vec![world], true)
         }
-        Worlds::Sampled | Worlds::Forgetful(_) | Worlds::Experimental(_) => {
-            let (mut worlds, enumerated) = own_worlds_for(view, &hidden, samples, seed);
+        Worlds::Sampled | Worlds::Modelled(_) | Worlds::Forgetful(_) | Worlds::Experimental(_) => {
+            let (mut worlds, enumerated) = own_worlds_for(view, &hidden, samples, seed, model);
             if let Worlds::Forgetful(forgotten) = source {
                 let mut rng = ChaCha8Rng::seed_from_u64(seed ^ FORGET_STREAM);
                 let voids = Knowledge::from_view(view).voids;
@@ -471,7 +503,7 @@ pub(crate) fn analyze_inner(
         worlds
             .iter()
             .zip(&table.complete)
-            .map(|(w, &ok)| if ok { model.weight(w) } else { 0.0 })
+            .map(|(w, &ok)| if ok { weighting.weight(w) } else { 0.0 })
             .collect()
     };
     let finish = |table: &Table, observations, assumptions| {
@@ -490,8 +522,8 @@ pub(crate) fn analyze_inner(
         let squares: f64 = weights.iter().map(|w| w * w).sum();
         let inferences = if known {
             // What the seat could deduce from its own view, not the known deal.
-            let (own, enumerated) = own_worlds_for(view, &hidden, samples, seed);
-            let weights: Vec<f64> = own.iter().map(|w| model.weight(w)).collect();
+            let (own, enumerated) = own_worlds_for(view, &hidden, samples, seed, model);
+            let weights: Vec<f64> = own.iter().map(|w| weighting.weight(w)).collect();
             inferences(view, &hidden, &own, &weights, enumerated)
         } else {
             inferences(view, &hidden, &worlds, &weights, enumerated)
@@ -529,7 +561,7 @@ pub(crate) fn analyze_inner(
     let mut staging: Option<(StageOutcome, u32, Vec<usize>, u64)> = None;
     if let Some(Ok(s)) = plan {
         staging = Some(run_two_stage(
-            &mut table, &ctx, &model, &worlds, &s, nodes, cancel,
+            &mut table, &ctx, &weighting, &worlds, &s, nodes, cancel,
         ));
     } else if staged {
         // Screening: every option on the first distributions, one task per
@@ -538,7 +570,7 @@ pub(crate) fn analyze_inner(
             .flat_map(|w| (0..n_options).map(move |o| (w, vec![o])))
             .collect();
         table.run(&ctx, &worlds, &tasks, nodes, cancel);
-        let weights: Vec<f64> = worlds.iter().map(|w| model.weight(w)).collect();
+        let weights: Vec<f64> = worlds.iter().map(|w| weighting.weight(w)).collect();
         let mut ranked: Vec<(usize, f64)> = all
             .iter()
             .map(|&o| {
@@ -613,7 +645,7 @@ pub(crate) fn analyze_inner(
             .collect();
         analysis.readings = reading::read(
             view,
-            &model,
+            &weighting,
             &hidden,
             &reading::Evaluated {
                 worlds: &worlds,
@@ -722,16 +754,16 @@ pub(crate) fn own_worlds(hidden: &HiddenCards, samples: usize, seed: u64) -> (Ve
     }
 }
 
-/// [`own_worlds`] for the decision of `view`: at a defender's Kontra
-/// decision the draws are conditioned on the declarer's play
-/// ([`declarer`]).
+/// [`own_worlds`] for the decision of `view`: the draws are conditioned
+/// where `model` says so ([`declarer`]).
 pub(crate) fn own_worlds_for(
     view: &PlayerView,
     hidden: &HiddenCards,
     samples: usize,
     seed: u64,
+    model: HiddenModel,
 ) -> (Vec<World>, bool) {
-    if declarer::applies(view) && hidden.count() > samples as u128 {
+    if model.conditions(view) && hidden.count() > samples as u128 {
         (declarer::sample(view, hidden, samples, seed), false)
     } else {
         own_worlds(hidden, samples, seed)

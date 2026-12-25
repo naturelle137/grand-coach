@@ -12,6 +12,8 @@ const PAD := 16.0   # the tilted outer cards stay on the felt
 const MIN_VISIBLE := 0.34   # fraction of a card that stays visible when overlapped
 
 var lifts := {}
+var animate := true
+var reserve := Vector2.ZERO  # card size whose room stays without cards
 
 func _ready() -> void:
 	child_entered_tree.connect(_child_entered)
@@ -27,6 +29,9 @@ func _child_entered(child: Node) -> void:
 
 func _hover(child: Control, on: bool) -> void:
 	if not is_instance_valid(child) or (on and child is BaseButton and child.disabled):
+		return
+	if not animate:
+		_set_lift(LIFT if on else 0.0, child)
 		return
 	var tween := child.create_tween()   # ends with the card when the hand is rebuilt
 	tween.tween_method(_set_lift.bind(child), float(lifts.get(child, 0.0)), LIFT if on else 0.0, 0.12)
@@ -46,7 +51,7 @@ func _card_size() -> Vector2:
 	return best
 
 func _get_minimum_size() -> Vector2:
-	return Vector2(0, _card_size().y + ARC + LIFT)
+	return Vector2(0, maxf(_card_size().y, reserve.y) + ARC + LIFT)
 
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_SORT_CHILDREN:

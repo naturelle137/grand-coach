@@ -24,6 +24,10 @@
 #
 # With --base REV, `push` and `full` skip compiling and testing when no
 # code file changed since REV.
+# Every tier that runs Rust demands the version pinned in rust-toolchain.toml,
+# so a green local gate means the same as a green CI. rustup reads that file by
+# itself; distribution packages must provide the same version.
+#
 # Linters missing locally are skipped with a warning; with CHECK_STRICT=1
 # (set in CI) a missing linter fails.
 set -euo pipefail
@@ -87,6 +91,20 @@ test_features() {
     done
     if [ ${#feats[@]} -gt 0 ]; then
         (IFS=,; echo "--features=${feats[*]}")
+    fi
+}
+
+toolchain() {
+    local pinned found
+    pinned=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+    [ -n "$pinned" ] || {
+        echo "error: rust-toolchain.toml names no channel" >&2
+        return 1
+    }
+    found=$(rustc --version | cut -d ' ' -f 2) || return 1
+    if [ "$found" != "$pinned" ]; then
+        echo "error: rustc $found, but rust-toolchain.toml pins $pinned (docs/testing.md, \"Rust version\")" >&2
+        return 1
     fi
 }
 
@@ -216,6 +234,12 @@ portable() {
     mapfile -t features < <(test_features nn-train)
     step cargo test --locked -p nn-train --test fixture "${features[@]}" -- --ignored
 }
+
+case $tier in
+    lint | pr | native | regression | test | complete | quick | push | full | deep)
+        step toolchain
+        ;;
+esac
 
 case $tier in
     lint)
