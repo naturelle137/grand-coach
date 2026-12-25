@@ -3281,7 +3281,7 @@ func table_card(view: Dictionary) -> int:
 	if view["last_trick"] == null:
 		return -1
 	var game: Variant = view["contract"]["game"]
-	var trumpf: int = {"Karo": 0, "Herz": 1, "Pik": 2, "Kreuz": 3}[game["Farbe"]] if game is Dictionary else -1
+	var trumpf: int = {"Kreuz": 0, "Pik": 1, "Herz": 2, "Karo": 3}[game["Farbe"]] if game is Dictionary else -1
 	for entry in view["last_trick"]["cards"]:
 		var card := int(entry["card"])
 		if card % 8 != 4 and card / 8 != trumpf:
@@ -4879,7 +4879,8 @@ func coach_text_flow(lang: String) -> void:
 		if line.contains(table._card(4)):
 			reading_line = line
 	assert(reading_line != "" and not reading_line.contains("0.9") and not reading_line.contains("%"), reading_line)
-	for cause in [{"Void": {"seat": "Mittelhand"}}, {"Pass": {"seat": "Mittelhand", "value": 24}}, "Counting"]:
+	for cause in [{"Void": {"seat": "Mittelhand"}}, {"Pass": {"seat": "Mittelhand", "value": 24}},
+			{"Declarer": {"seat": "Mittelhand"}}, "Kontra", "Counting"]:
 		for place in [{"Seat": "Vorhand"}, "Skat"]:
 			for word in ["Certain", "VeryLikely", "Rather"]:
 				var line: String = table._reading_line(view, {"card": 4, "place": place, "likelihood": word, "stake": 3.0, "cause": cause})
@@ -4887,6 +4888,8 @@ func coach_text_flow(lang: String) -> void:
 				for forbidden in ["Stichprobe", "sample", "Modell", "model", "Prozent", "percent", "%", "."]:
 					if forbidden != ".":
 						assert(not line.to_lower().contains(forbidden.to_lower()), line)
+	# A declarer facing Kontra is told the Kontra, not their own bid.
+	assert(table._reading_line(view, {"card": 4, "place": "Skat", "likelihood": "Rather", "cause": "Kontra"}).ends_with(t.tr_key("coach-reading-because-kontra")))
 	hints["compare_question"] = false
 	hints["lesson"] = null
 	hints["card_contrast"] = {"Trick": {"winning": 0, "losing": 9, "current": 8, "last": false}}

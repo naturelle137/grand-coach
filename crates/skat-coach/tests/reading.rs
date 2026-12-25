@@ -130,25 +130,25 @@ const POSITIONS_WITH_A_LINE: [(u64, Option<GameType>, &str); 30] = [
     (652, None, "suit-declarer"),
     (884, None, "suit-declarer"),
     (1595, None, "suit-declarer"),
-    (2008, None, "suit-defender"),
-    (1029, None, "suit-defender"),
-    (442, None, "suit-defender"),
+    (266, None, "suit-defender"),
+    (474, None, "suit-defender"),
+    (618, None, "suit-defender"),
     (544, None, "suit-defender"),
-    (1128, None, "suit-defender"),
-    (1151, None, "suit-defender"),
+    (1417, None, "suit-defender"),
+    (1332, None, "suit-defender"),
     (1350, None, "suit-defender"),
-    (1451, None, "suit-defender"),
+    (1491, None, "suit-defender"),
     (564, Some(GameType::Grand), "grand-declarer"),
     (1046, Some(GameType::Grand), "grand-declarer"),
     (1214, Some(GameType::Grand), "grand-declarer"),
-    (92, Some(GameType::Grand), "grand-defender"),
+    (228, Some(GameType::Grand), "grand-defender"),
     (265, Some(GameType::Grand), "grand-defender"),
-    (362, Some(GameType::Grand), "grand-defender"),
+    (556, Some(GameType::Grand), "grand-defender"),
     (5612, Some(GameType::Null), "null-declarer"),
-    (3299, Some(GameType::Null), "null-defender"),
-    (5317, Some(GameType::Null), "null-defender"),
+    (3599, Some(GameType::Null), "null-defender"),
+    (8023, Some(GameType::Null), "null-defender"),
     (6252, Some(GameType::Null), "null-defender"),
-    (6806, Some(GameType::Null), "null-defender"),
+    (9172, Some(GameType::Null), "null-defender"),
 ];
 
 fn readings(e: &skat_coach::Explanation) -> Vec<skat_coach::CardReading> {
@@ -164,7 +164,7 @@ fn readings(e: &skat_coach::Explanation) -> Vec<skat_coach::CardReading> {
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
-    let mut causes = [0u32; 6];
+    let mut causes = [0u32; 8];
     for (seed, forced, label) in POSITIONS_WITH_A_LINE {
         let game = forced_position(seed, forced).expect("a played game");
         let seat = game.current_seat().unwrap();
@@ -203,6 +203,8 @@ fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
                 Cause::Counting => 3,
                 Cause::Play { .. } => 4,
                 Cause::Druecken { .. } => 5,
+                Cause::Declarer { .. } => 6,
+                Cause::Kontra => 7,
             }] += 1;
         }
         let again = advise(&view, Budget::INTERACTIVE, seed, None).expect("advice");
@@ -212,7 +214,7 @@ fn reading_thirty_seeded_positions_each_name_a_decisive_card() {
             "{label} {seed}: deterministic"
         );
     }
-    eprintln!("causes void/bid/pass/counting/play/drücken: {causes:?}");
+    eprintln!("causes void/bid/pass/counting/play/drücken/declarer/kontra: {causes:?}");
     assert!(causes[1] > 0, "some line cites a bid: {causes:?}");
 }
 
@@ -256,7 +258,7 @@ fn reading_texts_carry_no_figures_or_model_wording() {
             .lines()
             .filter(|l| l.starts_with("coach-reading-"))
             .collect();
-        assert_eq!(lines.len(), 16, "{file}");
+        assert_eq!(lines.len(), 18, "{file}");
         for line in lines {
             let lower = line.to_lowercase();
             for word in [
@@ -356,10 +358,6 @@ fn a_weaker_card_is_a_reading_mistake_only_if_the_location_was_clear() {
         found.map(|r| (r.card, r.likelihood))
     };
     assert_eq!(
-        judged(23, 4, 0, card(Kreuz, Sieben), card(Kreuz, Zehn)),
-        Some((card(Pik, Koenig), Likelihood::VeryLikely))
-    );
-    assert_eq!(
         judged(66, 4, 1, card(Herz, Ass), card(Pik, Neun)),
         Some((card(Herz, Koenig), Likelihood::VeryLikely))
     );
@@ -381,9 +379,22 @@ fn a_weaker_card_is_a_reading_mistake_only_if_the_location_was_clear() {
             ..
         }
     ));
+    // Here what the declarer bid and announced placed the card (#809).
+    let view = decision(42, 4, 0);
+    assert_eq!(
+        judged(42, 4, 0, card(Herz, Ass), card(Karo, Dame)),
+        Some((card(Karo, Sieben), Likelihood::VeryLikely))
+    );
+    let base = decision_seed(1, &view);
+    let (chosen, better) = (card(Herz, Ass), card(Karo, Dame));
+    let r = mistake_reading(&view, chosen, better, Budget::INTERACTIVE, base, None);
+    assert!(
+        matches!(r.map(|r| r.cause), Some(Cause::Declarer { .. })),
+        "{r:?}"
+    );
     // Weaker cards that no clearly placed card explains.
     assert_eq!(judged(2, 5, 1, card(Herz, Ass), card(Pik, Koenig)), None);
-    assert_eq!(judged(3, 6, 0, card(Kreuz, Dame), card(Pik, Neun)), None);
+    assert_eq!(judged(5, 5, 0, card(Kreuz, Dame), card(Herz, Neun)), None);
     assert_eq!(judged(4, 6, 1, card(Pik, Ass), card(Herz, Acht)), None);
     // Herz-König elsewhere only halves a large gap (155 to 77 points), so the
     // weaker card would not have cost little.

@@ -742,13 +742,14 @@ fn trajectory_digest(seed: u64) -> u64 {
 /// The named opponents (D-72) draw from their own stream: deals and
 /// opponent decisions do not change with them. The digests pin whole series
 /// of the current Easy and Medium opponents (recorded with the bidding by hand
-/// value, #804); a change means a decision changed.
+/// value, #804, and the declarer model, #809; with that model off the digests
+/// recorded before it still match); a change means a decision changed.
 #[test]
 fn the_cast_changes_neither_cards_nor_opponent_decisions() {
     for (seed, digest) in [
-        (3, 0xcdd7_82eb_bbd8_506e),
-        (21, 0xd58f_f599_e6dc_c4b1),
-        (1134, 0xa689_e3da_8ebf_1f5a),
+        (3, 0x80e0_054d_8228_9298),
+        (21, 0xc01e_1fbd_be26_46d3),
+        (1134, 0x75fe_8e2d_0abd_5ad6),
     ] {
         assert_eq!(trajectory_digest(seed), digest, "seed {seed}");
     }

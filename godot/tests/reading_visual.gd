@@ -34,6 +34,8 @@ func run() -> void:
 	assert(view["coach"]["advice"] is Dictionary and not view["coach"]["advice"].has("Unavailable"), "advice did not arrive")
 	table.set_process(false)
 	var readings := [
+		{"Reading": {"card": 7, "place": {"Seat": "Mittelhand"}, "chance": 0.7, "likelihood": "Rather", "stake": 2.0,
+			"cause": "Kontra"}},
 		{"Reading": {"card": 4, "place": {"Seat": "Hinterhand"}, "chance": 0.9, "likelihood": "VeryLikely", "stake": 6.0,
 			"cause": {"Bid": {"seat": "Hinterhand", "value": 36}}}},
 		{"Reading": {"card": 15, "place": {"Seat": "Mittelhand"}, "chance": 0.7, "likelihood": "Rather", "stake": 3.0,
@@ -52,7 +54,7 @@ func run() -> void:
 			await process_frame
 			var advice: Label = table.get_node("%CoachAdvice")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
-			assert(advice.visible and advice.text.contains(table._card(4)) and advice.text.contains(table._card(15)), advice.text)
+			assert(advice.visible and advice.text.contains(table._card(4)) and advice.text.contains(table._card(15)) and advice.text.contains(table.texts.tr_key("coach-reading-because-kontra")), advice.text)
 			assert(not advice.text.contains("coach-") and not advice.text.contains("0.9") and not advice.text.contains("%"), advice.text)
 			assert(advice.size.x <= column.size.x + 1.0 and advice.get_theme_font_size("font_size") >= 14)
 			await process_frame
