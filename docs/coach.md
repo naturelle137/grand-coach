@@ -94,21 +94,25 @@ suit games and Grand are rated as against them, and open-handed Null is
 cautious.
 
 Measured with `cargo run --release -p skat-coach --example discard_probe --
-100 90000` (100 pickup hands; the evaluation shares only the rule engine with
-the advice: 2,000 deals screen all candidates, 24,000 further deals score the
-shortlist):
+100 100000` (100 pickup hands). The evaluation shares only the rule engine
+with the advice: suit games and Grand played out, Null solved open-handed;
+2,000 deals screen all candidates (Null 200), 24,000 further deals (Null
+2,000) score the shortlist. "Before" is the advice before #828.
 
-| 100 hands from seed 90,000 | before #828 | now |
+| 100 hands from seed 100,000 | before | now |
 | --- | --- | --- |
-| Two seeds name the same choice or one shown as equally good | 51 | 97 |
-| Named choice costs 10 / 20 points or more | 23 / 14 | 0 / 0 |
-| Mean cost in points | 7.6 | 0.26 |
-| Trump, Bube or Ass discards not confirmed | 5 of 9 | 0 of 6 |
-| Declaration names the same game or says close | 72 | 100 |
-| Advice time median / p95 | 676 ms / 1.29 s | 396 ms / 636 ms |
+| Two seeds name the same choice or one shown as equally good | 42 | 96 |
+| Named choice costs 10 / 20 points or more | 40 / 29 | 4 / 2 |
+| Mean cost in points | 26.7 | 1.4 |
+| Trump, Bube or Ass discards not confirmed | 6 of 8 | 0 of 1 |
+| Declaration names the same game or says close | 70 | 100 |
+| Advice time median / p95 | 619 ms / 1.01 s | 297 ms / 1.05 s |
 
-Times are from one 20-core machine under other load (load average about 50),
-before and after in separate runs.
+Times are from one 20-core machine under other load, in separate runs; the
+slowest hand took 3.8 s, within the 8 s target for Drücken
+([latency targets](analysis.md#latency-target-and-benchmark)). Much of the
+"before" cost is Null named for hands that lose it against defenders who
+play it.
 
 ## Declaration advice (#741)
 
