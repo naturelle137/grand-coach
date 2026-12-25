@@ -59,8 +59,9 @@ issue 771).
   card play in trick 1 measures 0.42/0.76/2.2 s with the same budget; the
   opponent runs on the worker with the cancel flag, like card play.
 - The training and assessment tools of `nn-train` use `Profile::without_plan`
-  (Hand, pickup and announcement by the rules of thumb), so teacher data,
-  resumable manifests and baselines stay as before.
+  (Hand, pickup and announcement by the rules of thumb, and the declarer model
+  of #809 at Kontra only), so teacher data, resumable manifests and baselines
+  stay as before.
 - Rookie and the Goldfish keep the rules of thumb. A plan that gives no
   estimate (cancelled, inconsistent view) falls back to the rules of thumb
   and is marked as a fallback.
@@ -370,6 +371,24 @@ An equal-budget check (24 samples, 200 validation deals, six seatings)
 gave +1.83 Seeger-Fabian points per seat-game for Experimental, with a
 95% interval of −1.94 to +5.59. This comparison did not establish a
 strength advantage. Recalibrate when a profile or decision rule changes.
+
+### Declarer model in card play (#809)
+
+A defender's card play now samples the declarer by the
+[declarer model](analysis.md#declarer-model-807-809). Ladder re-run on the
+validation suite, Kontra/Re on, six seatings per deal; `+kontra` is the
+earlier sampler. Points per seat-game, A − B with 95 % interval:
+
+| A | B | deals | A − B |
+|---|---|---|---|
+| Easy | Medium | 100 (1 timeout) | −10.07 [−14.30, −5.83] |
+| Medium | Strong | 60 | −6.56 [−12.75, −0.37] |
+| Medium | Medium `+kontra` | 100 | −1.80 [−5.87, +2.28] |
+| Strong | Strong `+kontra` | 60 | +3.23 [−3.67, +10.13] |
+
+The levels keep their order. Neither level shows a whole-game strength change
+against its earlier self; the adoption rests on the
+[defender-side measurements](analysis.md#measurement-809).
 
 ## Experimental teacher throughput
 

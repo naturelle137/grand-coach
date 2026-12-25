@@ -250,8 +250,16 @@ fn proven_void_is_taught_from_the_trick_that_proves_it_never_earlier() {
         assert_eq!(sets.own, cards("HA"));
     }
 
-    // The recording review teaches the same void at the same decision, as
-    // a lesson, not as blame: the choice is no "Bad" moment.
+    // The recording review teaches the voids as a lesson and never blames
+    // trick 4. Its void moment is the next trick's real mistake: the human
+    // takes the declarer's HT with HJ although HA takes it too.
+    let mistake = comment_at(&mut coach, 20);
+    assert_eq!(mistake.review.chosen.action, Action::Play(card("HJ")));
+    assert_eq!(
+        mistake.alternative.as_ref().unwrap().action,
+        Action::Play(card("HA"))
+    );
+    assert_eq!(stated_voids(&mistake.review), vec![kreuz, pik]);
     coach.select(None);
     assert!(coach.request_review());
     while let Some(job) = coach.review_job() {
@@ -264,11 +272,16 @@ fn proven_void_is_taught_from_the_trick_that_proves_it_never_earlier() {
     let moment = summary
         .moments
         .iter()
-        .find(|m| coach.decisions()[m.decision].prefix == 16)
-        .expect("trick 4 is a moment");
-    assert_eq!(moment.moment.concept, coach_model::Concept::ProvenVoid);
-    assert_ne!(moment.moment.kind, MomentKind::Bad);
-    assert_eq!(moment.moment.lesson, at.review.lesson.clone().unwrap());
+        .find(|m| m.moment.concept == coach_model::Concept::ProvenVoid)
+        .expect("a void moment");
+    assert_eq!(coach.decisions()[moment.decision].prefix, 20);
+    assert_eq!(moment.moment.lesson, mistake.review.lesson.clone().unwrap());
+    assert!(
+        summary.moments.iter().all(|m| {
+            coach.decisions()[m.decision].prefix != 16 || m.moment.kind != MomentKind::Bad
+        }),
+        "trick 4 is no mistake"
+    );
 }
 
 /// Every analysed card decision of every fixture, as declarer and as

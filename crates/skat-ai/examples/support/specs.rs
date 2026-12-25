@@ -11,6 +11,7 @@ use skat_ai::{
     Budget, Cancel, Decision, HybridOpponent, LearnedKontra, Level, NeuralOpponent, Opponent,
     Player, Profile,
 };
+use skat_analysis::declarer::HiddenModel;
 use skat_core::PlayerView;
 use skat_nn::{Choice, NeuralModel, Phases, PolicyLevel};
 
@@ -137,12 +138,23 @@ impl Side {
         if spec == "experimental" {
             return Side::Experimental;
         }
+        // Suffix `+uniform`, `+kontra` or `+play`: the declarer model of an
+        // analysed defender (`skat_analysis::declarer`).
+        let (spec, declarer_model) = [
+            ("+uniform", HiddenModel::Uniform),
+            ("+kontra", HiddenModel::Kontra),
+            ("+play", HiddenModel::Play),
+        ]
+        .into_iter()
+        .find_map(|(suffix, m)| spec.strip_suffix(suffix).map(|rest| (rest, m)))
+        .unwrap_or((spec, HiddenModel::default()));
         let (spec, search_kontra) = match spec.strip_suffix("+ak") {
             Some(rest) => (rest, true),
             None => (spec, false),
         };
         let profile = |spec: &str| Profile {
             search_kontra,
+            declarer_model,
             ..profile(spec)
         };
         let learned = ["easy", "medium", "strong"].into_iter().find_map(|name| {

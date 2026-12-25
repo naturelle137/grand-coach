@@ -16,9 +16,10 @@
 
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::{Rng, SeedableRng};
+use skat_analysis::declarer::HiddenModel;
 use skat_analysis::{
     Analysis, Budget, Cancel, Kernel, OptionValue, StageReport, Status, TwoStage,
-    analyze_forgetful, analyze_two_stage, utility,
+    analyze_forgetful, analyze_modelled, analyze_two_stage, utility,
 };
 use skat_core::{Action, CardSet, KontraLevel, Phase, PlayerView};
 
@@ -111,15 +112,23 @@ pub struct Profile {
     /// Seeded deviations from the rules of thumb (decisions the analysis
     /// does not take).
     pub mistakes: Mistakes,
+    /// How an analysed defender deals the concealed declarer's cards
+    /// (`skat_analysis::declarer`). Levels use the default; the others are
+    /// for paired measurements. A forgetful decision keeps the default.
+    pub declarer_model: HiddenModel,
 }
 
 impl Profile {
     /// This profile with Hand, pickup and announcement left to the rules of
-    /// thumb (no [`Profile::plan`]): the level as it was before #777. Training
-    /// and assessment tools use it so existing teacher data and baselines stay
-    /// reproducible.
+    /// thumb (no [`Profile::plan`]) and the declarer model at Kontra only:
+    /// the level as it was before #777 and #809. Training and assessment tools
+    /// use it so existing teacher data and baselines stay reproducible.
     pub const fn without_plan(self) -> Profile {
-        Profile { plan: None, ..self }
+        Profile {
+            plan: None,
+            declarer_model: HiddenModel::Kontra,
+            ..self
+        }
     }
 
     /// Plain rules of thumb (level Easy).
@@ -132,6 +141,7 @@ impl Profile {
         plan: None,
         forget: 0.0,
         mistakes: Mistakes::NONE,
+        declarer_model: HiddenModel::Play,
     };
 
     /// Hand-evaluation budgets of the Classic levels (#777).
@@ -297,6 +307,10 @@ impl Opponent {
             Some(screening) if forgotten.is_empty() => {
                 analyze_two_stage(view, budget, seed, cancel, Kernel::Classic, screening)
                     .map(|t| (t.analysis, Some(t.report)))
+            }
+            _ if forgotten.is_empty() => {
+                analyze_modelled(view, budget, seed, cancel, self.profile.declarer_model)
+                    .map(|a| (a, None))
             }
             _ => analyze_forgetful(view, forgotten, budget, seed, cancel).map(|a| (a, None)),
         };

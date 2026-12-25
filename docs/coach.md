@@ -500,7 +500,9 @@ i.e. where knowing the location would change the best option, from the
 shared comparison in `skat-analysis` (`docs/analysis.md#card-reading-792`).
 Each line names the card, the seat or the Skat, a likelihood word (*sicher*,
 *sehr wahrscheinlich*, *eher*) and the evidence: a seat that did not follow
-suit, that bid up to a value or passed at one, or counting. Example:
+suit, that bid up to a value or passed at one, what the declarer bid and
+announced (#809), for a declarer facing Kontra the opponents' Kontra, or
+counting. Example:
 "Kreuz-Bube sitzt sehr wahrscheinlich bei Hinterhand: Hinterhand hat bis 36
 gereizt." No figures, sample counts or model wording appear in any text,
 also not with the figures setting. If no card is decisive the section is
@@ -632,7 +634,7 @@ coach level must not be off (`AppError::CoachOff`).
   above 55 %) with the expected game points. Only own cards are named; no
   hidden holding is inferred.
 - **Declarer's hand:** the distributions assume the declarer bid, put away and
-  announced like a player ([analysis](analysis.md#declarer-model-at-kontra-decisions-807)).
+  announced like a player ([analysis](analysis.md#declarer-model-807-809)).
 - **Clear favourite:** a lost game counts double, so expected points favour
   Kontra up to a declarer win share of two thirds. Above 55 % (`EVEN_HIGH`)
   the coach still advises no Kontra, says why (`Favourite`), and the debrief

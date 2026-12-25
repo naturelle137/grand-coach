@@ -65,7 +65,7 @@ pub mod two_stage;
 pub use analysis::{
     Analysis, Assumption, CardClass, Effort, Estimate, Inference, Observation, OptionValue, Status,
     analyze, analyze_bidding_evidence, analyze_experimental, analyze_experimental_opponent,
-    analyze_forgetful, analyze_known, utility,
+    analyze_forgetful, analyze_known, analyze_modelled, utility,
 };
 pub use budget::{Budget, Cancel, Interrupted, Meter, max_threads, with_max_threads};
 pub use knowledge::{Knowledge, TrumpfSets};

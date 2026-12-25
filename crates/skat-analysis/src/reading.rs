@@ -5,12 +5,14 @@
 //!
 //! Everything is read from the seat's own information set. The likelihood of
 //! a card is its weighted share of sampled distributions
-//! ([`crate::sampling`], weights from [`crate::evidence`]), taken over its own
-//! larger sample ([`LIKELIHOOD_SAMPLES`]) so it does not depend on how many
-//! distributions the options were evaluated on. The evidence is found by
-//! leave-one-out reweighting: the bidding observation whose removal lowers
-//! the likelihood most is the one that moves the location. A proven void is
-//! a hard constraint of the sampler and is named first.
+//! ([`crate::sampling`], conditioned on the declarer for a defender in card
+//! play, [`crate::declarer`]; weights from [`crate::evidence`]), taken over
+//! its own larger sample ([`LIKELIHOOD_SAMPLES`]) so it does not depend on how
+//! many distributions the options were evaluated on. The evidence is found by
+//! leave-one-out: the bidding observation whose removal, or the declarer
+//! model whose absence, lowers the likelihood most is the one that moves the
+//! location. A proven void is a hard constraint of the sampler and is named
+//! first.
 //!
 //! What a card is worth knowing comes from the same evaluated distributions
 //! as the option comparison: the stake of a card is the expected gain of
@@ -19,8 +21,9 @@
 
 use skat_core::{Action, Card, CardSet, PlayerView, Seat, legal_cards};
 
-use crate::analysis::{option_utilities, own_worlds_for};
+use crate::analysis::{option_utilities, own_worlds, own_worlds_for};
 use crate::budget::{Budget, Cancel};
+use crate::declarer::HiddenModel;
 use crate::evidence::{self, Evidence, Factor, PlaySignal};
 use crate::sampling::{HiddenCards, Place, Slot, World};
 
@@ -114,6 +117,14 @@ pub enum Cause {
         /// The value it did not bid.
         value: u16,
     },
+    /// What the declarer bid and announced ([`crate::declarer`]).
+    Declarer {
+        /// The declarer.
+        seat: Seat,
+    },
+    /// The viewer declares and faces Kontra: a defender holds what it takes
+    /// to say it ([`crate::declarer`]).
+    Kontra,
     /// `seat` played `card` in a way the card policy would rarely do with
     /// the card elsewhere.
     Play {
@@ -170,11 +181,18 @@ pub(crate) fn read(
     evaluated: &Evaluated<'_>,
     seed: u64,
 ) -> Vec<CardReading> {
-    let (worlds, enumerated) =
-        own_worlds_for(view, hidden, LIKELIHOOD_SAMPLES, seed ^ READING_STREAM);
+    let (worlds, enumerated) = likelihood_worlds(view, hidden, seed);
+    let uniform = uniform_worlds(view, model, hidden, enumerated, seed);
     let applied: Vec<u64> = worlds.iter().map(|w| model.applied(w)).collect();
     let mut out = read_all(
-        view, model, hidden, evaluated, &worlds, &applied, enumerated,
+        view,
+        model,
+        hidden,
+        evaluated,
+        &worlds,
+        &applied,
+        enumerated,
+        uniform.as_ref(),
     );
     out.sort_by(|a, b| {
         b.stake
@@ -186,7 +204,31 @@ pub(crate) fn read(
     out
 }
 
+/// The distributions card likelihoods are read from.
+fn likelihood_worlds(view: &PlayerView, hidden: &HiddenCards, seed: u64) -> (Vec<World>, bool) {
+    let seed = seed ^ READING_STREAM;
+    let model = HiddenModel::default();
+    own_worlds_for(view, hidden, LIKELIHOOD_SAMPLES, seed, model)
+}
+
+/// The same draws without the declarer model and their weights, to name the
+/// model as evidence; `None` if it does not condition the draws.
+fn uniform_worlds(
+    view: &PlayerView,
+    model: &Evidence<'_>,
+    hidden: &HiddenCards,
+    enumerated: bool,
+    seed: u64,
+) -> Option<(Vec<World>, Vec<f64>)> {
+    (HiddenModel::default().conditions(view) && !enumerated).then(|| {
+        let (worlds, _) = own_worlds(hidden, LIKELIHOOD_SAMPLES, seed ^ READING_STREAM);
+        let weights = worlds.iter().map(|w| model.weight(w)).collect();
+        (worlds, weights)
+    })
+}
+
 /// A reading for every hidden card some place is likely for.
+#[allow(clippy::too_many_arguments)]
 fn read_all(
     view: &PlayerView,
     model: &Evidence<'_>,
@@ -195,6 +237,7 @@ fn read_all(
     worlds: &[World],
     applied: &[u64],
     enumerated: bool,
+    uniform: Option<&(Vec<World>, Vec<f64>)>,
 ) -> Vec<CardReading> {
     let weights: Vec<f64> = applied.iter().map(|&m| evidence::weight_of(m)).collect();
     let present = applied.iter().fold(0u64, |a, &m| a | m);
@@ -241,6 +284,25 @@ fn read_all(
             Cause::Void { seat }
         } else {
             let mut found = (EVIDENCE_SHIFT, None);
+            if let (Some((worlds, weights)), Some(declarer)) = (uniform, view.declarer) {
+                let all: f64 = weights.iter().sum();
+                let with_card: f64 = worlds
+                    .iter()
+                    .zip(weights)
+                    .filter(|(w, _)| place_of(w, card, best))
+                    .map(|(_, &w)| w)
+                    .sum();
+                let shift = chance - with_card / all;
+                if all > 0.0 && shift >= found.0 {
+                    // The model for the viewer's own game is the Kontra.
+                    let cause = if declarer == view.seat {
+                        Cause::Kontra
+                    } else {
+                        Cause::Declarer { seat: declarer }
+                    };
+                    found = (shift, Some(cause));
+                }
+            }
             for i in 0..u64::BITS as usize {
                 let bit = 1u64 << i;
                 if present & bit == 0 {
@@ -345,7 +407,13 @@ pub fn mistake_reading(
     if candidates.is_empty() {
         return None;
     }
-    let (worlds, _) = own_worlds_for(view, &hidden, MISTAKE_WORLDS, seed ^ MISTAKE_STREAM);
+    let (worlds, _) = own_worlds_for(
+        view,
+        &hidden,
+        MISTAKE_WORLDS,
+        seed ^ MISTAKE_STREAM,
+        HiddenModel::default(),
+    );
     let model = Evidence::new(view);
     let gap = |world: &World| {
         let u = option_utilities(view, world, &options, budget.nodes_per_task, cancel)?;
@@ -451,15 +519,24 @@ fn trick_stands(view: &PlayerView, world: &World) -> bool {
 /// cause; the stake is not computed.
 fn certain_readings(view: &PlayerView, hidden: &HiddenCards, seed: u64) -> Vec<CardReading> {
     let model = Evidence::new(view);
-    let (worlds, enumerated) =
-        own_worlds_for(view, hidden, LIKELIHOOD_SAMPLES, seed ^ READING_STREAM);
+    let (worlds, enumerated) = likelihood_worlds(view, hidden, seed);
+    let uniform = uniform_worlds(view, &model, hidden, enumerated, seed);
     let applied: Vec<u64> = worlds.iter().map(|w| model.applied(w)).collect();
     let empty = Evaluated {
         worlds: &[],
         weights: &[],
         utilities: &[],
     };
-    let mut out = read_all(view, &model, hidden, &empty, &worlds, &applied, enumerated);
+    let mut out = read_all(
+        view,
+        &model,
+        hidden,
+        &empty,
+        &worlds,
+        &applied,
+        enumerated,
+        uniform.as_ref(),
+    );
     out.retain(|r| r.likelihood != Likelihood::Rather);
     out
 }
@@ -471,7 +548,13 @@ pub fn chances(view: &PlayerView, samples: usize, seed: u64) -> Vec<(Card, Place
     let Ok(hidden) = HiddenCards::from_view(view) else {
         return Vec::new();
     };
-    let (worlds, enumerated) = own_worlds_for(view, &hidden, samples, seed ^ READING_STREAM);
+    let (worlds, enumerated) = own_worlds_for(
+        view,
+        &hidden,
+        samples,
+        seed ^ READING_STREAM,
+        HiddenModel::default(),
+    );
     let model = Evidence::new(view);
     let weights: Vec<f64> = worlds.iter().map(|w| model.weight(w)).collect();
     let total: f64 = weights.iter().sum();
@@ -508,6 +591,49 @@ pub fn chances(view: &PlayerView, samples: usize, seed: u64) -> Vec<(Card, Place
         }
     }
     out
+}
+
+/// The weighted chance of every unseen card at each of its places under
+/// `model`: what [`chances`] picks the likeliest place from. For paired
+/// calibration measurements.
+pub fn locations(
+    view: &PlayerView,
+    samples: usize,
+    seed: u64,
+    model: HiddenModel,
+) -> Vec<(Card, Vec<(Place, f64)>)> {
+    let Ok(hidden) = HiddenCards::from_view(view) else {
+        return Vec::new();
+    };
+    let (worlds, _) = own_worlds_for(view, &hidden, samples, seed ^ READING_STREAM, model);
+    let weights: Vec<f64> = worlds.iter().map(|w| evidence::weight(view, w)).collect();
+    let total: f64 = weights.iter().sum();
+    if total <= 0.0 {
+        return Vec::new();
+    }
+    hidden
+        .unseen()
+        .iter()
+        .map(|card| {
+            let places = hidden
+                .slots()
+                .iter()
+                .map(|slot| {
+                    let mass: f64 = worlds
+                        .iter()
+                        .zip(&weights)
+                        .filter(|(w, _)| match slot.place {
+                            Place::Seat(seat) => w.hands[seat.index()].contains(card),
+                            Place::Skat => w.skat.contains(card),
+                        })
+                        .map(|(_, &w)| w)
+                        .sum();
+                    (slot.place, mass / total)
+                })
+                .collect();
+            (card, places)
+        })
+        .collect()
 }
 
 /// Expected points of knowing whether `card` is at `likeliest` (see the
@@ -611,7 +737,8 @@ mod tests {
                     && contract.game.follow(led) != contract.game.follow(second)
                     && let Ok(hidden) = HiddenCards::from_view(&view)
                 {
-                    let (worlds, _) = own_worlds_for(&view, &hidden, 8, seed);
+                    let (worlds, _) =
+                        own_worlds_for(&view, &hidden, 8, seed, HiddenModel::default());
                     for (n, world) in worlds.iter().enumerate() {
                         for card in hidden.unseen() {
                             for slot in hidden.slots() {
