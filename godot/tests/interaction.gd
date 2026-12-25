@@ -6643,11 +6643,193 @@ func entry_flow(lang: String) -> void:
 	root.gui_embed_subwindows = root.gui_embed_subwindows or OS.has_environment("GODOT_795_SCREENSHOTS")
 	await entry_complete_game(lang)
 	await entry_partial_game(lang)
+	await entry_corrections(lang)
+	await entry_hand_flags_and_kontra(lang)
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
 	for file in ["entry-test.cfg", "entry-test-learning.json"]:
 		if FileAccess.file_exists("user://" + file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + file))
+
+# The cell of the card of `player` (0 own, 1 left, 2 right) in `trick`.
+func entry_cell(trick: int, player: int) -> String:
+	return "Trick%dPlayer%d" % [trick, player]
+
+func entry_cell_of(entry: Control, card: int) -> String:
+	for trick in entry.view["tricks"].size():
+		for play in entry.view["tricks"][trick]:
+			if play[1] == card:
+				return entry_cell(trick, entry._player_of(play[0]))
+	assert(false, "card %d is not on the table" % card)
+	return ""
+
+func entry_saved(table: Node) -> String:
+	var path := "user://entry-test-fix.json"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	assert(table.get_node("%Entry").save_to(ProjectSettings.globalize_path(path)) == "")
+	var text := FileAccess.get_file_as_string(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return text
+
+# A complete Grand of the learner in Mittelhand, entered correctly.
+func entry_full_grand(table: Node) -> void:
+	var entry: Control = table.get_node("%Entry")
+	table.app.entry_discard()
+	entry._restart()
+	var deal := entry_deal()
+	var hands := {"Vorhand": deal[0], "Mittelhand": deal[1].duplicate(), "Hinterhand": deal[2]}
+	entry_press(table, "SeatMittelhand")
+	for card in hands["Mittelhand"]:
+		entry_press(table, "Card%d" % card)
+	entry_press(table, "Declarer0")
+	entry_press(table, "Bid18")
+	for twice in 2:
+		for card in deal[3]:
+			entry_press(table, "Card%d" % card)
+	entry_press(table, "Game4")
+	for _n in range(30):
+		if entry.view["expected"] == null:
+			break
+		entry_press(table, "Card%d" % entry_next(entry.view, hands))
+	assert(entry.view["phase"] == "Beendet", str(entry.view))
+
+# Correcting entered steps (#829).
+func entry_corrections(lang: String) -> void:
+	var table = await entry_table(lang)
+	var entry: Control = table.get_node("%Entry")
+	entry_full_grand(table)
+	var correct: Dictionary = entry.view.duplicate(true)
+	var correct_file := entry_saved(table)
+	# The slip: a card of an early trick and a later one exchanged, so that
+	# the wrong game is complete too.
+	var cards: Array[int] = []
+	for trick in correct["tricks"]:
+		for play in trick:
+			cards.append(play[1])
+	var early := -1
+	var late := -1
+	for i in range(3, 9):
+		for j in range(12, 27):
+			entry_press(table, entry_cell_of(entry, cards[i]))
+			entry_press(table, "Card%d" % cards[j])
+			if entry.editing.is_empty() and entry.view["blocked"] != null:
+				if i == 3 and early < 0:
+					var named: int = entry.view["blocked"]["action"]["Play"]
+					assert(entry_text(table, "Message").contains(table._card(named)), entry_text(table, "Message"))
+					assert(entry.buttons["Review"].disabled and entry.buttons["Save"].disabled)
+					await entry_fits(table, "blocked")
+				entry_press(table, "Card%d" % cards[i])
+				if entry.view["blocked"] == null and entry.view["phase"] == "Beendet":
+					early = i
+					late = j
+					break
+			# Back to the correct game for the next try.
+			while entry.history.size() > 0 and entry.view["log"] != correct["log"]:
+				entry_press(table, "Undo")
+			entry._cancel_edit()
+		if early >= 0:
+			break
+	assert(early >= 0, "no two cards of this deal can be exchanged")
+	assert(entry.view["log"] != correct["log"])
+	# The correction, counted.
+	var clicks := entry_clicks
+	entry_press(table, entry_cell_of(entry, cards[late]))
+	await entry_fits(table, "correct-card")
+	entry_press(table, "Card%d" % cards[early])
+	assert(entry.view["blocked"] != null, str(entry.view))
+	await entry_fits(table, "correct-next")
+	entry_press(table, "Card%d" % cards[late])
+	assert(entry_clicks - clicks <= 4, "the correction took %d clicks" % (entry_clicks - clicks))
+	print("Club game entry %s: card corrected in %d clicks" % [lang, entry_clicks - clicks])
+	assert(entry.view["blocked"] == null and entry.view["log"] == correct["log"], str(entry.view))
+	assert(entry_saved(table) == correct_file, "the review reads the same game")
+	# The announcement: Null cannot have lasted ten tricks; nothing is lost.
+	entry_press(table, "EditAnnounce")
+	await entry_fits(table, "correct-announce")
+	entry_press(table, "Game5")
+	assert(entry.view["announcement"]["game"] == "Null" and entry.view["blocked"] != null, str(entry.view))
+	assert(entry.view["log"].size() + int(entry.view["blocked"]["kept"]) == correct["log"].size())
+	await entry_fits(table, "blocked-announce")
+	entry_press(table, "Undo")
+	assert(entry.view["log"] == correct["log"])
+	# The discard, and Hand instead of the pickup: the discard is named.
+	entry_press(table, "EditDiscard")
+	await entry_fits(table, "correct-discard")
+	entry_press(table, "Cancel")
+	entry_press(table, "EditSkat")
+	entry_press(table, "Hand")
+	assert(entry.view["blocked"] != null and entry.view["blocked"]["action"].has("Discard"), str(entry.view))
+	assert(entry_text(table, "Message") == table.texts.tr_key("godot-entry-kept-superfluous", {"step": table.texts.tr_key("godot-entry-change-discard"), "count": int(entry.view["blocked"]["kept"])}), entry_text(table, "Message"))
+	await entry_fits(table, "blocked-discard")
+	entry_press(table, "RemoveKept")
+	assert(entry.view["hand_game"] == true, str(entry.view))
+	while entry.view["log"] != correct["log"]:
+		entry_press(table, "Undo")
+	# The bidding result: another value keeps the game.
+	entry_press(table, "EditBidding")
+	await entry_fits(table, "correct-bidding")
+	entry_press(table, "Bid20")
+	assert(entry.view["bid"] == 20 and entry.view["tricks"] == correct["tricks"], str(entry.view))
+	# A card of the own hand: chosen, then replaced.
+	entry_press(table, "Undo")
+	entry_press(table, "EditHand")
+	var own: int = correct["hand"][0]
+	entry_press(table, "Card%d" % own)
+	await entry_fits(table, "correct-hand")
+	var other: int = range(32).filter(func(card): return not card in correct["hand"])[0]
+	entry_press(table, "Card%d" % other)
+	assert(entry.editing.is_empty() or entry_text(table, "Message") != "")
+	if entry.editing.is_empty():
+		assert(other in entry.view["hand"] and not own in entry.view["hand"])
+		assert(entry.view["log"].size() + (0 if entry.view["blocked"] == null else int(entry.view["blocked"]["kept"])) == correct["log"].size())
+	table.queue_free()
+	await process_frame
+
+# The two defects of the #821 review.
+func entry_hand_flags_and_kontra(lang: String) -> void:
+	var table = await entry_table(lang)
+	var entry: Control = table.get_node("%Entry")
+	table.app.entry_discard()
+	entry._restart()
+	var deal := entry_deal()
+	for card in deal[0]:
+		entry_press(table, "Card%d" % card)
+	entry.find_child("Kontra", true, false).button_pressed = true
+	entry_press(table, "Declarer2")
+	entry_press(table, "Bid20")
+	entry_press(table, "Hand")
+	entry.find_child("Schneider", true, false).button_pressed = true
+	entry.find_child("Schwarz", true, false).button_pressed = true
+	entry_press(table, "Undo")
+	entry_press(table, "TakeSkat")
+	entry_press(table, "Game4")
+	assert(entry_text(table, "Message") != entry.table.texts.tr_key("error-invalid-announcement"))
+	assert(entry.view["phase"] == "Spiel" and entry.view["announcement"]["schwarz"] == false and entry.view["announcement"]["schneider"] == false, str(entry.view))
+	# By the result alone no defender may say Kontra: the screen says so.
+	assert(entry.view["kontra_needs_sequence"] and entry.find_child("Kontra", true, false) == null)
+	assert(entry_text(table, "Message") == table.texts.tr_key("godot-entry-kontra-sequence"), entry_text(table, "Message"))
+	await entry_fits(table, "kontra-hint")
+	entry_press(table, "EditBidding")
+	entry_press(table, "EnterSequence")
+	await entry_fits(table, "kept-bidding")
+	for press in ["Bid18", "Hold", "Pass", "Bid20", "Pass"]:
+		entry_press(table, press)
+	assert(entry.view["blocked"] == null and entry.view["phase"] == "Spiel", str(entry.view))
+	assert(entry.view["announcement"]["game"] == "Grand" and not entry.view["bid_result_only"])
+	await entry_fits(table, "kontra")
+	entry_press(table, "Kontra")
+	assert(entry.view["legal"].has("Re"), str(entry.view))
+	# Each call of a sequence can be chosen and said again.
+	entry_press(table, "EditBidding")
+	await entry_fits(table, "correct-sequence")
+	entry_press(table, "Call0")
+	assert(entry.editing["index"] == 0)
+	entry_press(table, "Cancel")
+	entry_press(table, "RemoveKontra")
+	assert(not entry.view["legal"].has("Re"))
+	table.queue_free()
+	await process_frame
 
 # The learner sits in Mittelhand (one click more than the default seat), wins
 # the bidding, picks up the Skat, discards and plays a Grand.

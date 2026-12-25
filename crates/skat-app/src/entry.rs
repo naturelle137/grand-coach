@@ -15,13 +15,20 @@
 //! placeholders never reach the review: it analyses the learner's permitted
 //! view only, and the recording window refuses the hindsight view of an
 //! entered game.
+//!
+//! Any entered step, a card of the own hand and the bidding result can be
+//! replaced (#829). The learner types actions, never seats, so a correction
+//! replays the entered actions and derives each seat again. The steps from the
+//! first one that no longer fits are kept ([`EntryBlock`]) and join the game
+//! again as soon as they fit; only [`EntryGame::remove`] and
+//! [`EntryGame::drop_kept`] discard them.
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use skat_core::{
-    Action, Announcement, Card, CardSet, Deal, Follow, Game, GameType, Phase, RuleConfig,
-    RuleError, Seat,
+    Action, Announcement, BidRecord, Call, Card, CardSet, Deal, Follow, Game, GameType,
+    KontraLevel, Phase, RuleConfig, RuleError, Seat, kontra_eligible,
 };
 
 use crate::recording::{ENTERED_FORMAT, EnteredInfo, RECORDING_ENGINE, RecordingContext};
@@ -66,6 +73,37 @@ pub struct EntryStep {
     pub seat: Seat,
     /// What the seat did.
     pub action: EntryAction,
+}
+
+impl EntryAction {
+    /// The place of this kind of step in a game. A replacement takes the old
+    /// step's place only when both are of the same kind.
+    fn kind(self) -> u8 {
+        match self {
+            Self::Bid(_) | Self::Hold | Self::Pass => 0,
+            Self::Hand | Self::TakeSkat(_) => 1,
+            Self::Discard(_) => 2,
+            Self::Announce(_) => 3,
+            Self::Kontra | Self::KeinKontra => 4,
+            Self::Re | Self::KeinRe => 5,
+            Self::Play(_) => 6,
+        }
+    }
+}
+
+/// The first kept step that does not fit the corrected game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryBlock {
+    /// What was entered.
+    pub action: EntryAction,
+    /// Why it does not fit now.
+    pub error: EntryError,
+    /// The step is not wrong: another step has to be entered before it.
+    pub waiting: bool,
+    /// The trick it belongs to (1 to 10), for a card.
+    pub trick: Option<u8>,
+    /// Entered steps kept behind the game, this one included.
+    pub kept: usize,
 }
 
 /// Why a step was refused. The game is unchanged. Frontends show
@@ -276,6 +314,16 @@ pub struct EntryView {
     pub steps: usize,
     /// Derived hidden hands and Skat, once every card is known.
     pub derived: Option<EntryDerived>,
+    /// The steps of the game in order; their index is what
+    /// [`EntryGame::replace`] and [`EntryGame::remove`] take.
+    pub log: Vec<EntryStep>,
+    /// Leading steps of `log` that stand for a bidding result.
+    pub synthesized: usize,
+    /// Set while a correction keeps steps that do not fit.
+    pub blocked: Option<EntryBlock>,
+    /// Kontra/Re is on and the synthesised bidding does not let every
+    /// defender say Kontra (D-26.1); the bid sequence would.
+    pub kontra_needs_sequence: bool,
 }
 
 /// A real-table game being entered. Plain data (the steps); everything else
@@ -288,6 +336,21 @@ pub struct EntryGame {
     /// Leading steps synthesised from a bidding result.
     synthesized: usize,
     steps: Vec<EntryStep>,
+    /// Entered actions behind a step that does not fit; see [`EntryBlock`].
+    #[serde(default)]
+    later: Vec<EntryAction>,
+    /// Earlier states, for [`EntryGame::undo`].
+    #[serde(skip)]
+    history: Vec<State>,
+}
+
+/// What a change of the entry replaces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct State {
+    hand: CardSet,
+    synthesized: usize,
+    steps: Vec<EntryStep>,
+    later: Vec<EntryAction>,
 }
 
 /// The derived state of the entered steps.
@@ -331,6 +394,8 @@ impl EntryGame {
             kontra_re,
             synthesized: 0,
             steps: Vec::new(),
+            later: Vec::new(),
+            history: Vec::new(),
         };
         entry.build()?;
         Ok(entry)
@@ -348,34 +413,44 @@ impl EntryGame {
         if !self.steps.is_empty() {
             return Err(EntryError::AlreadyStarted);
         }
-        use EntryAction::{Bid, Hold, Pass};
-        use Seat::{Hinterhand as H, Mittelhand as M, Vorhand as V};
-        let step = |seat, action| EntryStep { seat, action };
-        self.steps = match declarer {
-            V => vec![
-                step(M, Bid(value)),
-                step(V, Hold),
-                step(M, Pass),
-                step(H, Pass),
-            ],
-            M => vec![step(M, Bid(value)), step(V, Pass), step(H, Pass)],
-            H => vec![step(M, Pass), step(H, Bid(value)), step(V, Pass)],
-        };
-        self.synthesized = self.steps.len();
-        let reached = self
-            .build()
-            .map(|b| b.game.declarer() == Some(declarer) && b.game.bid() == value);
-        match reached {
-            Ok(true) => Ok(()),
-            other => {
-                self.steps.clear();
-                self.synthesized = 0;
-                Err(other.err().unwrap_or(EntryError::BidResultUnreachable))
-            }
-        }
+        self.replace_bid_result(declarer, value)
     }
 
-    /// Enters the next step. On an error nothing changed.
+    /// Replaces the bidding, however it was entered, by a result. The steps
+    /// after the bidding stay as far as they fit.
+    pub fn replace_bid_result(&mut self, declarer: Seat, value: u16) -> Result<(), EntryError> {
+        use EntryAction::{Bid, Hold, Pass};
+        let mut actions = match declarer {
+            Seat::Vorhand => vec![Bid(value), Hold, Pass, Pass],
+            Seat::Mittelhand => vec![Bid(value), Pass, Pass],
+            Seat::Hinterhand => vec![Pass, Bid(value), Pass],
+        };
+        let synthesized = actions.len();
+        actions.extend(self.after_bidding());
+        let next = self.replayed(self.hand, synthesized, &actions);
+        if let Some(error) = next.first_error(synthesized) {
+            return Err(error);
+        }
+        let built = next.entry.build()?;
+        if built.game.declarer() != Some(declarer) || built.game.bid() != value {
+            return Err(EntryError::BidResultUnreachable);
+        }
+        self.commit(next.entry);
+        Ok(())
+    }
+
+    /// Takes the bidding out so that the sequence can be entered. The later
+    /// steps are kept and return once the bidding is over.
+    pub fn reopen_bidding(&mut self) {
+        let mut next = self.clone();
+        next.later = self.after_bidding();
+        next.steps.clear();
+        next.synthesized = 0;
+        self.commit(next);
+    }
+
+    /// Enters the next step. On an error nothing changed. While steps are
+    /// kept, a step of the same kind as the first of them takes its place.
     pub fn enter(&mut self, step: EntryStep) -> Result<(), EntryError> {
         let current = self.build()?;
         let expected = current.game.current_seat().ok_or(EntryError::GameOver)?;
@@ -385,7 +460,155 @@ impl EntryGame {
                 found: step.seat,
             });
         }
-        self.steps.push(step);
+        self.replace(self.steps.len(), step.action)
+    }
+
+    /// Replaces the step at `index` of [`EntryView::log`] (its length: the
+    /// next step) with `action`. An action of another kind is put in before
+    /// the old step. Later steps stay as far as they fit; on an error
+    /// (`action` itself does not fit there) nothing changed. The bids of a
+    /// synthesised bidding are replaced by [`EntryGame::replace_bid_result`].
+    pub fn replace(&mut self, index: usize, action: EntryAction) -> Result<(), EntryError> {
+        if index < self.synthesized || index > self.steps.len() {
+            return Err(EntryError::AlreadyStarted);
+        }
+        let mut actions = self.actions_entered();
+        match actions.get_mut(index) {
+            Some(old) if old.kind() == action.kind() => *old = action,
+            _ => actions.insert(index, action),
+        }
+        let next = self.replayed(self.hand, self.synthesized, &actions);
+        if let Some(error) = next.first_error(index + 1) {
+            return Err(error);
+        }
+        self.commit(next.entry);
+        Ok(())
+    }
+
+    /// Takes the step at `index` out (the length of the log: the first kept
+    /// step), for a call or step that never happened.
+    pub fn remove(&mut self, index: usize) -> Result<(), EntryError> {
+        let mut actions = self.actions_entered();
+        if index < self.synthesized || index >= actions.len() || index > self.steps.len() {
+            return Err(EntryError::NothingToUndo);
+        }
+        actions.remove(index);
+        let next = self.replayed(self.hand, self.synthesized, &actions);
+        self.commit(next.entry);
+        Ok(())
+    }
+
+    /// Discards every kept step.
+    pub fn drop_kept(&mut self) {
+        let mut next = self.clone();
+        next.later.clear();
+        self.commit(next);
+    }
+
+    /// Exchanges a card of the own hand. The steps stay as far as they fit.
+    pub fn replace_hand(&mut self, old: Card, new: Card) -> Result<(), EntryError> {
+        if !self.hand.contains(old) {
+            return Err(EntryError::CardNotInHand { card: old });
+        }
+        if self.hand.contains(new) {
+            return Err(EntryError::CardUsedTwice { card: new });
+        }
+        let mut hand: CardSet = self.hand.iter().filter(|&c| c != old).collect();
+        hand.insert(new);
+        let next = self.replayed(hand, self.synthesized, &self.actions_entered());
+        if let Some(error) = next.first_error(self.synthesized) {
+            return Err(error);
+        }
+        self.commit(next.entry);
+        Ok(())
+    }
+
+    /// Takes back the last change: a step, a bidding result or a correction.
+    pub fn undo(&mut self) -> Result<(), EntryError> {
+        if let Some(state) = self.history.pop() {
+            self.hand = state.hand;
+            self.synthesized = state.synthesized;
+            self.steps = state.steps;
+            self.later = state.later;
+            return Ok(());
+        }
+        // A reopened entry has no history: take back the last step.
+        if self.steps.pop().is_none() {
+            return Err(EntryError::NothingToUndo);
+        }
+        if self.steps.len() < self.synthesized {
+            self.steps.clear();
+            self.synthesized = 0;
+        }
+        Ok(())
+    }
+
+    /// The state before the step at `index`, to show what can replace it.
+    pub fn view_before(&self, index: usize) -> EntryView {
+        let mut before = self.clone();
+        before.steps.truncate(index);
+        before.later.clear();
+        before.view()
+    }
+
+    fn actions_entered(&self) -> Vec<EntryAction> {
+        self.steps
+            .iter()
+            .map(|s| s.action)
+            .chain(self.later.iter().copied())
+            .collect()
+    }
+
+    fn after_bidding(&self) -> Vec<EntryAction> {
+        self.actions_entered()
+            .into_iter()
+            .filter(|a| a.kind() > 0)
+            .collect()
+    }
+
+    fn commit(&mut self, next: EntryGame) {
+        let before = State {
+            hand: self.hand,
+            synthesized: self.synthesized,
+            steps: std::mem::take(&mut self.steps),
+            later: std::mem::take(&mut self.later),
+        };
+        self.history.push(before);
+        self.hand = next.hand;
+        self.synthesized = next.synthesized;
+        self.steps = next.steps;
+        self.later = next.later;
+    }
+
+    /// Types `actions` in again, each for the seat whose turn it then is,
+    /// until one does not fit; that one and the rest are kept.
+    fn replayed(&self, hand: CardSet, synthesized: usize, actions: &[EntryAction]) -> Replayed {
+        let mut entry = EntryGame {
+            hand,
+            synthesized,
+            steps: Vec::new(),
+            later: Vec::new(),
+            history: Vec::new(),
+            ..*self
+        };
+        let mut error = None;
+        for (index, &action) in actions.iter().enumerate() {
+            if let Err(e) = entry.push(action) {
+                error = Some(e);
+                entry.later = actions[index..].to_vec();
+                break;
+            }
+        }
+        Replayed { entry, error }
+    }
+
+    fn push(&mut self, action: EntryAction) -> Result<(), EntryError> {
+        let seat = self
+            .build()?
+            .game
+            .current_seat()
+            .ok_or(EntryError::GameOver)?;
+        self.steps.push(EntryStep { seat, action });
         if let Err(error) = self.build() {
             self.steps.pop();
             return Err(error);
@@ -393,18 +616,30 @@ impl EntryGame {
         Ok(())
     }
 
-    /// Takes back the last step; a synthesised bidding goes as a whole.
-    pub fn undo(&mut self) -> Result<(), EntryError> {
-        if self.steps.is_empty() {
-            return Err(EntryError::NothingToUndo);
-        }
-        if self.steps.len() <= self.synthesized {
-            self.steps.clear();
-            self.synthesized = 0;
-        } else {
-            self.steps.pop();
-        }
-        Ok(())
+    fn block(&self, game: &Game) -> Option<EntryBlock> {
+        let &action = self.later.first()?;
+        let mut probe = self.clone();
+        let error = probe.push(action).err()?;
+        let phase = match game.phase() {
+            Phase::Reizen => 0,
+            Phase::SkatAufnahme => 1,
+            Phase::Druecken => 2,
+            Phase::Ansage => 3,
+            Phase::Spiel => 6,
+            Phase::Beendet | Phase::Eingepasst => u8::MAX,
+        };
+        let cards = self
+            .steps
+            .iter()
+            .filter(|s| matches!(s.action, EntryAction::Play(_)))
+            .count();
+        Some(EntryBlock {
+            action,
+            error,
+            waiting: action.kind() > phase,
+            trick: matches!(action, EntryAction::Play(_)).then(|| (cards / 3 + 1) as u8),
+            kept: self.later.len(),
+        })
     }
 
     /// The state for display.
@@ -490,7 +725,36 @@ impl EntryGame {
             bid_result_only: self.synthesized > 0,
             steps: self.steps.len(),
             derived: self.derived_of(&built),
+            log: self.steps.clone(),
+            synthesized: self.synthesized,
+            blocked: self.block(game),
+            kontra_needs_sequence: self.kontra_needs_sequence(game),
         }
+    }
+
+    fn kontra_needs_sequence(&self, game: &Game) -> bool {
+        let Some(declarer) = game.declarer() else {
+            return false;
+        };
+        if !self.kontra_re || self.synthesized == 0 || game.kontra() != KontraLevel::None {
+            return false;
+        }
+        let mut bid = 0;
+        let mut history = Vec::new();
+        for s in &self.steps[..self.synthesized] {
+            let call = match s.action {
+                EntryAction::Bid(value) => {
+                    bid = value;
+                    Call::Bid(value)
+                }
+                EntryAction::Hold => Call::Hold(bid),
+                _ => Call::Pass,
+            };
+            history.push(BidRecord { seat: s.seat, call });
+        }
+        Seat::ALL
+            .into_iter()
+            .any(|seat| seat != declarer && !kontra_eligible(&history, seat))
     }
 
     /// The hidden hands and the Skat, once the entered tricks determine
@@ -514,8 +778,14 @@ impl EntryGame {
     /// The privileged recording of the entry with the "entered" marker. A
     /// partial entry ends in progress; the review then covers what was
     /// entered.
+    ///
+    /// While steps are kept ([`EntryBlock`]) there is no recording: it would
+    /// drop them.
     pub fn recording(&self) -> Result<GameRecording, EntryError> {
         let built = self.build()?;
+        if let Some(block) = self.block(&built.game) {
+            return Err(block.error);
+        }
         let complete = built.derived();
         if built.ouvert && built.game.declarer() != Some(self.learner) && !complete {
             return Err(EntryError::OuvertHandUnknown);
@@ -783,6 +1053,19 @@ fn assign(
         groups[(*card)?] = slots[slot];
     }
     Some(groups)
+}
+
+/// An entry typed in again, with why it stopped early.
+struct Replayed {
+    entry: EntryGame,
+    error: Option<EntryError>,
+}
+
+impl Replayed {
+    /// The error if fewer than `needed` actions fitted.
+    fn first_error(&self, needed: usize) -> Option<EntryError> {
+        self.error.filter(|_| self.entry.steps.len() < needed)
+    }
 }
 
 #[cfg(test)]
