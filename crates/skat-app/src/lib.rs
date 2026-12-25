@@ -184,7 +184,7 @@ pub use view::{CoachBasis, OpenCards, PlayedCard, ResultView, SeatInfo, TableVie
 pub use skat_core::{
     Action, Announcement, BidRecord, Call, Card, CardSet, Contract, Deal, Event, Follow,
     GameResult, GameType, KontraLevel, OmniscientView, Phase, PlayerView, Rank, RuleConfig,
-    RuleError, Seat, Spitzen, Suit, reizwerte,
+    RuleError, Seat, Spitzen, Suit, ValueCalculation, ValueLevel, reizwerte,
 };
 
 pub use guided::{

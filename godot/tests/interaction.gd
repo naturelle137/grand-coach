@@ -16,6 +16,12 @@ func run() -> void:
 		print("Coach recommendation captures: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_813_ONLY"):
+		for lang in ["de", "en"]:
+			await game_end_flow(lang)
+		print("Game end on the felt: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_755_ONLY"):
 		for lang in ["de", "en"]:
 			await coach_panel_flow(lang)
@@ -79,6 +85,7 @@ func run() -> void:
 	await developer_text_flow()
 	for lang in ["de", "en"]:
 		await coach_panel_flow(lang)
+		await game_end_flow(lang)
 	await accessibility_flow()
 	await keyboard_reachability_flow()
 	for lang in ["de", "en"]:
@@ -303,6 +310,205 @@ func layout_flow() -> void:
 		await process_frame
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	# The flows after this one keep running in the default project window.
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+
+# The end of a game on the felt (#813): each acceptance case is really played
+# (the human by a fixed rule, Easy opponents, seeds searched), then the felt is
+# read and measured at every layout size.
+func game_end_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-game-end.cfg"
+	table.learning_path = "user://interaction-game-end-history-" + lang + ".json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table.kontra_re = true
+	table.series_free = true
+	table.levels = ["Easy", "Easy"]
+	for case in ["won", "kontra", "null", "overbid", "schneider", "passed", "last"]:
+		# The last game of a series stands under the series summary.
+		table.series_free = case != "last"
+		table.series_games = 1
+		var view := find_game_end(table, "won" if case == "last" else case)
+		table._show()
+		var at := "%s %s seed %s" % [lang, case, table.seed_value]
+		check_game_end_text(table, view, case, at)
+		await check_game_end_layout(table, case, at)
+	table.queue_free()
+	await process_frame
+
+func find_game_end(table: Node, case: String) -> Dictionary:
+	for seed in range(1, 3000):
+		table.seed_value = seed
+		table._start_series()
+		var view: Dictionary = {}
+		for _step in 200:
+			view = JSON.parse_string(table.app.view())
+			var command: Variant = null
+			if view["opponent_to_move"]:
+				command = "AdvanceOpponent"
+			elif not view["legal_actions"].is_empty():
+				command = {"Act": game_end_action(view, case)}
+			else:
+				break
+			var answer = JSON.parse_string(table.app.execute(JSON.stringify(table._integers(command))))
+			assert(not (answer is Dictionary and answer.has("error")), str(answer))
+			# A game this case cannot come from any more.
+			if view["declarer"] != null and case != "passed" and (int(view["declarer"]) == 0) == (case == "kontra"):
+				break
+		view = JSON.parse_string(table.app.view())
+		if game_end_matches(view, case):
+			return view
+	assert(false, "no seed reaches the game end " + case)
+	return {}
+
+func game_end_matches(view: Dictionary, case: String) -> bool:
+	if case == "passed":
+		return str(view["phase"]) == "Eingepasst"
+	var result: Variant = view["result"]
+	if not result is Dictionary:
+		return false
+	var settled: Dictionary = result["result"]
+	var contract: Dictionary = settled["outcome"]["contract"]
+	var human := int(result["declarer"]) == 0
+	match case:
+		"won":
+			return human and settled["won"] and contract["game"] is Dictionary
+		"kontra":
+			return not human and not settled["won"] and str(contract["game"]) == "Grand" and int(result["kontra_factor"]) == 2
+		"null":
+			return human and str(contract["game"]) == "Null"
+		"overbid":
+			return human and settled["ueberreizt"]
+		"schneider":
+			return human and contract["schneider"]
+	return false
+
+func game_end_action(view: Dictionary, case: String) -> Variant:
+	var actions: Array = view["legal_actions"]
+	var limit: int = {"won": 30, "null": 23, "overbid": 72, "schneider": 40, "kontra": 18, "passed": 0}[case]
+	for action in actions:
+		if action is Dictionary and action.has("Bid") and int(action["Bid"]) <= limit:
+			return action
+	if actions.has("Hold") and int(view["bid"]) <= limit:
+		return "Hold"
+	if actions.has("Pass"):
+		return "Pass"
+	if actions.has("Kontra"):
+		return "Kontra" if case == "kontra" else "KeinKontra"
+	if actions.has("KeinRe"):
+		return "KeinRe"
+	if actions.has("Hand") and case == "schneider":
+		return "Hand"
+	if actions.has("TakeSkat"):
+		return "TakeSkat"
+	var suits := [0, 0, 0, 0]
+	for card in view["hand"]:
+		if int(card) % 8 != 4:
+			suits[int(card) / 8] += 1
+	var longest: String = ["Kreuz", "Pik", "Herz", "Karo"][suits.find(suits.max())]
+	for action in actions:
+		if not (action is Dictionary and action.has("Announce")):
+			continue
+		var announcement: Dictionary = action["Announce"]
+		var game: Variant = announcement["game"]
+		var wanted: bool = false
+		if case == "null":
+			wanted = str(game) == "Null" and not announcement["ouvert"]
+		elif case == "schneider":
+			wanted = str(game) == "Grand" and announcement["schneider"] and not announcement["schwarz"] and not announcement["ouvert"]
+		elif game is Dictionary:
+			wanted = game["Farbe"] == longest and not announcement["schneider"] and not announcement["ouvert"]
+		if wanted:
+			return action
+	return actions[0]
+
+# The words on the felt against the core's figures of the view.
+func check_game_end_text(table: Node, view: Dictionary, case: String, at: String) -> void:
+	var box: Control = table.get_node("%Result")
+	assert(box.visible and not table.get_node("%Skat").visible and not table.get_node("%Trick").visible, at)
+	var shown := {}
+	for label in box.find_children("*", "Label", true, false):
+		shown[str(label.name)] = label.text
+	var faces := []
+	for picture in box.find_children("Card*", "TextureRect", true, false):
+		assert(picture.texture != null and picture.texture != table._back(), at)
+		faces.append(int(picture.name.trim_prefix("Card")))
+	assert(view["end_skat"].size() == 2 and faces == view["end_skat"].map(func(c): return int(c)), "%s: Skat %s %s" % [at, faces, view["end_skat"]])
+	if case == "passed":
+		assert(shown["Title"] == table.texts.tr_key("result-eingepasst-title") and shown["Passed"] == table.texts.tr_key("result-eingepasst"), at + str(shown))
+		return
+	var result: Dictionary = view["result"]
+	var settled: Dictionary = result["result"]
+	var outcome: Dictionary = settled["outcome"]
+	var declarer := int(result["declarer"])
+	assert(shown["Title"] == table.texts.tr_key("result-won" if settled["won"] else "result-lost",
+		{"who": "you" if declarer == 0 else "other", "player": table._player(declarer)}), at + str(shown))
+	for part in table._contract_parts(outcome["contract"]["game"], outcome["contract"]["hand"], outcome["contract"]):
+		assert(part in shown["Game"], at + str(shown))
+	var score := int(settled["score"])
+	assert(("+%d" % score if score > 0 else "−%d" % -score) in shown["Score"], at + str(shown))
+	var value := int(settled["scored_value"])
+	if not settled["won"]:
+		assert(("2 × %d × 2" % value if case == "kontra" else "2 × %d" % value) in shown["Score"], at + str(shown))
+	# The own discard lies in the result only, not a second time under the hand.
+	assert(table.get_node("%HandArea/OwnSkat").get_child_count() == 0, at)
+	assert(shown.has("Points") and shown.has("Kontra") == (int(result["kontra_factor"]) > 1) and shown.has("Overbid") == settled["ueberreizt"], at + str(shown))
+	if str(outcome["contract"]["game"]).begins_with("Null"):
+		assert(shown["Augen"] == table.texts.tr_key("result-tricks", {"count": int(outcome["declarer_tricks"])}), at + str(shown))
+		assert(str(int(settled["game_value"])) in shown["Value"] and not "×" in shown["Value"], at + str(shown))
+	else:
+		var augen := int(outcome["declarer_augen"])
+		assert("%d : %d" % [augen, 120 - augen] in shown["Augen"], at + str(shown))
+		var steps: Array = result["calculation"]["steps"]
+		var count := int(steps[steps.size() - 1][1])
+		assert(int(settled["game_value"]) == count * int(result["calculation"]["base"]), at)
+		assert("× %d = %d" % [int(result["calculation"]["base"]), int(settled["game_value"])] in shown["Value"], at + str(shown))
+		assert("%s 2" % table.texts.tr_key("result-level-spiel") in shown["Value"] or int(result["calculation"]["spitzen"]["count"]) != 1, at + str(shown))
+	if case == "schneider":
+		assert(table.texts.tr_key("result-level-schneider-angesagt") in shown["Value"], at + str(shown))
+	if case == "overbid":
+		assert(str(int(outcome["bid"])) in shown["Overbid"] and str(int(settled["scored_value"])) in shown["Overbid"], at + str(shown))
+	if case == "kontra":
+		assert(shown["Kontra"] == table.texts.tr_key("result-kontra"), at + str(shown))
+
+# Nothing of the result needs scrolling, is cut off or covers the seats, the
+# actions or the edge of the felt.
+func check_game_end_layout(table: Node, case: String, at: String) -> void:
+	for entry in LAYOUT_SIZES:
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		for _i in 10:
+			await process_frame
+		var where := "%s %s" % [at, entry]
+		var screen := Rect2(Vector2.ZERO, table.size)
+		assert(absf(table.size.x - entry[0] / entry[2]) < 2, where)
+		var felt: Rect2 = table.get_node("%Table").get_global_rect()
+		var box: Control = table.get_node("%Result")
+		var card: Rect2 = box.get_global_rect()
+		assert(screen.encloses(felt) and felt.encloses(card), "%s: result %s, felt %s, screen %s" % [where, card, felt, screen])
+		assert(box.size.y >= box.get_combined_minimum_size().y - 0.5, where + ": result squeezed")
+		for child in box.find_children("*", "Control", true, false):
+			if child is Label:
+				assert(card.grow(0.5).encloses(child.get_global_rect()), "%s: %s outside the result" % [where, child.name])
+				assert(child.get_line_count() == child.get_visible_line_count(), "%s: %s cut off" % [where, child.name])
+				assert(child.get_theme_font_size("font_size") * entry[2] >= 15, where + ": font too small")
+			elif child is TextureRect:
+				assert(card.encloses(child.get_global_rect()) and child.size.x >= 30, where + ": Skat card")
+		var next: Array = table.get_node("%Actions").get_children().filter(func(b): return b.text == table.texts.tr_key("button-next-game"))
+		assert(next.size() == (0 if case == "last" else 1), where)
+		for button in next:
+			assert(button.is_visible_in_tree() and screen.encloses(button.get_global_rect()) and not card.intersects(button.get_global_rect()), where + ": next game not reachable")
+		for row in table.get_node("%SeatRows").get_children():
+			if row.visible and row.modulate.a > 0.0:
+				assert(not card.intersects(row.get_node("Line").get_global_rect()), "%s: result over %s" % [where, row.name])
+		if table.get_node("%Cast").visible and table.get_node("%Cast").modulate.a > 0.0:
+			for pair in table.get_node("%Cast").get_children():
+				assert(not card.intersects(pair.get_global_rect()), where + ": result over a portrait")
+		if OS.has_environment("GODOT_813_SCREENSHOTS"):
+			await RenderingServer.frame_post_draw
+			var file := "%s-%s-%dx%d-%d.png" % [table.texts.language, case, entry[0], entry[1], int(entry[2] * 100)]
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_813_SCREENSHOTS").path_join(file)) == OK)
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
 

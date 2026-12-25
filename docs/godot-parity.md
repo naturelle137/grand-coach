@@ -39,6 +39,19 @@ egui widget tests covered is covered by `skat-app` route and fixture tests
   resources embedded in the extension. The GDScript wrapper passes typed
   arguments; multiline coach messages and selectors use Fluent itself.
 
+## Game end on the felt (#813)
+
+When the game is over, a result card replaces Skat and trick: who won, the
+contract, Augen of both sides (Null: the declarer's tricks), the value
+calculation ("mit 1, Spiel 2, × 12 = 24"), Überreizen, Kontra/Re, the written
+points, the Seeger-Fabian points and both Skat cards face up. A passed-in deal
+says so. All figures come from the `skat-core` result in the `skat-app` view
+(`result`, `end_skat`; the Skat is only in the view once the game is over).
+Where the card does not fit beside or below the opponents, their name plates
+make room. `interaction.gd` `game_end_flow` (`GODOT_813_ONLY=1`, captures with
+`GODOT_813_SCREENSHOTS=DIR`) plays each case to its end and asserts text and fit
+at every layout size in German and English.
+
 ## Table layout (D-72)
 
 One coach panel left; status line above the table; the table in the centre; last

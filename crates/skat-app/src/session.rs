@@ -18,6 +18,7 @@ use crate::context::DecisionContext;
 use crate::quiz::{AssistSettings, QuizFeedback, QuizState};
 use crate::recording::{GameRecording, RecordingContext, RecordingEnd, RecordingError};
 use crate::series::{GameRecord, ScoreSheet, SeriesResult};
+use crate::sort::sort_hand;
 use crate::view::{CoachBasis, OpenCards, TableView, build_view, open_cards};
 
 /// A player of the series. Player 0 is the human; players 1 and 2 are the
@@ -787,6 +788,11 @@ impl Session {
                 aid
             },
         );
+        // The game is over: the Skat is turned up beside the result.
+        if matches!(view.phase, Phase::Beendet | Phase::Eingepasst) {
+            let skat = self.game.omniscient_view().skat;
+            table.end_skat = Some(sort_hand(skat, view.contract.map(|c| c.game)));
+        }
         // Asked for explicitly at this decision; held back like every other
         // answer while a question or a dialogue is open.
         if !(self.quiz.withhold_coach() || self.guided.is_some() || self.live_abstich.open) {
