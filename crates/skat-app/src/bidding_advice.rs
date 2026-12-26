@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::coach_plan;
-use skat_analysis::hand_plan::{PlanError, evaluate};
+use skat_analysis::hand_plan::{PlanError, evaluate_bidding};
 use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise_in_series};
 use skat_coach::declaration::{DeclarationAdvice, advise_in_series as advise_declaration};
@@ -18,8 +18,8 @@ use skat_core::{Phase, PlayerView};
 
 use crate::coach::{DecisionKey, Unavailable};
 
-/// Distributions the advice samples (a full Reizen analysis uses the
-/// coach budget; here every distribution solves twelve games).
+/// Distributions the declaration advice samples at most. The bidding advice
+/// has its own fixed estimate ([`evaluate_bidding`]).
 pub const BIDDING_SAMPLES: u32 = 16;
 
 /// A bidding-advice analysis to compute, possibly on another thread.
@@ -71,7 +71,7 @@ impl BiddingAdviceJob {
                 Err(e) => Err(unavailable(&e)),
             }
         } else {
-            match evaluate(&self.view, self.budget, self.seed, cancel) {
+            match evaluate_bidding(&self.view, cancel) {
                 Ok(plan) => advise_in_series(&plan, self.standing.as_ref())
                     .map(|a| Advice::Bidding(Box::new(a)))
                     .ok_or(Unavailable::Failed),

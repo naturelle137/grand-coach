@@ -1739,31 +1739,53 @@ coach-kontra-review-say = { $call } sagen wäre hier klar besser gewesen. { $rea
 coach-kontra-review-no = Kein { $call } wäre hier klar besser gewesen. { $reading }
 
 godot-bidding-advice-start = Reizempfehlung für meine Hand
-godot-bidding-advice-computing = Die Reizempfehlung wird aus Probespielen mit zufälligem Skat und zufälligen Gegnerkarten berechnet …
+godot-bidding-advice-computing = Die Reizempfehlung wird berechnet …
 godot-bidding-advice-unavailable = Die Reizempfehlung konnte nicht berechnet werden. Frage erneut an.
 godot-bidding-advice-title = Reizempfehlung für deine zehn Karten
 godot-bidding-advice-headline = { $hand ->
-    [yes] Reize bis { $limit } und spiele { $game } Hand.
-   *[no] Reize bis { $limit } und spiele { $game }; nimm den Skat auf.
+    [yes] Bis { $limit }, dann { $game } Hand.
+   *[no] Bis { $limit }, dann { $game }.
   }
-godot-bidding-advice-cards = Du hast { $mit ->
-    [yes] mit
-   *[no] ohne
-  } { $count } Spitzen und { $trumpf } Trumpf.
+godot-bidding-advice-pass = Passe – { $reason }
+godot-bidding-pass-reason = { $kind ->
+    [no-ace] { $trumps } Trumpf in { $game } ohne Ass
+    [no-jack] { $trumps } Trumpf in { $game } ohne Bube
+    [few] nur { $trumps } Trumpf in { $game }
+   *[losers] { $losers } Verlierer in { $game }
+  }, das reicht nicht zum Spielen.
+godot-bidding-pass-series = dein Stand in der Serie spricht gegen das Spielen.
+godot-bidding-advice-cards = Du hast { $trumps } Trumpf, { $jacks ->
+    [one] 1 Bube
+   *[other] { $jacks } Buben
+  } und { $aces ->
+    [one] 1 Ass
+   *[other] { $aces } Asse
+  }{ $leads ->
+    [yes] , und du spielst aus
+   *[no] {""}
+  }.
+godot-bidding-advice-cards-grand = Du hast { $jacks ->
+    [one] 1 Bube
+   *[other] { $jacks } Buben
+  } und { $aces ->
+    [one] 1 Ass
+   *[other] { $aces } Asse
+  }{ $leads ->
+    [yes] , und du spielst aus
+   *[no] {""}
+  }.
 godot-bidding-advice-cards-null = Im Null zählen weder Spitzen noch Trumpf; entscheidend ist, ob du jede Farbe tief genug abspielen kannst.
 godot-bidding-advice-losers = Verlierer: { $cards }.
 godot-bidding-advice-no-losers = Du hast keinen Verlierer in den Nebenfarben.
 godot-bidding-advice-losers-null = Gefährlich werden dir { $cards }: Sie können dich zu einem Stich zwingen.
 godot-bidding-advice-no-losers-null = Keine deiner Karten zwingt dich in allen Farben zu einem Stich.
-godot-bidding-advice-reason-hand-enough = Hand, denn der Skat bringt dir kaum etwas: In den Probespielen gewinnst du Hand in { $hand } % und mit Skat in { $pickup } %.
-godot-bidding-advice-reason-hand-better = Hand, denn Hand gewinnt in { $hand } % der Probespiele, mit Skat nur in { $pickup } %.
-godot-bidding-advice-reason-pickup-gap = Nicht Hand: Der Skat füllt oft die Lücke in { $suit }. Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
-godot-bidding-advice-reason-pickup-helps = Nicht Hand: Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
-godot-bidding-advice-weak = Die Hand ist schwach: Auch diese Wahl gewinnt nur in { $win } % der Probespiele. Halte dich eher zurück und passe früh.
-godot-bidding-advice-close = Das ist knapp: { $other } gewinnt in { $other_win } % der Probespiele, dein Vorschlag in { $win } %. Die Schätzung trennt beide nicht sicher.
-godot-bidding-advice-counting = Das reine Abzählen von Trumpf, Buben und Assen sieht das anders. Die Probespiele ziehen den möglichen Skat und die Gegnerkarten mit ein und zählen hier mehr.
-godot-bidding-advice-basis = Der Skat ist unbekannt. Grundlage: { $samples } Probeverteilungen der unbekannten Karten, nur aus deinen Karten und dem bisherigen Reizen.
-godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
+godot-bidding-advice-reason-hand-enough = Hand, denn der Skat bringt dir hier kaum etwas.
+godot-bidding-advice-reason-hand-better = Hand, denn so spielst du es eher nach Hause als mit Skat.
+godot-bidding-advice-reason-pickup-gap = Nimm den Skat auf: Er kann die Lücke in { $suit } füllen.
+godot-bidding-advice-reason-pickup-helps = Nimm den Skat auf: Er hilft diesem Blatt.
+godot-bidding-advice-close = Knapp: { $other } ist fast genauso gut.
+godot-bidding-advice-above = Bis { $from } reicht das; darüber geht es nur noch mit { $game }.
+godot-bidding-advice-partial = Die Schätzung ist nicht ganz fertig geworden und deshalb unsicherer.
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
 
@@ -1778,9 +1800,9 @@ coach-post-game-bid-reason = Das Modell spielt das weitere Reizen mit einer fest
 coach-post-game-bid-link = { $rank }. Reizen in der Aufnahme zeigen
 coach-post-game-dismiss = Rückblick schließen
 coach-post-game-link = { $rank }. In der Aufnahme zeigen (Stich { $trick })
-coach-post-game-pre-bid-over-limit = { $rank }. Du hast { $chosen } gereizt; dieses Blatt trägt { $game } nur bis { $limit }. Besser: bei { $limit } aufhören, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-bid-over-limit-none = { $rank }. Du hast { $chosen } gereizt; dieses Blatt erreicht in den Stichproben keinen Reizwert sicher. Besser: passen, in den Stichproben etwa { $cost } Punkte mehr.
-coach-post-game-pre-bid-passed-playable = { $rank }. Du hast gepasst; dieses Blatt trägt { $game } bis { $limit }. Besser: bis { $limit } weiterreizen, in den Stichproben etwa { $cost } Punkte mehr.
+coach-post-game-pre-bid-over-limit = { $rank }. Du hast { $chosen } gereizt; dieses Blatt trägt { $game } nur bis { $limit }. Besser: bei { $limit } aufhören, etwa { $cost } Punkte mehr.
+coach-post-game-pre-bid-over-limit-none = { $rank }. Du hast { $chosen } gereizt; mit diesem Blatt passt du. Besser: passen, etwa { $cost } Punkte mehr.
+coach-post-game-pre-bid-passed-playable = { $rank }. Du hast gepasst; dieses Blatt trägt { $game } bis { $limit }. Besser: bis { $limit } weiterreizen, etwa { $cost } Punkte mehr.
 coach-post-game-pre-hand-missed = { $rank }. Du hast den Skat aufgenommen; mit diesem Blatt spielt sich { $game } als Hand besser, in den Stichproben etwa { $cost } Punkte mehr.
 coach-post-game-pre-hand-unneeded = { $rank }. Du hast Hand gespielt; mit diesem Blatt spielt sich { $game } nach der Skataufnahme besser, in den Stichproben etwa { $cost } Punkte mehr.
 coach-post-game-pre-declaration-game = { $rank }. Du hast { $chosen } angesagt; besser: { $best }, in den Stichproben etwa { $cost } Punkte mehr.
@@ -1825,9 +1847,11 @@ godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games
     [one] Spiel
    *[other] Spiele
   }.
-godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
-godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
-godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } % der Probespiele). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
+godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } %), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
+godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } %), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } %). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
+godot-series-advice-pass = In einem Einzelspiel würdest du reizen; mit deinem Stand hältst du Platz 1 am sichersten, wenn du passt.
+godot-series-advice-bid = In einem Einzelspiel wäre Passen besser, aber dein Stand verlangt das Risiko.
 godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
     [good] gut
     [open] offen
@@ -2029,8 +2053,7 @@ pre-close = { $given } liegt fast gleichauf. Der Coach antwortet { $better }.
 pre-other = Der Coach antwortet { $better }, nicht { $given }.
 pre-skipped = Der Coach antwortet { $better }.
 pre-played = In deiner Partie hast du { $answer } gewählt.
-pre-reason-limit = { $game } ist das beste Spiel dieses Blatts: Es gewinnt in { $win } % der Probespiele. Reize bis { $limit }.
-pre-reason-pass = Selbst das beste Spiel dieses Blatts, { $game }, gewinnt nur in { $win } % der Probespiele. Passe.
+pre-reason-limit = Bis { $limit }, dann { $game }.
 pre-reason-hand = Spiel Hand: Als Hand gewinnst du in { $hand } % der Probespiele, mit Skat in { $pickup } %.
 pre-reason-pickup = Nimm den Skat auf: Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
 pre-reason-discard = Nach diesem Drücken sagst du { $game } an.

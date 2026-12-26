@@ -9,7 +9,7 @@
 use skat_analysis::Budget;
 use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan, declare};
 use skat_analysis::hand_plan::{
-    Candidate, HandPlan, ModeEstimate, PlanStatus, RuleChoice, evaluate,
+    BidOption, Candidate, HandPlan, ModeEstimate, PlanStatus, RuleChoice, evaluate,
 };
 use skat_analysis::preplay::Range;
 use skat_analysis::series_odds::{Change, MIN_GAIN, first_place_chances};
@@ -95,7 +95,22 @@ fn candidate(game: GameType, hand: bool, changes: Vec<Change>) -> Candidate {
 
 /// A safe Kreuz game and a risky Grand Hand.
 fn bidding_plan(safe: Vec<Change>, risky: Vec<Change>) -> HandPlan {
+    // Both pay at 18; the single game's better one names the game there.
+    let (game, hand, best) = if mean(&safe) >= mean(&risky) {
+        (GameType::Farbe(Suit::Kreuz), false, &safe)
+    } else {
+        (GameType::Grand, true, &risky)
+    };
+    let bids = vec![BidOption {
+        bid: 18,
+        game,
+        hand,
+        win_chance: win(best),
+        expected_score: mean(best),
+        std_error: 0.0,
+    }];
     HandPlan {
+        bids,
         seat: Seat::Vorhand,
         status: PlanStatus::Complete,
         planned: 8,

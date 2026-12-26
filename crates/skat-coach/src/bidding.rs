@@ -8,11 +8,11 @@
 //! The plan rests on the learner's permitted view: the Skat and the other
 //! hands are sampled, never known, so the advice names no hidden card.
 
-use skat_analysis::hand_plan::{HandPlan, PlanStatus};
-use skat_analysis::series_odds::{self, Chance};
-use skat_core::{CardSet, GameType, Seat, Spitzen, Suit};
+use skat_analysis::hand_plan::{Candidate, HandPlan, PlanStatus, Recommendation};
+use skat_analysis::series_odds::{self, Chance, Change};
+use skat_core::{CardSet, GameType, Rank, Seat, Spitzen, Suit};
 
-use crate::series::{SeriesAdvice, Standing, reason as series_reason};
+use crate::series::{SeriesAdvice, SeriesReason, Standing, reason as series_reason};
 
 pub use skat_analysis::hand_plan::{CLOSE_MARGIN, LIMIT_SHARE, WEAK_WIN_CHANCE};
 
@@ -43,18 +43,57 @@ pub struct Close {
     pub win_percent: u8,
 }
 
+/// What the one reason of the advice speaks about: the own cards as a club
+/// player counts them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct HandFacts {
+    /// Trumpf of the game (Buben included); 0 for Null.
+    pub trumps: u8,
+    /// Own Buben.
+    pub jacks: u8,
+    /// Own Asse.
+    pub aces: u8,
+    /// Named losers of the game.
+    pub losers: u8,
+    /// The learner leads the first trick (Vorhand).
+    pub leads: bool,
+}
+
+/// Above the bid `from` the advised game no longer pays; another one does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Above {
+    /// Highest bid of the advised game.
+    pub from: u16,
+    /// The game that carries the higher bids.
+    pub game: GameType,
+    /// It plays Hand.
+    pub hand: bool,
+}
+
 /// Advice for the bidding phase, plain data for the frontend to word.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BiddingAdvice {
     /// The learner's seat.
     pub seat: Seat,
-    /// The game to play.
+    /// The game to play; for a pass the longest own suit, which the reason
+    /// speaks about.
     pub game: GameType,
     /// Play Hand (otherwise pick up the Skat).
     pub hand: bool,
-    /// Highest bid.
+    /// Highest bid at which playing is worth more than passing; 0: pass.
     pub limit: u16,
+    /// The own cards the reason counts.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub facts: HandFacts,
+    /// A higher bid needs another game.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub above: Option<Above>,
+    /// The series standing turns a single game's pass into a bid.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub single_passes: bool,
     /// Spitzen of the own ten cards (`None` for Null); the Skat can change them.
     pub spitzen: Option<Spitzen>,
     /// Own Trumpf of the game.
@@ -69,7 +108,7 @@ pub struct BiddingAdvice {
     pub win_percent: u8,
     /// Sampled win chance of the same game in the other mode in percent.
     pub other_mode_percent: Option<u8>,
-    /// The best option is weak: it wins less often than [`WEAK_WIN_CHANCE`].
+    /// Pass: no game is worth bidding for.
     pub weak: bool,
     /// The best two options are within [`CLOSE_MARGIN`] points.
     pub close: Option<Close>,
@@ -96,54 +135,188 @@ pub fn advise(plan: &HandPlan) -> Option<BiddingAdvice> {
     advise_in_series(plan, None)
 }
 
-/// The advice for `plan` in a fixed-length series: the options are ranked by
-/// the probability of finishing first (`docs/series-objective.md`) and the
-/// result differs from [`advise`] exactly where that ranking differs.
-/// `None` for `standing` is the single-game advice.
+/// The advice for `plan` in a fixed-length series: passing and every option
+/// are ranked by the probability of finishing first
+/// (`docs/series-objective.md`) and the result differs from [`advise`] exactly
+/// where that ranking differs. `None` for `standing` is the single-game advice.
 pub fn advise_in_series(plan: &HandPlan, standing: Option<&Standing>) -> Option<BiddingAdvice> {
     let single = plan.recommendation()?;
+    let advised = single_game(plan, &single);
     let Some(standing) = standing else {
-        return Some(build(plan, &single, None));
+        return Some(advised);
     };
+    let Some(series) = series_bid(plan, standing) else {
+        return Some(advised);
+    };
+    let single_passes = advised.limit == 0;
+    let passes = series.chosen.is_none();
+    let (mut advice, win) = match series.chosen {
+        Some(rec) => (build(plan, &rec, rec.limit, None), rec.estimate.win_chance),
+        None => (pass(plan, &single), 0.0),
+    };
+    let single_win = single.estimate.win_chance;
+    advice.single_passes = single_passes;
+    advice.series = Some(SeriesAdvice {
+        gap: standing.gap(),
+        games_left: standing.after + 1,
+        chance: Chance::of(series.chosen_chance),
+        reason: if passes {
+            SeriesReason::Safety
+        } else if single_passes {
+            SeriesReason::Risk
+        } else {
+            series_reason(standing.gap(), percent(win), percent(single_win))
+        },
+        single_win_percent: percent(single_win),
+    });
+    Some(advice)
+}
+
+/// Where the series standing changes the single game's bidding answer.
+#[derive(Clone, Copy, Debug)]
+pub struct SeriesBid {
+    /// The option that is best for first place; `None`: pass.
+    pub chosen: Option<Recommendation>,
+    /// Its chance of finishing first.
+    pub chosen_chance: f64,
+    /// The chance with the single-game answer.
+    pub single_chance: f64,
+}
+
+/// `None` when the single game's answer is also the best for first place.
+/// Passing changes nobody's points.
+pub fn series_bid(plan: &HandPlan, standing: &Standing) -> Option<SeriesBid> {
+    let single = plan.recommendation()?;
     let ranked = plan.ranked();
-    let options: Vec<&[skat_analysis::series_odds::Change]> = ranked
+    let options: Vec<&[Change]> = ranked
         .iter()
         .map(|(game, m)| plan.candidate(*game).map_or(&[][..], |c| c.changes(m.hand)))
         .collect();
-    let (index, chances) = series_odds::pick(standing, &options, 0);
-    if index == 0 {
-        return Some(build(plan, &single, None));
-    }
-    let rec = plan.recommendation_at(index)?;
-    let series = SeriesAdvice {
-        gap: standing.gap(),
-        games_left: standing.after + 1,
-        chance: Chance::of(chances[index]),
-        reason: series_reason(
-            standing.gap(),
-            percent(rec.estimate.win_chance),
-            percent(single.estimate.win_chance),
-        ),
-        single_win_percent: percent(single.estimate.win_chance),
+    let passing: Vec<Change> = options
+        .first()?
+        .iter()
+        .map(|c| Change {
+            weight: c.weight,
+            points: [0; 3],
+        })
+        .collect();
+    let mut all = vec![passing.as_slice()];
+    all.extend(options);
+    let advised = single_game(plan, &single);
+    let base = if advised.limit == 0 {
+        0
+    } else {
+        1 + ranked
+            .iter()
+            .position(|(g, m)| (*g, m.hand) == (advised.game, advised.hand))?
     };
-    Some(build(plan, &rec, Some(series)))
+    let (index, chances) = series_odds::pick(standing, &all, base);
+    if index == base {
+        return None;
+    }
+    let chosen = match index.checked_sub(1) {
+        Some(i) => Some(plan.recommendation_at(i)?),
+        None => None,
+    };
+    Some(SeriesBid {
+        chosen,
+        chosen_chance: chances[index],
+        single_chance: chances[base],
+    })
 }
 
-fn build(
-    plan: &HandPlan,
-    rec: &skat_analysis::hand_plan::Recommendation,
-    series: Option<SeriesAdvice>,
-) -> BiddingAdvice {
+/// The single game's answer: pass, or the bid limit and the game.
+fn single_game(plan: &HandPlan, single: &Recommendation) -> BiddingAdvice {
+    let limit = plan.bid_limit();
+    if limit == 0 {
+        return pass(plan, single);
+    }
+    // The best option is advised unless it is not worth any bid itself.
+    let rec = if single.estimate.expected_score > 0.0 {
+        *single
+    } else {
+        plan.at_bid(18)
+            .and_then(|b| {
+                plan.ranked()
+                    .iter()
+                    .position(|(g, m)| (*g, m.hand) == (b.game, b.hand))
+            })
+            .and_then(|i| plan.recommendation_at(i))
+            .unwrap_or(*single)
+    };
+    let above = plan
+        .at_bid(limit)
+        .filter(|top| (top.game, top.hand) != (rec.game, rec.hand))
+        .and_then(|top| {
+            let from = plan
+                .bids
+                .iter()
+                .filter(|b| b.bid < limit && (b.game, b.hand) == (rec.game, rec.hand))
+                .map(|b| b.bid)
+                .max()?;
+            Some(Above {
+                from,
+                game: top.game,
+                hand: top.hand,
+            })
+        });
+    build(plan, &rec, limit, above)
+}
+
+/// Pass, explained with the longest own suit (never a Null).
+fn pass(plan: &HandPlan, single: &Recommendation) -> BiddingAdvice {
+    let strength = |c: &&Candidate| {
+        let aces = (c.standing | c.losers)
+            .iter()
+            .filter(|x| x.rank() == Rank::Ass)
+            .count();
+        (c.trumpf.len(), aces)
+    };
+    let suit = plan
+        .candidates
+        .iter()
+        .filter(|c| matches!(c.game, GameType::Farbe(_)))
+        .reduce(|a, b| if strength(&b) > strength(&a) { b } else { a });
+    let mut rec = *single;
+    if let Some(suit) = suit {
+        rec.game = suit.game;
+        rec.hand = false;
+    }
+    let mut advice = build(plan, &rec, 0, None);
+    advice.close = None;
+    advice
+}
+
+fn build(plan: &HandPlan, rec: &Recommendation, limit: u16, above: Option<Above>) -> BiddingAdvice {
     let rec = *rec;
     let candidate = plan
         .candidate(rec.game)
         .expect("a recommendation names an evaluated candidate");
     let reason = reason(candidate.losers, &rec);
+    // Own cards: what stands and what is lost covers every side suit; the
+    // Buben count from the Trumpf of any trump game.
+    let grand = plan.candidate(GameType::Grand);
+    let jacks = grand.map_or(0, |c| c.trumpf.len()) as u8;
+    let aces = grand.map_or(0, |c| {
+        (c.standing | c.losers)
+            .iter()
+            .filter(|x| x.rank() == Rank::Ass)
+            .count()
+    }) as u8;
     BiddingAdvice {
         seat: plan.seat,
         game: rec.game,
         hand: rec.hand,
-        limit: rec.limit,
+        limit,
+        facts: HandFacts {
+            trumps: candidate.trumpf.len() as u8,
+            jacks,
+            aces,
+            losers: candidate.losers.len() as u8,
+            leads: plan.seat == Seat::Vorhand,
+        },
+        above,
+        single_passes: false,
         spitzen: candidate.spitzen,
         trumpf: candidate.trumpf.len() as u8,
         standing: candidate.standing,
@@ -151,7 +324,7 @@ fn build(
         reason,
         win_percent: percent(rec.estimate.win_chance),
         other_mode_percent: rec.other_mode.map(|m| percent(m.win_chance)),
-        weak: rec.weak,
+        weak: limit == 0,
         close: rec
             .runner_up
             .filter(|_| rec.close)
@@ -163,11 +336,11 @@ fn build(
         counting_differs: plan.rule_disagrees(&rec),
         partial: plan.status == PlanStatus::Partial,
         samples: rec.estimate.samples,
-        series,
+        series: None,
     }
 }
 
-fn reason(losers: CardSet, rec: &skat_analysis::hand_plan::Recommendation) -> HandReason {
+fn reason(losers: CardSet, rec: &Recommendation) -> HandReason {
     let other = rec.other_mode.map(|m| m.win_chance);
     let gap = Suit::ALL
         .into_iter()

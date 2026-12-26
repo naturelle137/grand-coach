@@ -43,6 +43,7 @@ pub mod reading;
 pub mod series;
 
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
+use skat_analysis::hand_plan::{self, PlanError, PlanStatus};
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
 use skat_analysis::sampling::World;
 use skat_analysis::{Budget, Cancel, analyze, analyze_known, utility};
@@ -1404,7 +1405,8 @@ pub fn advise(
     seed: u64,
     cancel: Option<&Cancel>,
 ) -> Option<Explanation> {
-    let analysis = analyze(view, fact_budget(view, budget), seed, cancel).ok()?;
+    let mut analysis = analyze(view, fact_budget(view, budget), seed, cancel).ok()?;
+    value_bidding(view, &mut analysis, cancel)?;
     let mut explanation = explain(view, &analysis)?;
     if view.phase == Phase::Druecken {
         explanation.discard_advice = discard_advice(view, budget, seed, cancel);
@@ -1454,18 +1456,75 @@ pub fn advise_known(
     budget: Budget,
     cancel: Option<&Cancel>,
 ) -> Option<Explanation> {
-    let analysis = analyze_known(
+    let mut analysis = analyze_known(
         view,
         World::from_omniscient(all),
         fact_budget(view, budget),
         cancel,
     )
     .ok()?;
+    value_bidding(view, &mut analysis, cancel)?;
     let mut explanation = explain(view, &analysis)?;
     if view.phase == Phase::Druecken {
         explanation.discard_advice = discard_advice(view, budget, decision_seed(0, view), cancel);
     }
     Some(explanation)
+}
+
+/// Bidding is valued by the estimate of the bidding advice, not by the option
+/// evaluation, so advice, move rating and review agree (D-80): a bid or hold
+/// is worth playing the best game at that value, a pass is worth 0. The all
+/// seeing coach of God Mode uses it too.
+fn value_bidding(
+    view: &PlayerView,
+    analysis: &mut Analysis,
+    cancel: Option<&Cancel>,
+) -> Option<()> {
+    if view.phase != Phase::Reizen || view.declarer.is_some() {
+        return Some(());
+    }
+    let plan = match hand_plan::evaluate_bidding(view, cancel) {
+        Ok(plan) => plan,
+        Err(PlanError::Cancelled) => {
+            analysis.status = Status::Cancelled;
+            return Some(());
+        }
+        Err(_) => return None,
+    };
+    for option in &mut analysis.options {
+        let bid = match option.action {
+            Action::Bid(value) => Some(value),
+            Action::Hold => Some(view.bid),
+            _ => None,
+        };
+        let at = bid.and_then(|v| plan.at_bid(v));
+        option.estimate = Some(Estimate {
+            win_chance: at.map_or(0.0, |b| b.win_chance),
+            expected_score: at.map_or(0.0, |b| b.expected_score),
+            expected_game_points: 0.0,
+            thrown_in: 0.0,
+            score_std_error: at.map_or(0.0, |b| b.std_error),
+            samples: plan.finished,
+            exact: false,
+        });
+    }
+    if analysis.status != Status::Cancelled {
+        analysis.status = match plan.status {
+            PlanStatus::Complete => Status::Complete,
+            PlanStatus::Partial => Status::BudgetExhausted,
+        };
+    }
+    analysis.effort.planned = plan.planned;
+    analysis.effort.finished = plan.finished;
+    analysis.effort.effective_samples = f64::from(plan.finished);
+    analysis.effort.enumerated = false;
+    analysis.effort.known = false;
+    analysis.assumptions = vec![
+        Assumption::UniformHiddenCards,
+        Assumption::BiddingEvidence,
+        Assumption::DoubleDummyPlay,
+    ];
+    Some(())
 }
 
 // The pair/game rollout supplies discard comparisons. The legacy search
@@ -1660,13 +1719,15 @@ fn compare(view: &PlayerView, analysis: &Analysis, role: Role) -> Vec<ComparedOp
 /// Differences between two estimates worth naming.
 fn reasons(view: &PlayerView, role: Role, this: &Estimate, other: &Estimate) -> Vec<Reason> {
     let mut out = Vec::new();
-    if (this.win_chance - other.win_chance).abs() >= CHANCE_STEP {
+    // A pass has no game to win: only the points compare in the bidding.
+    let bidding = view.phase == Phase::Reizen;
+    if !bidding && (this.win_chance - other.win_chance).abs() >= CHANCE_STEP {
         out.push(Reason::WinChance {
             this: this.win_chance,
             other: other.win_chance,
         });
     }
-    if (this.thrown_in - other.thrown_in).abs() >= CHANCE_STEP {
+    if !bidding && (this.thrown_in - other.thrown_in).abs() >= CHANCE_STEP {
         out.push(Reason::ThrownIn {
             this: this.thrown_in,
             other: other.thrown_in,

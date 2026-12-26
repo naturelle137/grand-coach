@@ -4046,16 +4046,19 @@ func bidding_advice_flow(lang: String) -> void:
 	assert(shown.visible)
 	var text := shown.text
 	assert(text.contains(texts.tr_key("godot-bidding-advice-title")))
-	assert(text.contains(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
-		"limit": int(a["limit"]), "game": table._game_name(a["game"])})))
+	# The first sentence after the title is the decision: the limit, or pass
+	# with its reason.
+	assert(text.split("\n")[1] == _bidding_decision(table, a), text)
 	var held: Array = []
 	for i in range(32):
 		if int(a["losers"]) & (1 << i):
 			held.append(i)
 	var own: Array = view["hand"].map(func(c): return int(c))
 	for card in held:
-		assert(own.has(card) and text.contains(table._card(card)))
-	assert(text.contains(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])})))
+		assert(own.has(card) and (int(a["limit"]) == 0 or text.contains(table._card(card))))
+	# Club language: no sample counts and no trial games.
+	for banned in (["Probe", "Stichprobe", "%"] if lang == "de" else ["trial", "sample", "%"]):
+		assert(not text.contains(banned), text)
 	# No bot level, bot rule or hidden card in the learner text.
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
@@ -4066,6 +4069,7 @@ func bidding_advice_flow(lang: String) -> void:
 		texts.load_language(other)
 		table._show()
 		assert(shown.text.contains(texts.tr_key("godot-bidding-advice-title")))
+	await bidding_decision_texts(table, view, lang)
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		table.get_node("TrainingWindow").hide()
 		var scroll: Node = shown
@@ -4081,6 +4085,44 @@ func bidding_advice_flow(lang: String) -> void:
 	for file in ["user://interaction-bidding-advice.cfg", "user://interaction-bidding-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+func _bidding_decision(table, a: Dictionary) -> String:
+	if int(a["limit"]) == 0:
+		return table.texts.tr_key("godot-bidding-advice-pass", {"reason": table._pass_reason(a["game"], a["facts"])})
+	return table.texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+		"limit": int(a["limit"]), "game": table._game_name(a["game"])})
+
+# Both answers (#859), "Passe" with its reason and "Bis 24, dann ...", fit at
+# every size without cut text or sideways scrolling.
+func bidding_decision_texts(table, view: Dictionary, lang: String) -> void:
+	table.set_process(false)
+	var shown: Label = table.get_node("%BiddingAdvice")
+	var ready: Dictionary = view["bidding_advice"]["Ready"]
+	for limit in [0, 24]:
+		var a: Dictionary = ready.duplicate(true)
+		a["limit"] = limit
+		a["game"] = {"Farbe": "Kreuz"} if ready["game"] is String else ready["game"]
+		a["facts"] = {"trumps": 4, "jacks": 1, "aces": 0, "losers": 5, "leads": true}
+		a["above"] = null if limit == 0 else {"from": 22, "game": "Grand", "hand": false}
+		var synthetic: Dictionary = view.duplicate(true)
+		synthetic["bidding_advice"] = {"Ready": a}
+		var lines: Array[String] = table._bidding_advice_lines(synthetic)
+		assert(lines[1] == _bidding_decision(table, a))
+		assert((limit > 0) == (lines.size() > 2), str(lines))
+		table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), "\n".join(lines))
+		shown.visible = true
+		for entry_size in LAYOUT_SIZES:
+			await check_in_viewport(table, view, entry_size, "bidding decision %d %s %s" % [limit, lang, entry_size])
+			table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), "\n".join(lines))
+			shown.visible = true
+			await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "decision %d %s %s" % [limit, lang, entry_size])
+			if OS.has_environment("GODOT_859_SCREENSHOTS"):
+				await scroll_to(shown)
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_859_SCREENSHOTS").path_join(
+					"%s-%s-%dx%d.png" % ["pass" if limit == 0 else "bid", lang, entry_size[0].x, entry_size[0].y])) == OK)
+	table.set_process(true)
+	table._show()
 
 # Declaration advice at the Ansage (#741): the same button as the bidding
 # advice, asked after pickup and discard; nothing is announced.
@@ -4225,6 +4267,18 @@ func series_advice_flow(lang: String) -> void:
 			"godot-series-advice-behind", {"gap": 200, "games": 1}, "godot-series-advice-even", "low"],
 	]
 	var shown: Label = table.get_node("%BiddingAdvice")
+	# The series reasons speak about a bid; a pass has its own lines.
+	a["limit"] = maxi(int(a["limit"]), 18)
+	a["single_passes"] = false
+	for c in [[true, 0, "godot-series-advice-pass"], [false, 24, "godot-series-advice-bid"]]:
+		a["series"] = {"gap": "Level", "games_left": 1, "chance": "Good", "reason": "Safety", "single_win_percent": 40}
+		var single: int = a["limit"]
+		a["limit"] = c[1]
+		a["single_passes"] = not c[0]
+		var text := "\n".join(table._bidding_advice_lines(view))
+		assert(text.contains(texts.tr_key(c[2])), text)
+		a["limit"] = single
+		a["single_passes"] = false
 	for c in cases:
 		a["series"] = c[0]
 		var lines: Array[String] = table._bidding_advice_lines(view)

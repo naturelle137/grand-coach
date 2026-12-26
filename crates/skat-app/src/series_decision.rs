@@ -10,7 +10,8 @@
 use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::DeclarationPlan;
 use skat_analysis::hand_plan::HandPlan;
-use skat_analysis::series_odds::{Chance, Change, Gap, Standing, first_place_chances, pick};
+use skat_analysis::series_odds::{Chance, Change, Gap, Standing, first_place_chances};
+use skat_coach::bidding::series_bid;
 use skat_coach::series::{SeriesReason, reason};
 use skat_core::Action;
 
@@ -138,32 +139,24 @@ pub(crate) fn hand(standing: &Standing, plan: &HandPlan, chose_hand: bool) -> Op
     )
 }
 
-/// A bid, hold or pass against the limit of the option that is best for
-/// first place (`reached` is the bid so far): the limit of the single-game choice decides the learner's
-/// side, the series choice the other one.
+/// A bid, hold or pass where the standings call for another answer than the
+/// single game (`reached` is the bid so far): bidding on beyond what the
+/// standing allows while the single game would still bid, or passing where
+/// only the standing says to go on.
 pub(crate) fn bid(
     standing: &Standing,
     plan: &HandPlan,
     reached: u16,
     action: Action,
 ) -> Option<Found> {
-    let ranked = plan.ranked();
-    let options: Vec<&[Change]> = ranked
-        .iter()
-        .map(|(game, m)| plan.candidate(*game).map_or(&[][..], |c| c.changes(m.hand)))
-        .collect();
-    let (index, chances) = pick(standing, &options, 0);
-    if index == 0 {
-        return None;
-    }
+    let series = series_bid(plan, standing)?;
     let single = plan.recommendation()?;
-    let series = plan.recommendation_at(index)?;
-    // Bidding on beyond what the standing allows while the single game
-    // would still bid, or passing where only the standing says to go on.
+    let single_limit = plan.bid_limit();
+    let series_limit = series.chosen.map_or(0, |r| r.limit);
     let wrong = match action {
-        Action::Bid(v) => v > series.limit && v <= single.limit,
-        Action::Hold => reached > series.limit && reached <= single.limit,
-        Action::Pass => reached < series.limit && single.limit <= reached,
+        Action::Bid(v) => v > series_limit && v <= single_limit,
+        Action::Hold => reached > series_limit && reached <= single_limit,
+        Action::Pass => reached < series_limit && single_limit <= reached,
         _ => false,
     };
     let found = wrong
@@ -171,10 +164,10 @@ pub(crate) fn bid(
             Found::new(
                 SeriesDecisionKind::Bid,
                 standing,
-                chances[0],
-                chances[index],
+                series.single_chance,
+                series.chosen_chance,
                 single.estimate.win_chance,
-                series.estimate.win_chance,
+                series.chosen.map_or(0.0, |r| r.estimate.win_chance),
             )
         })
         .flatten()?;
@@ -197,7 +190,9 @@ fn argmax(chances: &[f64]) -> usize {
 mod tests {
     use super::*;
     use skat_analysis::declaration_plan::DeclarationOption;
-    use skat_analysis::hand_plan::{Candidate, HandPlan, ModeEstimate, PlanStatus, RuleChoice};
+    use skat_analysis::hand_plan::{
+        BidOption, Candidate, HandPlan, ModeEstimate, PlanStatus, RuleChoice,
+    };
     use skat_analysis::preplay::Range;
     use skat_core::{Announcement, CardSet, GameType, Seat, Suit};
 
@@ -267,7 +262,26 @@ mod tests {
         safe_limit: u16,
         risky_limit: u16,
     ) -> HandPlan {
+        // The single game pays up to the limit of its best option.
+        let (game, hand, limit, best) = if mean(&safe) >= mean(&risky) {
+            (GameType::Farbe(Suit::Kreuz), false, safe_limit, &safe)
+        } else {
+            (GameType::Grand, true, risky_limit, &risky)
+        };
+        let bids = skat_core::reizwerte()
+            .into_iter()
+            .filter(|&bid| bid <= limit)
+            .map(|bid| BidOption {
+                bid,
+                game,
+                hand,
+                win_chance: win(best),
+                expected_score: mean(best),
+                std_error: 0.0,
+            })
+            .collect();
         HandPlan {
+            bids,
             seat: Seat::Vorhand,
             status: PlanStatus::Complete,
             planned: 8,

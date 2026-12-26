@@ -15,6 +15,8 @@
 //! replace the sampling behind [`evaluate`] without changing these types.
 //! Kontra and Re are not simulated.
 
+use std::sync::Mutex;
+
 use skat_core::{
     Action, Announcement, Card, CardSet, Contract, GameType, KontraLevel, Phase, PlayerView, Seat,
     Spitzen, reizwerte, spitzen,
@@ -38,6 +40,11 @@ pub const LIMIT_SHARE: f64 = 0.8;
 pub const CLOSE_MARGIN: f64 = 5.0;
 /// Below this win chance the best option is still a weak game (D-80).
 pub const WEAK_WIN_CHANCE: f64 = 0.5;
+/// Distributions of the bidding estimate ([`evaluate_bidding`]).
+pub const BID_SAMPLES: u32 = 16;
+/// Search nodes per distribution of the bidding estimate: enough to finish,
+/// so no caller's budget changes the answer.
+const BID_NODES: u64 = 1_000_000_000;
 
 /// Why no evaluation exists.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,6 +147,25 @@ pub struct RuleChoice {
     pub hand: bool,
 }
 
+/// The best option when the bidding has to go up to `bid` (D-80): an overbid
+/// game is settled as lost.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct BidOption {
+    /// The bid.
+    pub bid: u16,
+    /// Its game.
+    pub game: GameType,
+    /// It plays Hand.
+    pub hand: bool,
+    /// Probability of winning.
+    pub win_chance: f64,
+    /// Expected Seeger-Fabian points; passing counts 0.
+    pub expected_score: f64,
+    /// Standard error of `expected_score`.
+    pub std_error: f64,
+}
+
 /// The evaluation of the own ten cards in the bidding phase.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -158,6 +184,8 @@ pub struct HandPlan {
     pub candidates: Vec<Candidate>,
     /// The counting rule on the same cards.
     pub rule: RuleChoice,
+    /// The best option at every standard bid, lowest first.
+    pub bids: Vec<BidOption>,
 }
 
 /// The best option of a [`HandPlan`].
@@ -186,6 +214,21 @@ impl HandPlan {
     /// The candidate of `game`.
     pub fn candidate(&self, game: GameType) -> Option<&Candidate> {
         self.candidates.iter().find(|c| c.game == game)
+    }
+
+    /// The best option at `bid` (a standard bid value).
+    pub fn at_bid(&self, bid: u16) -> Option<&BidOption> {
+        self.bids.iter().find(|b| b.bid == bid)
+    }
+
+    /// The highest bid at which playing is worth more than passing; 0: pass.
+    pub fn bid_limit(&self) -> u16 {
+        self.bids
+            .iter()
+            .filter(|b| b.expected_score > 0.0)
+            .map(|b| b.bid)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Every evaluated option, best expected points first (ties: candidate
@@ -291,6 +334,36 @@ struct Sampled {
     stakes: Stakes,
 }
 
+/// Finished bidding plans of the last views asked about: the advice, the move
+/// rating and the review ask about the same view one after the other.
+static BID_PLANS: Mutex<Vec<(PlayerView, HandPlan)>> = Mutex::new(Vec::new());
+/// Plans kept in [`BID_PLANS`].
+const BID_PLANS_KEPT: usize = 8;
+
+/// The one estimate behind every bidding answer (advice, drill, move rating
+/// and review): the same ten cards, seat and bidding give the same plan,
+/// whoever asks.
+pub fn evaluate_bidding(view: &PlayerView, cancel: Option<&Cancel>) -> Result<HandPlan, PlanError> {
+    let plans = || BID_PLANS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, plan)) = plans().iter().find(|(v, _)| v == view) {
+        return Ok(plan.clone());
+    }
+    let budget = Budget {
+        samples: BID_SAMPLES,
+        nodes_per_task: BID_NODES,
+    };
+    let seed = u64::from(view.hand.bits()) << 2 | view.seat.index() as u64;
+    let plan = evaluate(view, budget, seed, cancel)?;
+    if plan.status == PlanStatus::Complete {
+        let mut kept = plans();
+        if kept.len() >= BID_PLANS_KEPT {
+            kept.remove(0);
+        }
+        kept.push((view.clone(), plan.clone()));
+    }
+    Ok(plan)
+}
+
 /// Evaluates the own ten cards of `view` (a bidding decision) with
 /// `budget.samples` distributions. Deterministic for `view`, `budget` and
 /// `seed` unless cancelled.
@@ -374,7 +447,9 @@ pub fn evaluate(
         })
         .collect();
     let (rule_game, rule_limit) = policy::choose_game(view.hand);
+    let bids = bid_options(seat, &games, &finished);
     Ok(HandPlan {
+        bids,
         seat,
         status: if finished.len() == worlds.len() {
             PlanStatus::Complete
@@ -391,6 +466,51 @@ pub fn evaluate(
             hand: policy::hand_or_pickup(view.hand) == Action::Hand,
         },
     })
+}
+
+/// The best option at every standard bid over the sampled distributions.
+fn bid_options(
+    seat: Seat,
+    games: &[GameType],
+    finished: &[(f64, &Vec<Sampled>)],
+) -> Vec<BidOption> {
+    let total: f64 = finished.iter().map(|(w, _)| w).sum();
+    let squares: f64 = finished.iter().map(|(w, _)| w * w).sum();
+    reizwerte()
+        .into_iter()
+        .filter_map(|bid| {
+            (0..games.len() * 2)
+                .map(|option| {
+                    let (mut score, mut square, mut won) = (0.0, 0.0, 0.0);
+                    for &(w, s) in finished {
+                        let s = &s[option];
+                        let result = s.dd.settle(seat, &Stakes { bid, ..s.stakes });
+                        let points = f64::from(result.seeger_fabian()[seat.index()]);
+                        score += w * points;
+                        square += w * points * points;
+                        won += w * f64::from(u8::from(result.won));
+                    }
+                    let score = score / total;
+                    let variance = (square / total - score * score).max(0.0);
+                    BidOption {
+                        bid,
+                        game: games[option / 2],
+                        hand: option % 2 == 1,
+                        win_chance: won / total,
+                        expected_score: score,
+                        std_error: (variance * squares).sqrt() / total,
+                    }
+                })
+                // Ties keep the first: candidate order, pickup before Hand.
+                .reduce(|a, b| {
+                    if b.expected_score > a.expected_score {
+                        b
+                    } else {
+                        a
+                    }
+                })
+        })
+        .collect()
 }
 
 /// The reizwert limit, value range and outcome of one mode over the sampled

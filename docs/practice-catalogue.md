@@ -1297,7 +1297,7 @@ registry family.
   press marks, the second sends). The feedback names the better answer, the
   deciding cards (losers, standing cards, the pair, the cards that decide the
   call) and one reason from the pre-play advice, in the same words as the
-  advice ("Probespiele", never estimates, sample counts or seeds).
+  advice (never sample counts or seeds; the bid limit speaks of the own cards).
 - **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
   rows tagged `pre` (`MistakeAction::PreAnswer`). The learning page lists them
   like the card themes: "x von y zuletzt richtig", the answers latest first and
