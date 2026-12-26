@@ -42,6 +42,7 @@ func run() -> void:
 			await lead_recommendation_flow(lang)
 			await play_recommendation_flow(lang)
 			await coach_text_flow(lang)
+			await review_first_page_flow(lang)
 		print("Coach answers fit: German and English")
 		quit(0)
 		return
@@ -991,6 +992,71 @@ func _visible_heights(box: Node) -> String:
 			var text := " (%d chars)" % child.text.length() if "text" in child else ""
 			parts.append("%s %d%s" % [child.name, int(child.get_combined_minimum_size().y), text])
 	return ", ".join(parts)
+
+# The review of a real game (#830): its first page holds the intro and the
+# first item with the better choice and the reason. These deals have long ones:
+# Kreuz (Eichel) Hand announced after holding the bids.
+func review_first_page_flow(lang: String) -> void:
+	# Real text heights only; see check_coach_sizes.
+	if DisplayServer.get_name() == "headless":
+		return
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-review-page.cfg"
+	table.learning_path = "user://interaction-review-page-history-%s.json" % lang
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table.series_free = true
+	for seed in [2, 3, 4, 5]:
+		table.seed_value = seed
+		table._start_series()
+		var view: Dictionary = {}
+		var deadline := Time.get_ticks_msec() + 600000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			assert(not table.failed, table.get_node("%Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["can_next_game"] and view["coach"].get("post_game") is Dictionary:
+				break
+			if view["opponent_to_move"] or view["legal_actions"].is_empty():
+				continue
+			if view["coach"]["pending"] != null:
+				table._act("ProceedAnyway")
+				continue
+			table._act({"Act": review_game_action(view["legal_actions"])})
+		var post_game = view["coach"].get("post_game")
+		assert(post_game is Dictionary and not post_game["items"].is_empty(), "%s seed %d: no review item" % [lang, seed])
+		table._show()
+		var first: Dictionary = post_game.duplicate()
+		first["items"] = [post_game["items"][0]]
+		var lines: Array = table._post_game_lines(first)
+		# Title, choice and better choice; of a declaration or Hand reason the
+		# first sentence, the rest (losers, counts) may follow on later pages.
+		if first["items"][0].get("advice") is Dictionary:
+			lines[-1] = table.coach_pages.sentences(lines[-1])[0][1]
+		var head := "\n".join(lines)
+		var note: Label = table.get_node("%CoachNote")
+		for entry in [[1280, 820, 1.5], [960, 640, 1.0]]:
+			root.size = Vector2i(entry[0], entry[1])
+			root.content_scale_factor = entry[2]
+			for frame in range(6):
+				await process_frame
+			var page: String = note.get_meta("pages")[0]
+			assert(page.contains(head), "%s seed %d %s: first page without better choice and reason: %s" % [lang, seed, entry, page])
+		await check_coach_sizes(table, "review seed %d %s" % [seed, lang])
+	table.queue_free()
+	await process_frame
+
+func review_game_action(actions: Array) -> Variant:
+	for want in ["Hold", {"Bid": 18}, "Hand", "KeinKontra", "KeinRe"]:
+		if actions.has(want):
+			return want
+	for action in actions:
+		if action is Dictionary and action.has("Announce"):
+			var said: Dictionary = action["Announce"]
+			if said["game"] is Dictionary and said["game"].get("Farbe") == "Kreuz" \
+					and not said["schneider"] and not said["schwarz"] and not said["ouvert"]:
+				return action
+	return actions[0]
 
 # The note on the last move and the debriefing arrive asynchronously and can be
 # long: while the game runs they page instead of scrolling the coach column.

@@ -152,7 +152,9 @@ game's review may lie below a small panel. Coach answers (#830,
 `godot/coach_pages.gd`) use the column's free height and are shown whole where
 they fit; the panel is 340–460 px wide from 1200 px window width. An answer that
 does not fit is paged at sentence ends only, its first page holding the
-recommendation and the reason; earlier answers come before the note on the last
+recommendation and the reason (a finished game's review: its title and the
+first item through the better choice and the reason); earlier answers come
+before the note on the last
 move, which also drops its counting lesson beside current advice. Each answer
 starts with what to do (marked blue), then why, then details. With the opt-in
 figures per option the hints page at any size. `interaction.gd`

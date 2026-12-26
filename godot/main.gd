@@ -4626,6 +4626,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
 	note_lines.append_array(debrief_lines)
+	var review_lead := _review_lead(shown_post_game)
+	if not review_lead.is_empty():
+		review_lead = "\n".join(note_lines + [review_lead])
 	note_lines.append_array(_post_game_lines(shown_post_game))
 	note_lines.append_array(_kontra_review_lines(kontra_reviews))
 	_post_game_links(shown_post_game)
@@ -4636,13 +4639,13 @@ func _show_coach_text(view: Dictionary) -> void:
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]).slice(0, 2))
 	%CoachNote.visible = not note_lines.is_empty()
-	_set_advice_text(%CoachNote, "\n".join(note_lines))
+	_set_advice_text(%CoachNote, "\n".join(note_lines), review_lead)
 	_debriefing_practice(coach["debriefing"])
 
 # The answer as a whole; its Label holds what is on screen (coach_pages.gd).
-func _set_advice_text(label: Label, value: String) -> void:
+func _set_advice_text(label: Label, value: String, lead := "") -> void:
 	var first := value.get_slice("\n", 0)
-	coach_pages.set_text(label, value, first if recommendations.has(first) else "")
+	coach_pages.set_text(label, value, first if recommendations.has(first) else "", lead)
 
 func coach_answer(label: Label) -> String:
 	return coach_pages.full_text(label)
@@ -5419,6 +5422,19 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 		if mistake != "":
 			lines.append(mistake)
 	return lines
+
+# What the first page of a review holds (#830): its title and the first item
+# with the better choice and the reason. A bidding, Hand or declaration reason
+# goes on to losers and counts; its first sentence names the reason.
+func _review_lead(post_game: Variant) -> String:
+	if not post_game is Dictionary or post_game["items"].is_empty():
+		return ""
+	var first: Dictionary = post_game.duplicate()
+	first["items"] = [post_game["items"][0]]
+	var lines := _post_game_lines(first)
+	if first["items"][0].get("advice") is Dictionary:
+		lines[-1] = coach_pages.sentences(lines[-1])[0][1]
+	return "\n".join(lines)
 
 # A clear bidding, Hand or declaration gap (#760): the chosen and the better
 # bid limit, Hand decision or announcement, then the reason and the losers

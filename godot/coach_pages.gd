@@ -47,13 +47,15 @@ func setup(scroll: ScrollContainer, box: VBoxContainer, pairs: Array, i18n) -> v
 	items.minimum_size_changed.connect(queue_layout)
 
 # A new answer starts on its first page. `recommendation` is its first line if
-# that line says what to do; it is marked.
-func set_text(label: Label, value: String, recommendation := "") -> void:
+# that line says what to do; it is marked. `lead` is the start of the answer
+# that stays together on the first page, even if the column has to scroll.
+func set_text(label: Label, value: String, recommendation := "", lead := "") -> void:
 	if not label.has_meta("full") or label.get_meta("full") != value:
 		label.set_meta("full", value)
 		label.set_meta("page", 0)
 		label.text = value
 	label.set_meta("recommendation", recommendation)
+	label.set_meta("lead", lead)
 	queue_layout()
 
 static func full_text(label: Label) -> String:
@@ -106,14 +108,15 @@ func _height(label: Label, value: String, width: float) -> float:
 	return ceilf(lines * _probe.get_line_height() + maxi(0, lines - 1) * _probe.get_theme_constant("line_spacing"))
 
 # Pages of whole sentences, each at most `room` high (one sentence at least;
-# the first page holds at least `lead` sentences).
-func _pages(label: Label, parts: Array, width: float, room: float, lead: int) -> Array[String]:
+# the first page holds at least `lead` sentences and `lead_length` characters).
+func _pages(label: Label, parts: Array, width: float, room: float, lead: int, lead_length: int) -> Array[String]:
 	var pages: Array[String] = []
 	var page := ""
 	var count := 0
 	for part in parts:
 		var longer: String = part[1] if count == 0 else page + part[0] + part[1]
-		if count > 0 and not (pages.is_empty() and count < lead) and _height(label, longer, width) > room:
+		var leading := pages.is_empty() and (count < lead or page.length() < lead_length)
+		if count > 0 and not leading and _height(label, longer, width) > room:
 			pages.append(page)
 			page = part[1]
 			count = 1
@@ -181,7 +184,8 @@ func layout() -> void:
 			var room := free - used - reserved
 			if whole[i] > room:
 				# The first answer's first page says what to do and why.
-				pages = _pages(label, parts, width, room - pager_height, 2 if i == 0 else 1)
+				var lead: String = label.get_meta("lead", "")
+				pages = _pages(label, parts, width, room - pager_height, 2 if i == 0 else 1, lead.length())
 		var page := clampi(int(label.get_meta("page", 0)), 0, pages.size() - 1)
 		label.set_meta("page", page)
 		label.set_meta("pages", pages)
