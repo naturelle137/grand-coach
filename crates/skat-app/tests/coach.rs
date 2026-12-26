@@ -973,8 +973,21 @@ fn debriefing_shows_teachable_moments_after_the_game() {
     .unwrap();
     s.execute(Command::Act(weak)).unwrap();
     s.execute(Command::ProceedAnyway).unwrap();
+    // A weaker card is judged together with the better one (#812): the note
+    // waits for the review after the move.
     let last = s.view().coach.last_move.expect("a note");
-    assert_eq!((last.action, last.note), (weak, Some(Note::ClearlyWeaker)));
+    assert_eq!((last.action, last.note), (weak, None));
+    let review = s.coach_review_job().expect("the card is queued");
+    s.finish_coach(review.run(None)).unwrap();
+    let last = s.view().coach.last_move.expect("a note");
+    match last.note {
+        Some(Note::ClearlyWeaker) => {
+            assert!(last.better.is_some_and(|b| b != weak), "{last:?}");
+            assert!(last.why.is_some(), "{last:?}");
+        }
+        // No card is clearly better on this evidence: the note says so.
+        note => assert_eq!((note, last.better), (Some(Note::Uncertain), None)),
+    }
     assert_eq!(s.view().coach.debriefing, None, "only after the game");
     assert!(
         s.view().coach.card_reviews.is_empty(),

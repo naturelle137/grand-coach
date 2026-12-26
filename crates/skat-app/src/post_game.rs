@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use skat_analysis::debrief::Reason;
 use skat_analysis::discard_advice::DiscardCandidate;
-use skat_core::{Action, Card};
+use skat_core::{Action, Card, GameType, Rank, Suit};
 
 use crate::context::DecisionContext;
 
@@ -39,6 +39,9 @@ pub struct PostGameItem {
     pub alternative: Option<Action>,
     /// Sampled outcome contrast for the bidding choice.
     pub bid_reason: Option<skat_coach::Reason>,
+    /// Own cards behind a bidding choice without hand advice (#812).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<HandFacts>,
     /// The bidding or declaration advice behind a pre-play item (#760): game,
     /// bid limit or announcement, losers and standing cards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -53,6 +56,47 @@ pub struct PostGameItem {
     /// Sampled expected loss of the chosen action against the better one, in
     /// the seat's utility points (game points; a defender counts half).
     pub cost: f64,
+}
+
+/// Own cards that carry the reason of a bidding, Hand or announcement
+/// choice (#812).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HandFacts {
+    /// Buben in the hand.
+    pub jacks: u8,
+    /// Asse in the hand.
+    pub aces: u8,
+    /// The longest suit, Buben not counted.
+    pub suit: Suit,
+    /// Its number of cards.
+    pub length: u8,
+}
+
+impl HandFacts {
+    /// The facts of `hand`; with a suit `game` its Trumpf suit instead of
+    /// the longest one.
+    pub fn of(hand: &[Card], game: Option<GameType>) -> HandFacts {
+        let count = |rank| hand.iter().filter(|c| c.rank() == rank).count() as u8;
+        let length = |suit| {
+            hand.iter()
+                .filter(|c| c.rank() != Rank::Bube && c.suit() == suit)
+                .count() as u8
+        };
+        let suit = match game {
+            Some(GameType::Farbe(suit)) => suit,
+            _ => Suit::ALL
+                .into_iter()
+                .rev()
+                .max_by_key(|&s| length(s))
+                .unwrap_or(Suit::Kreuz),
+        };
+        HandFacts {
+            jacks: count(Rank::Bube),
+            aces: count(Rank::Ass),
+            suit,
+            length: length(suit),
+        }
+    }
 }
 
 /// The review of one finished game.
@@ -249,6 +293,7 @@ mod tests {
             discard: None,
             alternative: None,
             bid_reason: None,
+            facts: None,
             advice: None,
             reason: None,
             reading: None,

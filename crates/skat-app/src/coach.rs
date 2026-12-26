@@ -23,7 +23,7 @@ use skat_coach::{
 };
 use skat_core::{Action, OmniscientView, PlayerView};
 
-use crate::post_game::{DETECTOR_GAP, PostGameItem, PostGameReview};
+use crate::post_game::{DETECTOR_GAP, HandFacts, PostGameItem, PostGameReview};
 
 use crate::context::DecisionContext;
 
@@ -554,6 +554,87 @@ pub struct LastMove {
     /// The lesson of that decision with its evidence, exception and
     /// transfer question (after the move only); `None` without one.
     pub lesson: Option<LessonContent>,
+    /// The better choice behind a weaker note (#812).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub better: Option<Action>,
+    /// The reason for it, tied to the cards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<BetterWhy>,
+}
+
+/// Why the better choice of a [`LastMove`] is better (#812).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum BetterWhy {
+    /// The card pattern of the debrief, if one is supported.
+    Card(Option<skat_analysis::debrief::Reason>),
+    /// The better Drücken and game.
+    Discard(Box<skat_analysis::discard_advice::DiscardCandidate>),
+    /// The advice of the hand (Hand or pickup, announcement).
+    Advice(Box<crate::PrePlayAdvice>),
+    /// The Kontra or Re comparison.
+    Kontra(Box<skat_coach::kontra::KontraDebrief>),
+    /// Own cards, for a bid or an announcement without that advice.
+    Hand(HandFacts),
+}
+
+/// Whether `note` calls for a better choice.
+fn weaker(note: Option<Note>) -> bool {
+    matches!(note, Some(Note::SomewhatWeaker | Note::ClearlyWeaker))
+}
+
+/// Gives a weaker note of `last` its better choice and reason from the
+/// review of that decision. Without a clear one the note says so instead.
+fn explain(last: &mut LastMove, r: &Reviewed) {
+    last.better = None;
+    last.why = None;
+    if !weaker(last.note) {
+        return;
+    }
+    let found = match r.context.action {
+        Action::Play(_) => match r.card_debrief {
+            Some(CardDebrief::Better { card, reason, .. }) => {
+                Some((Action::Play(card), BetterWhy::Card(reason)))
+            }
+            _ => None,
+        },
+        Action::Discard(_) => r.review.discard_advice.as_ref().map(|a| {
+            (
+                Action::Discard(a.best.cards),
+                BetterWhy::Discard(Box::new(a.best.clone())),
+            )
+        }),
+        action @ (Action::Kontra | Action::KeinKontra | Action::Re | Action::KeinRe) => {
+            r.kontra_debrief.as_ref().map(|d| {
+                let other = match action {
+                    Action::Kontra => Action::KeinKontra,
+                    Action::KeinKontra => Action::Kontra,
+                    Action::Re => Action::KeinRe,
+                    _ => Action::Re,
+                };
+                (other, BetterWhy::Kontra(Box::new(d.clone())))
+            })
+        }
+        action => r
+            .review
+            .best
+            .as_ref()
+            .filter(|b| b.action != action)
+            .map(|b| {
+                let game = match b.action {
+                    Action::Announce(a) => Some(a.game),
+                    _ => None,
+                };
+                let facts = HandFacts::of(&r.context.hand, game);
+                (b.action, BetterWhy::Hand(facts))
+            }),
+    };
+    match found {
+        Some((better, why)) => {
+            last.better = Some(better);
+            last.why = Some(why);
+        }
+        None => last.note = Some(Note::Uncertain),
+    }
 }
 
 /// One primary moment of the debriefing with what the human saw when
@@ -939,6 +1020,8 @@ impl CoachState {
             hand_game: view.hand_game,
             note: None,
             lesson: None,
+            better: None,
+            why: None,
         };
         // A post-play card comparison needs the actual card, so even a
         // cached pre-play analysis cannot stand in for its review job.
@@ -951,7 +1034,9 @@ impl CoachState {
                 if matches!(action, Action::Discard(_)) {
                     self.live_discard = previous.discard_advice.clone();
                 }
-                last.note = Some(previous.note());
+                // A weaker move is only judged with its better choice,
+                // which the review after the move finds.
+                last.note = Some(previous.note()).filter(|n| !weaker(Some(*n)));
                 last.lesson = previous
                     .lesson_for(self.settings.focus)
                     .map(|t| t.content.clone());
@@ -979,6 +1064,9 @@ impl CoachState {
                 ) {
                     last.note = Some(note);
                     last.lesson = lesson;
+                    if let Some(r) = self.reviews.last() {
+                        explain(&mut last, r);
+                    }
                 }
             }
             Some(Err(Unavailable::Failed)) => last.note = Some(Note::Uncertain),
@@ -1112,6 +1200,28 @@ impl CoachState {
                 }
                 Ok(pre) => {
                     let q = self.pre_queue.remove(i);
+                    // The advice of the hand judges Hand and announcement in
+                    // the review too: the note agrees with it.
+                    if let Some((k, last)) = &mut self.last_move
+                        && *k == result.key
+                    {
+                        match pre.comparison {
+                            crate::pre_play::Comparison::Clear(_) => {
+                                last.note = Some(Note::ClearlyWeaker);
+                                last.better = Some(crate::pre_play::better_action(
+                                    q.context.action,
+                                    &pre.advice,
+                                ));
+                                last.why = Some(BetterWhy::Advice(Box::new(pre.advice.clone())));
+                            }
+                            crate::pre_play::Comparison::Fine if weaker(last.note) => {
+                                last.note = Some(Note::Uncertain);
+                                last.better = None;
+                                last.why = None;
+                            }
+                            _ => {}
+                        }
+                    }
                     self.pre_reviews.push(PreReviewed {
                         key: q.key,
                         view: q.view,
@@ -1149,6 +1259,13 @@ impl CoachState {
         {
             last.note = Some(note);
             last.lesson = lesson;
+            match self.reviews.last().filter(|r| r.key == result.key) {
+                Some(r) => explain(last, r),
+                None => {
+                    last.better = None;
+                    last.why = None;
+                }
+            }
         }
         true
     }
@@ -1256,6 +1373,7 @@ impl CoachState {
                         discard: Some(advice.best.clone()),
                         alternative: None,
                         bid_reason: None,
+                        facts: None,
                         advice: None,
                         reason: None,
                         reading: None,
@@ -1302,6 +1420,7 @@ impl CoachState {
                                     )
                                 })
                                 .copied(),
+                            facts: Some(HandFacts::of(&r.context.hand, None)),
                             advice: None,
                             reason: None,
                             reading: None,
@@ -1333,6 +1452,7 @@ impl CoachState {
                 discard: None,
                 alternative: None,
                 bid_reason: None,
+                facts: None,
                 advice: None,
                 reason,
                 reading,
@@ -1372,6 +1492,7 @@ impl CoachState {
                         discard: None,
                         alternative: Some(better_action(ctx.action, advice)),
                         bid_reason: None,
+                        facts: None,
                         advice: Some(advice.clone()),
                         reason: None,
                         reading: None,

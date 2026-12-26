@@ -217,22 +217,43 @@ identified as known. The trace budget is capped at 200,000 nodes per world.
 
 ## Post-game review (#735)
 
+The review is the one list of the learner's decisions after a game (#812):
+the lesson moments are no longer listed beside it (they still offer one
+practice button per theme), the note on the last move ends with the game and
+the discard suggestion is not repeated. Each item and each note on a weaker
+move names the better choice and one reason tied to the cards, in words a
+teacher would use: no model or sample vocabulary and no decimals; the cost is
+said as noticeable, costly (from 25 points) or very costly (from 50). A
+weaker move without a clearly better choice is called close or open. A
+declaration item names the better game and its reason, not the value table.
+A weak hand is said as such after the reason, which then compares no tiny win
+chances: Hand or pickup is explained by what the Skat offers, and a bolder
+announcement than advised by what it demands.
+Where nothing in the advice speaks about the chosen game (a weak hand, or
+one suit against another), the text says that no card explains the difference.
+Below a named better choice the note shows no lesson that argues against it:
+neither the value table nor the hand counts, and no mechanism caveat.
+`scripts/i18n/check_learner_words.py` checks these key families, and
+`crates/skat-app/tests/post_game_words.rs` with
+`godot/tests/post_game_trace.gd` check 20 seeded games (run by
+`scripts/godot-headless.sh`).
+
 When a game is over, the coach is on and all queued reviews have finished,
-the debriefing adds the one to three own card, bidding or discard decisions
+the debriefing shows the one to three own card, bidding or discard decisions
 with the largest sampled cost. Only clear gaps are candidates; they are
 ranked by expected loss in the seat's utility points (game points, a defender
 counts half), ties in game order. Each item names the chosen and better
-action, the cost, a supported reason (or says the reason is unclear) and a
+action, how costly it was, a supported reason (or says that no single reason
+stands out) and a
 link that opens the finished game as a recording at that
 decision with its historical comment selected (D-67/D-69, no file written).
-It also shows how many reliably compared decisions had a clear gap; without
-one it says "no clear mistake", or that no reliable comparison is available
-when none completed. The review can be closed. Counts and costs are sampled
-model figures, no claim about mastery. Bidding uses the existing continuation
-model and discloses its fixed-limit assumption. Discard comparisons use the
+Without a clear gap it says "no clear mistake", or that no reliable comparison is available
+when none completed. The review can be closed. Costs are sampled
+estimates, no claim about mastery. Bidding uses the existing continuation
+model; its reason names the Buben, Asse and longest suit of the hand. Discard comparisons use the
 ranking of the [discard advice](#discard-advice-828) and require an effective
-sample size of 20, a gap of at least 10 points and a gap above two paired
-standard errors. Card and bidding comparisons
+sample size of 20, a gap of at least 10
+points and a gap above two paired standard errors. Card and bidding comparisons
 use the clear-gap reliability rules above. Selection lives in `skat-app`
 (`PostGameReview`). Each listed item is stored once per game (recording
 fingerprint) in the learning history (format 35, `post_game`) as a labelled
