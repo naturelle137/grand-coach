@@ -987,3 +987,71 @@ fn the_null_declarer_card_agrees_with_the_null_drill() {
     assert!(positions >= 8, "{positions}");
     assert!(disputed.is_empty(), "{disputed:?}");
 }
+
+/// The finished trick after `card` (#870): the cards on the table stay, the
+/// learner's card follows, the rest are unseen cards of the other seats that
+/// follow the rules as far as the view can tell, marked as examples.
+fn check_line(view: &PlayerView, card: Card, line: &TrickLine) {
+    let lying: Vec<Card> = view.current_trick.cards.iter().flatten().copied().collect();
+    let at = lying.len();
+    assert_eq!(&line.cards[..at], &lying[..]);
+    assert_eq!(line.cards[at], card);
+    let game = view.contract.unwrap().game;
+    let voids = view.proven_voids();
+    let played: CardSet = view.tricks.iter().flat_map(|t| t.cards).collect();
+    for i in 0..3 {
+        let seat = Seat::from_index(line.leader.index() + i);
+        assert_eq!(
+            line.example[i],
+            i > at && !(view.declarer_cards.is_some() && view.declarer == Some(seat))
+        );
+        if i > at {
+            assert_ne!(seat, view.seat);
+            assert!(!view.hand.contains(line.cards[i]) && !played.contains(line.cards[i]));
+            assert!(!voids[seat.index()].contains(line.cards[i]), "proven void");
+        }
+    }
+    let winner = skat_core::trick_winner(game, line.cards);
+    assert_eq!(line.winner, Seat::from_index(line.leader.index() + winner));
+    assert_eq!(line.augen, line.cards.iter().map(|c| c.augen()).sum::<u8>());
+}
+
+#[test]
+fn an_answered_drill_plays_the_trick_to_its_end() {
+    let mut examples = 0;
+    for theme in CardTheme::ALL {
+        let mut history = LearningHistory::new();
+        let mut session = ThemeSession::start(&mut history, theme, 1).unwrap();
+        for _ in 0..session.view().count {
+            let view = session.view();
+            session.answer(&mut history, view.legal[0]).unwrap();
+            let feedback = session.view().feedback.unwrap();
+            let shown = feedback
+                .continuation
+                .expect("every position has an example");
+            check_line(&view.position, feedback.better, &shown.better);
+            assert_eq!(shown.own.is_some(), view.legal[0] != feedback.better);
+            if let Some(line) = shown.own {
+                check_line(&view.position, view.legal[0], &line);
+            }
+            assert_eq!(
+                continuation(&view.position, feedback.better, feedback.given, 7),
+                continuation(&view.position, feedback.better, feedback.given, 7)
+            );
+            examples += usize::from(shown.better.example.contains(&true));
+            session.next(&mut history).unwrap();
+        }
+        let view = session.view();
+        session.skip(&mut history).unwrap();
+        let shown = session.view().feedback.unwrap().continuation.unwrap();
+        assert!(
+            shown.own.is_none(),
+            "{theme:?}: nothing to compare after a skip"
+        );
+        assert_eq!(
+            shown.better.cards[view.position.current_trick.len()],
+            session.view().feedback.unwrap().better
+        );
+    }
+    assert!(examples > 0, "some cards are unknown to the learner");
+}
