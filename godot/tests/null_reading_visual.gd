@@ -105,7 +105,7 @@ func shoot(table: Node, name: String, node: String, cards: Array) -> void:
 			var label: Label = table.get_node(node)
 			var column: ScrollContainer = table.get_node("%CoachColumn")
 			assert(label.visible)
-			var text: String = label.text
+			var text: String = table.coach_answer(label)
 			assert(not text.contains("coach-") and not text.contains("%"), text)
 			var start_at := -1
 			if name == "note":
@@ -117,24 +117,33 @@ func shoot(table: Node, name: String, node: String, cards: Array) -> void:
 				assert(text.contains(table._card(card)), "%s misses %s" % [text, table._card(card)])
 			var end := text.find("\n", start_at)
 			assert(label.size.x <= column.size.x + 1.0 and label.get_theme_font_size("font_size") >= 14)
-			await pages(label, start_at, text.length() if end < 0 else end, "%s-%s-%dx%d" % [name, lang, size.x, size.y])
+			await pages(table.get_node(node + "Pages"), label, text, start_at, text.length() if end < 0 else end, "%s-%s-%dx%d" % [name, lang, size.x, size.y])
 			print(text)
 
-func pages(label: Label, from: int, to: int, name: String) -> void:
-	var per_page := maxi(1, label.max_lines_visible)
-	var seen := {}
-	for page in range(ceili(float(label.get_line_count()) / per_page)):
-		label.lines_skipped = page * per_page
+# Turns through the answer's pages (#830): each is whole on screen, and
+# together they show the text from `from` to `to`.
+func pages(pager: HBoxContainer, label: Label, text: String, from: int, to: int, name: String) -> void:
+	await process_frame
+	var parts: Array = label.get_meta("pages")
+	var at := 0
+	var covered := from
+	for page in range(parts.size()):
+		assert(label.text == parts[page] and label.get_visible_line_count() == label.get_line_count(), label.text)
+		var found := text.find(parts[page], at)
+		assert(found >= 0, "not part of the answer: %s" % parts[page])
+		at = found + parts[page].length()
+		if found < to and at > from:
+			if found <= covered + 1:
+				covered = maxi(covered, at)
+			await RenderingServer.frame_post_draw
+			if OS.has_environment("GODOT_READING_SCREENSHOTS"):
+				var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("%s-page%d.png" % [name, page + 1])
+				assert(root.get_texture().get_image().save_png(path) == OK)
+		if page + 1 < parts.size():
+			pager.get_node("Next").pressed.emit()
+			for frame in 3:
+				await process_frame
+	while pager.visible and not pager.get_node("Previous").disabled:
+		pager.get_node("Previous").pressed.emit()
 		await process_frame
-		await RenderingServer.frame_post_draw
-		var shown := false
-		for index in range(from, to):
-			if label.text[index] != " " and label.get_character_bounds(index).size.x > 0.0:
-				seen[index] = true
-				shown = true
-		if shown and OS.has_environment("GODOT_READING_SCREENSHOTS"):
-			var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("%s-page%d.png" % [name, page + 1])
-			assert(root.get_texture().get_image().save_png(path) == OK)
-	label.lines_skipped = 0
-	for index in range(from, to):
-		assert(label.text[index] == " " or seen.has(index), "never shown: %s" % label.text.substr(from, to - from))
+	assert(covered >= to, "never shown: %s" % text.substr(from, to - from))
