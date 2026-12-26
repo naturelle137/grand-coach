@@ -608,6 +608,53 @@ fn every_finished_game_is_logged_with_its_review() {
     assert_eq!(log.games().len(), 2);
 }
 
+/// Deal 5: the learner drücks ♠A ♦10 and voids Karo; the recommendation
+/// voids the same suit, so the log must not say that no suit was cleared.
+#[test]
+fn a_discard_mistake_names_only_what_the_learner_missed() {
+    use skat_core::{Card, CardSet, Rank, Suit};
+    let mut s = reviewing(5, config(5));
+    let mut discarded = false;
+    loop {
+        s.run_opponents();
+        let view = s.view();
+        let legal = &view.legal_actions;
+        let Some(&first) = legal.first() else {
+            break;
+        };
+        let chosen: CardSet = [
+            Card::new(Suit::Pik, Rank::Ass),
+            Card::new(Suit::Karo, Rank::Zehn),
+        ]
+        .into_iter()
+        .collect();
+        let action = if legal.contains(&Action::Discard(chosen)) {
+            discarded = true;
+            Action::Discard(chosen)
+        } else {
+            legal
+                .iter()
+                .copied()
+                .find(|a| matches!(a, Action::Bid(_) | Action::Hold | Action::TakeSkat))
+                .unwrap_or(first)
+        };
+        s.execute(Command::Act(action)).unwrap();
+    }
+    assert!(discarded, "deal 5 no longer lets the learner drück ♠A ♦10");
+    while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
+        s.finish_coach(job.run(None)).unwrap();
+    }
+    let review = s.logged_game(1).unwrap().review.unwrap();
+    let discards: Vec<_> = review
+        .mistakes
+        .iter()
+        .map(|m| m.detector.as_str())
+        .filter(|d| d.starts_with("discard-"))
+        .collect();
+    assert_eq!(discards.len(), 1, "{:?}", review.mistakes);
+    assert_ne!(discards[0], "discard-void");
+}
+
 #[test]
 fn without_the_coach_a_game_counts_without_a_review() {
     let mut s = reviewing(7, config(7));

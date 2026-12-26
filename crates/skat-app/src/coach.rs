@@ -21,7 +21,7 @@ use skat_coach::{
     CardDebrief, Concept, Explanation, Hints, LessonContent, Moment, MoveReview, Note, Stage,
     Status, Warning, advise, advise_known, card_debrief, decision_seed, hints_for, moments, review,
 };
-use skat_core::{Action, OmniscientView, PlayerView};
+use skat_core::{Action, CardSet, OmniscientView, PlayerView};
 
 use crate::post_game::{DETECTOR_GAP, HandFacts, PostGameItem, PostGameReview};
 
@@ -1486,6 +1486,7 @@ impl CoachState {
                 let cost = advice.best.mean - score;
                 if cost >= skat_coach::WEAK_POINTS && cost > *margin && chosen != advice.best.cards
                 {
+                    let hand: CardSet = r.context.hand.iter().copied().collect();
                     clear.push(PostGameItem {
                         actions: r.key.actions,
                         context: (*r.context).clone(),
@@ -1497,10 +1498,13 @@ impl CoachState {
                         advice: None,
                         reason: None,
                         reading: None,
+                        // Name only what the learner's pair lacks. It was
+                        // made from the hand with the Skat picked up.
                         detector: advice
                             .best
                             .reasons
-                            .first()
+                            .iter()
+                            .find(|reason| reason.missed_by(hand, chosen, advice.best.game))
                             .map_or("discard-gap", |r| r.detector_id())
                             .to_owned(),
                         cost,
