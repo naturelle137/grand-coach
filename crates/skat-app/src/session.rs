@@ -1039,7 +1039,11 @@ impl Session {
 
     /// Plays the human's own action at `key`; the coach keeps it for the
     /// note after the move and the debriefing (D-49).
-    fn play_own(&mut self, key: DecisionKey, action: Action) -> Result<Vec<AppEvent>, AppError> {
+    pub(crate) fn play_own(
+        &mut self,
+        key: DecisionKey,
+        action: Action,
+    ) -> Result<Vec<AppEvent>, AppError> {
         self.game.validate(action).map_err(AppError::Rule)?;
         let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
         let context = DecisionContext::new(key, self.dealer, &view, action);
@@ -1507,7 +1511,7 @@ impl Session {
         }
     }
 
-    fn apply(&mut self, action: Action) -> Result<Vec<AppEvent>, AppError> {
+    pub(crate) fn apply(&mut self, action: Action) -> Result<Vec<AppEvent>, AppError> {
         let before = self.game.current_seat();
         let core_events = self.game.apply(action).map_err(AppError::Rule)?;
         if self.guided.as_ref().is_some_and(|g| g.expires_on(before)) {
@@ -1607,6 +1611,16 @@ impl Session {
             number: self.number,
             dealer: self.dealer,
         }]
+    }
+
+    /// Changes with every action, deal and end of the series.
+    pub(crate) fn position(&self) -> (u32, usize, bool) {
+        (self.number, self.actions, self.finished)
+    }
+
+    /// Number of the current game in the series, from 1.
+    pub fn number(&self) -> u32 {
+        self.number
     }
 
     /// The forgetful opponent if the session plays the Goldfish mode.

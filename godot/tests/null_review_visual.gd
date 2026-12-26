@@ -7,6 +7,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://null-review-visual-data"))
+	OS.set_environment("GRAND_COACH_SERIES", "off")
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://null-review-visual.cfg"
 	root.add_child(table)

@@ -17,6 +17,7 @@ func run() -> void:
 	OS.set_environment("GRAND_COACH_SEED", "1")
 	DirAccess.make_dir_recursive_absolute(OS.get_environment("GODOT_TABLE_SCREENSHOTS"))
 	for lang in ["de", "en"]:
+		OS.set_environment("GRAND_COACH_SERIES", "off")
 		var table = load("res://main.tscn").instantiate()
 		table.settings_path = "user://table-shots.cfg"
 		table.learning_path = "user://table-shots-learning.json"
