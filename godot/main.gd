@@ -34,6 +34,7 @@ var seed_value := 1
 # A history already kept in user:// by an earlier Godot build stays in use
 # until the shared file exists.
 var learning_path := ""
+var series_path := ""  # "" = beside the learning history (#868)
 var legacy_learning_path := "user://learning-history.json"
 var compare_open := false  # UI only; the session owns the comparison
 var quiz_id := ""
@@ -594,7 +595,8 @@ func _training_show() -> void:
 # Card-play theme drills (#776): a strong player's themes, each a short drill of
 # real card decisions with the coach's answer.
 const CARD_THEMES := [["draw-trumpf", "theme-draw-trumpf"], ["schmieren", "theme-schmieren"],
-	["play-through", "theme-play-through"], ["guard-ten", "theme-guard-ten"], ["count-points", "theme-count-points"]]
+	["play-through", "theme-play-through"], ["guard-ten", "theme-guard-ten"], ["count-points", "theme-count-points"],
+	["null-play", "theme-null-play"]]
 
 func _build_themes() -> void:
 	var fold := FoldableContainer.new()
@@ -671,13 +673,18 @@ func _themes_show() -> void:
 		lines.append(texts.tr_key("theme-own"))
 	lines.append(texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}))
 	lines.append(texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}))
-	for trick in pos["tricks"]:
-		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
-		lines.append(_card_list(trick["cards"]))
+	# The running trick comes before the history: it decides the answer and
+	# must be in view without scrolling.
 	var current: Dictionary = pos["current_trick"]
 	var played: Array = current["cards"].filter(func(card): return card != null)
 	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
+	# Null Ouvert: the declarer's open hand.
+	if contract["ouvert"] and pos["declarer_cards"] != null and pos["seat"] != pos["declarer"]:
+		lines.append(texts.tr_key("theme-open-hand", {"cards": _focus_cards(int(pos["declarer_cards"]))}))
 	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
+	for trick in pos["tricks"]:
+		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
+		lines.append(_card_list(trick["cards"]))
 	if pos["own_skat"] == null:
 		lines.append(texts.tr_key("training-skat-unknown"))
 	else:
@@ -698,7 +705,7 @@ func _themes_show() -> void:
 		else:
 			lines.append(texts.tr_key("theme-other", {"given": _card(int(feedback["given"])), "better": better}))
 		lines.append(texts.tr_key("theme-deciding", {"cards": _card_list(feedback["deciding"])}))
-		lines.append(_theme_reason(feedback["reason"]))
+		lines.append(_theme_reason(feedback["reason"]) if feedback["null"] == null else _theme_null(feedback["null"]))
 		if feedback["played"] != null:
 			lines.append(texts.tr_key("theme-played", {"card": _card(int(feedback["played"]))}))
 	lines.append_array(tail)
@@ -706,7 +713,7 @@ func _themes_show() -> void:
 
 func _theme_wire(id: String) -> String:
 	return {"draw-trumpf": "DrawTrumpf", "schmieren": "Schmieren", "play-through": "PlayThrough",
-		"guard-ten": "GuardTen", "count-points": "CountPoints"}[id]
+		"guard-ten": "GuardTen", "count-points": "CountPoints", "null-play": "NullPlay"}[id]
 
 # One plain sentence for the reason of a drill position (same detectors as the
 # debrief, no research wording).
@@ -725,6 +732,23 @@ func _theme_reason(reason: Variant) -> String:
 	if reason.has("CountPoints"):
 		return texts.tr_key("theme-reason-count", {"target": int(reason["CountPoints"]["target"]), "needed": int(reason["CountPoints"]["needed"])})
 	return texts.tr_key("coach-card-reason-unknown")
+
+# The answer sentence of a Null drill position (#832).
+func _theme_null(line: Dictionary) -> String:
+	var kind: String = line.keys()[0]
+	var data: Dictionary = line[kind]
+	var args := {}
+	for key in data:
+		args[key] = _focus_cards(int(data[key])) if key == "below" else _card(int(data[key]))
+	var key: String = {"StayUnder": "theme-null-stay-under", "ShedHigh": "theme-null-shed-high",
+		"KeepGuard": "theme-null-keep-guard", "ThrowOff": "theme-null-throw-off", "Avoid": "theme-null-avoid",
+		"LeaveToPartner": "theme-null-leave-partner", "LeaveToDeclarer": "theme-null-leave-declarer",
+		"Lead": "theme-null-lead", "KeepLow": "theme-null-keep-low", "Force": "theme-null-force"}[kind]
+	if data.has("below"):
+		args["suit"] = _suit_name(int(data["card"]) / 8)
+		if int(data["below"]) == 0:
+			key += "-only-higher"
+	return texts.tr_key(key, args)
 
 # The learning page lists each card-play theme with how many of the learner's
 # recent answers matched the coach's card, and a button to practise it again.
@@ -2679,11 +2703,101 @@ func _start_series() -> void:
 		_report_error(error)
 		return
 	app.use_learning_file(ProjectSettings.globalize_path(_learning_file()))
+	var file := _series_file()
+	if file != "":
+		_series_found(app.use_series_file(ProjectSettings.globalize_path(file)))
 	_send_assist()
 	_send_coach()
 	debrief_model = app.set_learned_debrief(debrief_model)
 	%DebriefModel.set_pressed_no_signal(debrief_model)
 	_show()
+
+# The running series (#868) lies beside the learning history. Automated runs
+# that do not test it switch it off, so no offer waits for a click.
+func _series_file() -> String:
+	if series_path != "":
+		return series_path
+	if OS.get_environment("GRAND_COACH_SERIES") == "off" or OS.get_environment("GRAND_COACH_VALIDATION") == "1" \
+			or "--smoke" in OS.get_cmdline_user_args():
+		return ""
+	return _learning_file().get_base_dir().path_join("running-series.json")
+
+# The stored series is offered once, at the start. Until the player chooses,
+# nothing is written and no opponent moves; closing the offer continues it,
+# because that loses nothing.
+func _series_found(result: String) -> void:
+	if result == "":
+		return
+	var found = JSON.parse_string(result)
+	if not found is Dictionary:
+		return
+	var dialog := AcceptDialog.new()
+	dialog.title = texts.tr_key("godot-series-offer-title")
+	dialog.dialog_autowrap = true
+	if found.has("unreadable"):
+		dialog.name = "SeriesNotice"
+		dialog.dialog_text = texts.tr_key("godot-series-unreadable")
+	else:
+		var offer: Dictionary = found["offer"]
+		var args := {"number": int(offer["number"])}
+		if offer["games"] != null:
+			args["games"] = int(offer["games"])
+		dialog.name = "SeriesOffer"
+		dialog.dialog_text = texts.tr_key("godot-series-offer" if offer["games"] != null else "godot-series-offer-free", args)
+		dialog.ok_button_text = texts.tr_key("godot-series-continue")
+		dialog.add_button(texts.tr_key("godot-series-new"), false, "new")
+		dialog.confirmed.connect(_series_continue.bind(dialog))
+		dialog.canceled.connect(_series_continue.bind(dialog))
+		dialog.custom_action.connect(_series_new.bind(dialog))
+	add_child(dialog)
+	dialog.popup_centered.call_deferred(Vector2i(440, 0))
+
+func _series_new(_action: StringName, dialog: AcceptDialog) -> void:
+	dialog.queue_free()
+	app.discard_series()
+
+func _series_continue(dialog: AcceptDialog) -> void:
+	dialog.queue_free()
+	var result := app.resume_series()
+	if _report_error(result):
+		return
+	_adopt_series(JSON.parse_string(result))
+	flow.forget()
+	_send_assist()
+	_send_coach()
+	debrief_model = app.set_learned_debrief(debrief_model)
+	%DebriefModel.set_pressed_no_signal(debrief_model)
+	_show()
+
+# The settings shown and saved are those of the continued series.
+func _adopt_series(resumed: Dictionary) -> void:
+	var config: Dictionary = resumed["config"]
+	seed_value = int(resumed["seed"])
+	series_free = not config["series"] is Dictionary
+	if not series_free:
+		series_games = int(config["series"]["Fixed"])
+	kontra_re = config["kontra_re"]
+	open_display = config.get("display", "Closed") == "Open"
+	engine = config.get("engine", "Classic")
+	if config["opponents"] is Dictionary:
+		mode = "Levels"
+		levels = config["opponents"]["Levels"].duplicate()
+	else:
+		mode = config["opponents"]
+	for i in range(2):
+		%Opponents.get_child(i).select(LEVELS.find(levels[i]))
+		_save_setting("game", "level_%d" % i, levels[i])
+	for pair in [["seed", seed_value], ["series_free", series_free], ["series_games", series_games],
+			["kontra_re", kontra_re], ["open_display", open_display], ["engine", engine], ["mode", mode]]:
+		_save_setting("game", pair[0], pair[1])
+	%Seed.text = str(seed_value)
+	%SeriesKind.select(1 if series_free else 0)
+	%SeriesGames.set_value_no_signal(series_games)
+	%SeriesGames.editable = not series_free
+	%KontraRe.set_pressed_no_signal(kontra_re)
+	%OpenDisplay.set_pressed_no_signal(open_display)
+	%Mode.select(MODES.find(mode))
+	%Engine.select(ENGINES.find(engine))
 
 # Assistance (D-64) is set on every new session; changing it never changes
 # the game, so it needs no restart.

@@ -6,6 +6,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://debrief-visual-data"))
+	OS.set_environment("GRAND_COACH_SERIES", "off")
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://debrief-visual.cfg"
 	table.learning_path = "user://debrief-visual-history.json"

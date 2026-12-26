@@ -60,6 +60,7 @@ mod replay_review;
 mod series;
 mod series_context;
 mod series_decision;
+mod series_save;
 mod series_summary;
 mod session;
 mod sort;
@@ -159,6 +160,7 @@ pub use series_context::{
     DistributionError, Outcome, SeriesContext, SeriesStanding, first_place_probability,
 };
 pub use series_decision::{CLEAR_GAIN, SeriesDecision, SeriesDecisionKind};
+pub use series_save::{SERIES_FILE, SeriesStore, Stored};
 pub use series_summary::{
     MIN_PATTERN_INSTANCES, MistakeFilter, PatternInstance, SeriesDecisionItem, SeriesMistakes,
     SeriesPattern,
@@ -201,7 +203,7 @@ pub use training::{
     CardTheme, DRILL_POSITIONS, FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask,
     FocusView, FreshEntry, FreshSource, MAX_STORED_MISTAKES, MAX_STORED_PRE, MistakeAction,
     MistakeEntry, MistakeError, MistakeFeedback, MistakeSession, MistakeView,
-    NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, ObservationCounts, ObservationEntry,
+    NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, NullLine, ObservationCounts, ObservationEntry,
     ObservationResponse, ObservationView, PRE_DRILL_POSITIONS, PreAnswer, PreEntry, PreFeedback,
     PreMoment, PreReason, PreRecent, PreSession, PreTheme, PreThemeError, PreView, PriorExposure,
     RowSource, StaleRow, StoredMistake, TableEntry, TableRow, ThemeError, ThemeFeedback,
