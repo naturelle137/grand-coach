@@ -112,6 +112,15 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_SORT_CHILDREN:
 		_sort()
 
+# The result's height follows the wrapping of its lines. Its minimum can drop
+# and come back within one frame; Godot then signals no change and the panel
+# would keep the lower height (#879), so the table compares them itself.
+func _process(_delta: float) -> void:
+	var result: Control = $Result
+	if result.visible and absf(result.size.y - result.get_combined_minimum_size().y) > 0.5:
+		update_minimum_size()
+		queue_sort()
+
 func _sort() -> void:
 	$Felt.position = Vector2.ZERO
 	$Felt.size = size
