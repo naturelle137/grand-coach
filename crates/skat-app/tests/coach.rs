@@ -568,8 +568,15 @@ fn equivalent_or_uncertain_options_are_not_warned() {
 fn checking_waits_for_the_analysis() {
     let mut s = session(3, false);
     s.set_coach_budget(TINY);
+    // The bidding estimate always finishes (D-80): the check under test is a
+    // card play, which a budget this small cannot analyse.
+    set(&mut s, CoachLevel::Off, false);
+    while to_human(&mut s) && s.view().phase != Phase::Spiel {
+        let action = simple_action(&s.view());
+        s.execute(Command::Act(action)).unwrap();
+    }
+    assert!(s.view().legal_actions.len() > 1);
     set(&mut s, CoachLevel::Off, true);
-    assert!(to_human(&mut s));
     let before = game_part(&s.view());
     let recorded = s.export_current_recording_privileged().unwrap();
     let action = simple_action(&s.view());

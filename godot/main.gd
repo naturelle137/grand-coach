@@ -61,6 +61,8 @@ var validation_failed := false
 var validation_attempt: Variant = null
 # Lines per page of the advice labels (main.tscn) and of the note beside them.
 const ADVICE_PAGE_LINES := 3
+# The bidding answer (#859) is read at once: the decision is never cut.
+const BIDDING_PAGE_LINES := 8
 # A Null defender's card and reason belong on one page (#864).
 const NULL_DEFENCE_PAGE_LINES := 12
 # More open cards of a suit are no gap worth a sentence: they lie on the table.
@@ -937,7 +939,11 @@ func _pre_reason(reason: Dictionary, pos: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	match kind:
 		"Limit":
-			lines.append(texts.tr_key("pre-reason-pass" if int(d["limit"]) == 0 else "pre-reason-limit", {"game": _game_name(d["game"]), "win": int(d["win_percent"]), "limit": int(d["limit"])}))
+			if int(d["limit"]) == 0:
+				lines.append(texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(d["game"], d["facts"])}))
+			else:
+				lines.append(texts.tr_key("pre-reason-limit", {"game": _game_name(d["game"]), "limit": int(d["limit"])}))
+				lines.append(_bid_reason(d["game"], d["facts"]))
 		"Hand":
 			var hand_better: bool = int(d["hand_percent"]) >= int(d["pickup_percent"])
 			lines.append(texts.tr_key("pre-reason-hand" if hand_better else "pre-reason-pickup", {"hand": int(d["hand_percent"]), "pickup": int(d["pickup_percent"])}))
@@ -4745,6 +4751,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if short_pages else NOTE_PAGE_LINES
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
+	var alone: bool = view.get("phase") == "Reizen" and not %CoachAdvice.visible and not %CoachNote.visible
+	%BiddingAdvice.max_lines_visible = BIDDING_PAGE_LINES if alone else ADVICE_PAGE_LINES
+	_update_advice_pages.call_deferred(%BiddingAdvice, %BiddingAdvicePages)
 	_debriefing_practice(coach["debriefing"])
 
 # Keep every line of requested advice available without making the table
@@ -4794,37 +4803,72 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 		return _declaration_advice_lines(advice["Declaration"])
 	var a: Dictionary = advice["Ready"]
 	var is_null: bool = str(a["game"]) == "Null"
-	lines.append(texts.tr_key("godot-bidding-advice-title"))
-	lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
-		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
-	var game_name := _game_name(a["game"])
-	if a["hand"]:
-		game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
-	lines.append_array(_series_advice_lines(a["series"], game_name, int(a["win_percent"])))
-	if is_null:
-		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
+	var limit := int(a["limit"])
+	var facts: Dictionary = a["facts"]
+	var series = a["series"]
+	# The decision comes first; a pass names its one reason in the same sentence.
+	if limit == 0:
+		lines.append(texts.tr_key("godot-bidding-advice-pass", {"reason": texts.tr_key("godot-bidding-pass-series")
+			if series != null else _pass_reason(a["game"], facts)}))
 	else:
-		lines.append(texts.tr_key("godot-bidding-advice-cards", {"mit": "yes" if a["spitzen"]["mit"] else "no",
-			"count": int(a["spitzen"]["count"]), "trumpf": int(a["trumpf"])}))
-	lines.append(_bidding_losers_line(a))
+		lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+			"limit": limit, "game": _game_name(a["game"])}))
+	if series != null:
+		lines.append_array(_series_bidding_lines(a))
+	if limit == 0:
+		return lines
+	lines.append_array(_bidding_reason_lines(a))
+	if a["above"] is Dictionary:
+		var above: Dictionary = a["above"]
+		var above_name := _game_name(above["game"])
+		if above["hand"]:
+			above_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
+		lines.append(texts.tr_key("godot-bidding-advice-above", {"from": int(above["from"]), "game": above_name}))
 	lines.append(_bidding_reason(a))
-	var win := int(a["win_percent"])
-	var other = a["other_mode_percent"]
-	var other_win: int = win if other == null else int(other)
-	if a["weak"]:
-		lines.append(texts.tr_key("godot-bidding-advice-weak", {"win": win}))
 	if a["close"] is Dictionary:
 		var close: Dictionary = a["close"]
 		var other_name := _game_name(close["game"])
 		other_name += " " + texts.tr_key("godot-bidding-advice-mode-hand" if close["hand"] else "godot-bidding-advice-mode-pickup")
-		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": other_name,
-			"other_win": int(close["win_percent"]), "win": win}))
-	if a["counting_differs"]:
-		lines.append(texts.tr_key("godot-bidding-advice-counting"))
-	lines.append(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])}))
+		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": other_name}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-bidding-advice-partial"))
 	return lines
+
+# Why the series standing gives another answer than the single game (#778).
+func _series_bidding_lines(a: Dictionary) -> Array[String]:
+	var series: Dictionary = a["series"]
+	if int(a["limit"]) > 0 and not a["single_passes"]:
+		var game_name := _game_name(a["game"])
+		if a["hand"]:
+			game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
+		return _series_advice_lines(series, game_name, int(a["win_percent"]))
+	var lines: Array[String] = [_series_gap_line(series),
+		texts.tr_key("godot-series-advice-pass" if int(a["limit"]) == 0 else "godot-series-advice-bid")]
+	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
+	return lines
+
+# The one reason of a pass, the own cards as a club player counts them.
+func _pass_reason(game: Variant, facts: Dictionary) -> String:
+	var kind := "losers"
+	if int(facts["aces"]) == 0:
+		kind = "aceless"
+	elif int(facts["jacks"]) == 0:
+		kind = "jackless"
+	elif int(facts["trumps"]) <= 4:
+		kind = "few"
+	return texts.tr_key("godot-bidding-pass-reason", {"kind": kind, "game": _game_name(game),
+		"trumps": int(facts["trumps"]), "losers": int(facts["losers"])})
+
+# The one reason behind a bid: Trumpf, Buben, Asse, the seat.
+func _bid_reason(game: Variant, facts: Dictionary) -> String:
+	if str(game) == "Null":
+		return texts.tr_key("godot-bidding-advice-cards-null")
+	var params := {"trumps": int(facts["trumps"]), "jacks": int(facts["jacks"]), "aces": int(facts["aces"]),
+		"leads": "yes" if facts["leads"] else "no"}
+	return texts.tr_key("godot-bidding-advice-cards-grand" if str(game) == "Grand" else "godot-bidding-advice-cards", params)
+
+func _bidding_reason_lines(a: Dictionary) -> Array[String]:
+	return [_bid_reason(a["game"], a["facts"]), _bidding_losers_line(a)]
 
 # The named losers of the hand.
 func _bidding_losers_line(a: Dictionary) -> String:
@@ -4839,18 +4883,12 @@ func _bidding_losers_line(a: Dictionary) -> String:
 
 # Hand or pickup, with one reason tied to the cards.
 func _bidding_reason(a: Dictionary) -> String:
-	var win := int(a["win_percent"])
-	var other = a["other_mode_percent"]
-	var other_win: int = win if other == null else int(other)
-	var hand_win: int = win if a["hand"] else other_win
-	var pickup_win: int = other_win if a["hand"] else win
 	var reason = a["reason"]
 	if reason is Dictionary:
-		return texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]]),
-			"hand": hand_win, "pickup": pickup_win})
+		return texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]])})
 	return texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
 		"HandBetter": "godot-bidding-advice-reason-hand-better",
-		"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)], {"hand": hand_win, "pickup": pickup_win})
+		"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)])
 
 # Declaration advice (#741): game, announcements, game value against the bid
 # and one reason, worded from the plain data of the permitted analysis. The
@@ -4901,20 +4939,22 @@ func _series_advice_lines(series: Variant, game: String, win: int) -> Array[Stri
 	var lines: Array[String] = []
 	if series == null:
 		return lines
-	var gap = series["gap"]
-	var games := int(series["games_left"])
-	if gap is Dictionary and gap.has("Behind"):
-		lines.append(texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": games}))
-	elif gap is Dictionary:
-		lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games}))
-	else:
-		lines.append(texts.tr_key("godot-series-advice-level", {"games": games}))
+	lines.append(_series_gap_line(series))
 	var single := int(series["single_win_percent"])
 	# Equal shares never read as "less often" or "more often" (#824).
 	var reason := "even" if win == single else str(series["reason"]).to_lower()
 	lines.append(texts.tr_key("godot-series-advice-" + reason, {"game": game, "win": win, "single": single}))
 	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
 	return lines
+
+func _series_gap_line(series: Dictionary) -> String:
+	var gap = series["gap"]
+	var games := int(series["games_left"])
+	if gap is Dictionary and gap.has("Behind"):
+		return texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": games})
+	if gap is Dictionary:
+		return texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games})
+	return texts.tr_key("godot-series-advice-level", {"games": games})
 
 func _declaration_value_line(low: Variant, high: Variant, bid: Variant) -> String:
 	if int(low) == int(high):
@@ -5504,7 +5544,9 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 			reason = texts.tr_key("coach-why-weak-hand" if a["hand"] else "coach-why-weak-pickup")
 		else:
 			reason = _bidding_reason(a)
-	elif not a["weak"]:
+	elif int(a["limit"]) == 0:
+		return texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(a["game"], a["facts"])})
+	else:
 		reason = _bidding_losers_line(a)
 	if not a["weak"]:
 		return reason

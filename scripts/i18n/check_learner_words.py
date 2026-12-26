@@ -15,6 +15,8 @@ COACH_PREFIXES = ("coach-", "replay-", "series-", "godot-series", "godot-bidding
                   "godot-declaration-advice-", "godot-replay-", "guided-")
 # Single keys the drills share with other views.
 KEYS = {
+    "godot-bidding-advice-pass", "godot-bidding-pass-reason", "godot-bidding-advice-cards",
+    "godot-bidding-advice-cards-grand", "godot-bidding-advice-cards-null",
     "godot-focus-skat-own", "quiz-skip", "training-contract", "training-hand",
     "training-intro", "training-next", "training-result", "training-role-declarer",
     "training-role-defender", "training-skat-unknown", "training-table",

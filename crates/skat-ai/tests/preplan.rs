@@ -174,3 +174,42 @@ fn the_plan_never_announces_an_overbid_the_rules_would_not() {
         }
     }
 }
+
+/// The bidding estimate of #859 is for the learner: the opponents still read
+/// the same options and decide as before (recorded on `26758e3e`).
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn opponents_decide_as_before_the_bidding_advice_change() {
+    let opponent = cheap();
+    let decided: Vec<String> = views(0..12)
+        .iter()
+        .map(|view| format!("{:?}", opponent.decide(view, None).unwrap().action))
+        .collect();
+    assert_eq!(decided.join(";"), RECORDED);
+}
+
+const RECORDED: &str = "\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Karo), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Karo), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Karo), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Herz), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Herz), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Pik), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Pik), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    Hand;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Pik), schneider: false, schwarz: false, ouvert: false })";

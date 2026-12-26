@@ -78,7 +78,7 @@ PRs and the focused references (architecture, analysis, AI, coach, testing).
 | D-59 | 2026-11-30 | Capture a permitted decision snapshot when the human acts. Reviews use only the cards and history visible then. The coach uses two bounded worker lanes: current decisions and uninterrupted oldest reviews; cancelled/parked live and practice workers share the two-computation bound (internal analysis parallelism remains CPU-count bounded). Coach-off cancels both lanes; new games invalidate them. Classic review ordering is FIFO; optional learned priority never drops decisions or supplies lesson evidence. Priorities are cached per snapshot/action and model hash, invalidated on model switch. Ordinary results retain decision/lineage/budget identity and remain valid across ordering-only switches; cancelled reviews stay queued, new games discard the queue. Incremental verified moments are labelled as a changing selection until all reviews finish. |
 | D-60 | 2026-12-21 | Stage 3 requires both enabled figures and a request. Show estimates in neutral legal order. They can reveal model preference. Ordinary stages 1 and 2 keep live options unjudged except the expressly requested recommendations (D-49, D-81). The developer-only guided rule answers need no estimates; their optional separate model comparison retains original decision, objective, budget, uncertainty and basis and never rewrites the heuristic. |
 | D-78 | 2026-12-21 | The developer-only guided branch for a non-Ouvert partner-ahead no-loser card fallback describes the baseline ordering as an arbitrary rule, not evidence of strategic quality. Only a complete permitted defender view admits it; the ordinary learner flow never offers this bot-rule dialogue. |
-| D-80 | 2026-12-24 | On request in the bidding phase the coach names bid limit, game, Hand or pickup, the named losers and one reason for the learner's own ten cards, from sampled Skats and double-dummy card play of the permitted view. Thresholds: limit share 0.8, close margin 5 points, weak below 50 % wins. Where the counting rule disagrees the data says so; learner text names no bot level or rule. |
+| D-80 | 2026-12-26 | Bidding advice on the ten own cards, from sampled Skats and double-dummy card play of the permitted view: "Passe" or the highest bid at which playing is worth more than passing (0 points), the game and one reason. Live advice, drill, move rating and review read the same estimate. Close margin 5 points. Learner text names no sample counts, bot level or rule. |
 | D-81 | 2026-12-26 | At every own card-play decision of a Farbspiel or Grand with a choice of cards, for declarer and defender, the learner can explicitly request a concrete card ([#720](https://github.com/naturelle137/grand-coach/issues/720), [#744](https://github.com/naturelle137/grand-coach/issues/744), part of #714). The card is normally the best option of the shared `skat-analysis` search, not a bot rule. Its plan (draw Trumpf, cash a master, lead through/toward the partner, feed, take cheaply, keep the Zehn, give the fewest Augen) is named only when `skat_analysis::play` verifies it from the permitted view; otherwise the card retained for later states a visible trade-off without claiming its outcome. The reason cites those cards, never infers a hidden holding, and says where the estimate is close or provisional. If the analysis cannot rank cards, a visible-card suggestion is explicitly uncertain. The bot-rule dialogue is developer-only ([#725](https://github.com/naturelle137/grand-coach/issues/725)). A Null defender's request names a card at every choice ([#864](https://github.com/naturelle137/grand-coach/issues/864)): ranked by the double-dummy chance to beat the Null, then by how often a declarer who sees only the own hand goes wrong, with a reason from visible or likelihood-worded facts, and a plain statement when the Null cannot be beaten. The Null declarer and the staged hints keep D-49. [Contract](coach.md#requested-card-recommendation-720-744), [Null defence](coach.md#null-defence-card-864). |
 | D-82 | 2026-12-22 | On request at every own Kontra or Re decision (defender: Kontra; declarer: Re; Farbspiel, Grand, Null, Ouvert) the coach says whether to call, names the own cards that decide it and one reason, from the shared analysis' expected game points with and without the call ([#754](https://github.com/naturelle137/grand-coach/issues/754), part of #714). The reference for "without" is the best card at a card turn, so the call is separate from the card choice. A gap within the noise margin is stated as uncertain, never as a mistake; a clear gap (at least 10 points, beyond the margin, reliable sampled analysis) appears in the debrief with the better choice. [Contract](coach.md#kontra-and-re-advice-754). |
 | D-83 | 2026-12-24 | The training offers card-play themes in a strong player's words (draw Trumpf or not, Schmieren, lead through the declarer, bare ten / holding the stopper, counting to 61 and 90) and, under "Vor dem Spiel", pre-play themes (bid by hand value, Hand or pickup, Drücken, Null: which game, Kontra; #797). Every card position asks for a card and answers with the better card, the deciding cards and one reason from the card-debrief detectors (same analysis, no second evaluator); a pre-play position asks its real decision (bid limit, Hand or pickup, two discard cards, game, Kontra) and answers with the better one from the pre-play advice, the deciding cards and one reason. The learner's own stored moments of a theme come first (card moments from the card debrief, pre-play moments from the clear gaps of the post-game review, the latter stored from learning format 36), generated positions come from an offline-analysed table of seeded deals; every analysis runs when the position is generated, so answers appear instantly. The counting and mechanism families of the guided-dialogue era are no longer in the learner's catalogue: they stay behind the developer option with their tests and the reserved validation kit. The learning page shows per theme "x von y zuletzt richtig" with the recent answers latest first and a one-click repeat, nothing else for the learner (no tables, disclaimers or mastery claims); the counting-era tables and the counting/mechanism families are retired from the learner view and remain developer material ([#798](https://github.com/naturelle137/grand-coach/issues/798); `scripts/i18n/check_learner_words.py` keeps research words out of learner drill texts). Changed 2026-12-24. [Contract](practice-catalogue.md#card-play-theme-drills-776), [pre-play](practice-catalogue.md#pre-play-theme-drills-797). |
@@ -297,40 +297,47 @@ holds; see [the backend contract](analysis.md#hybrid-proposals-experimental-76).
 
 ## D-80 Bidding advice for the own ten cards
 
-2026-12-21. On request at an own Reizen decision (`Command::RequestBiddingAdvice`,
+2026-12-26. On request at an own Reizen decision (`Command::RequestBiddingAdvice`,
 independent of the coach level) `skat-analysis::hand_plan` evaluates the
 learner's ten cards from the permitted view only: per candidate game (four
 Farbspiele, Grand, Null) the Spitzen, own Trumpf, named standing cards and
-losers, and for Hand and pickup the expected outcome over sampled
-distributions of the unseen cards (the Skat is one of the places), each solved
-double-dummy with the continuation discard of the candidate game. The sampled
-card play is today's reference engine; the whole-game engine (#723) replaces it
-behind `evaluate`. Both sides play perfectly, so win chances are optimistic for
-the declarer; Kontra/Re is not simulated. The advice never bids or plays.
+losers, and for Hand and pickup the outcome over sampled distributions of the
+unseen cards (the Skat is one of the places), each solved double-dummy with the
+continuation discard of the candidate game. Both sides play perfectly;
+Kontra/Re is not simulated. The whole-game engine (#723) can replace the
+sampling behind the same types. The advice never bids or plays.
 
-Named values, all in code (`hand_plan`) and shown to the learner only as
-percentages:
+**One bidding estimate** (`evaluate_bidding`): 16 distributions, a fixed
+search budget and a seed from the own cards and seat. The advice, the drill
+"Reizen nach Blattwert", the coach's rating of a Bid, Hold or Pass and the
+post-game review all read it, so the same view gets the same answer whatever
+the caller's budget or seed. For the rating a Bid or Hold is worth the best
+option at that bid and a Pass 0; God Mode rates bidding the same way.
 
-- **Bid limit**: the highest standard bid that the game reaches in at least
-  80 % of the sampled Skats (`LIMIT_SHARE`); Null uses its fixed value.
-- **Best option**: highest expected Seeger-Fabian points of the learner when
-  bidding up to the limit.
+Named values:
+
+- **Bid limit**: the highest standard bid at which the best option has more
+  than 0 expected Seeger-Fabian points; a bid above a game's value counts as
+  lost. None: **Passe**. Passing counts 0 points.
+- **Series** (#778): passing and every option are ranked by the chance of
+  finishing first; where that differs from the single game, the text says so.
+- **Game**: the option with the best expected points when bidding up to its
+  80 % reach (`LIMIT_SHARE`, also the opponents' Hand decision). Where only
+  another game carries the higher bids, the text names it.
 - **Close**: the runner-up (another game, or the other mode of the same game)
-  is within 5 points (`CLOSE_MARGIN`); the text then says it is close and
-  names the other option with its win chance.
-- **Weak**: the best option wins in fewer than 50 % of the samples
-  (`WEAK_WIN_CHANCE`); the text says the hand is weak.
+  is within 5 points (`CLOSE_MARGIN`); the text names it.
+- **Reason**: one, in club language: Trumpf, Buben, Asse, losers, seat. A pass
+  speaks about the longest own suit, never about a Null.
 - **Losers**: side-suit cards below a gap in the unbroken run from the top of
   their suit; Trumpf never counts. In Null the cards that could be forced to
   win a trick. A hand may have none.
 - **Counting rule check**: `rule_disagrees` compares the sampled best game and
   mode with the plain counting rule the opponents also use. The flag is data
-  for tests and reports (the 30-hand test counts it); learner text only says
-  that plain counting of Trumpf, Jacks and Aces sees it differently and
-  names no bot level or rule.
+  for tests and reports only.
 
-The learner text never names a hidden card. The existing Spitzen/game-value
-question stays a practice question; its intro now points to the advice.
+The learner text never names a hidden card, sample count or win percentage for
+the own answer. The estimate is stricter than a club player on trump games
+because the defenders never err (#861 takes the corrected estimate of #804).
 
 Declaration advice (#741) continues this plan at the Ansage
 (`Command::RequestDeclarationAdvice`, same job, same view slot):

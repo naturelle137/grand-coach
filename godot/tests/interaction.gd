@@ -49,6 +49,16 @@ func run() -> void:
 		print("Table layout: German and English at every layout size")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_859_ONLY"):
+		for lang in ["de", "en"]:
+			await bidding_advice_flow(lang)
+			await weak_hand_flow(lang)
+			await series_advice_flow(lang)
+			await declaration_advice_flow(lang)
+			await pre_themes_flow(lang)
+		print("Bidding decision: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_741_ONLY"):
 		for lang in ["de", "en"]:
 			await declaration_advice_flow(lang)
@@ -146,6 +156,7 @@ func run() -> void:
 		await trumpf_standing_flow(lang)
 		await hand_value_flow(lang)
 		await bidding_advice_flow(lang)
+		await weak_hand_flow(lang)
 		await live_discard_flow(lang)
 		await declaration_advice_flow(lang)
 		await series_advice_flow(lang)
@@ -1023,6 +1034,18 @@ func check_settings_panel(table: Node) -> void:
 	open.pressed.emit()
 	table.get_node("%SettingsClose").pressed.emit()
 	assert(not panel.visible)
+
+# A short answer (#859) is shown whole; a longer one pages.
+func check_advice_whole_or_paged(table: Node, label: Label, controls: HBoxContainer, context: String) -> void:
+	await process_frame
+	assert(label.visible, context)
+	if label.get_line_count() > label.max_lines_visible:
+		await check_advice_pages(table, label, controls, context)
+		return
+	assert(not controls.visible and label.lines_skipped == 0, context)
+	var column: Rect2 = table.get_node("%CoachColumn").get_global_rect()
+	var shown := label.get_global_rect()
+	assert(shown.position.x >= column.position.x - 1 and shown.end.x <= column.end.x + 1, context + " sideways")
 
 func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, context: String) -> void:
 	await process_frame
@@ -4231,27 +4254,30 @@ func bidding_advice_flow(lang: String) -> void:
 	var a: Dictionary = advice["Ready"]
 	assert(shown.visible)
 	var text := shown.text
-	assert(text.contains(texts.tr_key("godot-bidding-advice-title")))
-	assert(text.contains(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
-		"limit": int(a["limit"]), "game": table._game_name(a["game"])})))
+	# The first sentence is the decision: the limit, or pass with its reason.
+	assert(text.split("\n")[0] == _bidding_decision(table, a), text)
 	var held: Array = []
 	for i in range(32):
 		if int(a["losers"]) & (1 << i):
 			held.append(i)
 	var own: Array = view["hand"].map(func(c): return int(c))
 	for card in held:
-		assert(own.has(card) and text.contains(table._card(card)))
-	assert(text.contains(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])})))
+		assert(own.has(card) and (int(a["limit"]) == 0 or text.contains(table._card(card))))
+	# Club language: no sample counts and no trial games.
+	for banned in (["Probe", "Stichprobe", "%"] if lang == "de" else ["trial", "sample", "%"]):
+		assert(not text.contains(banned), text)
 	# No bot level, bot rule or hidden card in the learner text.
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "bidding advice %s %s" % [lang, entry_size])
-		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "bidding %s %s" % [lang, entry_size])
+		await check_advice_whole_or_paged(table, shown, table.get_node("%BiddingAdvicePages"), "bidding %s %s" % [lang, entry_size])
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(shown.text.contains(texts.tr_key("godot-bidding-advice-title")))
+		view = JSON.parse_string(table.app.view())
+		assert(shown.text.split("\n")[0] == _bidding_decision(table, view["bidding_advice"]["Ready"]), shown.text)
+	await bidding_decision_texts(table, view, lang)
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		table.get_node("TrainingWindow").hide()
 		var scroll: Node = shown
@@ -4267,6 +4293,96 @@ func bidding_advice_flow(lang: String) -> void:
 	for file in ["user://interaction-bidding-advice.cfg", "user://interaction-bidding-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# A real weak hand: asked at the table, the coach's first word is "Passe" (#859).
+func weak_hand_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-weak-hand.cfg"
+	table.learning_path = "user://interaction-weak-hand-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var passed := false
+	for seed_value in range(2, 12):
+		table.seed_value = seed_value
+		table._start_series()
+		var view: Dictionary = {}
+		var deadline := Time.get_ticks_msec() + 60000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			view = JSON.parse_string(table.app.view())
+			if not view["opponent_to_move"]:
+				break
+		if view["phase"] != "Reizen" or view["legal_actions"].is_empty():
+			continue
+		table._show()
+		table.get_node("%DialogueEntry").get_node("BidAdvice").pressed.emit()
+		deadline = Time.get_ticks_msec() + 120000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			view = JSON.parse_string(table.app.view())
+			if view.get("bidding_advice") is Dictionary:
+				break
+		var a: Dictionary = view["bidding_advice"]["Ready"]
+		if int(a["limit"]) != 0:
+			continue
+		passed = true
+		table._show()
+		var shown: Label = table.get_node("%BiddingAdvice")
+		assert(shown.text == _bidding_decision(table, a), shown.text)
+		for entry_size in LAYOUT_SIZES:
+			await check_in_viewport(table, view, entry_size, "weak hand %s %s" % [lang, entry_size])
+			await check_advice_whole_or_paged(table, shown, table.get_node("%BiddingAdvicePages"), "weak %s %s" % [lang, entry_size])
+			assert(shown.get_line_count() <= shown.max_lines_visible, "cut %s %s" % [lang, entry_size])
+			if OS.has_environment("GODOT_859_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_859_SCREENSHOTS").path_join(
+					"weak-hand-%s-%dx%d-%d.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)])) == OK)
+		break
+	assert(passed, "no weak opening hand among the seeds")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-weak-hand.cfg", "user://interaction-weak-hand-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+func _bidding_decision(table, a: Dictionary) -> String:
+	if int(a["limit"]) == 0:
+		return table.texts.tr_key("godot-bidding-advice-pass", {"reason": table._pass_reason(a["game"], a["facts"])})
+	return table.texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+		"limit": int(a["limit"]), "game": table._game_name(a["game"])})
+
+# Both answers (#859), "Passe" with its reason and "Bis 24, dann ...", fit at
+# every size without cut text or sideways scrolling.
+func bidding_decision_texts(table, view: Dictionary, lang: String) -> void:
+	table.set_process(false)
+	var shown: Label = table.get_node("%BiddingAdvice")
+	var ready: Dictionary = view["bidding_advice"]["Ready"]
+	for limit in [0, 24]:
+		var a: Dictionary = ready.duplicate(true)
+		a["limit"] = limit
+		# The real hand's own counts, so text and cards agree on screen.
+		a["above"] = null
+		var synthetic: Dictionary = view.duplicate(true)
+		synthetic["bidding_advice"] = {"Ready": a}
+		var lines: Array[String] = table._bidding_advice_lines(synthetic)
+		assert(lines[0] == _bidding_decision(table, a))
+		assert((limit > 0) == (lines.size() > 1), str(lines))
+		table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), "\n".join(lines))
+		shown.visible = true
+		for entry_size in LAYOUT_SIZES:
+			await check_in_viewport(table, view, entry_size, "bidding decision %d %s %s" % [limit, lang, entry_size])
+			table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), "\n".join(lines))
+			shown.visible = true
+			await check_advice_whole_or_paged(table, shown, table.get_node("%BiddingAdvicePages"), "decision %d %s %s" % [limit, lang, entry_size])
+			# "Passe" and its reason are never cut.
+			assert(limit > 0 or shown.get_line_count() <= shown.max_lines_visible, "cut %s %s" % [lang, entry_size])
+			if limit > 0 and OS.has_environment("GODOT_859_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+				await scroll_to(shown)
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_859_SCREENSHOTS").path_join(
+					"bid-%s-%dx%d-%d.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)])) == OK)
+	table.set_process(true)
+	table._show()
 
 # Declaration advice at the Ansage (#741): the same button as the bidding
 # advice, asked after pickup and discard; nothing is announced.
@@ -4411,6 +4527,18 @@ func series_advice_flow(lang: String) -> void:
 			"godot-series-advice-behind", {"gap": 200, "games": 1}, "godot-series-advice-even", "low"],
 	]
 	var shown: Label = table.get_node("%BiddingAdvice")
+	# The series reasons speak about a bid; a pass has its own lines.
+	a["limit"] = maxi(int(a["limit"]), 18)
+	a["single_passes"] = false
+	for c in [[true, 0, "godot-series-advice-pass"], [false, 24, "godot-series-advice-bid"]]:
+		a["series"] = {"gap": "Level", "games_left": 1, "chance": "Good", "reason": "Safety", "single_win_percent": 40}
+		var single: int = a["limit"]
+		a["limit"] = c[1]
+		a["single_passes"] = not c[0]
+		var text := "\n".join(table._bidding_advice_lines(view))
+		assert(text.contains(texts.tr_key(c[2])), text)
+		a["limit"] = single
+		a["single_passes"] = false
 	for c in cases:
 		a["series"] = c[0]
 		var lines: Array[String] = table._bidding_advice_lines(view)

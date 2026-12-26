@@ -1640,7 +1640,7 @@ godot-live-range-choice-partner-largest = Partner: at most
 godot-live-range-amount = Number of Trumpf
 godot-live-response-range-other = Differs from the exact count over every fitting distribution
 godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
-coach-questions = Questions from the coach
+coach-questions = Coach questions
 godot-live-hand-value-start = Work out Spitzen and game value
 godot-live-hand-value-title = Live question at Reizen: Spitzen and game value
 godot-live-hand-value-intro = A deliberately chosen practice question about your own ten cards: you count the Spitzen and the game value yourself. For a bid limit, game and Hand, use “Bidding advice for my hand”.
@@ -1758,31 +1758,56 @@ coach-kontra-review-say = Saying { $call } would clearly have been better here. 
 coach-kontra-review-no = Not saying { $call } would clearly have been better here. { $reading }
 
 godot-bidding-advice-start = Bidding advice for my hand
-godot-bidding-advice-computing = Working out the advice from trial deals with a random Skat and random opposing cards …
+godot-bidding-advice-computing = Working out the bidding advice …
 godot-bidding-advice-unavailable = The bidding advice could not be worked out. Ask again.
-godot-bidding-advice-title = Bidding advice for your ten cards
 godot-bidding-advice-headline = { $hand ->
-    [yes] Bid up to { $limit } and play { $game } Hand.
-   *[no] Bid up to { $limit } and play { $game }; pick up the Skat.
+    [yes] Bid up to { $limit }, then { $game } Hand.
+   *[no] Bid up to { $limit }, then { $game }.
   }
-godot-bidding-advice-cards = You have { $mit ->
-    [yes] with
-   *[no] without
-  } { $count } Spitzen and { $trumpf } Trumpf.
+godot-bidding-advice-pass = Pass – { $reason }
+godot-bidding-pass-reason = { $kind ->
+    [aceless] { $trumps } Trumpf in { $game } without an Ace
+    [jackless] { $trumps } Trumpf in { $game } without a Jack
+    [few] only { $trumps } Trumpf in { $game }
+   *[losers] { $losers } losers in { $game }
+  }: not enough to play.
+godot-bidding-pass-series = your standing in the series speaks against playing.
+godot-bidding-advice-cards = You have { $trumps } Trumpf, { $jacks ->
+    [0] no Jack
+    [one] 1 Jack
+   *[other] { $jacks } Jacks
+  } and { $aces ->
+    [0] no Ace
+    [one] 1 Ace
+   *[other] { $aces } Aces
+  }{ $leads ->
+    [yes] , and you lead
+   *[no] {""}
+  }.
+godot-bidding-advice-cards-grand = You have { $jacks ->
+    [0] no Jack
+    [one] 1 Jack
+   *[other] { $jacks } Jacks
+  } and { $aces ->
+    [0] no Ace
+    [one] 1 Ace
+   *[other] { $aces } Aces
+  }{ $leads ->
+    [yes] , and you lead
+   *[no] {""}
+  }.
 godot-bidding-advice-cards-null = In Null neither Spitzen nor Trumpf count; what matters is whether you can play every suit low enough.
 godot-bidding-advice-losers = Losers: { $cards }.
 godot-bidding-advice-no-losers = You have no loser in the side suits.
 godot-bidding-advice-losers-null = Dangerous for you: { $cards }. They can force you to take a trick.
 godot-bidding-advice-no-losers-null = None of your cards forces you to take a trick in any suit.
-godot-bidding-advice-reason-hand-enough = Hand, because the Skat adds little: in the trial deals you win Hand in { $hand } % and with the Skat in { $pickup } %.
-godot-bidding-advice-reason-hand-better = Hand, because Hand wins { $hand } % of the trial deals, with the Skat only { $pickup } %.
-godot-bidding-advice-reason-pickup-gap = Not Hand: the Skat often fills the gap in { $suit }. With the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
-godot-bidding-advice-reason-pickup-helps = Not Hand: with the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
-godot-bidding-advice-weak = The hand is weak: even this choice wins only { $win } % of the trial deals. Hold back and pass early.
-godot-bidding-advice-close = This is close: { $other } wins { $other_win } % of the trial deals, your suggestion { $win } %. The estimate does not separate them reliably.
-godot-bidding-advice-counting = Plain counting of Trumpf, Jacks and Aces sees this differently. The trial deals include the possible Skat and the opposing cards and count for more here.
-godot-bidding-advice-basis = The Skat is unknown. Basis: { $samples } trial distributions of the unknown cards, from your own cards and the bidding so far only.
-godot-bidding-advice-partial = Not every planned trial distribution finished; the figures are less certain.
+godot-bidding-advice-reason-hand-enough = Hand, because the Skat adds little here.
+godot-bidding-advice-reason-hand-better = Hand, because you bring it home more often than with the Skat.
+godot-bidding-advice-reason-pickup-gap = Pick up the Skat: it can fill the gap in { $suit }.
+godot-bidding-advice-reason-pickup-helps = Pick up the Skat: it helps this hand.
+godot-bidding-advice-close = Close: { $other } is nearly as good.
+godot-bidding-advice-above = That holds up to { $from }; above it only { $game } works.
+godot-bidding-advice-partial = The estimate did not quite finish, so it is less certain.
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
 
@@ -1797,7 +1822,7 @@ coach-post-game-bid-link = { $rank }. Show bidding in the recording
 coach-post-game-dismiss = Close review
 coach-post-game-link = { $rank }. Show in the recording (trick { $trick })
 coach-post-game-pre-bid-over-limit = { $rank }. You bid { $chosen }, but this hand carries { $game } only up to { $limit }. Better: stop at { $limit }. { $weight }
-coach-post-game-pre-bid-over-limit-none = { $rank }. You bid { $chosen }, but this hand carries no game safely. Better: pass. { $weight }
+coach-post-game-pre-bid-over-limit-none = { $rank }. You bid { $chosen }, but with this hand you pass. Better: pass. { $weight }
 coach-post-game-pre-bid-passed-playable = { $rank }. You passed, but this hand carries { $game } up to { $limit }. Better: keep bidding up to { $limit }. { $weight }
 coach-post-game-pre-hand-missed = { $rank }. You picked up the Skat. Better: play { $game } as Hand. { $weight }
 coach-post-game-pre-hand-unneeded = { $rank }. You played Hand. Better: pick up the Skat first, then play { $game }. { $weight }
@@ -1847,9 +1872,11 @@ godot-series-advice-level = Series: You are level, { $games } { $games ->
     [one] game
    *[other] games
   } left.
-godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }% of the trial games) but is your best chance of finishing first. The safe game is not enough.
-godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }% of the trial games), and with your standing that is the surest way to stay first.
-godot-series-advice-even = { $game }: It wins about as often as the choice that ignores the series (both { $win }% of the trial games). The points for winning and losing still make it your best chance of finishing first.
+godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }%) but is your best chance of finishing first. The safe game is not enough.
+godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }%), and with your standing that is the surest way to stay first.
+godot-series-advice-even = { $game }: It wins about as often as the choice that ignores the series (both { $win }%). The points for winning and losing still make it your best chance of finishing first.
+godot-series-advice-pass = In a single game you would bid; with your standing, passing is the surest way to finish first.
+godot-series-advice-bid = In a single game passing would be better, but your standing calls for the risk.
 godot-series-advice-chance = Your chance of finishing first: { $chance ->
     [good] good
     [open] open
@@ -2104,8 +2131,7 @@ pre-close = { $given } is nearly as good. The coach answers { $better }.
 pre-other = The coach answers { $better }, not { $given }.
 pre-skipped = The coach answers { $better }.
 pre-played = In your game you chose { $answer }.
-pre-reason-limit = { $game } is the best game of this hand: it wins { $win } % of the trial deals. Bid up to { $limit }.
-pre-reason-pass = Even the best game of this hand, { $game }, wins only { $win } % of the trial deals. Pass.
+pre-reason-limit = Bid up to { $limit }, then { $game }.
 pre-reason-hand = Play Hand: as Hand you win { $hand } % of the trial deals, with the Skat { $pickup } %.
 pre-reason-pickup = Pick up the Skat: with the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
 pre-reason-discard = After this discard you declare { $game }.

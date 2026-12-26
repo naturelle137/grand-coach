@@ -9,7 +9,7 @@
 use skat_analysis::Budget;
 use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan, declare};
 use skat_analysis::hand_plan::{
-    Candidate, HandPlan, ModeEstimate, PlanStatus, RuleChoice, evaluate,
+    BidOption, Candidate, HandPlan, ModeEstimate, PlanStatus, RuleChoice, evaluate,
 };
 use skat_analysis::preplay::Range;
 use skat_analysis::series_odds::{Change, MIN_GAIN, first_place_chances};
@@ -95,7 +95,22 @@ fn candidate(game: GameType, hand: bool, changes: Vec<Change>) -> Candidate {
 
 /// A safe Kreuz game and a risky Grand Hand.
 fn bidding_plan(safe: Vec<Change>, risky: Vec<Change>) -> HandPlan {
+    // Both pay at 18; the single game's better one names the game there.
+    let (game, hand, best) = if mean(&safe) >= mean(&risky) {
+        (GameType::Farbe(Suit::Kreuz), false, &safe)
+    } else {
+        (GameType::Grand, true, &risky)
+    };
+    let bids = vec![BidOption {
+        bid: 18,
+        game,
+        hand,
+        win_chance: win(best),
+        expected_score: mean(best),
+        std_error: 0.0,
+    }];
     HandPlan {
+        bids,
         seat: Seat::Vorhand,
         status: PlanStatus::Complete,
         planned: 8,
@@ -240,28 +255,50 @@ fn an_even_series_early_and_a_free_series_keep_the_single_game_advice() {
     );
 }
 
-/// The twenty seeded end-of-series positions: ten deals, each once far behind
+/// Eighty seeded end-of-series positions: forty deals (most hands pass), each once far behind
 /// and once with a lead in the last game. The advice is the single-game
 /// advice unless the first-place ranking prefers another option.
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
-fn twenty_seeded_end_of_series_positions_follow_the_first_place_ranking() {
+fn seeded_end_of_series_positions_follow_the_first_place_ranking() {
     let (mut behind, mut ahead) = (0, 0);
     let mut checked = 0;
-    for seed in 1..=10u64 {
+    for seed in 1..=40u64 {
         let view = Game::new(seed, RuleConfig::default()).view(Seat::Vorhand);
         let plan = evaluate(&view, BUDGET, seed, None).expect("a bidding view");
         let single = advise(&plan).unwrap();
         let ranked = plan.ranked();
         for s in [standing([-100, 0, 0], 0), standing([150, 0, 0], 0)] {
-            let options: Vec<&[Change]> = ranked
+            // Passing (nobody's points change) is an option beside the games.
+            let mut options: Vec<&[Change]> = ranked
                 .iter()
                 .map(|(g, m)| plan.candidate(*g).unwrap().changes(m.hand))
                 .collect();
+            let passing: Vec<Change> = options[0]
+                .iter()
+                .map(|c| Change {
+                    weight: c.weight,
+                    points: [0; 3],
+                })
+                .collect();
+            options.push(&passing);
             let chances = first_place_chances(&s, &options);
-            let best =
-                (0..chances.len()).fold(0, |b, i| if chances[i] > chances[b] { i } else { b });
-            let expect_differs = chances[best] - chances[0] >= MIN_GAIN;
+            let pass = ranked.len();
+            let play = (0..pass).fold(0, |b, i| if chances[i] > chances[b] { i } else { b });
+            let base = if single.limit == 0 {
+                pass
+            } else {
+                ranked
+                    .iter()
+                    .position(|(g, m)| (*g, m.hand) == (single.game, single.hand))
+                    .unwrap()
+            };
+            let best = if chances[pass] - chances[play] >= MIN_GAIN {
+                pass
+            } else {
+                play
+            };
+            let expect_differs = chances[best] - chances[base] >= MIN_GAIN;
             let a = advise_in_series(&plan, Some(&s)).unwrap();
             checked += 1;
             if expect_differs {
@@ -270,8 +307,12 @@ fn twenty_seeded_end_of_series_positions_follow_the_first_place_ranking() {
                 } else {
                     ahead += 1;
                 }
-                let (game, m) = ranked[best];
-                assert_eq!((a.game, a.hand), (game, m.hand), "seed {seed} {s:?}");
+                match ranked.get(best) {
+                    Some(&(game, m)) => {
+                        assert_eq!((a.game, a.hand), (game, m.hand), "seed {seed} {s:?}");
+                    }
+                    None => assert_eq!(a.limit, 0, "pass, seed {seed} {s:?}"),
+                }
                 let series = a.series.expect("differs");
                 assert_eq!(series.games_left, 1);
                 assert_eq!(series.gap, s.gap());
@@ -280,7 +321,7 @@ fn twenty_seeded_end_of_series_positions_follow_the_first_place_ranking() {
             }
         }
     }
-    assert_eq!(checked, 20);
+    assert_eq!(checked, 80);
     // Both directions occur on real hands: chasing from behind and playing
     // it safe with a lead.
     assert!(behind > 0 && ahead > 0, "behind {behind}, ahead {ahead}");

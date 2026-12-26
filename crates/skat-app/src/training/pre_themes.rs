@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use skat_ai::BaselineOpponent;
 use skat_analysis::Budget;
 use skat_analysis::discard_advice::DiscardReason;
-use skat_analysis::hand_plan::{PlanStatus, evaluate};
+use skat_analysis::hand_plan::{PlanStatus, evaluate, evaluate_bidding};
 use skat_coach::kontra::{self, KontraConfidence, KontraReason};
 use skat_coach::{MARGIN_SE, WEAK_POINTS, advise};
 use skat_core::{
@@ -133,6 +133,10 @@ impl PreAnswer {
     }
 }
 
+fn is_default(facts: &skat_coach::bidding::HandFacts) -> bool {
+    *facts == Default::default()
+}
+
 /// Why the better answer is better, as plain data the frontend words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PreReason {
@@ -144,8 +148,11 @@ pub enum PreReason {
         limit: u16,
         /// Sampled win chance in percent.
         win_percent: u8,
-        /// Even the best game wins less than half of the trial deals.
+        /// Pass: no game is worth bidding for.
         weak: bool,
+        /// The own cards the reason counts.
+        #[serde(default, skip_serializing_if = "is_default")]
+        facts: skat_coach::bidding::HandFacts,
     },
     /// Hand or Skat: the win chances of the two modes.
     Hand {
@@ -327,7 +334,7 @@ pub(crate) fn limit_moment(
     advice: &skat_coach::bidding::BiddingAdvice,
     chosen_limit: Option<u16>,
 ) -> Option<PreMoment> {
-    let limit = if advice.weak { 0 } else { snap(advice.limit) };
+    let limit = advice.limit;
     let i = ladder_index(limit);
     let near = |j: Option<usize>| {
         j.and_then(|j| bid_ladder().get(j))
@@ -352,6 +359,7 @@ pub(crate) fn limit_moment(
             limit,
             win_percent: advice.win_percent,
             weak: advice.weak,
+            facts: advice.facts,
         },
     )
 }
@@ -712,7 +720,7 @@ pub fn scan_pre_deal(deal: u64, themes: &[PreTheme]) -> Vec<PreEntry> {
     found
 }
 
-fn moments_of(
+pub(crate) fn moments_of(
     view: &PlayerView,
     seed: u64,
     themes: &[PreTheme],
@@ -724,7 +732,7 @@ fn moments_of(
             if !themes.contains(&PreTheme::BidLimit) && !themes.contains(&PreTheme::Null) {
                 return found;
             }
-            let Ok(plan) = evaluate(view, BUDGET, seed, None) else {
+            let Ok(plan) = evaluate_bidding(view, None) else {
                 return found;
             };
             let Some(rec) = plan.recommendation() else {

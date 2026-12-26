@@ -33,6 +33,8 @@
 //! ```
 
 mod bidding_advice;
+#[cfg(test)]
+mod bidding_agreement_tests;
 mod coach;
 mod context;
 mod data_dir;
