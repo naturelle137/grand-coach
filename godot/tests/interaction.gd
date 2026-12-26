@@ -512,6 +512,8 @@ func game_end_flow(lang: String) -> void:
 		var at := "%s %s seed %s" % [lang, case, table.seed_value]
 		check_game_end_text(table, view, case, at)
 		await check_game_end_layout(table, case, at)
+		if case == "null":
+			await check_result_recovers(table, at)
 	table.queue_free()
 	await process_frame
 
@@ -649,6 +651,28 @@ func check_game_end_text(table: Node, view: Dictionary, case: String, at: String
 		assert(str(int(outcome["bid"])) in shown["Overbid"] and str(int(settled["scored_value"])) in shown["Overbid"], at + str(shown))
 	if case == "kontra":
 		assert(shown["Kontra"] == table.texts.tr_key("result-kontra"), at + str(shown))
+
+# A wrapped line can lower and restore the panel's minimum within one frame
+# (#879). Godot then signals no change, so the table itself has to notice.
+func check_result_recovers(table: Node, at: String) -> void:
+	var box: Control = table.get_node("%Result")
+	var title: Label = box.find_child("Title", true, false)
+	var tall := title.size.y + 25.0
+	title.custom_minimum_size.y = tall
+	for _i in 10:
+		await process_frame
+	var full := box.size.y
+	title.custom_minimum_size.y = 0.0
+	box.size.y = 0.0
+	title.custom_minimum_size.y = tall
+	assert(box.size.y < full - 20.0 and is_equal_approx(box.get_combined_minimum_size().y, full), "%s: not squeezed %s of %s" % [at, box.size, full])
+	for _i in 10:
+		await process_frame
+	assert(is_equal_approx(box.size.y, full), "%s: result stays squeezed %s min %s" % [at, box.size, box.get_combined_minimum_size()])
+	assert(box.get_global_rect().grow(0.5).encloses(box.get_node("Column").get_global_rect()), at + ": result content outside")
+	title.custom_minimum_size.y = 0.0
+	for _i in 10:
+		await process_frame
 
 # Nothing of the result needs scrolling, is cut off or covers the seats, the
 # actions or the edge of the felt.
