@@ -1389,10 +1389,11 @@ impl CoachState {
             }
             if r.context.phase == skat_core::Phase::Reizen && !r.review.forced {
                 let basis = r.review.basis;
+                // The bidding estimate has a fixed size (D-80): it is reliable
+                // when complete; the gap still has to beat its uncertainty.
                 let reliable = r.review.status == Status::Complete
                     && !basis.known
-                    && basis.finished == basis.planned
-                    && (basis.enumerated || basis.effective_samples >= 20.0);
+                    && basis.finished == basis.planned;
                 if reliable && r.review.chosen.value.is_some() && r.review.best.is_some() {
                     analysed += 1;
                     let chosen = &r.review.chosen;
