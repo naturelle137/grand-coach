@@ -578,6 +578,14 @@ pub fn as_good_in_trick(view: &PlayerView, card: Card, other: Card) -> bool {
     !(partners(a) && partners(b)) || other.augen() >= card.augen()
 }
 
+/// Whether `principle`, named for one of the equal `cards`, leaves `other` of
+/// them standing: a card it rejects must not be offered as just as good.
+/// [`Principle::LowFromEquals`] only picks among cards that are as good.
+pub fn allows(view: &PlayerView, principle: Principle, cards: &[Card], other: Card) -> bool {
+    principle == Principle::LowFromEquals
+        || apply(&Reaches::new(view), principle, cards).contains(&other)
+}
+
 /// The principle `card` follows against the other legal cards: the first one
 /// that rejects some of them and keeps it. Low from equals is not claimed
 /// here, since the other cards need not be equal.

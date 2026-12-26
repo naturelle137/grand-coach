@@ -14,7 +14,7 @@
 == de 3 deal 7007: Farbe(Pik), defender, trick 2, table [Herz-Bube Karo-Bube], hand Kreuz-Sieben Kreuz-Acht Kreuz-Ass Pik-Koenig Pik-Ass Herz-Neun Herz-Dame Herz-Koenig Karo-Sieben, legal Pik-Koenig Pik-Ass
    Empfehlung: Spiele Laub-König.
    Plan: Herz-Bube gewinnt den Stich. Laub-König gibt dabei am wenigsten Augen ab.
-   Für Sieg oder Niederlage macht es hier kaum einen Unterschied; nach Augen ist Laub-König am besten. Das ist eine Schätzung, kein Beweis.
+   Sieg oder Niederlage kann die Schätzung bei den besten Karten nicht sicher trennen; nach Augen ist Laub-König davon am besten. Das ist eine Schätzung, kein Beweis.
 == de 4 deal 7010: Farbe(Kreuz), defender, trick 5, table [Kreuz-Ass], hand Kreuz-Neun Kreuz-Koenig Pik-Sieben Pik-Ass Herz-Koenig Karo-Bube, legal Kreuz-Neun Kreuz-Koenig Karo-Bube
    Empfehlung: Spiele Schellen-Bube.
    Du und dein Partner habt 9 Augen. Für 60 fehlen 51. Noch draußen: 54 Augen, darunter Eichel-Zehn, Laub-Zehn, Herz-Ass.
@@ -38,14 +38,14 @@
    Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis: Laub-Zehn schnitt besser ab als jede andere Karte.
 == de 8 deal 7022: Farbe(Pik), declarer, trick 1, table [Karo-Ass Karo-Dame], hand Kreuz-Sieben Kreuz-Neun Pik-Sieben Pik-Acht Pik-Zehn Pik-Dame Herz-Neun Herz-Koenig Herz-Ass Karo-Bube, legal Kreuz-Sieben Kreuz-Neun Pik-Sieben Pik-Acht Pik-Zehn Pik-Dame Herz-Neun Herz-Koenig Herz-Ass Karo-Bube
    Empfehlung: Spiele Laub-Zehn.
-   Für Sieg oder Niederlage macht es hier kaum einen Unterschied; nach Augen ist Laub-Zehn am besten. Das ist eine Schätzung, kein Beweis.
+   Sieg oder Niederlage kann die Schätzung bei den besten Karten nicht sicher trennen; nach Augen ist Laub-Zehn davon am besten. Das ist eine Schätzung, kein Beweis.
 == de 9 deal 7025: Farbe(Kreuz), defender, trick 2, table [], hand Kreuz-Neun Kreuz-Koenig Kreuz-Ass Pik-Dame Herz-Sieben Herz-Bube Herz-Dame Karo-Acht Karo-Ass, legal Kreuz-Neun Kreuz-Koenig Kreuz-Ass Pik-Dame Herz-Sieben Herz-Bube Herz-Dame Karo-Acht Karo-Ass
    Empfehlung: Spiele Laub-Dame aus.
    Plan: Laub durchspielen. Der Alleinspieler sitzt direkt hinter dir und muss vor deinem Partner bedienen.
    Dein Partner kann hinter dem Alleinspieler mit Laub-Ass übernehmen, falls er sie hat; sie ist noch nicht gefallen.
    Nicht in die Gabel spielen: Herz-Ass und Herz-Zehn sind noch nicht gefallen, und der Alleinspieler spielt direkt hinter dir.
    Grundsatz: Als Gegenspieler spielst du keinen Trumpf an, solange eine Farbkarte genauso gut ist.
-   Ebenso gut: Herz-Bube. Das ist eine Schätzung, kein Beweis.
+   Das ist eine Schätzung, kein Beweis.
 == de 10 deal 7028: Farbe(Kreuz), declarer, trick 4, table [], hand Kreuz-Dame Kreuz-Koenig Kreuz-Ass Karo-Sieben Karo-Neun Karo-Zehn Karo-Ass, legal Kreuz-Dame Kreuz-Koenig Kreuz-Ass Karo-Sieben Karo-Neun Karo-Zehn Karo-Ass
    Empfehlung: Spiele Eichel-Dame aus.
    Du hast 13 Augen. Für 61 fehlen 48. Noch draußen: 62 Augen, darunter Eichel-Zehn, Laub-Ass, Herz-Ass.
@@ -61,7 +61,7 @@
    Empfehlung: Spiele Herz-Zehn.
    Plan: schmieren. Dein Partner liegt mit Herz-Bube vorn; Herz-Zehn bringt die meisten Augen, ohne ihn zu überstechen.
    Du spielst zuletzt: der Stich gehört deinem Partner.
-   Für Sieg oder Niederlage macht es hier kaum einen Unterschied; nach Augen ist Herz-Zehn am besten. Das ist eine Schätzung, kein Beweis.
+   Sieg oder Niederlage kann die Schätzung bei den besten Karten nicht sicher trennen; nach Augen ist Herz-Zehn davon am besten. Das ist eine Schätzung, kein Beweis.
 == de 13 deal 7037: Grand, defender, trick 2, table [], hand Kreuz-Neun Pik-Dame Herz-Acht Herz-Bube Herz-Dame Karo-Neun Karo-Zehn Karo-Bube Karo-Koenig, legal Kreuz-Neun Pik-Dame Herz-Acht Herz-Bube Herz-Dame Karo-Neun Karo-Zehn Karo-Bube Karo-Koenig
    Empfehlung: Spiele Schellen-Bube aus.
    Grundsatz: Von gleich guten Karten die niedrigste.
@@ -101,7 +101,7 @@
    Plan: Schellen-Ass abziehen. Außerhalb deiner Hand schlägt keine Karte der Farbe Schellen sie.
    Noch draußen in Schellen: Schellen-Sieben, Schellen-Acht, Schellen-Zehn, Schellen-Dame.
    Ein Spieler ohne Schellen kann sie trotzdem abstechen.
-   Für Sieg oder Niederlage macht es hier kaum einen Unterschied; nach Augen ist Schellen-Ass am besten. Das ist eine Schätzung, kein Beweis.
+   Sieg oder Niederlage kann die Schätzung bei den besten Karten nicht sicher trennen; nach Augen ist Schellen-Ass davon am besten. Das ist eine Schätzung, kein Beweis.
 == de 20 deal 7058: Farbe(Pik), defender, trick 9, table [Kreuz-Acht], hand Herz-Acht Herz-Koenig, legal Herz-Acht Herz-Koenig
    Empfehlung: Spiele Herz-Acht.
    Du und dein Partner habt 35 Augen: Schneider ist abgewendet. Noch draußen: 9 Augen.
@@ -122,7 +122,7 @@
 == en 3 deal 7007: Farbe(Pik), defender, trick 2, table [Herz-Bube Karo-Bube], hand Kreuz-Sieben Kreuz-Acht Kreuz-Ass Pik-Koenig Pik-Ass Herz-Neun Herz-Dame Herz-Koenig Karo-Sieben, legal Pik-Koenig Pik-Ass
    Recommendation: play King of Leaves.
    Plan: Jack of Hearts wins the trick. King of Leaves gives away the fewest Augen.
-   For winning or losing it hardly matters here; by Augen King of Leaves is best. This is an estimate, not a proof.
+   The estimate cannot safely separate the best cards for winning or losing; by Augen King of Leaves is the best of them. This is an estimate, not a proof.
 == en 4 deal 7010: Farbe(Kreuz), defender, trick 5, table [Kreuz-Ass], hand Kreuz-Neun Kreuz-Koenig Pik-Sieben Pik-Ass Herz-Koenig Karo-Bube, legal Kreuz-Neun Kreuz-Koenig Karo-Bube
    Recommendation: play Jack of Bells.
    You and your partner have 9 Augen. 51 more are needed for 60. Still out: 54 Augen, among them Ten of Acorns, Ten of Leaves, Ace of Hearts.
@@ -146,14 +146,14 @@
    This is an estimate over possible deals of the hidden cards, not a proof: Ten of Leaves scored better than every other card.
 == en 8 deal 7022: Farbe(Pik), declarer, trick 1, table [Karo-Ass Karo-Dame], hand Kreuz-Sieben Kreuz-Neun Pik-Sieben Pik-Acht Pik-Zehn Pik-Dame Herz-Neun Herz-Koenig Herz-Ass Karo-Bube, legal Kreuz-Sieben Kreuz-Neun Pik-Sieben Pik-Acht Pik-Zehn Pik-Dame Herz-Neun Herz-Koenig Herz-Ass Karo-Bube
    Recommendation: play Ten of Leaves.
-   For winning or losing it hardly matters here; by Augen Ten of Leaves is best. This is an estimate, not a proof.
+   The estimate cannot safely separate the best cards for winning or losing; by Augen Ten of Leaves is the best of them. This is an estimate, not a proof.
 == en 9 deal 7025: Farbe(Kreuz), defender, trick 2, table [], hand Kreuz-Neun Kreuz-Koenig Kreuz-Ass Pik-Dame Herz-Sieben Herz-Bube Herz-Dame Karo-Acht Karo-Ass, legal Kreuz-Neun Kreuz-Koenig Kreuz-Ass Pik-Dame Herz-Sieben Herz-Bube Herz-Dame Karo-Acht Karo-Ass
    Recommendation: lead Queen of Leaves.
    Plan: lead Leaves through. The declarer sits directly behind you and must follow before your partner.
    Your partner can take over behind the declarer with the Ace of Leaves if they hold it; it has not been played yet.
    Do not lead into the fork: the Ace of Hearts and the Ten of Hearts have not been played yet, and the declarer plays directly behind you.
    Principle: as a defender, do not lead Trumpf while a side card is as good.
-   Just as good: Jack of Hearts. This is an estimate, not a proof.
+   This is an estimate, not a proof.
 == en 10 deal 7028: Farbe(Kreuz), declarer, trick 4, table [], hand Kreuz-Dame Kreuz-Koenig Kreuz-Ass Karo-Sieben Karo-Neun Karo-Zehn Karo-Ass, legal Kreuz-Dame Kreuz-Koenig Kreuz-Ass Karo-Sieben Karo-Neun Karo-Zehn Karo-Ass
    Recommendation: lead Queen of Acorns.
    You have 13 Augen. 48 more are needed for 61. Still out: 62 Augen, among them Ten of Acorns, Ace of Leaves, Ace of Hearts.
@@ -169,7 +169,7 @@
    Recommendation: play Ten of Hearts.
    Plan: feed the trick. Your partner leads with Jack of Hearts; Ten of Hearts adds the most Augen without overtaking them.
    You play last: the trick is your partner's.
-   For winning or losing it hardly matters here; by Augen Ten of Hearts is best. This is an estimate, not a proof.
+   The estimate cannot safely separate the best cards for winning or losing; by Augen Ten of Hearts is the best of them. This is an estimate, not a proof.
 == en 13 deal 7037: Grand, defender, trick 2, table [], hand Kreuz-Neun Pik-Dame Herz-Acht Herz-Bube Herz-Dame Karo-Neun Karo-Zehn Karo-Bube Karo-Koenig, legal Kreuz-Neun Pik-Dame Herz-Acht Herz-Bube Herz-Dame Karo-Neun Karo-Zehn Karo-Bube Karo-Koenig
    Recommendation: lead Jack of Bells.
    Principle: from equal cards, the lowest.
@@ -209,7 +209,7 @@
    Plan: cash Ace of Bells. No Bells card outside your hand beats it.
    Still out in Bells: Seven of Bells, Eight of Bells, Ten of Bells, Queen of Bells.
    A player without Bells can still trump it.
-   For winning or losing it hardly matters here; by Augen Ace of Bells is best. This is an estimate, not a proof.
+   The estimate cannot safely separate the best cards for winning or losing; by Augen Ace of Bells is the best of them. This is an estimate, not a proof.
 == en 20 deal 7058: Farbe(Pik), defender, trick 9, table [Kreuz-Acht], hand Herz-Acht Herz-Koenig, legal Herz-Acht Herz-Koenig
    Recommendation: play Eight of Hearts.
    You and your partner have 35 Augen: Schneider is avoided. Still out: 9 Augen.

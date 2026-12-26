@@ -2980,7 +2980,7 @@ func lead_recommendation_flow(lang: String) -> void:
 			assert(advice.text.contains(table._card_list(rec["own_trumpf"])))
 		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		assert(advice.text.contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
-			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] in ["Close", "Finer", "Indifferent"])
+			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] in ["Close", "Finer", "Unseparated", "Indifferent"])
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	check_highlight(table, [int(shown["Recommended"]["card"])], lang + " lead")

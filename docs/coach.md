@@ -667,9 +667,14 @@ review and drills judge as before. The opponents do not use the ordering yet.
    suit through the declarer, a long suit to the partner; the lowest of
    equals. The text names the first principle that set the card apart, or for
    another card one it follows.
-3. **Wording:** all legal cards equal (`Indifferent`): one sentence and the
-   habit of playing the smallest, a side card first. Several equal (`Close`):
-   at most two alternatives. One card ahead only by Augen (`Finer`): said so;
+3. **Wording:** the search's tie only says it cannot separate cards, so
+   equality is claimed only while their win estimates lie within
+   `CHANCE_STEP` (5 points). All legal cards equal (`Indifferent`): one
+   sentence and the habit of playing the smallest, a side card first. Several
+   equal (`Close`): at most two alternatives, none that the named principle
+   rejects (equals narrowed only by `LowFromEquals` stay). One card ahead only
+   by Augen (`Finer`, or `Unseparated` if the estimates are further apart, said
+   as "cannot safely separate");
    a defender's Trumpf lead over an equally rated side card names this reason
    (`trump_over_side`). "With this card only your partner can still win the
    trick" is stated from `reach`.

@@ -5018,7 +5018,7 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-play-keep-augen", {"card": card, "table": table}))
 	elif plan == "KeepCard":
 		# A principle or the finer comparison is the better reason.
-		if r.get("principle") == null and str(r["confidence"]) != "Finer":
+		if r.get("principle") == null and not str(r["confidence"]) in ["Finer", "Unseparated"]:
 			lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
 	elif plan == "CashMaster":
 		var suit := suit_of
@@ -5049,6 +5049,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 				lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(r["equivalent"])}))
 		"Finer":
 			lines.append(texts.tr_key("coach-lead-finer", {"card": card}))
+		"Unseparated":
+			lines.append(texts.tr_key("coach-lead-unseparated", {"card": card}))
 		"Provisional":
 			lines.append(texts.tr_key("coach-lead-provisional"))
 		"Unranked":

@@ -21,7 +21,7 @@ pub use skat_analysis::play::{
     CountEffect, CountFacts, CountGoal, PlayPlan, is_opening_lead, is_requestable,
 };
 
-use crate::{Explanation, Judgement, Status, Verdict};
+use crate::{CHANCE_STEP, Explanation, Judgement, Status, Verdict};
 
 /// At most this many equally good cards are named beside the advice.
 pub const NAMED_EQUALS: usize = 2;
@@ -45,9 +45,12 @@ pub enum PlayConfidence {
     /// The listed cards are equivalent within the noise margin.
     Close,
     /// Several cards are equal for the game; this one alone brings the most
-    /// expected Augen.
+    /// expected Augen, and their win chances are within [`CHANCE_STEP`].
     Finer,
-    /// Every legal card is as good as any other.
+    /// Like [`PlayConfidence::Finer`], but the win estimates of the cards the
+    /// search cannot separate differ by more than [`CHANCE_STEP`].
+    Unseparated,
+    /// Every legal card is as good as any other, win chances included.
     Indifferent,
     /// The work budget ran out: estimates over the finished distributions.
     Provisional,
@@ -72,8 +75,8 @@ pub struct PlayRecommendation {
     /// A defender is told to lead Trumpf although a side card is rated as
     /// good: the Trumpf brings more expected Augen.
     pub trump_over_side: bool,
-    /// Up to [`NAMED_EQUALS`] other cards as good as this one; only with
-    /// [`PlayConfidence::Close`].
+    /// Up to [`NAMED_EQUALS`] other cards as good as this one, none of them
+    /// rejected by the principle; only with [`PlayConfidence::Close`].
     pub equivalent: Vec<Card>,
     /// Own Trumpf, highest first.
     pub own_trumpf: Vec<Card>,
@@ -205,6 +208,7 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
             // Augen into a decided trick are never a matter of habit.
             let indifferent = !provisional
                 && equals.len() == legal
+                && close_chances(explanation, equals)
                 && !matches!(
                     order.principle,
                     Some(
@@ -220,7 +224,11 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
             } else if equals.len() > 1 {
                 PlayConfidence::Close
             } else if tied.cards.len() > 1 {
-                PlayConfidence::Finer
+                if close_chances(explanation, &tied.cards) {
+                    PlayConfidence::Finer
+                } else {
+                    PlayConfidence::Unseparated
+                }
             } else {
                 PlayConfidence::Clear
             };
@@ -230,20 +238,24 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
             } else {
                 card
             };
-            let equivalent = if confidence == PlayConfidence::Close {
-                order.cards[1..]
-                    .iter()
-                    .copied()
-                    .filter(|&c| equal_order::as_good_in_trick(view, card, c))
-                    .take(NAMED_EQUALS)
-                    .collect()
-            } else {
-                Vec::new()
-            };
             let principle = if indifferent {
                 None
             } else {
                 order.principle.or_else(|| equal_order::follows(view, card))
+            };
+            let equivalent = if confidence == PlayConfidence::Close {
+                order.cards[1..]
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        equal_order::as_good_in_trick(view, card, c)
+                            && close_chances(explanation, &[card, c])
+                            && principle.is_none_or(|p| equal_order::allows(view, p, equals, c))
+                    })
+                    .take(NAMED_EQUALS)
+                    .collect()
+            } else {
+                Vec::new()
             };
             (confidence, card, equivalent, principle)
         }
@@ -314,6 +326,25 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
             effect: c.effect,
         }),
     })))
+}
+
+/// Whether the win estimates of `cards` lie within [`CHANCE_STEP`] of each
+/// other. The search's tie only says it cannot separate the cards, which is no
+/// ground for calling them equal when the estimates are far apart.
+fn close_chances(explanation: &Explanation, cards: &[Card]) -> bool {
+    let chances = cards.iter().map(|&c| {
+        explanation
+            .option(Action::Play(c))
+            .and_then(|o| o.estimate)
+            .map(|e| e.win_chance)
+    });
+    chances
+        .collect::<Option<Vec<f64>>>()
+        .is_some_and(|chances| {
+            let low = chances.iter().copied().fold(f64::MAX, f64::min);
+            let high = chances.iter().copied().fold(f64::MIN, f64::max);
+            high - low <= CHANCE_STEP
+        })
 }
 
 /// The cards the search rates as equal to its best one.

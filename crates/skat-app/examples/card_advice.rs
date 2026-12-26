@@ -18,7 +18,7 @@ fn main() {
     let mut args = std::env::args().skip(1).map(|a| a.parse::<u64>().unwrap());
     let from = args.next().unwrap_or(7_000);
     let games = args.next().unwrap_or(60);
-    let mut counts = [0u32; 13];
+    let mut counts = [0u32; 16];
     let (mut played, mut seed) = (0, from);
     let mut time = std::time::Duration::ZERO;
     let mut slowest = std::time::Duration::ZERO;
@@ -108,6 +108,19 @@ fn main() {
                     r.confidence == PlayConfidence::Close && r.equivalent.len() + 1 == legal.len(),
                 );
                 counts[10] += u32::from(r.confidence == PlayConfidence::Indifferent);
+                counts[13] += u32::from(r.confidence == PlayConfidence::Finer);
+                counts[14] += u32::from(r.confidence == PlayConfidence::Unseparated);
+                // "Just as good" for a card with a clearly other win estimate.
+                let chance = |c: Card| {
+                    e.option(Action::Play(c))
+                        .and_then(|o| o.estimate)
+                        .map_or(0.0, |x| x.win_chance)
+                };
+                counts[15] += u32::from(
+                    r.equivalent
+                        .iter()
+                        .any(|&c| (chance(c) - chance(r.card)).abs() > 0.05),
+                );
                 counts[11] += u32::from(r.principle.is_some());
                 // No text says the reason is open any more; counts KeepCard without any.
                 counts[3] += u32::from(r.plan == Some(PlayPlan::KeepCard) && r.principle.is_none());
@@ -190,6 +203,9 @@ fn main() {
         "all cards equal: one sentence",
         "principle named",
         "lost trick: an equally rated card gives fewer Augen (any expected Augen)",
+        "best by Augen, win chances close",
+        "best by Augen, win chances not separable",
+        "\"just as good\" with a win estimate over 5 points apart",
     ];
     for (name, n) in names.iter().zip(counts) {
         println!("{n:5}  {name}");

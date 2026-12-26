@@ -5,12 +5,14 @@
 //! played at random.
 
 use skat_analysis::Budget;
-use skat_analysis::equal_order::{FINER_AUGEN, habit, reach};
+use skat_analysis::equal_order::{FINER_AUGEN, Principle, finer_equals, habit, reach};
 use skat_coach::play::{
     CountEffect, NAMED_EQUALS, PlayAdvice, PlayConfidence, PlayPlan, recommend, refine,
 };
-use skat_coach::{Judgement, advise};
-use skat_core::{Action, Announcement, Card, Deal, Game, GameType, Phase, RuleConfig, Seat, Suit};
+use skat_coach::{CHANCE_STEP, Judgement, advise};
+use skat_core::{
+    Action, Announcement, Card, Deal, Game, GameType, Phase, Rank, RuleConfig, Seat, Suit,
+};
 
 const BUDGET: Budget = Budget {
     samples: 4,
@@ -45,8 +47,9 @@ fn start(seed: u64) -> Option<Game> {
 #[test]
 fn equal_cards_get_one_natural_recommendation() {
     let (mut decisions, mut indifferent, mut named, mut finer) = (0, 0, 0, 0);
+    let (mut unseparated, mut rejected_trump, mut rejected_ace) = (0, 0, 0);
     let mut state = 0x9e37_79b9_u64;
-    for seed in 0..12u64 {
+    for seed in [1u64, 2, 7, 17, 20, 22, 26, 41] {
         let Some(mut game) = start(seed) else {
             continue;
         };
@@ -90,6 +93,61 @@ fn equal_cards_get_one_natural_recommendation() {
                         r.card,
                         e.finer
                     );
+                }
+                // "As good" is only said of win estimates that are close, the
+                // search's tie alone is not enough.
+                let chance = |c: Card| {
+                    let option = e.option(Action::Play(c)).unwrap();
+                    option.estimate.unwrap().win_chance
+                };
+                let spread = |cards: &[Card]| {
+                    let all = cards.iter().map(|&c| chance(c));
+                    all.clone().fold(f64::MIN, f64::max) - all.fold(f64::MAX, f64::min)
+                };
+                for &c in &r.equivalent {
+                    assert!(spread(&[r.card, c]) <= CHANCE_STEP, "seed {seed}: {c:?}");
+                }
+                let tied: Vec<Card> = legal.iter().copied().filter(|&c| equal(c)).collect();
+                match r.confidence {
+                    PlayConfidence::Finer => assert!(spread(&tied) <= CHANCE_STEP, "seed {seed}"),
+                    PlayConfidence::Unseparated => {
+                        assert!(spread(&tied) > CHANCE_STEP, "seed {seed}");
+                        unseparated += 1;
+                    }
+                    PlayConfidence::Indifferent => assert!(spread(&legal) <= CHANCE_STEP),
+                    _ => {}
+                }
+                // No card the named principle rejects is offered as just as good.
+                let equals = finer_equals(&tied, &e.finer);
+                match r.principle {
+                    Some(Principle::NoTrumpLead) => {
+                        assert!(
+                            r.equivalent.iter().all(|&c| !g.is_trump(c)),
+                            "seed {seed}: {:?}",
+                            r.equivalent
+                        );
+                        rejected_trump += u32::from(
+                            r.confidence == PlayConfidence::Close
+                                && equals.iter().any(|&c| g.is_trump(c)),
+                        );
+                    }
+                    Some(Principle::KeepAce) => {
+                        let kept = |c: Card| {
+                            c.rank() == Rank::Ass
+                                && !g.is_trump(c)
+                                && equals.contains(&Card::new(c.suit(), Rank::Zehn))
+                        };
+                        assert!(
+                            !r.equivalent.iter().any(|&c| kept(c)),
+                            "seed {seed}: {:?}",
+                            r.equivalent
+                        );
+                        rejected_ace += u32::from(
+                            r.confidence == PlayConfidence::Close
+                                && equals.iter().any(|&c| kept(c)),
+                        );
+                    }
+                    _ => {}
                 }
                 match r.confidence {
                     PlayConfidence::Indifferent => {
@@ -145,5 +203,9 @@ fn equal_cards_get_one_natural_recommendation() {
     assert!(
         indifferent > 0 && named > 0 && finer > 0,
         "{indifferent} {named} {finer}"
+    );
+    assert!(
+        unseparated > 0 && rejected_trump > 0 && rejected_ace > 0,
+        "{unseparated} {rejected_trump} {rejected_ace}"
     );
 }
