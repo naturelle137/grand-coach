@@ -327,7 +327,17 @@ pub fn standing_and_losers(game: GameType, cards: CardSet) -> (CardSet, CardSet)
     (standing, losers)
 }
 
+/// Distributions the bidding estimate already solved, by seat and own cards.
+/// The solves depend on nothing else, so every later bid of the same auction
+/// only settles and weights them again.
+type Solved = Vec<((Seat, CardSet, World), Vec<Sampled>)>;
+static BID_SOLVED: Mutex<Solved> = Mutex::new(Vec::new());
+/// Distributions kept in [`BID_SOLVED`]: the plans of one deal's three seats,
+/// and one more.
+const BID_SOLVED_KEPT: usize = 4 * BID_SAMPLES as usize;
+
 /// One distribution's solved options: per game, per mode (pickup, Hand).
+#[derive(Clone, Copy)]
 struct Sampled {
     value: u16,
     dd: DdValue,
@@ -387,9 +397,27 @@ pub fn evaluate(
     let (worlds, _) = own_worlds(&hidden, samples, seed);
     let games = games();
     let seat = view.seat;
+    // Only the bidding budget shares solves: a smaller budget must run out
+    // as it would on its own.
+    let shared = budget.nodes_per_task == BID_NODES;
     let results = run_parallel(&worlds, |world| {
         let mut meter = Meter::new(budget.nodes_per_task, cancel.cloned());
-        sample_world(view, world, &games, &mut meter)
+        if !shared {
+            return sample_world(view, world, &games, &mut meter);
+        }
+        meter.check_cancel()?;
+        let key = (seat, view.hand, *world);
+        let solved = || BID_SOLVED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, known)) = solved().iter().find(|(k, _)| *k == key) {
+            return Ok(known.clone());
+        }
+        let fresh = sample_world(view, world, &games, &mut meter)?;
+        let mut kept = solved();
+        if kept.len() >= BID_SOLVED_KEPT {
+            kept.remove(0);
+        }
+        kept.push((key, fresh.clone()));
+        Ok(fresh)
     });
     let weights: Vec<f64> = worlds.iter().map(|w| evidence::weight(view, w)).collect();
     let finished: Vec<(f64, &Vec<Sampled>)> = results
