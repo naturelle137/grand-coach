@@ -43,7 +43,7 @@ func setup(main: Control) -> void:
 	%End.pressed.connect(host._training_close)
 	%Other.pressed.connect(_compare)
 	%Older.toggled.connect(func(_on): _older())
-	%CoachPanel.add_theme_stylebox_override("panel", host._coach_panel_style())
+	%DrillCoach.add_theme_stylebox_override("panel", host._coach_panel_style())
 	%OlderTricks.add_theme_stylebox_override("panel", host._coach_panel_style())
 	resized.connect(_fit)
 
@@ -428,7 +428,7 @@ func _fit() -> void:
 	if not visible or host == null:
 		return
 	var coach_width: float = host._coach_width()
-	%CoachPanel.custom_minimum_size.x = coach_width
+	%DrillCoach.custom_minimum_size.x = coach_width
 	%Heading.add_theme_font_size_override("font_size", host._info_font() + 4)
 	%CoachTitle.add_theme_font_size_override("font_size", host._info_font() + 2)
 	%ContractHeader.add_theme_font_size_override("font_size", host._header_font())
