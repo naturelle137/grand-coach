@@ -1771,8 +1771,8 @@ godot-bidding-advice-headline = { $hand ->
   }
 godot-bidding-advice-pass = Passe – { $reason }
 godot-bidding-pass-reason = { $kind ->
-    [no-ace] { $trumps } Trumpf in { $game } ohne Ass
-    [no-jack] { $trumps } Trumpf in { $game } ohne Bube
+    [aceless] { $trumps } Trumpf in { $game } ohne Ass
+    [jackless] { $trumps } Trumpf in { $game } ohne Bube
     [few] nur { $trumps } Trumpf in { $game }
    *[losers] { $losers } Verlierer in { $game }
   }, das reicht nicht zum Spielen.

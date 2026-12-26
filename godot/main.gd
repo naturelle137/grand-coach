@@ -4749,9 +4749,9 @@ func _series_bidding_lines(a: Dictionary) -> Array[String]:
 func _pass_reason(game: Variant, facts: Dictionary) -> String:
 	var kind := "losers"
 	if int(facts["aces"]) == 0:
-		kind = "no-ace"
+		kind = "aceless"
 	elif int(facts["jacks"]) == 0:
-		kind = "no-jack"
+		kind = "jackless"
 	elif int(facts["trumps"]) <= 4:
 		kind = "few"
 	return texts.tr_key("godot-bidding-pass-reason", {"kind": kind, "game": _game_name(game),
