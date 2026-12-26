@@ -1900,12 +1900,10 @@ card-illegal = not playable
 mistakes-entry = My mistakes ({ $count })
 mistakes-none = No own positions yet. After a game with the coach on and a finished debriefing, cards for which a better card was found appear here.
 mistakes-intro = My mistakes: replay positions from your own games where the debriefing found a better card than the one you played. You are asked for a card first; the better card and the reason follow.
-mistakes-banner = My mistakes – position { $number } of { $count }
-mistakes-question = Which card do you play here? Choose one of the legal cards below.
+mistakes-banner = My mistakes, { $number } of { $count }
 mistakes-skipped = You asked for the answer without choosing a card.
 mistakes-correct = You chose { $given }, the card the debriefing preferred.
-mistakes-other = You chose { $given }. The debriefing preferred { $better }.
-mistakes-original = In the game you played { $chosen }; the debrief prefers { $better } over it.
+mistakes-other = You chose { $given }; the debriefing preferred { $better }.
 mistakes-limits = This counts what you answered here. It is a model comparison with the card you played then, not proof that no other card is as good.
 series-standing-gaps = Gap to first place: { $gaps }
 series-standing-games = { $games } { $games ->
@@ -2056,11 +2054,11 @@ theme-null-keep-low = Play { $card } and keep { $keep }: only { $below } keeps t
 theme-null-keep-low-only-higher = Play { $card } and keep { $keep }: the declarer can only have higher cards in { $suit }. Lead { $keep } later, and if they follow suit, they have to go over.
 theme-null-force = Play { $card }: that gives you the best chance that the declarer still has to take a trick.
 theme-open-hand = The declarer's open cards: { $cards }
-theme-banner = { $theme } – position { $number } of { $count }
+theme-banner = { $theme }, { $number } of { $count }
 theme-own = This position comes from one of your games.
-theme-question = Which card do you play here? Choose one of the legal cards below.
+theme-question = Which card do you play? Click it in your hand.
 theme-correct = Right: { $better }.
-theme-close = { $given } is nearly as good. The coach plays { $better }.
+theme-close = { $given } is nearly as good; the coach plays { $better }.
 theme-other = The coach plays { $better }, not { $given }.
 theme-skipped = The coach plays { $better }.
 theme-deciding = Deciding cards: { $cards }
@@ -2077,6 +2075,21 @@ theme-reason-save-ace = Keep your { $card } as a stopper: it wins you a trick la
 theme-recent = { $theme }: { $matched } of { $answered } recently right
 theme-recent-none = { $theme }: no answer yet
 theme-recent-latest = Latest first: { $marks }
+drill-end = End drill
+drill-other = Show the other card
+drill-older = Previous tricks
+drill-older-winner = { $who ->
+    [you] to you
+   *[other] to { $player }
+  }
+drill-example = for example like this
+drill-line-own = Your card: { $card }
+drill-line-better = The better card: { $card }
+drill-trick-to = { $who ->
+    [you] The trick is yours, { $augen } card points
+   *[other] The trick goes to { $player }, { $augen } card points
+  }
+drill-skat = Your Skat: { $card }
 theme-again = practise again
 
 # Pre-play theme drills (#797)
