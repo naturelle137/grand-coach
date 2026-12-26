@@ -240,9 +240,21 @@ part of the fact.
   it keeps weight 0.5 in a distribution where the policy, holding that
   seat's hypothetical cards, would have played a card of another value
   (trump or not, and Augen). A declarer's Skat keeps weight 0.5 if the
-  discard rule would not have put those cards away. Null plays are not
-  read. The sampling opponents keep reading the bidding only
-  (`analyze_bidding_evidence`, `docs/ai.md`).
+  discard rule would not have put those cards away. The sampling opponents
+  keep reading the bidding only (`analyze_bidding_evidence`, `docs/ai.md`).
+- **Null play evidence** (#834) has its own signals. *Under*: a card played
+  below the winning card of the trick (by the declarer; by a defender only
+  under the declarer) keeps weight 0.15 (declarer) or 0.5 (defender) where
+  the seat also holds a card between the two. *Throw*: a suit thrown off
+  keeps weight 0.5 where the seat still holds two or more cards of it. In the
+  rule players' games a declarer who stayed under never held such a card and
+  a defender who threw off kept at most one of the suit 80 % of the time. The
+  open Null declarer's own cards are seen, so their plays are not read.
+  Either signal is cited only for cards it speaks about (the gap, or the
+  thrown suit). Calibration on 1,000 naturally announced Null and Null Ouvert
+  games, all three seats (`reading` test): very probable right 98.6 % of
+  3,961, rather 80.4 % of 14,823; without the Null signals 98.7 % of 3,514
+  and 80.2 %.
 
 ### Declarer model (#807, #809)
 
@@ -341,11 +353,12 @@ the coach only selects and words them. Permitted view only.
   above one point and one standard error of the paired difference, and only
   for options evaluated on every finished distribution. Not computed in
   Drücken, in a known deal, or with fewer than 8 finished distributions.
-  The analysis keeps the six cards with the highest stake.
+  The analysis keeps the six cards with the highest stake, and in Null every
+  card a play signal places.
 - **Reading mistake** (`reading::mistake_reading`): for a weaker card the
   debrief already found, only cards whose place was *certain* or *very
   probable* at that decision qualify (at most eight, trumps and high Augen
-  first). On 32 distributions of the view the card is swapped to another
+  first; in Null the suits of the two cards and the led suit). On 32 distributions of the view the card is swapped to another
   hidden place; the location is decisive if that shrinks the gap between the
   played and the better card by 2 points or more, to at most half of it and at
   most 5 points (the review says the card would then have cost little).

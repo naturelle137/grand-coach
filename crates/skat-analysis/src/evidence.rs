@@ -18,7 +18,11 @@
 //! (a card into a partner's trick, a card thrown off instead of following)
 //! keeps weight [`PLAY_MISMATCH`] if the continuation card policy
 //! ([`crate::baseline`]) would have played a card of a different value from
-//! that seat's hypothetical hand, and a declarer's Skat keeps weight
+//! that seat's hypothetical hand. Null has its own signals: a card played
+//! under the trick says the seat holds nothing between it and the card it
+//! stayed under ([`NULL_UNDER_MISMATCH`] for the declarer, [`PLAY_MISMATCH`]
+//! for a defender under the declarer), and a suit thrown off is nearly empty
+//! ([`NULL_THROW_MISMATCH`]). A declarer's Skat keeps weight
 //! [`DRUECKEN_MISMATCH`] if the discard rule would not have put those cards
 //! away.
 //!
@@ -31,6 +35,7 @@ use skat_core::{
     reizwerte,
 };
 
+use crate::hand::power;
 use crate::policy::{self, choose_game};
 use crate::sampling::World;
 use crate::{TrickState, baseline};
@@ -42,6 +47,14 @@ pub const PASS_MISMATCH: f64 = 0.5;
 /// Weight factor when a seat's card into a partner's trick, or thrown off,
 /// is not what the card policy would have played.
 pub const PLAY_MISMATCH: f64 = 0.5;
+/// Weight factor when the Null declarer stayed under a card although it held
+/// a higher one that would also have stayed under: hardly anyone does that.
+pub const NULL_UNDER_MISMATCH: f64 = 0.15;
+/// Weight factor when a Null player threw off a suit and still holds
+/// [`NULL_LONG`] cards or more of it.
+pub const NULL_THROW_MISMATCH: f64 = 0.5;
+/// Cards of a thrown suit from which it was not being emptied.
+const NULL_LONG: usize = 2;
 /// Weight factor when the declarer's Skat is not what the discard rule
 /// would have put away.
 pub const DRUECKEN_MISMATCH: f64 = 0.5;
@@ -147,8 +160,9 @@ impl Factor {
         }
     }
 
-    /// The weight factor it contributes when it applies.
-    pub fn value(self) -> f64 {
+    /// The weight factor it contributes when it applies; a signal play's
+    /// own factor is [`Evidence::value`].
+    fn value(self) -> f64 {
         match self {
             Factor::Bid(_) => BID_MISMATCH,
             Factor::Pass(_) => PASS_MISMATCH,
@@ -168,6 +182,13 @@ pub enum PlaySignal {
     NoSchmier,
     /// A card thrown off instead of following or trumping.
     Discard,
+    /// Null: a card played under the trick.
+    Under {
+        /// The card it stayed under.
+        over: Card,
+    },
+    /// Null: a card thrown off instead of following.
+    Throw,
 }
 
 /// One signal play of another seat.
@@ -183,6 +204,8 @@ pub struct SignalPlay {
     later: CardSet,
     /// The position as the seat saw it, without its cards.
     before: PlayerView,
+    /// The seat is the declarer.
+    declarer: bool,
 }
 
 /// The evidence of one permitted view, ready to weight distributions.
@@ -207,9 +230,7 @@ impl<'a> Evidence<'a> {
         if declarer != view.seat && view.hand_game == Some(false) {
             out.druecken = Some((declarer, contract.game));
         }
-        if contract.game != GameType::Null {
-            out.plays = signal_plays(view, contract.game, declarer);
-        }
+        out.plays = signal_plays(view, contract.game, declarer);
         out
     }
 
@@ -263,19 +284,31 @@ impl<'a> Evidence<'a> {
 
     /// Weight of `world`: the product of the factors that apply.
     pub fn weight(&self, world: &World) -> f64 {
-        weight_of(self.applied(world))
+        self.weight_of(self.applied(world))
     }
-}
 
-/// Weight of a distribution whose applied factors are `applied`.
-pub fn weight_of(applied: u64) -> f64 {
-    let mut rest = applied;
-    let mut weight = 1.0;
-    while rest != 0 {
-        weight *= Factor::from_index(rest.trailing_zeros() as usize).value();
-        rest &= rest - 1;
+    /// Weight of a distribution whose applied factors are `applied`.
+    pub fn weight_of(&self, applied: u64) -> f64 {
+        let mut rest = applied;
+        let mut weight = 1.0;
+        while rest != 0 {
+            weight *= self.value(Factor::from_index(rest.trailing_zeros() as usize));
+            rest &= rest - 1;
+        }
+        weight
     }
-    weight
+
+    /// The weight `factor` contributes when it applies.
+    pub fn value(&self, factor: Factor) -> f64 {
+        match factor {
+            Factor::Play(i) => match self.plays[i].signal {
+                PlaySignal::Under { .. } if self.plays[i].declarer => NULL_UNDER_MISMATCH,
+                PlaySignal::Throw => NULL_THROW_MISMATCH,
+                _ => PLAY_MISMATCH,
+            },
+            other => other.value(),
+        }
+    }
 }
 
 /// [`Evidence::weight`] for a single distribution.
@@ -284,6 +317,18 @@ pub fn weight(view: &PlayerView, world: &World) -> f64 {
 }
 
 impl SignalPlay {
+    /// Whether this play says something about where `card` is: a Null play
+    /// speaks only about the suit it was made in.
+    pub fn speaks_about(&self, card: Card) -> bool {
+        match self.signal {
+            PlaySignal::Under { over } => {
+                card.suit() == self.card.suit() && between(card, self.card, over)
+            }
+            PlaySignal::Throw => card.suit() == self.card.suit(),
+            _ => true,
+        }
+    }
+
     /// Whether the card policy, holding what `world` gives the seat, would
     /// have played a card of the same value.
     fn fits(&self, world: &World) -> bool {
@@ -292,6 +337,17 @@ impl SignalPlay {
             return true;
         };
         view.hand = world.hands[self.seat.index()] | self.later;
+        let rest = || (view.hand - CardSet::single(self.card)).iter();
+        match self.signal {
+            PlaySignal::Under { over } => {
+                return !rest()
+                    .any(|c| c.suit() == self.card.suit() && between(c, self.card, over));
+            }
+            PlaySignal::Throw => {
+                return rest().filter(|c| c.suit() == self.card.suit()).count() < NULL_LONG;
+            }
+            _ => {}
+        }
         if view.declarer == Some(self.seat) && view.hand_game == Some(false) {
             view.own_skat = Some(world.skat);
         }
@@ -303,6 +359,12 @@ impl SignalPlay {
         let value = |c: Card| (game.is_trump(c), c.augen());
         value(rule.card) == value(self.card)
     }
+}
+
+/// Whether `card` ranks between `low` and `high` in a Null suit.
+fn between(card: Card, low: Card, high: Card) -> bool {
+    let p = |c| power(GameType::Null, c);
+    p(low) < p(card) && p(card) < p(high)
 }
 
 /// The signal plays of the other seats, oldest first.
@@ -345,7 +407,22 @@ fn signal_plays(view: &PlayerView, game: GameType, declarer: Seat) -> Vec<Signal
             let state = TrickState::of(game, &on_table);
             let partner_wins = seat != declarer && state.best_seat.is_some_and(|s| s != declarer);
             let follows = game.follow(card) == game.follow(cards[0]);
-            let signal = if partner_wins && !game.is_trump(card) {
+            // The open Null declarer's cards are seen; nothing to read.
+            if game == GameType::Null && seat == declarer && view.declarer_cards.is_some() {
+                continue;
+            }
+            let signal = if game == GameType::Null {
+                let over = state.best.expect("a led trick");
+                if !follows {
+                    PlaySignal::Throw
+                } else if !game.beats(card, over, cards[0])
+                    && (seat == declarer || state.best_seat == Some(declarer))
+                {
+                    PlaySignal::Under { over }
+                } else {
+                    continue;
+                }
+            } else if partner_wins && !game.is_trump(card) {
                 if card.augen() >= SCHMIER_AUGEN {
                     PlaySignal::Schmier
                 } else {
@@ -387,6 +464,7 @@ fn signal_plays(view: &PlayerView, game: GameType, declarer: Seat) -> Vec<Signal
                 signal,
                 later,
                 before,
+                declarer: seat == declarer,
             });
         }
     }
@@ -402,14 +480,12 @@ mod tests {
         for i in 0..40 {
             assert_eq!(Factor::from_index(i).index(), i);
         }
-        assert_eq!(weight_of(0), 1.0);
-        let mask = 1 << Factor::Bid(Seat::Vorhand).index()
-            | 1 << Factor::Pass(Seat::Hinterhand).index()
-            | 1 << Factor::Play(3).index();
-        assert_eq!(
-            weight_of(mask),
-            BID_MISMATCH * PASS_MISMATCH * PLAY_MISMATCH
-        );
+        let view = skat_core::Game::new(1, skat_core::RuleConfig::default()).view(Seat::Vorhand);
+        let evidence = Evidence::bidding_only(&view);
+        assert_eq!(evidence.weight_of(0), 1.0);
+        let mask =
+            1 << Factor::Bid(Seat::Vorhand).index() | 1 << Factor::Pass(Seat::Hinterhand).index();
+        assert_eq!(evidence.weight_of(mask), BID_MISMATCH * PASS_MISMATCH);
     }
 
     #[test]
