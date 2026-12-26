@@ -1976,6 +1976,45 @@ coach-card-null-shed = This usually sheds the higher card and keeps your { $low 
 coach-card-null-partner = Your partner then usually wins this trick and the declarer wins a later one.
 coach-card-null-short = The declarer can have at most { $count } card(s) in this suit; they usually have to take a trick.
 coach-card-null-under = This stays under the { $higher } already played and usually avoids taking this trick.
+null-defence-play = Play { $card }.
+null-defence-rank = { $rank ->
+    [0] the seven
+    [1] the eight
+    [2] the nine
+    [3] the ten
+    [4] the jack
+    [5] the queen
+    [6] the king
+   *[7] the ace
+}
+null-defence-and = { $first } and { $last }
+null-defence-open = In { $suit } the declarer has only { $cards }.
+null-defence-open-none = The declarer has no { $suit } left.
+null-defence-word-certain = certainly
+null-defence-word-verylikely = very likely
+null-defence-word-rather = probably
+null-defence-forced = This is your only card.
+null-defence-equal = Any of them: { $cards } are direct neighbours.
+null-defence-stay-under = { $other } is winning for the declarer: stay under it.
+null-defence-go-over = The declarer cannot stay under this and has to go over.
+null-defence-go-over-likely = The declarer { $word } has only higher { $suit } and has to go over.
+null-defence-dont-overtake = Leave your partner's { $other } winning: it is harder to get under.
+null-defence-continue = Your partner led { $suit }: carry on low.
+null-defence-void = Your last in { $suit }: afterwards you can throw off there.
+null-defence-clear-high = This gets rid of the higher card; you keep { $keep }.
+null-defence-strip = The declarer has to give up a low one in { $suit }.
+null-defence-strip-likely = The declarer { $word } gives up a low one in { $suit } for it.
+null-defence-shed-high = The highest goes while it costs nothing.
+null-defence-keep-low = This keeps { $keep } to stay under with.
+null-defence-keep-high = This trick cannot go to the declarer: save { $keep }.
+null-defence-keep-high-likely = This trick { $word } cannot go to the declarer: save { $keep }.
+null-defence-low = Your lowest in { $suit }: hard to get under.
+null-defence-declarer-void = The declarer has no { $suit } left: you get rid of the card.
+null-defence-declarer-void-likely = The declarer { $word } has no { $suit } left: you get rid of the card.
+null-defence-holds = Played correctly, it can no longer be beaten: your best try.
+null-defence-holds-likely = Probably beyond beating: this is your best try.
+null-defence-beating = If you both play it right, the declarer has to take a trick.
+null-defence-beating-likely = If you both play it right, the declarer will likely take a trick.
 coach-null-recommend = Play { $card }; it is the best choice here.
 coach-null-unclear = It is unclear which card is better here.
 coach-null-under = This stays under the { $card } already played; further cards can still change the trick.

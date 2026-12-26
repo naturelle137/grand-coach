@@ -1091,7 +1091,7 @@ func check_coach_text(table: Node, context: String) -> void:
 			at = found + pages[i].length()
 		assert(at == full.length(), context + " text after the last page")
 		var recommendation: String = label.get_meta("recommendation")
-		assert(recommendation.is_empty() or (pages[0].begins_with(recommendation) and pages[0].length() > recommendation.length()),
+		assert(recommendation.is_empty() or (pages[0].contains(recommendation) and pages[0].length() > recommendation.length()),
 			"%s: first page without recommendation and reason: %s" % [context, pages[0]])
 	probe.queue_free()
 	if not paged.is_empty():

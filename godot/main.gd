@@ -63,6 +63,8 @@ var validation_attempt: Variant = null
 var coach_pages := preload("res://coach_pages.gd").new()
 # The lines of the shown answers that say what to do; they are marked.
 var recommendations: Array[String] = []
+# More open cards of a suit are no gap worth a sentence: they lie on the table.
+const OPEN_GAP_CARDS := 3
 const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
@@ -3949,7 +3951,9 @@ func _recommended_cards(view: Dictionary) -> Array[int]:
 	if advice is Dictionary and not advice.has("Unavailable"):
 		var hints: Dictionary = advice.values()[0]
 		if hints.get("null_advice") is Dictionary:
-			cards.append(int(hints["null_advice"]["card"]))
+			# No card stands out when the advice says it does not matter.
+			if not _null_equal(hints["null_advice"]):
+				cards.append(int(hints["null_advice"]["card"]))
 		elif hints.get("discard_advice") is Dictionary:
 			cards.append_array(_mask_indices(int(hints["discard_advice"]["best"]["cards"])))
 	return cards
@@ -4695,7 +4699,10 @@ func _show_coach_text(view: Dictionary) -> void:
 	lines.append_array(_kontra_lines(kontra))
 	lines.append_array(_advice_lines(view, coach["advice"]))
 	%CoachAdvice.visible = not lines.is_empty()
-	_set_advice_text(%CoachAdvice, "\n".join(lines))
+	# A Null defender's card and reason belong on one page (#864).
+	var advice = coach["advice"]
+	var defence: bool = advice is Dictionary and not advice.has("Unavailable") and _has_null_defence(advice.values()[0])
+	_set_advice_text(%CoachAdvice, "\n".join(lines), "\n".join(lines) if defence else "")
 	var bidding := _bidding_advice_lines(view)
 	%BiddingAdvice.visible = not bidding.is_empty()
 	_set_advice_text(%BiddingAdvice, "\n".join(bidding))
@@ -4737,8 +4744,12 @@ func _show_coach_text(view: Dictionary) -> void:
 
 # The answer as a whole; its Label holds what is on screen (coach_pages.gd).
 func _set_advice_text(label: Label, value: String, lead := "") -> void:
-	var first := value.get_slice("\n", 0)
-	coach_pages.set_text(label, value, first if recommendations.has(first) else "", lead)
+	var marked := ""
+	for line in value.split("\n"):
+		if recommendations.has(line):
+			marked = line
+			break
+	coach_pages.set_text(label, value, marked, lead)
 
 func coach_answer(label: Label) -> String:
 	return coach_pages.full_text(label)
@@ -5134,6 +5145,9 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	var heading: String = texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · " \
 		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())
 	var lines: Array[String] = []
+	if _has_null_defence(hints):
+		# The card and its reason only: the table already names role and turn.
+		return _null_defence_lines(hints["null_advice"]["defence"])
 	if hints.get("null_advice") is Dictionary:
 		var recommendation: Dictionary = hints["null_advice"]
 		_recommend(lines, texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
@@ -5204,6 +5218,58 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
 		for assumption in hints["assumptions"]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
+	return lines
+
+func _has_null_defence(hints: Dictionary) -> bool:
+	return hints.get("null_advice") is Dictionary and hints["null_advice"].get("defence") is Dictionary
+
+func _null_equal(advice: Dictionary) -> bool:
+	var defence = advice.get("defence")
+	return defence is Dictionary and defence["why"] is Dictionary and defence["why"].has("Equal")
+
+# The card of a Null defender with its reason (#864): the declarer's open cards
+# first, then the card, why it, and whether the Null can still be beaten.
+func _null_defence_lines(defence: Dictionary) -> Array[String]:
+	var why = defence["why"]
+	var kind: String = why if why is String else why.keys()[0]
+	var data: Dictionary = {} if why is String else why[kind]
+	var exact: bool = defence["exact"]
+	if kind == "Forced":
+		return [texts.tr_key("null-defence-forced")]
+	if kind == "Equal":
+		return [texts.tr_key("null-defence-equal", {"cards": _card_list(_mask_indices(int(data["cards"])))})]
+	var lines: Array[String] = []
+	var open = defence.get("open")
+	if open is Array and kind != "DeclarerVoid":
+		var suit := _suit_name(["Kreuz", "Pik", "Herz", "Karo"].find(str(open[0])))
+		var ranks: Array[String] = []
+		for card in _mask_indices(int(open[1])):
+			ranks.append(texts.tr_key("null-defence-rank", {"rank": int(card) % 8}))
+		if ranks.is_empty():
+			lines.append(texts.tr_key("null-defence-open-none", {"suit": suit}))
+		elif ranks.size() <= OPEN_GAP_CARDS:
+			var last: String = ranks.pop_back()
+			var cards := last if ranks.is_empty() else texts.tr_key("null-defence-and", {"first": ", ".join(ranks), "last": last})
+			lines.append(texts.tr_key("null-defence-open", {"suit": suit, "cards": cards}))
+	_recommend(lines, texts.tr_key("null-defence-play", {"card": _card(int(defence["card"]))}))
+	var args := {}
+	if data.has("suit"):
+		args["suit"] = _suit_name(["Kreuz", "Pik", "Herz", "Karo"].find(str(data["suit"])))
+	for key in ["declarer", "partner"]:
+		if data.has(key):
+			args["other"] = _card(int(data[key]))
+	if data.has("keep"):
+		args["keep"] = _card(int(data["keep"]))
+	var key := "null-defence-" + kind.to_snake_case().replace("_", "-")
+	if data.get("likelihood") != null:
+		args["word"] = texts.tr_key("null-defence-word-" + str(data["likelihood"]).to_lower())
+		key += "-likely"
+	lines.append(texts.tr_key(key, args))
+	match str(defence["outlook"]):
+		"Holds":
+			lines.append(texts.tr_key("null-defence-holds" if exact else "null-defence-holds-likely"))
+		"Beating":
+			lines.append(texts.tr_key("null-defence-beating" if exact else "null-defence-beating-likely"))
 	return lines
 
 func _discard_advice_lines(advice: Dictionary) -> Array[String]:

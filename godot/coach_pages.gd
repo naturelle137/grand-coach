@@ -46,8 +46,8 @@ func setup(scroll: ScrollContainer, box: VBoxContainer, pairs: Array, i18n) -> v
 	column.resized.connect(queue_layout)
 	items.minimum_size_changed.connect(queue_layout)
 
-# A new answer starts on its first page. `recommendation` is its first line if
-# that line says what to do; it is marked. `lead` is the start of the answer
+# A new answer starts on its first page. `recommendation` is the line of it
+# that says what to do, if any; it is marked. `lead` is the start of the answer
 # that stays together on the first page, even if the column has to scroll.
 func set_text(label: Label, value: String, recommendation := "", lead := "") -> void:
 	if not label.has_meta("full") or label.get_meta("full") != value:
@@ -206,7 +206,11 @@ func layout() -> void:
 func _mark(label: Label, page: int, width: float) -> void:
 	var mark: Panel = label.get_node("Recommendation")
 	var line: String = label.get_meta("recommendation", "")
-	mark.visible = page == 0 and not line.is_empty() and label.text.begins_with(line)
+	var at := label.text.find(line) if not line.is_empty() else -1
+	mark.visible = page == 0 and at >= 0
 	if mark.visible:
-		mark.position = Vector2.ZERO
+		var above := 0.0
+		if at > 0:
+			above = _height(label, label.text.substr(0, at).strip_edges(false, true), label.size.x) + label.get_theme_constant("line_spacing")
+		mark.position = Vector2(0, above)
 		mark.size = Vector2(label.size.x, _height(label, line, label.size.x))
