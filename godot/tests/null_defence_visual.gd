@@ -119,7 +119,7 @@ func _check_null_advice(table: Node, view: Dictionary, name: String, contains: A
 			assert(not column.get_v_scroll_bar().visible, at + ": column scrolls")
 			assert(label.get_line_count() == label.get_visible_line_count() or pages.is_visible_in_tree(), at + ": lines lost")
 			# The card and its reason are read without turning a page.
-			assert(label.lines_skipped == 0 and label.get_line_count() <= label.max_lines_visible, at + ": reason on a later page")
+			assert(label.get_meta("pages")[0] == table.coach_answer(label), at + ": reason on a later page")
 			assert(label.get_visible_line_count() == label.get_line_count(), at + ": lines cut off")
 			var page := 1
 			while true:
@@ -135,5 +135,4 @@ func _check_null_advice(table: Node, view: Dictionary, name: String, contains: A
 				page += 1
 				for frame in 3:
 					await process_frame
-			label.lines_skipped = 0
 		root.content_scale_factor = 1.0
