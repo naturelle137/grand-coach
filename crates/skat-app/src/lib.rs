@@ -200,14 +200,15 @@ pub use guided::{
 };
 
 pub use training::{
-    CardTheme, DRILL_POSITIONS, FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask,
-    FocusView, FreshEntry, FreshSource, MAX_STORED_MISTAKES, MAX_STORED_PRE, MistakeAction,
-    MistakeEntry, MistakeError, MistakeFeedback, MistakeSession, MistakeView,
+    CardTheme, Continuation, DRILL_POSITIONS, FocusAction, FocusAnswer, FocusCommand, FocusEntry,
+    FocusTask, FocusView, FreshEntry, FreshSource, MAX_STORED_MISTAKES, MAX_STORED_PRE,
+    MistakeAction, MistakeEntry, MistakeError, MistakeFeedback, MistakeSession, MistakeView,
     NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, NullLine, ObservationCounts, ObservationEntry,
     ObservationResponse, ObservationView, PRE_DRILL_POSITIONS, PreAnswer, PreEntry, PreFeedback,
     PreMoment, PreReason, PreRecent, PreSession, PreTheme, PreThemeError, PreView, PriorExposure,
     RowSource, StaleRow, StoredMistake, TableEntry, TableRow, ThemeError, ThemeFeedback,
-    ThemeRecent, ThemeSession, ThemeView, ValidationCounts, ValidationEvidence, ValidationResponse,
-    ValidationSummary, bid_ladder, focus_expected, pre_theme_of_detector, pre_theme_table,
-    replace_stale, scan_deal, scan_pre_deal, stale_rows, theme_table,
+    ThemeRecent, ThemeSession, ThemeView, TrickLine, ValidationCounts, ValidationEvidence,
+    ValidationResponse, ValidationSummary, bid_ladder, continuation, focus_expected,
+    pre_theme_of_detector, pre_theme_table, replace_stale, scan_deal, scan_pre_deal, stale_rows,
+    theme_table,
 };

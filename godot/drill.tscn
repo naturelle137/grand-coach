@@ -1,0 +1,103 @@
+; SPDX-License-Identifier: EUPL-1.2
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://drill.gd" id="drill"]
+
+[node name="Drill" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("drill")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_horizontal = 1
+grow_vertical = 1
+
+[node name="Bar" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+
+[node name="Heading" type="Label" parent="Layout/Bar"]
+custom_minimum_size = Vector2(200, 0)
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = false
+autowrap_mode = 3
+
+[node name="Skip" type="Button" parent="Layout/Bar"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Layout/Bar"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="End" type="Button" parent="Layout/Bar"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Columns" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CoachPanel" type="PanelContainer" parent="Layout/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Body" type="VBoxContainer" parent="Layout/Columns/CoachPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CoachTitle" type="Label" parent="Layout/Columns/CoachPanel/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Text" type="Label" parent="Layout/Columns/CoachPanel/Body"]
+custom_minimum_size = Vector2(180, 0)
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Other" type="Button" parent="Layout/Columns/CoachPanel/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Older" type="Button" parent="Layout/Columns/CoachPanel/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+autowrap_mode = 3
+
+[node name="Centre" type="VBoxContainer" parent="Layout/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ContractHeader" type="Label" parent="Layout/Columns/Centre"]
+custom_minimum_size = Vector2(300, 0)
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="OlderTricks" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+
+[node name="Grid" type="GridContainer" parent="OlderTricks"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 16
