@@ -474,6 +474,13 @@ pub struct Explanation {
     pub considerations: Vec<Consideration>,
     /// Every legal option, best first.
     pub options: Vec<ComparedOption>,
+    /// Expected final Augen of the own party after each of the equally rated
+    /// cards of a Farbspiel or Grand ([`skat_analysis::equal_order`]).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub finer: Vec<(Card, f64)>,
     /// Overall reading.
     pub verdict: Verdict,
     /// Whether this is an important decision (D-48): complete, and a
@@ -1376,6 +1383,7 @@ pub fn explain(view: &PlayerView, analysis: &Analysis) -> Option<Explanation> {
         trick: (view.phase == Phase::Spiel).then(|| view.tricks.len() as u8 + 1),
         considerations: considerations(view, analysis, decision, role),
         options,
+        finer: Vec::new(),
         verdict,
         important,
         basis: Basis {

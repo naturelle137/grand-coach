@@ -1705,10 +1705,12 @@ coach-lead-plan-cash = Plan: cash { $card }. No { $suit } card outside your hand
 coach-lead-cash-outside = Still out in { $suit }: { $cards }.
 coach-lead-cash-trump = A player without { $suit } can still trump it.
 coach-lead-no-reason = The analysis rates { $card } best. From the visible cards I cannot give a reliable reason for it and do not invent one.
-coach-play-keep-card = Playing { $card } keeps { $kept } for a later trick. Whether it will help then is uncertain.
+coach-play-keep-card = Playing { $card } keeps { $kept } for later.
 coach-play-unranked = Uncertain: the analysis could not rank the cards. This suggestion rests on the visible cards.
 coach-lead-clear = This is an estimate over possible deals of the hidden cards, not a proof: { $card } scored better than every other card.
-coach-lead-close = This is an estimate, not a proof. About equally good: { $cards }.
+coach-lead-estimate = This is an estimate, not a proof.
+coach-lead-close = Just as good: { $cards }. This is an estimate, not a proof.
+coach-lead-finer = For winning or losing it hardly matters here; by Augen { $card } is best. This is an estimate, not a proof.
 coach-lead-provisional = Provisional: the work budget did not cover every distribution. Take the card as a pointer, not a result.
 coach-lead-known = God Mode: the analysis knew every card. The reason cites only your own cards.
 coach-lead-undecided = The analysis cannot rank these cards reliably, so the coach names none.
@@ -1720,13 +1722,26 @@ coach-lead-top-unseen-short = Your partner can take over right after you with th
 coach-lead-fork = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet, and the declarer plays directly behind you.
 coach-play-feed = Plan: feed the trick. Your partner leads with { $table }; { $card } adds the most Augen without overtaking them.
 coach-play-feed-sure = You play last: the trick is your partner's.
+coach-play-feed-certain = The trick is certain to be your partner's.
 coach-play-feed-open = Someone still plays after you; { $table } can still be overtaken.
 coach-play-take = Plan: take the trick with { $card }. It is the cheapest card that beats { $table }.
 coach-play-take-sure = You play last: the trick is yours.
+coach-play-take-certain = The trick is certain to be yours.
 coach-play-take-open = Someone still plays after you; { $card } can still be overtaken.
 coach-play-guard = Plan: keep { $ten } at home. The { $suit } Ass is still out (still out: { $cards }); { $card } does not risk the Zehn.
 coach-play-give-low = Plan: { $table } wins the trick. { $card } gives away the fewest Augen.
+coach-play-give-low-held = Plan: { $table } is ahead. { $card } adds the fewest Augen.
 coach-play-keep-augen = Plan: your partner leads with { $table }. { $card } gives no unnecessary Augen.
+coach-play-partner-only = With { $card } only your partner can still win the trick.
+coach-play-indifferent = It does not matter here; by habit, the smallest.
+coach-play-trump-over-side = Trumpf, although a defender usually leads a side suit: { $card } brings your side more Augen than any equally good side card.
+coach-principle-fewest-into-lost-trick = Principle: a lost trick gets as few Augen as possible.
+coach-principle-keep-ace = Principle: keep the Ass when the Zehn does the job as well.
+coach-principle-most-into-partner-trick = Principle: the most Augen go into your partner's certain trick.
+coach-principle-no-trump-lead = Principle: as a defender, do not lead Trumpf while a side card is as good.
+coach-principle-short-through-declarer = Principle: lead a short suit through the declarer.
+coach-principle-long-to-partner = Principle: lead a long suit to your partner.
+coach-principle-low-from-equals = Principle: from equal cards, the lowest.
 button-coach-kontra = Recommend Kontra
 button-coach-re = Recommend Re
 coach-kontra-title-say = Recommendation: say Kontra.
@@ -2111,16 +2126,23 @@ coach-count-secures = With { $card } you secure { $after } Augen (trick: { $tric
    *[save] Schneider is avoided (from { $target }).
 }
 coach-count-gains = With { $card } you take the trick ({ $trick }) and have { $after } Augen afterwards.
+coach-count-secures-least = With { $card } the trick is certain to stay with your side; you then have { $after } Augen or more: { $goal ->
+    [win] the { $target } are reached.
+    [schneider] Schneider ({ $target }) is reached.
+   *[save] you are out of Schneider (from { $target }).
+}
+coach-count-gains-least = With { $card } the trick is certain to stay with your side; you then have { $after } Augen or more.
 coach-count-gives = With { $card } the trick goes { $who ->
     [declarer] to the opponents
    *[defender] to the declarer
 }; it stays at { $own } Augen.
+coach-count-partner = Only your partner can still win the trick; then your side has at least { $if_won } Augen, otherwise it stays at { $own }.
 coach-count-open = If { $card } takes the trick, you stand at { $if_won } Augen or more, otherwise at { $own }. Someone still plays after you; this is not certain.
 coach-count-open-reach = If { $card } takes the trick, you stand at { $if_won } Augen or more and { $goal ->
     [win] reach the { $target }.
     [schneider] reach Schneider ({ $target }).
    *[save] reach the { $target }, so no Schneider.
-} Whether the trick stays with you is open.
+} The trick is not certain yet.
 coach-card-count-card = With { $card } you usually reach { $target } Augen; { $needed } were missing before the trick.
 
 # Club game entry (#794): messages of the entry steps

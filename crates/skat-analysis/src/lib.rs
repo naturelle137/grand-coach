@@ -33,6 +33,7 @@ pub mod declaration_plan;
 pub mod declarer;
 pub mod discard_advice;
 pub mod double_dummy;
+pub mod equal_order;
 pub mod evidence;
 pub mod following;
 pub mod hand;

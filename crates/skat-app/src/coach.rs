@@ -220,7 +220,7 @@ impl CoachJob {
             pre_play: None,
             outcome: Ok(Box::new(e)),
         };
-        let explanation = match &self.all {
+        let mut explanation = match &self.all {
             Some(all) => advise_known(&self.view, all, analysis_budget, cancel),
             None if self.experimental => {
                 let mut send = |e| publish(wrap(e));
@@ -234,6 +234,19 @@ impl CoachJob {
             }
             None => advise(&self.view, analysis_budget, self.seed, cancel),
         };
+        // Only the live decision can be asked for a card (#862).
+        if !self.review
+            && let Some(e) = &mut explanation
+        {
+            skat_coach::play::refine(
+                &self.view,
+                e,
+                self.all.as_deref(),
+                analysis_budget,
+                self.seed,
+                cancel,
+            );
+        }
         let card_result = self.played.and_then(|action| {
             let explanation = explanation.as_ref()?;
             let initial = card_debrief(explanation, action, None)?;

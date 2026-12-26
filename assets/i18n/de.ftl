@@ -1719,10 +1719,12 @@ coach-lead-plan-cash = Plan: { $card } abziehen. Außerhalb deiner Hand schlägt
 coach-lead-cash-outside = Noch draußen in { $suit }: { $cards }.
 coach-lead-cash-trump = Ein Spieler ohne { $suit } kann sie trotzdem abstechen.
 coach-lead-no-reason = Die Analyse bewertet { $card } am besten. Aus den sichtbaren Karten kann ich dafür keinen verlässlichen Grund nennen und erfinde keinen.
-coach-play-keep-card = Mit { $card } behältst du { $kept } für einen späteren Stich. Ob sie dann hilft, ist offen.
+coach-play-keep-card = Mit { $card } behältst du { $kept } für später.
 coach-play-unranked = Unsicher: Die Analyse konnte die Karten nicht bewerten. Der Vorschlag beruht auf den sichtbaren Karten.
 coach-lead-clear = Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis: { $card } schnitt besser ab als jede andere Karte.
-coach-lead-close = Das ist eine Schätzung, kein Beweis. Ungefähr gleich gut sind: { $cards }.
+coach-lead-estimate = Das ist eine Schätzung, kein Beweis.
+coach-lead-close = Ebenso gut: { $cards }. Das ist eine Schätzung, kein Beweis.
+coach-lead-finer = Für Sieg oder Niederlage macht es hier kaum einen Unterschied; nach Augen ist { $card } am besten. Das ist eine Schätzung, kein Beweis.
 coach-lead-provisional = Vorläufig: Das Rechenbudget reichte nicht für alle Verteilungen. Nimm die Karte als Hinweis, nicht als Ergebnis.
 coach-lead-known = Gottmodus: Die Analyse kannte alle Karten. Der Grund nennt nur deine eigenen Karten.
 coach-lead-undecided = Die Analyse kann diese Karten nicht verlässlich ordnen. Der Coach nennt deshalb keine.
@@ -1734,13 +1736,26 @@ coach-lead-top-unseen-short = Dein Partner kann direkt nach dir mit { $top } üb
 coach-lead-fork = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen, und der Alleinspieler spielt direkt hinter dir.
 coach-play-feed = Plan: schmieren. Dein Partner liegt mit { $table } vorn; { $card } bringt die meisten Augen, ohne ihn zu überstechen.
 coach-play-feed-sure = Du spielst zuletzt: der Stich gehört deinem Partner.
+coach-play-feed-certain = Der Stich ist deinem Partner sicher.
 coach-play-feed-open = Es spielt noch jemand nach dir; { $table } kann noch überstochen werden.
 coach-play-take = Plan: den Stich mit { $card } nehmen. Es ist die billigste Karte, die { $table } schlägt.
 coach-play-take-sure = Du spielst zuletzt: der Stich gehört dir.
+coach-play-take-certain = Der Stich ist dir sicher.
 coach-play-take-open = Es spielt noch jemand nach dir; { $card } kann noch überstochen werden.
 coach-play-guard = Plan: { $ten } zu Hause halten. Das Ass der Farbe { $suit } ist noch draußen (noch draußen: { $cards }); { $card } riskiert die Zehn nicht.
 coach-play-give-low = Plan: { $table } gewinnt den Stich. { $card } gibt dabei am wenigsten Augen ab.
+coach-play-give-low-held = Plan: { $table } liegt vorn. { $card } legt dabei am wenigsten Augen dazu.
 coach-play-keep-augen = Plan: dein Partner liegt mit { $table } vorn. { $card } gibt keine unnötigen Augen her.
+coach-play-partner-only = Mit { $card } kann nur noch dein Partner den Stich holen.
+coach-play-indifferent = Hier ist es egal; aus Gewohnheit die kleinste.
+coach-play-trump-over-side = Trumpf, obwohl du als Gegenspieler sonst Farbe anspielst: Mit { $card } holt ihr mehr Augen als mit jeder gleich guten Farbkarte.
+coach-principle-fewest-into-lost-trick = Grundsatz: In einen verlorenen Stich kommen so wenig Augen wie möglich.
+coach-principle-keep-ace = Grundsatz: Das Ass behältst du, wenn die Zehn es genauso tut.
+coach-principle-most-into-partner-trick = Grundsatz: In den sicheren Stich des Partners kommen die meisten Augen.
+coach-principle-no-trump-lead = Grundsatz: Als Gegenspieler spielst du keinen Trumpf an, solange eine Farbkarte genauso gut ist.
+coach-principle-short-through-declarer = Grundsatz: durch den Alleinspieler eine kurze Farbe.
+coach-principle-long-to-partner = Grundsatz: zum Partner eine lange Farbe.
+coach-principle-low-from-equals = Grundsatz: Von gleich guten Karten die niedrigste.
 button-coach-kontra = Kontra empfehlen
 button-coach-re = Re empfehlen
 coach-kontra-title-say = Empfehlung: Kontra sagen.
@@ -2125,16 +2140,35 @@ coach-count-secures = Mit { $card } sicherst du { $after } Augen (Stich: { $tric
    *[save] der Schneider ist abgewendet (ab { $target }).
 }
 coach-count-gains = Mit { $card } holst du den Stich ({ $trick }) und hast danach { $after } Augen.
+coach-count-secures-least = { $who ->
+    [declarer] Mit { $card } ist dir der Stich sicher
+   *[defender] Mit { $card } bleibt der Stich sicher bei euch
+}; { $who ->
+    [declarer] du hast
+   *[defender] ihr habt
+} dann mindestens { $after } Augen: { $goal ->
+    [win] die { $target } sind erreicht.
+    [schneider] Schneider ({ $target }) ist erreicht.
+   *[save] der Schneider ist abgewendet (ab { $target }).
+}
+coach-count-gains-least = { $who ->
+    [declarer] Mit { $card } ist dir der Stich sicher
+   *[defender] Mit { $card } bleibt der Stich sicher bei euch
+}; { $who ->
+    [declarer] du hast
+   *[defender] ihr habt
+} dann mindestens { $after } Augen.
 coach-count-gives = Mit { $card } geht der Stich { $who ->
     [declarer] an die Gegner
    *[defender] an den Alleinspieler
 }; es bleibt bei { $own } Augen.
+coach-count-partner = Nur dein Partner kann den Stich noch holen; dann habt ihr mindestens { $if_won } Augen, sonst bleibt es bei { $own }.
 coach-count-open = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen, sonst bei { $own }. Es spielt noch jemand nach dir; sicher ist das nicht.
 coach-count-open-reach = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen und hast { $goal ->
     [win] die { $target }.
     [schneider] Schneider ({ $target }).
    *[save] die { $target }, also keinen Schneider.
-} Ob der Stich dir bleibt, ist offen.
+} Sicher ist dir der Stich aber nicht.
 coach-card-count-card = Mit { $card } erreichst du meist { $target } Augen; vor dem Stich fehlten { $needed }.
 
 # Club game entry (#794): messages of the entry steps
