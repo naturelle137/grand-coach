@@ -724,6 +724,10 @@ func _bottom(tr: Callable) -> void:
 		return
 	# Played cards open their correction, so they stay large enough to hit.
 	var height := clampf(floorf(table.size.y * 0.066), 36.0, 60.0)
+	# A finished game has no card grid above: the tricks take the free height,
+	# as far as ten of them fit beside the names.
+	if view["phase"] == "Beendet" and editing.is_empty() and view["blocked"] == null and not grid.visible:
+		height = clampf(floorf(minf((table.size.y - 280.0) / 3.0 - 4.0, (table.size.x - 170.0) / 10.0 * 1.45)), height, 220.0)
 	if view["tricks"].is_empty() and view["phase"] != "Spiel":
 		if not grid.visible:
 			var row := HBoxContainer.new()

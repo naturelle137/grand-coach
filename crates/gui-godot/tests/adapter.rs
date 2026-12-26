@@ -758,7 +758,9 @@ fn coach_settings_travel_and_the_warning_shows_only_the_permitted_view() {
     // The warning is what skat-app shows the human: no other cards, and no
     // name of a better option.
     let held = view(&adapter);
-    assert_eq!(held, direct.view());
+    // Both sides through JSON: an estimate can lose its last bit there.
+    let direct_json = serde_json::to_string(&direct.view()).unwrap();
+    assert_eq!(held, serde_json::from_str(&direct_json).unwrap());
     assert!(held.open_cards.is_none());
     assert_eq!(held.hand, before.hand);
     assert_eq!(held.current_trick, before.current_trick);

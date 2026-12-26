@@ -986,9 +986,9 @@ Reconstructing the display from the final deal would leak later information.
 - Open display (D-68): the table shows every card, but `coach_job` keeps
   only the human's view (`CoachBasis::OwnView`), exactly as at a closed
   table; the frontend labels this basis. No new lesson or claim.
-- The coach seed comes from stream 2 of the series seed, mixed with the
-  game number and the view; opponents and deals are untouched. Same view,
-  seed and budget give the same explanation.
+- The analysis seed comes from the permitted view alone; opponents and deals
+  are untouched. Same view and budget give the same explanation, live, after
+  the game and when the recording or the entered game is reviewed.
 
 ## Replay comments (D-67)
 
@@ -1005,16 +1005,14 @@ automatically.
 
 ## Recording review (D-69)
 
-For a completed recording the learner can ask for a review of all own
-decisions. Each decision with a choice gets the historical comment above;
-the debriefing's D-58 selection then shows zero to three moments in game
-order, each with the table before the move, the choice, the compared legal
-alternative and the lesson, and a link to that decision. Same lessons, same
-thresholds, no hindsight; the focus only reselects. Partial reviews
-(cancelled, time limit, unavailable decisions) say how many decisions were
-evaluated and that the moments do not cover the whole game. Fewer or no
-moments come with an explanation and no judgement of the game. No new lesson
-or claim, so the [evidence checklist](coach-validation.md) is unchanged.
+A game entered from a real table and an opened recording get the post-game
+teacher review: the same jobs, items, better choices, reasons and Kontra/Re
+lines as after playing that game in the app, from the permitted view only.
+Each item opens its decision in the window and offers the theme drill. If no
+decision has a clear better choice, one sentence says so. A cancelled,
+time-limited or otherwise incomplete review says how many decisions it
+checked. No new lesson or claim, so the
+[evidence checklist](coach-validation.md) is unchanged.
 [Contract and budgets](architecture.md#bounded-recording-review-d-69).
 
 ## Latency

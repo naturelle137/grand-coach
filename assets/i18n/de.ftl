@@ -700,7 +700,6 @@ record-first = Anfang
 record-previous = Zurück
 record-next = Weiter
 record-last = Ende
-record-boundary = Nach { $count } Aktionen
 record-reveal = Alle verdeckten Karten und den Skat aufdecken
 record-privileged = Vollständige Information — enthält damals unbekannte Karten; keine Schlussfolgerung aus Spielersicht.
 record-hands = Restkarten an dieser Stelle
@@ -732,7 +731,6 @@ practice-finished = Übungsspiel beendet. Oben zurück zur Serie oder einen neue
 practice-not-scored = Übung: kein Eintrag in die Spielliste. Die Spielliste der Serie bleibt unverändert.
 practice-limit = Höchstzahl an Versuchen erreicht. Zurück zur Serie und die Aufnahme erneut öffnen.
 replay-coach-title = Frühere Entscheidung kommentieren
-replay-coach-help = Wähle eine deiner aufgenommenen Entscheidungen. Ein Kommentar wird nur auf Anfrage berechnet, immer nur einer und getrennt von der laufenden Serie.
 replay-coach-decision = Entscheidung
 replay-coach-none-selected = Keine Entscheidung gewählt
 replay-coach-option = Aktion { $number } · { $when } · { $action }
@@ -760,29 +758,22 @@ replay-coach-basis-known = Berechnet im tatsächlichen Blatt dieser Aufnahme: al
 replay-coach-comment-historical = Kommentar aus damaliger Sicht: nur deine Karten und der öffentliche Verlauf bis zu diesem Zug.
 replay-coach-comment-hindsight = Rückblick-Kommentar: berechnet mit allen Karten, auch den damals verdeckten.
 record-reveal-note = Aufdecken ändert nur die Anzeige, nicht die Sicht des Kommentars.
-replay-review-title = Spielauswertung: lehrreiche Momente
-replay-review-help = Auf Anfrage wertet der Coach jede deiner Entscheidungen mit Wahl aus, nacheinander und nur mit deinem damaligen Wissen, und wählt bis zu drei lehrreiche Momente. Keine Karte, die du damals nicht sehen konntest, fließt ein.
+replay-review-title = Rückblick
 replay-review-request = Meine Entscheidungen auswerten
-replay-review-eligible = { $count } Entscheidungen mit Wahl; Grenze { $total } s insgesamt, { $each } s je Entscheidung.
 replay-review-running = Werte Entscheidung { $current } von { $eligible } aus …
 replay-review-cancel = Auswertung abbrechen
 replay-review-continue = Auswertung fortsetzen
-replay-review-again = Erneut auswerten
-replay-review-busy = Während der Spielauswertung wird kein einzelner Kommentar berechnet.
 replay-review-single-busy = Während ein Kommentar berechnet wird, startet keine Spielauswertung.
 replay-review-incomplete = Diese Aufnahme endet vor dem Spielende. Eine Auswertung des ganzen Spiels ist nicht verfügbar; einzelne Kommentare schon.
 replay-review-no-decisions = Diese Aufnahme enthält keine Entscheidung von dir. Es gibt nichts auszuwerten.
-replay-review-complete = Alle { $eligible } Entscheidungen mit Wahl ausgewertet ({ $forced } ohne Alternative übersprungen).
-replay-review-cancelled = Abgebrochen: { $analysed } von { $eligible } Entscheidungen mit Wahl ausgewertet. Die Momente stammen nur aus diesen, nicht aus dem ganzen Spiel.
-replay-review-time-limit = Zeitgrenze erreicht: { $analysed } von { $eligible } Entscheidungen mit Wahl ausgewertet. Die Momente stammen nur aus diesen, nicht aus dem ganzen Spiel.
-replay-review-unavailable = { $count } Entscheidungen konnten nicht ausgewertet werden (Grenze erreicht oder Fehler); sie fehlen in der Auswahl.
-replay-review-provisional = { $count } Auswertungen sind vorläufig; diese werden höchstens neutral gezeigt, nie als Fehler.
-replay-review-none = Keine ausgewertete Entscheidung hatte eine geprüfte Lektion. Deshalb gibt es keinen Moment; das sagt nichts über die Güte deines Spiels.
-replay-review-fewer = { $count } Moment(e): Mehr Entscheidungen mit eigener geprüfter Lektion gab es nicht. Es gibt keine Pflichtzahl an guten oder schlechten Momenten.
-replay-review-show = Am Tisch vor diesem Zug zeigen
-replay-review-perspective = Damaliger Wissensstand: Auswahl und Kommentare nutzen nur deine damalige Sicht, nie den Rückblick.
-replay-review-partial = { $analysed } von { $eligible } Entscheidungen mit Wahl ausgewertet. Die Momente stammen nur aus diesen, nicht aus dem ganzen Spiel.
-replay-review-none-partial = Unter den ausgewerteten Entscheidungen hatte keine eine geprüfte Lektion.
+replay-review-cancelled = Abgebrochen: { $analysed } von { $eligible } Entscheidungen geprüft.
+replay-review-time-limit = Zeitgrenze erreicht: { $analysed } von { $eligible } Entscheidungen geprüft.
+replay-review-unavailable = { $count ->
+    [one] Eine Entscheidung konnte ich nicht prüfen.
+   *[other] { $count } Entscheidungen konnte ich nicht prüfen.
+}
+replay-review-show = Am Tisch zeigen
+replay-review-partial = { $analysed } von { $eligible } Entscheidungen geprüft.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Entscheidung gemeinsam durchdenken
@@ -1497,7 +1488,10 @@ guided-null-ouvert-defender-lead-limit = Das sichtbare Blatt bestimmt keine der 
 strategic-title = Überprüfte Spielzüge: Einordnung der ausgewählten Momente
 strategic-limits = Gezählt werden nur die höchstens drei Momente, die eine Auswertung je Aufzeichnung ausgewählt hat. Das sind weder Häufigkeiten noch Fehlerquoten deines Spiels und kein Nachweis von Können oder Lerneffekt.
 strategic-empty = Noch keine ausgewertete Aufzeichnung in diesem Verlauf.
-strategic-reviews = Auswertungen { $reviews } (davon unvollständig { $partial }) · Momente { $moments }
+strategic-reviews = { $reviews ->
+    [one] 1 Auswertung
+   *[other] { $reviews } Auswertungen
+} (davon unvollständig { $partial }) · Momente { $moments }
 strategic-counts = Momente { $total } · Gut entschieden { $good } · schwächere Wahl { $bad } · weder noch { $neutral }
 strategic-sparse = Weniger als 20 Momente dieses Themas: noch kein Vergleich.
 strategic-earlier = Frühere 10 Momente dieses Themas
@@ -2240,7 +2234,10 @@ godot-entry-call = Ansage: { $player } ist dran.
 godot-entry-complete = Das Spiel ist vollständig eingegeben.
 godot-entry-passed-in = Alle haben gepasst – hier gibt es nichts auszuwerten.
 godot-entry-skat = Skat: { $cards }
-godot-entry-kept-superfluous = { $step } gibt es so nicht mehr. Streiche die Eingabe oder ändere die frühere; { $count } Eingaben ab hier bleiben gespeichert.
+godot-entry-kept-superfluous = { $step } gibt es so nicht mehr. Streiche die Eingabe oder ändere die frühere; { $count ->
+    [one] eine Eingabe ab hier bleibt gespeichert.
+   *[other] { $count } Eingaben ab hier bleiben gespeichert.
+}
 godot-entry-play-own = Stich { $trick }: Welche Karte hast du gespielt?
 godot-entry-call-own = Ansage: Du bist dran.
 godot-entry-bid-turn-own = Reizen: Du bist dran.
@@ -2260,8 +2257,14 @@ godot-entry-fix-call = Korrektur: Welches Gebot ist falsch?
 godot-entry-held = ja
 godot-entry-enter-sequence = Reizfolge eingeben
 godot-entry-step-card = Stich { $trick }: { $card }
-godot-entry-kept-waiting = { $count } spätere Eingaben sind gespeichert und kommen zurück, sobald sie passen.
-godot-entry-kept-broken = { $step } passt nicht mehr: { $reason } Gib ein, was wirklich war; { $count } Eingaben ab hier bleiben gespeichert.
+godot-entry-kept-waiting = { $count ->
+    [one] Eine spätere Eingabe ist gespeichert und kommt zurück, sobald sie passt.
+   *[other] { $count } spätere Eingaben sind gespeichert und kommen zurück, sobald sie passen.
+}
+godot-entry-kept-broken = { $step } passt nicht mehr: { $reason } Gib ein, was wirklich war; { $count ->
+    [one] eine Eingabe ab hier bleibt gespeichert.
+   *[other] { $count } Eingaben ab hier bleiben gespeichert.
+}
 godot-entry-remove-step = Diese Eingabe streichen
 godot-entry-drop-kept = Gespeicherte verwerfen ({ $count })
 godot-entry-reseated = Durch die Korrektur gehören spätere Karten jetzt anderen Spielern – bitte prüfe die Stiche.

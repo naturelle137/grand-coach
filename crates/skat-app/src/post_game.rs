@@ -56,6 +56,37 @@ pub struct PostGameItem {
     /// Sampled expected loss of the chosen action against the better one, in
     /// the seat's utility points (game points; a defender counts half).
     pub cost: f64,
+    /// Id of the drill that practises this decision, card-play or pre-play
+    /// theme; none where no drill fits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+}
+
+impl PostGameItem {
+    fn drill(&self) -> Option<String> {
+        use crate::training::{PreTheme, pre_theme_of_detector};
+        let pre = match pre_theme_of_detector(&self.detector) {
+            // That drill asks Null or a trump game: nothing else to practise
+            // there when neither game was Null.
+            Some(PreTheme::Null) if !self.involves_null() => None,
+            None if self.context.phase == skat_core::Phase::Reizen => Some(PreTheme::BidLimit),
+            theme => theme,
+        };
+        pre.map(PreTheme::id)
+            .or_else(|| {
+                self.reason
+                    .as_ref()
+                    .and_then(crate::training::CardTheme::of_reason)
+                    .map(crate::training::CardTheme::id)
+            })
+            .map(str::to_owned)
+    }
+
+    fn involves_null(&self) -> bool {
+        [Some(self.context.action), self.alternative]
+            .into_iter()
+            .any(|a| matches!(a, Some(Action::Announce(a)) if a.game == GameType::Null))
+    }
 }
 
 /// Own cards that carry the reason of a bidding, Hand or announcement
@@ -117,6 +148,9 @@ impl PostGameReview {
         let count = clear.len() as u32;
         clear.sort_by(|a, b| b.cost.total_cmp(&a.cost).then(a.actions.cmp(&b.actions)));
         clear.truncate(MAX_POST_GAME_ITEMS);
+        for item in &mut clear {
+            item.theme = item.drill();
+        }
         PostGameReview {
             items: clear,
             analysed,
@@ -299,6 +333,7 @@ mod tests {
             reading: None,
             detector: DETECTOR_GAP.to_owned(),
             cost,
+            theme: None,
         }
     }
 

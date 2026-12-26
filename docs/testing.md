@@ -306,7 +306,9 @@ historical and hindsight requests, reveal, rapid changes, cancel/retry,
 close/reopen and practice start in both languages. Latency:
 `cargo run --locked --release -p skat-app --example replay_coach_latency`.
 
-Recording review (D-69): `skat-app/tests/replay_review.rs` checks the moments
+Recording review (D-69): `skat-app/tests/entry.rs` plays games in the app,
+re-enters them and requires the same post-game items and Kontra/Re lines from
+both recordings. `tests/replay_review.rs` checks the learning-history moments
 against independent single historical comments and `skat_coach::moments`
 (game order, decision/prefix/context mapping with forced decisions skipped,
 legal alternative, navigation shows the cached historical comment), jobs

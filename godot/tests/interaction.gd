@@ -429,7 +429,7 @@ func keyboard_reachability_flow() -> void:
 		for path in ["ConfirmRestart", "History", "RecordingConsent", "RecordingError"]:
 			var dialog: AcceptDialog = table.get_node(path)
 			assert(dialog.get_ok_button().focus_mode == Control.FOCUS_ALL)
-		for path in ["Replay/Content/Navigation/Close", "Comparison/Close", "TrainingWindow/Content/Close"]:
+		for path in ["Replay/Content/BoardColumn/Navigation/Close", "Comparison/Close", "TrainingWindow/Content/Close"]:
 			assert(table.get_node(path).focus_mode == Control.FOCUS_ALL)
 		table._training_open()
 		await process_frame
@@ -5477,7 +5477,7 @@ func play_series(lang: String) -> void:
 # from the recorded leader to the players relative to the viewer.
 func check_replay_trick(table: Node, index: int, seen: Dictionary) -> void:
 	var view: Dictionary = JSON.parse_string(table.app.replay(index))["view"]
-	var box = table.get_node_or_null("Replay/Content/Trick")
+	var box = table.get_node_or_null("Replay/Content/BoardColumn/BoardScroll/Board/Trick")
 	assert((box != null) == (str(view["phase"]) == "Spiel"))
 	if box == null:
 		return
@@ -5762,13 +5762,15 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	var ui = table.get_node("Replay/Content/CoachScroll/Coach")
 	var tr = table.texts
 	assert(ui.get_node("Title").text == tr.tr_key("replay-coach-title"))
+	# Opening starts the review; stop it so the single comment can be asked.
+	ui.get_node("ReviewButtons/ReviewCancel").pressed.emit()
+	assert(not ui.get_node("ReviewButtons/ReviewCancel").visible)
 	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
 	var decisions: Array = coach["decisions"]
 	var pick := -1
 	for i in range(decisions.size()):
 		if int(decisions[i]["options"]) > 1:
 			pick = i
-			break
 	assert(pick >= 0)
 	var picker: OptionButton = ui.get_node("Picker")
 	assert(picker.item_count == decisions.size() + 1)
@@ -5847,37 +5849,22 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	assert(ui.get_node("Perspective").text == tr.tr_key("replay-coach-perspective-hindsight"))
 	assert(ui.get_node("Buttons/Hindsight").text == tr.tr_key("replay-coach-historical"))
 	# Selecting a decision restores the historical perspective.
-	picker.select(1)
-	picker.item_selected.emit(1)
+	picker.select(pick + 1)
+	picker.item_selected.emit(pick + 1)
 	assert(ui.get_node("Perspective").text == tr.tr_key("replay-coach-perspective-historical"))
 	assert(ui.get_node("Comment").text == tr.tr_key("replay-coach-idle"))
 	# A started comment can be cancelled.
 	ui.get_node("Buttons/Request").pressed.emit()
 	ui.get_node("Buttons/Cancel").pressed.emit()
 	assert(ui.get_node("Comment").text == tr.tr_key("coach-unavailable-cancelled"))
-	# The review: request, progress, scope, moments that navigate.
-	assert(ui.get_node("ReviewTitle").text == tr.tr_key("replay-review-title"))
-	assert(ui.get_node("ReviewButtons/ReviewRequest").text == tr.tr_key("replay-review-request"))
+	# The review: continue it, then every listed item opens its decision.
+	assert(ui.get_node("ReviewButtons/ReviewRequest").text == tr.tr_key("replay-review-continue"))
 	ui.get_node("ReviewButtons/ReviewRequest").pressed.emit()
 	assert(ui.get_node("ReviewButtons/ReviewCancel").visible)
 	assert(ui.get_node("Buttons/Request").disabled and ui.get_node("Buttons/Hindsight").disabled)
 	await wait_for(func(): return not ui.get_node("ReviewButtons/ReviewCancel").visible, table)
-	var review: String = ui.get_node("ReviewText").text
-	assert(review.contains(tr.tr_key("replay-review-perspective")), review)
-	assert(ui.get_node("ReviewButtons/ReviewRequest").text == tr.tr_key("replay-review-again"))
-	var moments: Array = JSON.parse_string(table.app.replay_coach())["coach"]["review"]["Done"]["moments"]
-	var buttons := ui.get_node("Moments").get_children().filter(func(n): return n is Button and n.text == tr.tr_key("replay-review-show"))
-	assert(buttons.size() == moments.size())
-	for i in range(buttons.size()):
-		assert(buttons[i].text == tr.tr_key("replay-review-show"))
-		assert(ui.get_node("Moments").find_child("SituationHand", true, false) != null)
-		buttons[i].pressed.emit()
-		var decision := int(moments[i]["decision"])
-		assert(picker.selected == decision + 1)
-		assert(table.replay_index == int(decisions[decision]["prefix"]))
-		var concept := str(moments[i]["moment"]["concept"])
-		var offered: bool = ui.get_node("Moments").find_child("Practise" + concept, true, false) != null
-		assert(offered == (table.app.moment_family(JSON.stringify(concept)) != ""))
+	assert(not ui.get_node("ReviewButtons/ReviewRequest").visible)
+	await check_review_items(table)
 	table.replay_index = 0
 	table._replay_show()
 	await check_moment_practice(table, tr)
@@ -5988,7 +5975,7 @@ func check_recording(table: Node, lang: String) -> void:
 	table.get_node("RecordingFile").hide()
 	await process_frame
 	assert(table.get_node("Replay").visible and table.replay_index == 0)
-	var replay_close: Button = table.get_node("Replay/Content/Navigation/Close")
+	var replay_close: Button = table.get_node("Replay/Content/BoardColumn/Navigation/Close")
 	assert(replay_close.text == table.texts.tr_key("record-close"))
 	assert(replay_close.focus_mode == Control.FOCUS_ALL)
 	replay_close.pressed.emit()
@@ -6010,10 +5997,10 @@ func check_recording(table: Node, lang: String) -> void:
 	var recorded := {}
 	var snapshots := {}
 	for index in range(1, total + 1):
-		table.get_node("Replay/Content/Navigation/Next").pressed.emit()
+		table.get_node("Replay/Content/BoardColumn/Navigation/Next").pressed.emit()
 		assert(table.replay_index == index)
 		check_replay_trick(table, index, recorded)
-		var strip := table.get_node("Replay/Content/Faces")
+		var strip := table.get_node("Replay/Content/BoardColumn/BoardScroll/Board/Faces")
 		assert(strip.get_child_count() > 0)
 		for face in strip.get_children():
 			assert(face.texture == table._face(int(face.name.trim_prefix("Face"))))
@@ -6032,10 +6019,10 @@ func check_recording(table: Node, lang: String) -> void:
 	table.replay_index = total
 	table._replay_show()
 	for index in range(total - 1, -1, -1):
-		table.get_node("Replay/Content/Navigation/Previous").pressed.emit()
+		table.get_node("Replay/Content/BoardColumn/Navigation/Previous").pressed.emit()
 		assert(table.replay_index == index)
 	var parked: Dictionary = JSON.parse_string(table.app.view())
-	table.get_node("Replay/Content/Navigation/Practice").pressed.emit()
+	table.get_node("Replay/Content/BoardColumn/Navigation/Practice").pressed.emit()
 	assert(not table.replay_active and JSON.parse_string(table.app.view())["practice"])
 	var deadline := Time.get_ticks_msec() + 60000
 	while table.app.comparison() == "" and Time.get_ticks_msec() < deadline:
@@ -7094,6 +7081,79 @@ func entry_fits(table: Node, context: String) -> void:
 			var file := "%s-%dx%d-%d-%s.png" % [table.texts.language, size_entry[0], size_entry[1], int(size_entry[2] * 100), context]
 			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_795_SCREENSHOTS").path_join(file)) == OK)
 
+# The review of the recording window: each listed item shows what was chosen
+# and what is better, opens its decision on the table and offers its drill;
+# without items one plain sentence says so.
+func check_review_items(table: Node) -> void:
+	var ui: Node = table.get_node("Replay/Content/CoachScroll/Coach")
+	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
+	var done: Dictionary = coach["review"]["Done"]
+	var items: Array = done["review"]["items"]
+	var box: Node = ui.get_node("Moments")
+	if items.is_empty():
+		assert(ui.get_node("ReviewText").text.contains("\n".join(table._post_game_lines(done["review"]))), ui.get_node("ReviewText").text)
+		assert(box.find_child("Item1", false, false) == null)
+	for index in range(items.size()):
+		var item: Dictionary = items[index]
+		var label: Label = box.find_child("Item%d" % (index + 1), false, false)
+		assert(label.text == "\n".join(table._post_game_item_lines(index + 1, item)), label.text)
+		if item.get("better") != null:
+			assert(label.text.contains(table._card(int(item["better"]))), label.text)
+		var buttons: Node = box.find_child("ItemButtons%d" % (index + 1), false, false)
+		assert((buttons.find_child("Drill", false, false) != null) == (item.get("theme") != null))
+		buttons.find_child("Show", false, false).pressed.emit()
+		assert(table.replay_index == int(item["actions"]))
+		var selected: int = int(JSON.parse_string(table.app.replay_coach())["coach"]["selected"])
+		assert(int(coach["decisions"][selected]["prefix"]) == int(item["actions"]))
+	# A drill starts from the item and closing it returns to the review.
+	var drills: Array = box.find_children("Drill", "Button", true, false)
+	if not drills.is_empty():
+		var before: String = table.app.view()
+		drills[0].pressed.emit()
+		assert(table.training_active and not table.get_node("Replay").visible)
+		table.get_node("TrainingWindow/Content/Close").pressed.emit()
+		await process_frame
+		await process_frame
+		assert(table.get_node("Replay").visible and table.app.view() == before)
+
+# No sideways scrolling and no cut text in the recording window at the three
+# layout sizes.
+func replay_fits(table: Node, context: String) -> void:
+	var replay: Window = table.get_node("Replay")
+	for size_entry in ENTRY_SIZES:
+		replay.hide()
+		root.size = Vector2i(size_entry[0], size_entry[1])
+		root.content_scale_factor = size_entry[2]
+		for frame in 4:
+			await process_frame
+		table._replay_popup()
+		for frame in 8:
+			await process_frame
+		# A headless display server gives popups no size of their own.
+		if DisplayServer.get_name() == "headless":
+			replay.size = Vector2i(table.size * Vector2(0.95, 0.88))
+			for frame in 4:
+				await process_frame
+		var at := "%s %s %s" % [context, table.texts.language, size_entry]
+		assert(replay.size.x <= table.size.x and replay.size.y <= table.size.y, "%s: window %s of %s" % [at, replay.size, table.size])
+		var screen := Rect2(Vector2.ZERO, Vector2(replay.size))
+		for path in ["Content/CoachScroll", "Content/BoardColumn/BoardScroll"]:
+			var scroll: ScrollContainer = replay.get_node(path)
+			assert(scroll.get_child(0).size.x <= scroll.size.x + 0.5, "%s: %s scrolls sideways %s > %s" % [at, path, scroll.get_child(0).size.x, scroll.size.x])
+			assert(screen.grow(0.5).encloses(scroll.get_global_rect()), "%s: %s %s outside %s" % [at, path, scroll.get_global_rect(), screen])
+		for control in replay.get_node("Content").find_children("*", "Control", true, false):
+			if not control.is_visible_in_tree() or not (control is Button or control is Label):
+				continue
+			var rect: Rect2 = control.get_global_rect()
+			assert(rect.position.x >= -0.5 and rect.end.x <= screen.end.x + 0.5, "%s: %s %s cut at %s" % [at, control.name, rect, screen])
+			assert(control.size.y >= control.get_minimum_size().y - 1, "%s: %s clipped" % [at, control.name])
+			if control is Button and not control is OptionButton:
+				assert(control.size.x >= control.get_minimum_size().x - 1, "%s: %s clipped" % [at, control.name])
+		if OS.has_environment("GODOT_795_SCREENSHOTS"):
+			await RenderingServer.frame_post_draw
+			var file := "%s-%dx%d-%d-review-%s.png" % [table.texts.language, size_entry[0], size_entry[1], int(size_entry[2] * 100), context]
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_795_SCREENSHOTS").path_join(file)) == OK)
+
 func entry_review_opened(table: Node, context: String) -> void:
 	for frame in 4:
 		await process_frame
@@ -7101,33 +7161,30 @@ func entry_review_opened(table: Node, context: String) -> void:
 	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
 	var state: String = coach["review"].keys()[0]
 	assert(state in ["Running", "Done"], "%s: review %s" % [context, coach["review"]])
-	if OS.has_environment("GODOT_795_SCREENSHOTS"):
-		root.size = Vector2i(1600, 1000)
-		root.content_scale_factor = 1.0
-		var deadline := Time.get_ticks_msec() + 600000
-		while table.app.replay_coach().contains('"Running"') and Time.get_ticks_msec() < deadline:
-			await process_frame
-		table.get_node("Replay").size = Vector2i(1100, 900)
-		table.get_node("Replay").move_to_center()
-		for frame in 8:
-			await process_frame
-		var scroll: ScrollContainer = table.get_node("Replay/Content/CoachScroll")
-		var title: Control = table.get_node("Replay/Content/CoachScroll/Coach/ReviewTitle")
-		scroll.scroll_vertical = int(title.position.y)
-		scroll.scroll_horizontal = 0
-		for frame in 4:
-			await process_frame
-		await RenderingServer.frame_post_draw
-		var image: Image = table.get_node("Replay").get_texture().get_image()
-		assert(image.save_png(OS.get_environment("GODOT_795_SCREENSHOTS").path_join("%s-review-%s.png" % [table.texts.language, context])) == OK)
+	var deadline := Time.get_ticks_msec() + 600000
+	while table.app.replay_coach().contains('"Running"') and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await process_frame
+	var done: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]["review"]["Done"]
+	assert(done["end"] == "Finished" and int(done["unavailable"]) == 0, "%s: %s" % [context, done["end"]])
+	print("Club game entry %s %s review: %d items, %d of %d decisions" % [table.texts.language, context, done["review"]["items"].size(), done["analysed"], done["eligible"]])
+	# The complete game holds a mistake: it is listed with its better choice.
+	assert(context != "complete" or not done["review"]["items"].is_empty(), str(done["review"]))
+	await replay_fits(table, context)
+	await check_review_items(table)
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
 	table._replay_close()
 
 func entry_flow(lang: String) -> void:
-	root.gui_embed_subwindows = root.gui_embed_subwindows or OS.has_environment("GODOT_795_SCREENSHOTS")
+	# The recording window is laid out inside the main window, as in the app.
+	var embedded := root.gui_embed_subwindows
+	root.gui_embed_subwindows = true
 	await entry_complete_game(lang)
 	await entry_partial_game(lang)
 	await entry_corrections(lang)
 	await entry_hand_flags_and_kontra(lang)
+	root.gui_embed_subwindows = embedded
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
 	for file in ["entry-test.cfg", "entry-test-learning.json"]:
@@ -7371,6 +7428,9 @@ func entry_complete_game(lang: String) -> void:
 	assert(refused and entry.view["phase"] == "Beendet" and entry.view["derived"] != null, str(entry.view))
 	assert(entry.view["tricks"].size() == 10)
 	await entry_fits(table, "complete")
+	# The finished game uses the free height: the trick cards grow.
+	var face: Control = entry.find_child(entry_cell(0, 0), true, false)
+	assert(face.size.y >= 90.0, "finished entry: card %s" % face.size)
 	entry_press(table, "Review")
 	assert(entry_clicks <= 50, "a complete game took %d clicks" % entry_clicks)
 	print("Club game entry %s: complete game in %d clicks" % [lang, entry_clicks])
@@ -7445,7 +7505,7 @@ func entry_partial_game(lang: String) -> void:
 	# Unseen cards are placeholders: no practice deal from a partial entry.
 	for frame in 2:
 		await process_frame
-	assert(table.get_node("Replay/Content/Navigation/Practice").disabled)
+	assert(table.get_node("Replay/Content/BoardColumn/Navigation/Practice").disabled)
 	await entry_review_opened(table, "partial")
 	table.queue_free()
 	await process_frame

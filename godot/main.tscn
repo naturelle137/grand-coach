@@ -837,7 +837,7 @@ title = "Recording"
 size = Vector2i(760, 600)
 visible = false
 
-[node name="Content" type="VBoxContainer" parent="Replay"]
+[node name="Content" type="HBoxContainer" parent="Replay"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -845,54 +845,90 @@ offset_left = 16.0
 offset_top = 16.0
 offset_right = -16.0
 offset_bottom = -16.0
-
-[node name="Scroll" type="ScrollContainer" parent="Replay/Content"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="Position" type="Label" parent="Replay/Content/Scroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 2
-
-[node name="Navigation" type="HBoxContainer" parent="Replay/Content"]
-layout_mode = 2
-
-[node name="Previous" type="Button" parent="Replay/Content/Navigation"]
-layout_mode = 2
-
-[node name="Next" type="Button" parent="Replay/Content/Navigation"]
-layout_mode = 2
-
-[node name="Practice" type="Button" parent="Replay/Content/Navigation"]
-layout_mode = 2
-
-[node name="Close" type="Button" parent="Replay/Content/Navigation"]
-layout_mode = 2
+theme_override_constants/separation = 16
 
 [node name="CoachScroll" type="ScrollContainer" parent="Replay/Content"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
 [node name="Coach" type="VBoxContainer" parent="Replay/Content/CoachScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Title" type="Label" parent="Replay/Content/CoachScroll/Coach"]
+[node name="BoardColumn" type="VBoxContainer" parent="Replay/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="BoardScroll" type="ScrollContainer" parent="Replay/Content/BoardColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Board" type="VBoxContainer" parent="Replay/Content/BoardColumn/BoardScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Position" type="Label" parent="Replay/Content/BoardColumn/BoardScroll/Board"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Navigation" type="HFlowContainer" parent="Replay/Content/BoardColumn"]
 layout_mode = 2
 
-[node name="Help" type="Label" parent="Replay/Content/CoachScroll/Coach"]
+[node name="Previous" type="Button" parent="Replay/Content/BoardColumn/Navigation"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Replay/Content/BoardColumn/Navigation"]
+layout_mode = 2
+
+[node name="Practice" type="Button" parent="Replay/Content/BoardColumn/Navigation"]
+layout_mode = 2
+
+[node name="Close" type="Button" parent="Replay/Content/BoardColumn/Navigation"]
+layout_mode = 2
+
+[node name="ReviewTitle" type="Label" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="ReviewText" type="Label" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="Moments" type="VBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ReviewButtons" type="HFlowContainer" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
+
+[node name="ReviewRequest" type="Button" parent="Replay/Content/CoachScroll/Coach/ReviewButtons"]
+layout_mode = 2
+
+[node name="ReviewCancel" type="Button" parent="Replay/Content/CoachScroll/Coach/ReviewButtons"]
+layout_mode = 2
+
+[node name="Separator" type="HSeparator" parent="Replay/Content/CoachScroll/Coach"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 autowrap_mode = 2
 
 [node name="Picker" type="OptionButton" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
+fit_to_longest_item = false
+clip_text = false
+autowrap_mode = 2
 
 [node name="Perspective" type="Label" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Buttons" type="HBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
+[node name="Buttons" type="HFlowContainer" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 
 [node name="Request" type="Button" parent="Replay/Content/CoachScroll/Coach/Buttons"]
@@ -912,29 +948,6 @@ autowrap_mode = 2
 layout_mode = 2
 
 [node name="Question" type="VBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
-layout_mode = 2
-
-[node name="ReviewTitle" type="Label" parent="Replay/Content/CoachScroll/Coach"]
-layout_mode = 2
-
-[node name="ReviewHelp" type="Label" parent="Replay/Content/CoachScroll/Coach"]
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="ReviewButtons" type="HBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
-layout_mode = 2
-
-[node name="ReviewRequest" type="Button" parent="Replay/Content/CoachScroll/Coach/ReviewButtons"]
-layout_mode = 2
-
-[node name="ReviewCancel" type="Button" parent="Replay/Content/CoachScroll/Coach/ReviewButtons"]
-layout_mode = 2
-
-[node name="ReviewText" type="Label" parent="Replay/Content/CoachScroll/Coach"]
-layout_mode = 2
-autowrap_mode = 2
-
-[node name="Moments" type="VBoxContainer" parent="Replay/Content/CoachScroll/Coach"]
 layout_mode = 2
 
 [node name="Comparison" type="Window" parent="."]
