@@ -7,7 +7,8 @@ mod common;
 
 use common::*;
 use skat_analysis::evidence::{
-    DRUECKEN_MISMATCH, Evidence, Factor, PLAY_MISMATCH, PlaySignal, weight_of,
+    DRUECKEN_MISMATCH, Evidence, Factor, NULL_THROW_MISMATCH, NULL_UNDER_MISMATCH, PLAY_MISMATCH,
+    PlaySignal,
 };
 use skat_analysis::sampling::World;
 use skat_core::{Action, Announcement, Game, GameType, PlayerView, RuleConfig, Seat};
@@ -131,9 +132,96 @@ fn the_skat_is_read_like_the_discard_rule() {
     let bit = 1u64 << Factor::Druecken.index();
     assert_eq!(evidence.applied(&real) & bit, 0);
     assert_ne!(evidence.applied(&odd) & bit, 0);
-    assert_eq!(weight_of(bit), DRUECKEN_MISMATCH);
+    assert_eq!(evidence.weight_of(bit), DRUECKEN_MISMATCH);
     // The declarer's own view knows the Skat: nothing to read.
     let own = game.view(Seat::Vorhand);
     assert_eq!(own.own_skat, Some(cards("C7 SK")));
     assert_eq!(Evidence::new(&own).applied(&real) & bit, 0);
+}
+
+/// Mittelhand plays Null Hand; Vorhand leads.
+fn null_game(hands: [&str; 3], skat: &str, plays: &[&str]) -> Game {
+    let mut game = Game::from_deal(
+        deal(hands[0], hands[1], hands[2], skat),
+        RuleConfig::default(),
+    );
+    for action in [
+        Action::Bid(18),
+        Action::Pass,
+        Action::Pass,
+        Action::Hand,
+        Action::Announce(Announcement::plain(GameType::Null)),
+    ] {
+        game.apply(action).unwrap();
+    }
+    for card in plays {
+        game.apply(Action::Play(c(card))).unwrap();
+    }
+    game
+}
+
+#[test]
+fn a_null_declarer_who_stayed_under_holds_nothing_in_between() {
+    let game = null_game(
+        [
+            "HT H9 CA CK CQ SA SK SQ DA DK",
+            "H7 HK C7 C8 C9 S7 S8 D7 D8 D9",
+            "H8 HQ HA CT CJ ST SJ DT DJ DQ",
+        ],
+        "HJ S9",
+        &["HT", "H7"],
+    );
+    let view = game.view(Seat::Hinterhand);
+    let under = PlaySignal::Under { over: c("HT") };
+    let evidence = Evidence::new(&view);
+    let real = World::from_omniscient(&game.omniscient_view());
+    assert_eq!(doubted(&view, &real), []);
+    // With the Herz-Neun the declarer would have played that one.
+    let mut odd = real;
+    for (seat, out, into) in [(Seat::Vorhand, "H9", "D9"), (Seat::Mittelhand, "D9", "H9")] {
+        assert!(odd.hands[seat.index()].remove(c(out)), "{out}");
+        odd.hands[seat.index()].insert(c(into));
+    }
+    assert_eq!(doubted(&view, &odd), [(Seat::Mittelhand, under)]);
+    assert_eq!(
+        evidence.weight(&odd),
+        Evidence::bidding_only(&view).weight(&odd) * NULL_UNDER_MISMATCH
+    );
+    let play = evidence.play(0);
+    assert!(play.speaks_about(c("H8")) && play.speaks_about(c("H9")));
+    // Higher than the card it stayed under, or another suit: nothing said.
+    assert!(!play.speaks_about(c("HK")) && !play.speaks_about(c("C9")));
+}
+
+#[test]
+fn a_null_suit_thrown_off_is_read_as_nearly_empty() {
+    let game = null_game(
+        [
+            "HT H9 CA CK CQ SA SK SQ DA DK",
+            "H7 HK C7 C8 C9 S7 S8 D7 D8 D9",
+            "H8 HQ HA HJ S9 ST SJ DT DJ DQ",
+        ],
+        "CT CJ",
+        &["CA", "C9", "HA"],
+    );
+    let view = game.view(Seat::Vorhand);
+    let real = World::from_omniscient(&game.omniscient_view());
+    // Three Herz are left behind: not what an emptied suit looks like.
+    assert_eq!(
+        doubted(&view, &real),
+        [(Seat::Hinterhand, PlaySignal::Throw)]
+    );
+    assert_eq!(
+        Evidence::new(&view).weight(&real),
+        Evidence::bidding_only(&view).weight(&real) * NULL_THROW_MISMATCH
+    );
+    let mut short = real;
+    let (back, declarer) = (Seat::Hinterhand.index(), Seat::Mittelhand.index());
+    for (gone, come) in [("H8", "C7"), ("HQ", "C8")] {
+        assert!(short.hands[back].remove(c(gone)));
+        assert!(short.hands[declarer].remove(c(come)));
+        short.hands[back].insert(c(come));
+        short.hands[declarer].insert(c(gone));
+    }
+    assert_eq!(doubted(&view, &short), []);
 }
