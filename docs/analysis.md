@@ -729,6 +729,14 @@ names another legal card retained for later without claiming a future outcome.
 When analysis has no ranking, the coach prefers a detected plan or suggests a
 low-Augen card and labels the suggestion uncertain. Nothing infers a hidden holding.
 
+`skat_analysis::equal_order` (#862) is the one ordering of equally rated cards,
+for the coach and later the opponents: `reach` (who can still win the trick,
+exact over every admissible continuation), `expected_augen` (double-dummy Augen
+of the own party per card over the same distributions; touching cards of equal
+Augen are solved once), `finer_equals`, and `order` with named principles
+([contract](coach.md#among-equal-cards-862)). The Augen are a perfect-information
+average and only separate cards the search already rates as equal.
+
 ## Null opening lead (#176)
 
 The [bounded opening-lead dialogue](guided-dialogue.md#null-opening-lead-176)

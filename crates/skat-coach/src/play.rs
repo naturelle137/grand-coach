@@ -10,14 +10,30 @@
 //! a fact-based suggestion is explicitly marked uncertain. The structure
 //! holds no text; frontends translate it (`assets/i18n/`).
 
+use skat_analysis::equal_order::{self, Ordered};
 use skat_analysis::play::{self, PlayFacts};
+use skat_analysis::sampling::World;
+use skat_analysis::{Budget, Cancel};
 use skat_core::{Action, Card, CardSet, PlayerView};
 
+pub use skat_analysis::equal_order::{Principle, Reach};
 pub use skat_analysis::play::{
     CountEffect, CountFacts, CountGoal, PlayPlan, is_opening_lead, is_requestable,
 };
 
 use crate::{Explanation, Judgement, Status, Verdict};
+
+/// At most this many equally good cards are named beside the advice.
+pub const NAMED_EQUALS: usize = 2;
+/// Hidden distributions of the finer comparison, as a multiple of the
+/// search's: more where playing every card out is cheap.
+const fn finer_factor(tricks_played: usize) -> u32 {
+    match tricks_played {
+        0 | 1 => 1,
+        2 => 2,
+        _ => 4,
+    }
+}
 
 /// How firmly the analysis backs the recommended card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -28,6 +44,11 @@ pub enum PlayConfidence {
     Clear,
     /// The listed cards are equivalent within the noise margin.
     Close,
+    /// Several cards are equal for the game; this one alone brings the most
+    /// expected Augen.
+    Finer,
+    /// Every legal card is as good as any other.
+    Indifferent,
     /// The work budget ran out: estimates over the finished distributions.
     Provisional,
     /// No analysis estimate was available; the suggestion rests on visible facts.
@@ -44,7 +65,14 @@ pub struct PlayRecommendation {
     pub plan: Option<PlayPlan>,
     /// How firmly the analysis backs the card.
     pub confidence: PlayConfidence,
-    /// Other legal cards the analysis rates as good (equivalent); only with
+    /// The club player's principle the card follows.
+    pub principle: Option<Principle>,
+    /// Who can still win the trick after the card.
+    pub reach: Option<Reach>,
+    /// A defender is told to lead Trumpf although a side card is rated as
+    /// good: the Trumpf brings more expected Augen.
+    pub trump_over_side: bool,
+    /// Up to [`NAMED_EQUALS`] other cards as good as this one; only with
     /// [`PlayConfidence::Close`].
     pub equivalent: Vec<Card>,
     /// Own Trumpf, highest first.
@@ -130,63 +158,17 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
     {
         return None;
     }
-    // At a Kontra turn the cards are compared with each other only: saying
-    // Kontra changes the stakes, not the best card (#754).
-    let cards_only = explanation
-        .actions
-        .iter()
-        .any(|a| !matches!(a, Action::Play(_)));
-    let mut equivalents: Vec<Card> = Vec::new();
-    let (ranked, verdict) = if cards_only {
-        let plays: Vec<&crate::ComparedOption> = explanation
-            .options
-            .iter()
-            .filter(|o| matches!(o.action, Action::Play(_)) && o.value.is_some())
-            .collect();
-        let best = plays
-            .iter()
-            .copied()
-            .max_by(|a, b| a.value.unwrap().total_cmp(&b.value.unwrap()));
-        let equal: Vec<Card> = best
-            .map(|b| {
-                let se = |o: &crate::ComparedOption| o.estimate.map_or(0.0, |e| e.score_std_error);
-                plays
-                    .iter()
-                    .filter(|o| o.action != b.action)
-                    .filter(|o| {
-                        let gap = b.value.unwrap() - o.value.unwrap();
-                        gap <= crate::TIE_POINTS
-                            || gap <= crate::MARGIN_SE * (se(b).powi(2) + se(o).powi(2)).sqrt()
-                    })
-                    .filter_map(|o| match o.action {
-                        Action::Play(c) => Some(c),
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let verdict = match (best, equal.len()) {
-            (None, _) => Verdict::Unknown,
-            (_, 0) => Verdict::Clear,
-            (_, n) => Verdict::Close {
-                equivalent: n as u8,
-            },
-        };
-        equivalents = equal;
-        (best.filter(|o| o.estimate.is_some()), verdict)
-    } else {
-        (
-            explanation
-                .best()
-                .filter(|o| o.estimate.is_some() && explanation.verdict != Verdict::Unknown),
-            explanation.verdict,
-        )
-    };
-    let card = if let Some(best) = ranked {
-        let Action::Play(card) = best.action else {
-            return Some(PlayAdvice::Undecided);
-        };
+    let tied = tied_cards(explanation);
+    let mut ordered: Option<(Vec<Card>, Ordered)> = None;
+    let ranked = !tied.cards.is_empty();
+    let card = if ranked {
+        let equals = equal_order::finer_equals(&tied.cards, &explanation.finer);
+        let order = equal_order::order(view, &equals);
+        let card = order.cards[0];
+        ordered = Some((equals, order));
         card
+    } else if tied.estimated {
+        return Some(PlayAdvice::Undecided);
     } else {
         // Prefer a concrete detected plan to the general retention trade-off.
         let cards = view.legal_actions.iter().filter_map(|a| match a {
@@ -211,6 +193,67 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         };
         card
     };
+    let legal = view
+        .legal_actions
+        .iter()
+        .filter(|a| matches!(a, Action::Play(_)))
+        .count();
+    let (confidence, card, equivalent, principle) = match &ordered {
+        None => (PlayConfidence::Unranked, card, Vec::new(), None),
+        Some((equals, order)) => {
+            let provisional = explanation.status == Status::BudgetExhausted;
+            // Augen into a decided trick are never a matter of habit.
+            let indifferent = !provisional
+                && equals.len() == legal
+                && !matches!(
+                    order.principle,
+                    Some(
+                        Principle::FewestIntoLostTrick
+                            | Principle::KeepAce
+                            | Principle::MostIntoPartnerTrick
+                    )
+                );
+            let confidence = if provisional {
+                PlayConfidence::Provisional
+            } else if indifferent {
+                PlayConfidence::Indifferent
+            } else if equals.len() > 1 {
+                PlayConfidence::Close
+            } else if tied.cards.len() > 1 {
+                PlayConfidence::Finer
+            } else {
+                PlayConfidence::Clear
+            };
+            // Where nothing depends on the card, habit picks the smallest.
+            let card = if indifferent {
+                equal_order::habit(view, equals)
+            } else {
+                card
+            };
+            let equivalent = if confidence == PlayConfidence::Close {
+                order.cards[1..]
+                    .iter()
+                    .copied()
+                    .filter(|&c| equal_order::as_good_in_trick(view, card, c))
+                    .take(NAMED_EQUALS)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let principle = if indifferent {
+                None
+            } else {
+                order.principle.or_else(|| equal_order::follows(view, card))
+            };
+            (confidence, card, equivalent, principle)
+        }
+    };
+    let contract = view.contract?;
+    let trump_over_side = view.declarer != Some(view.seat)
+        && view.current_trick.is_empty()
+        && contract.game.is_trump(card)
+        && confidence != PlayConfidence::Clear
+        && tied.cards.iter().any(|&c| !contract.game.is_trump(c));
     let Some(PlayFacts {
         plan,
         trumpf,
@@ -234,31 +277,18 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
         cards.extend(set.iter().filter(|c| !game.is_trump(*c)));
         cards
     };
-    let confidence = match (explanation.status, verdict) {
-        (_, Verdict::Unknown) => PlayConfidence::Unranked,
-        (Status::BudgetExhausted, _) => PlayConfidence::Provisional,
-        (_, Verdict::Close { .. }) => PlayConfidence::Close,
-        _ => PlayConfidence::Clear,
-    };
-    let equivalent = if confidence == PlayConfidence::Close && cards_only {
-        equivalents
-    } else if confidence == PlayConfidence::Close {
-        explanation
-            .options
-            .iter()
-            .filter(|o| o.judgement == Judgement::Equivalent)
-            .filter_map(|o| match o.action {
-                Action::Play(c) => Some(c),
-                _ => None,
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let reach = equal_order::reach(view, card);
+    // A card that beats the led suit's highest unseen card cannot be taken
+    // over with it.
+    let top_unseen =
+        top_unseen.filter(|&top| game.beats(top, card, card) && reach.is_none_or(|r| r.partner));
     Some(PlayAdvice::Recommended(Box::new(PlayRecommendation {
         card,
         plan,
         confidence,
+        principle,
+        reach,
+        trump_over_side,
         equivalent,
         own_trumpf: ordered(trumpf.own),
         missing_trumpf: ordered(trumpf.unseen),
@@ -284,4 +314,101 @@ pub fn recommend(view: &PlayerView, explanation: &Explanation) -> Option<PlayAdv
             effect: c.effect,
         }),
     })))
+}
+
+/// The cards the search rates as equal to its best one.
+struct Tied {
+    /// Best first; empty without a ranking.
+    cards: Vec<Card>,
+    /// Some card has an estimate.
+    estimated: bool,
+}
+
+fn tied_cards(explanation: &Explanation) -> Tied {
+    // At a Kontra turn the cards are compared with each other only: saying
+    // Kontra changes the stakes, not the best card (#754).
+    let cards_only = explanation
+        .actions
+        .iter()
+        .any(|a| !matches!(a, Action::Play(_)));
+    let plays = explanation.options.iter().filter_map(|o| match o.action {
+        Action::Play(c) => Some((c, o)),
+        _ => None,
+    });
+    let estimated = plays.clone().any(|(_, o)| o.estimate.is_some());
+    let cards = if cards_only {
+        let plays: Vec<_> = plays.filter(|(_, o)| o.value.is_some()).collect();
+        let best = plays
+            .iter()
+            .copied()
+            .max_by(|a, b| a.1.value.unwrap().total_cmp(&b.1.value.unwrap()));
+        let se = |o: &crate::ComparedOption| o.estimate.map_or(0.0, |e| e.score_std_error);
+        match best {
+            Some((card, b)) if b.estimate.is_some() => std::iter::once(card)
+                .chain(
+                    plays
+                        .iter()
+                        .filter(|(c, o)| {
+                            let gap = b.value.unwrap() - o.value.unwrap();
+                            *c != card
+                                && (gap <= crate::TIE_POINTS
+                                    || gap
+                                        <= crate::MARGIN_SE
+                                            * (se(b).powi(2) + se(o).powi(2)).sqrt())
+                        })
+                        .map(|(c, _)| *c),
+                )
+                .collect(),
+            _ => Vec::new(),
+        }
+    } else if explanation.verdict == Verdict::Unknown || explanation.best().is_none() {
+        Vec::new()
+    } else {
+        plays
+            .filter(|(_, o)| {
+                o.estimate.is_some()
+                    && matches!(o.judgement, Judgement::Best | Judgement::Equivalent)
+            })
+            .map(|(c, _)| c)
+            .collect()
+    };
+    Tied { cards, estimated }
+}
+
+/// Adds the finer comparison of the equally rated cards to a finished
+/// `explanation` of a requestable card decision: with every card of each of
+/// `samples` hidden distributions seen, or in the `known` deal.
+pub(crate) fn refine(
+    view: &PlayerView,
+    explanation: &mut Explanation,
+    known: Option<World>,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) {
+    if !is_requestable(view)
+        || !matches!(
+            explanation.status,
+            Status::Complete | Status::BudgetExhausted
+        )
+    {
+        return;
+    }
+    let tied = tied_cards(explanation).cards;
+    if tied.len() < 2 {
+        return;
+    }
+    let samples = budget
+        .samples
+        .saturating_mul(finer_factor(view.tricks.len()));
+    explanation.finer = equal_order::expected_augen(
+        view,
+        &tied,
+        known,
+        samples,
+        seed,
+        budget.nodes_per_task,
+        cancel,
+    )
+    .unwrap_or_default();
 }

@@ -9,6 +9,7 @@
 use std::collections::BTreeSet;
 
 use skat_analysis::Budget;
+use skat_analysis::equal_order::as_good_in_trick;
 use skat_analysis::play::{PlayPlan, facts};
 use skat_coach::play::{PlayAdvice, PlayConfidence, PlayRecommendation, recommend};
 use skat_coach::{Status, advise};
@@ -201,8 +202,14 @@ fn forty_positions_over_all_seats_and_roles_name_a_card_and_a_reason() {
                     with_reason += 1;
                     plans.insert(format!("{:?}", r.plan));
                 }
+                // Equal cards that would give a decided trick more (or, for
+                // the partner, fewer) Augen are not named (#862).
                 if r.confidence == PlayConfidence::Close {
-                    assert!(!r.equivalent.is_empty());
+                    assert!(
+                        r.equivalent
+                            .iter()
+                            .all(|&c| as_good_in_trick(view, r.card, c))
+                    );
                 }
             }
         }

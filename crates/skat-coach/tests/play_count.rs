@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use skat_analysis::Budget;
+use skat_analysis::equal_order::reach;
 use skat_coach::play::{CountEffect, CountGoal, CountLine, PlayAdvice, recommend};
 use skat_coach::{Status, advise};
 use skat_core::{
@@ -139,20 +140,28 @@ fn check_count(view: &PlayerView, card: Card, c: &CountLine) {
     assert!(c.trick.contains(&card));
     assert!(table.iter().all(|t| c.trick.contains(t)));
     let trick_augen: u8 = c.trick.iter().map(|t| t.augen()).sum();
+    // Before the last card the trick is counted only as far as it is certain
+    // who can still take it (#862).
+    let reach = reach(view, card).expect("a legal card");
+    let decided = table.len() == 2;
     match c.effect {
         CountEffect::Secures { after } => {
-            assert_eq!(table.len(), 2);
+            assert!(decided || !reach.opponent);
             assert_eq!(after, won + trick_augen);
             assert!(target > 0 && won < target && after >= target);
         }
         CountEffect::Gains { after } => {
-            assert_eq!(table.len(), 2);
+            assert!(decided || !reach.opponent);
             assert_eq!(after, won + trick_augen);
             assert!(target == 0 || after < target || won >= target);
         }
-        CountEffect::Gives => assert_eq!(table.len(), 2),
+        CountEffect::Gives => assert!(decided || reach.lost()),
+        CountEffect::PartnerOnly { if_won } => {
+            assert!(!decided && !reach.card && reach.partner && reach.opponent);
+            assert_eq!(if_won, won + trick_augen);
+        }
         CountEffect::Open { if_won } => {
-            assert!(table.len() < 2);
+            assert!(!decided && reach.card && reach.opponent);
             assert_eq!(if_won, won + trick_augen);
         }
     }

@@ -2794,7 +2794,7 @@ func lead_recommendation_flow(lang: String) -> void:
 			assert(advice.text.contains(table._card_list(rec["own_trumpf"])))
 		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		assert(advice.text.contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
-			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
+			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] in ["Close", "Finer", "Indifferent"])
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	check_highlight(table, [int(shown["Recommended"]["card"])], lang + " lead")
@@ -2843,7 +2843,7 @@ func count_lines_flow(lang: String) -> void:
 	defender["target"] = 60
 	assert(table._count_lines(defender, "x")[0].begins_with("Du und dein Partner" if german else "You and your partner"))
 	for goal in ["Win", "Schneider", "SaveSchneider", "SchneiderFree", "Done"]:
-		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}]:
+		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}, {"PartnerOnly": {"if_won": 70}}]:
 			for who in [true, false]:
 				var c := base.duplicate(true)
 				c["goal"] = goal
@@ -2856,7 +2856,26 @@ func count_lines_flow(lang: String) -> void:
 	var open := base.duplicate(true)
 	open["effect"] = {"Open": {"if_won": 64}}
 	var open_line: String = table._count_lines(open, "X")[1]
-	assert(open_line.contains("64") and open_line.contains("offen" if german else "open"), open_line)
+	assert(open_line.contains("64") and open_line.contains("nicht" if german else "not"), open_line)
+	var partner := base.duplicate(true)
+	partner["declarer"] = false
+	partner["effect"] = {"PartnerOnly": {"if_won": 64}}
+	var partner_line: String = table._count_lines(partner, "X")[1]
+	assert(partner_line.contains("Partner" if german else "partner") and partner_line.contains("64"), partner_line)
+	# Equal cards (#862): one sentence with the club habit, at most two named
+	# alternatives, a principle by name.
+	var rec := {"card": ace, "plan": "KeepCard", "kept_card": 6, "confidence": "Indifferent", "known": false}
+	var view := {"current_trick": []}
+	var equal_lines: Array = table._lead_lines(view, {"Ready": {"Recommended": rec}})
+	assert(equal_lines.size() == 2 and equal_lines[1] == table.texts.tr_key("coach-play-indifferent"), str(equal_lines))
+	rec.merge({"confidence": "Close", "equivalent": [6, 5], "sure": false, "count": null, "reach": {"card": false, "partner": true, "opponent": true},
+		"trump_over_side": false}, true)
+	for principle in table.PRINCIPLE_KEYS:
+		rec["principle"] = principle
+		var text := " ".join(table._lead_lines(view, {"Ready": {"Recommended": rec}}))
+		assert(text.contains(table.texts.tr_key("coach-principle-" + table.PRINCIPLE_KEYS[principle])), text)
+		assert(text.contains(table.texts.tr_key("coach-play-partner-only", {"card": table._card(ace)})), text)
+		assert(not text.contains("coach-") and not text.contains("{") and not text.contains("offen" if german else "open"), text)
 	# The debrief names the card that would have reached the missed threshold.
 	var reason: String = table._card_reason({"CountPoints": {"target": 61, "needed": 6}}, "Herz-Ass")
 	assert(reason.contains("Herz-Ass") and reason.contains("61") and reason.contains("6"), reason)
@@ -2926,6 +2945,7 @@ func play_recommendation_flow(lang: String) -> void:
 		fallback["plan"] = "KeepCard"
 		fallback["kept_card"] = kept
 		fallback["confidence"] = "Unranked"
+		fallback["principle"] = null
 		rendered = " ".join(table._lead_lines(view, {"Ready": {"Recommended": fallback}}))
 		assert(rendered.contains(table._card(int(rec["card"]))) and rendered.contains(table._card(int(kept))))
 		assert(rendered.contains(texts.tr_key("coach-play-unranked")))
