@@ -10,37 +10,43 @@ ROOT = Path(__file__).resolve().parents[2]
 # Table functions that write drill, learning-page and series-summary texts.
 # A new one belongs here.
 DRILL_FUNCTIONS = {
-    "_themes_texts", "_themes_show", "_theme_reason", "_theme_null", "_theme_rows",
-    "_add_recent_marks", "_fill_headline", "_results", "_mistakes",
-    "_pre_rows", "_pre_texts", "_pre_answer", "_pre_reason", "_pre_show",
-    "_mistakes_show", "_card_reason", "_series_mistakes_show", "_series_decisions_show",
+    "_themes_texts", "_theme_reason", "_theme_null",
+    "_pre_texts", "_pre_answer", "_pre_reason", "_pre_show",
+    "_card_reason", "_series_mistakes_show", "_series_decisions_show",
 }
+# The same for the learning page.
+PAGE_FUNCTIONS = {
+    "_fill_headline", "_results", "_mistakes", "_theme_rows", "_add_recent_marks", "_pre_rows",
+}
+# The same for the drill scene on the felt.
+SCENE_FUNCTIONS = {"_bar", "_status", "_coach_lines", "_show", "_older", "_show_skat"}
 
 
 def drill_keys():
-    """Translation keys named in the table's drill functions."""
-    script = "".join(
-        (ROOT / f"godot/{name}.gd").read_text(encoding="utf-8") for name in ("main", "progress")
-    )
+    """Translation keys named in the drill and learning-page functions."""
     keys = {
         m.group(1)
         for line in (ROOT / "assets/i18n/de.ftl").read_text(encoding="utf-8").splitlines()
         if (m := ENTRY.match(line))
     }
     used = set()
-    found = set()
-    for body in re.split(r"(?m)^(?=func |const )", script):
-        head = re.match(r"(?:func|const) (\w+)", body)
-        if not head or head.group(1) not in DRILL_FUNCTIONS | {"CARD_THEMES", "PRE_THEMES"}:
-            continue
-        found.add(head.group(1))
-        for literal in re.findall(r'"([a-z0-9-]+)"', body):
-            if literal.endswith("-"):  # completed at runtime
-                used |= {k for k in keys if k.startswith(literal)}
-            elif literal in keys:
-                used.add(literal)
-    missing = DRILL_FUNCTIONS - found
-    assert not missing, f"drill functions gone from main.gd/progress.gd: {sorted(missing)}"
+    for name, functions, constants in (("main", DRILL_FUNCTIONS, {"CARD_THEMES", "PRE_THEMES"}),
+                                       ("progress", PAGE_FUNCTIONS, set()),
+                                       ("drill", SCENE_FUNCTIONS, set())):
+        script = (ROOT / f"godot/{name}.gd").read_text(encoding="utf-8")
+        found = set()
+        for body in re.split(r"(?m)^(?=func |const )", script):
+            head = re.match(r"(?:func|const) (\w+)", body)
+            if not head or head.group(1) not in functions | constants:
+                continue
+            found.add(head.group(1))
+            for literal in re.findall(r'"([a-z0-9-]+)"', body):
+                if literal.endswith("-"):  # completed at runtime
+                    used |= {k for k in keys if k.startswith(literal)}
+                elif literal in keys:
+                    used.add(literal)
+        missing = functions - found
+        assert not missing, f"drill functions gone from {name}.gd: {sorted(missing)}"
     return used
 
 

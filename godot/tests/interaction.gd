@@ -95,6 +95,15 @@ func run() -> void:
 		print("Pre-play themes: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_870_ONLY"):
+		for lang in ["de", "en"]:
+			await themes_flow(lang)
+			await mistakes_flow(lang)
+			await learner_mistakes_flow(lang)
+			await drill_layout_flow(lang)
+		print("Card drills on the felt: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_832_ONLY"):
 		for lang in ["de", "en"]:
 			await themes_flow(lang)
@@ -140,6 +149,7 @@ func run() -> void:
 		await mistakes_flow(lang)
 		await learner_mistakes_flow(lang)
 		await themes_flow(lang)
+		await drill_layout_flow(lang)
 		await pre_themes_flow(lang)
 		await progress_flow(lang)
 		await series_mistakes_flow(lang)
@@ -1576,38 +1586,37 @@ func mistakes_flow(lang: String) -> void:
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
 	assert(entry.visible and not entry.disabled and entry.text == tr.tr_key("mistakes-entry", {"count": 3}))
+	table.flow.instant = true
+	var game_before: String = table.app.view()
 	entry.pressed.emit()
 	await process_frame
+	var drill: Control = table.drill
+	assert(drill.visible and not window.visible and not table.get_node("Layout").visible)
 	for number in [1, 2, 3]:
 		var view: Dictionary = JSON.parse_string(table.app.mistake_view())
 		assert(int(view["number"]) == number and int(view["count"]) == 3 and view["feedback"] == null)
-		assert(text.text.contains(tr.tr_key("mistakes-banner", {"number": number, "count": 3})))
-		assert(text.text.contains(tr.tr_key("mistakes-question")))
-		assert(not text.text.contains(tr.tr_key("mistakes-limits")), "no answer before the choice")
-		for card in view["legal"]:
-			assert(extra.find_child("Card%d" % int(card), false, false) != null)
+		assert(drill_text(drill, "%Heading") == tr.tr_key("mistakes-banner", {"number": number, "count": 3}))
+		assert(drill_text(drill, "%Text").contains(tr.tr_key("theme-question")))
+		assert(not drill_text(drill, "%Text").contains(tr.tr_key("mistakes-limits")), "no answer before the choice")
+		check_drill_table(table, view)
 		if OS.has_environment("GODOT_MISTAKES_SCREENSHOTS") and number == 1:
-			for _i in 4:
-				await process_frame
-			await RenderingServer.frame_post_draw
-			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("question-" + lang + ".png")) == OK)
+			await capture(root, OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("question-" + lang + ".png"))
 		var card: int = int(view["legal"][0])
-		extra.find_child("Card%d" % card, false, false).pressed.emit()
+		drill.get_node("%Hand").get_node("Card%d" % card).pressed.emit()
 		await process_frame
 		var settled: Dictionary = JSON.parse_string(table.app.mistake_view())
 		var feedback: Dictionary = settled["feedback"]
 		assert(int(feedback["given"]) == card)
-		assert(text.text.contains(tr.tr_key("mistakes-original", {"chosen": table._card(int(feedback["chosen"])), "better": table._card(int(feedback["better"]))})))
-		assert(text.text.contains(tr.tr_key("mistakes-limits")))
-		assert(text.text.contains(tr.tr_key("coach-card-save-trump")))
-		assert(extra.find_child("Next", false, false) != null and extra.find_child("Card%d" % card, false, false) == null)
+		assert(drill_text(drill, "%Text").contains(tr.tr_key("theme-played", {"card": table._card(int(feedback["chosen"]))})))
+		assert(drill_text(drill, "%Text").contains(tr.tr_key("mistakes-limits")))
+		assert(drill_text(drill, "%Text").contains(tr.tr_key("coach-card-save-trump")))
+		check_drill_answer(table, settled)
 		if OS.has_environment("GODOT_MISTAKES_SCREENSHOTS") and number == 1:
-			for _i in 4:
-				await process_frame
-			await RenderingServer.frame_post_draw
-			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("answer-" + lang + ".png")) == OK)
-		extra.find_child("Next", false, false).pressed.emit()
+			await capture(root, OS.get_environment("GODOT_MISTAKES_SCREENSHOTS").path_join("answer-" + lang + ".png"))
+		drill.get_node("%Next").pressed.emit()
 		await process_frame
+	drill.get_node("%End").pressed.emit()
+	assert(not drill.visible and table.get_node("Layout").visible and table.app.view() == game_before, "the game is untouched")
 	# Three answers and four presentations are stored; the file reloads.
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(history))
 	assert(saved["mistake_entries"].size() == 7 and saved["mistakes"].size() == 3)
@@ -1633,24 +1642,203 @@ func learner_mistakes_flow(lang: String) -> void:
 	var extra: Node = window.get_node("Content/FocusControls")
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
+	table.flow.instant = true
 	window.get_node("Content/MistakesEntry").pressed.emit()
 	await process_frame
+	var drill: Control = table.drill
 	for number in [1, 2, 3]:
 		var view: Dictionary = JSON.parse_string(table.app.mistake_view())
-		extra.find_child("Card%d" % int(view["legal"][0]), false, false).pressed.emit()
+		drill.get_node("%Hand").get_node("Card%d" % int(view["legal"][0])).pressed.emit()
 		await process_frame
-		assert(text.text.contains(table.texts.tr_key("coach-card-save-trump")), text.text)
+		var answer := drill_text(drill, "%Text")
+		assert(answer.contains(table.texts.tr_key("coach-card-save-trump")), answer)
+		assert(sentences(answer) <= 3, answer)
 		for word in ["modell", "model", "stichprobe", "sample", "mechanism", "seed"]:
-			assert(not text.text.to_lower().contains(word), text.text)
+			assert(not visible_text(drill).to_lower().contains(word), visible_text(drill))
 		if OS.has_environment("GODOT_823_SCREENSHOTS") and number == 1:
-			for _i in 4:
-				await process_frame
-			await RenderingServer.frame_post_draw
-			assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_823_SCREENSHOTS").path_join("answer-" + lang + ".png")) == OK)
-		extra.find_child("Next", false, false).pressed.emit()
+			await capture(root, OS.get_environment("GODOT_823_SCREENSHOTS").path_join("answer-" + lang + ".png"))
+		drill.get_node("%Next").pressed.emit()
 		await process_frame
 	table.queue_free()
 	await process_frame
+
+# Card drills on the felt (#870): what every position and answer must show.
+func drill_text(drill: Control, path: String) -> String:
+	return (drill.get_node(path) as Label).text
+
+# Sentences as the learner counts them; a closing list of cards is one too.
+func sentences(text: String) -> int:
+	var ends := RegEx.create_from_string("[.!?](\\s|$)")
+	var open := not text.strip_edges().right(1) in [".", "!", "?"]
+	return ends.search_all(text).size() + int(open)
+
+func capture(viewport: Viewport, path: String) -> void:
+	for _i in 6:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	assert(viewport.get_texture().get_image().save_png(path) == OK)
+
+# The position on the felt: seats with roles, contract line, the trick, the own
+# fan with exactly the legal cards open, and no answer yet.
+func check_drill_table(table: Node, view: Dictionary) -> void:
+	var drill: Control = table.drill
+	var pos: Dictionary = view["position"]
+	var header := drill_text(drill, "%ContractHeader")
+	assert(header.contains(table.texts.tr_key("header-trick", {"number": pos["tricks"].size() + 1})), header)
+	assert(drill.get_node("%SeatRows").get_child_count() == 3)
+	var roles: Array = drill.get_node("%SeatRows").find_children("Line", "Label", true, false).map(func(l): return l.text)
+	assert(roles.size() == 3 and roles.filter(func(t): return t.contains(table.texts.tr_key("role-declarer"))).size() == 1, str(roles))
+	var lying: Array = pos["current_trick"]["cards"].filter(func(c): return c != null)
+	var trick: Array = drill.get_node("%Trick").get_children().filter(func(n): return n is TextureButton and not n.is_queued_for_deletion())
+	assert(trick.size() == lying.size())
+	var hand: Array = drill.get_node("%Hand").get_children().filter(func(n): return not n.is_queued_for_deletion())
+	assert(hand.map(func(n): return int(n.name.trim_prefix("Card"))) == view["hand"].map(func(c): return int(c)))
+	var legal: Array = view["legal"].map(func(c): return int(c))
+	for node in hand:
+		assert(node.disabled != legal.has(int(node.name.trim_prefix("Card"))), "only legal cards can be played")
+		assert(not node.has_meta("recommended"))
+	assert(drill.get_node("%Next").disabled and drill.get_node("%Skip").visible and not drill.get_node("%Other").visible)
+	assert(drill.get_node("%Older").disabled == pos["tricks"].is_empty())
+	if pos["contract"]["ouvert"] and pos["seat"] != pos["declarer"]:
+		assert(drill.get_node("%SeatRows").find_children("Cards", "HBoxContainer", true, false).any(
+			func(strip): return strip.is_visible_in_tree() and strip.get_meta("open") and strip.get_child_count() > 0))
+
+# After the answer: the trick is complete with names, the better card stands out,
+# and "show the other card" plays the own and then the better one.
+func check_drill_answer(table: Node, view: Dictionary) -> void:
+	var drill: Control = table.drill
+	var tr = table.texts
+	var feedback: Dictionary = view["feedback"]
+	var continuation: Dictionary = feedback["continuation"]
+	var trick := func() -> Array:
+		return drill.get_node("%Trick").get_children().filter(func(n): return n is TextureButton and not n.is_queued_for_deletion()).map(
+			func(n): return int(n.name.trim_prefix("Card")))
+	var line: Dictionary = continuation["own"] if continuation["own"] is Dictionary else continuation["better"]
+	assert(trick.call() == line["cards"].map(func(c): return int(c)), "%s %s" % [trick.call(), line])
+	var status := drill_text(drill, "%Status")
+	assert(status.contains(tr.tr_key("drill-line-own" if continuation["own"] is Dictionary else "drill-line-better",
+		{"card": table._card(int(feedback["given"] if continuation["own"] is Dictionary else feedback["better"]))})), status)
+	assert(status.contains(tr.tr_key("drill-example")) == (true in line["example"]), status)
+	var better := "Card%d" % int(feedback["better"])
+	for node in drill.get_node("%Hand").get_children().filter(func(n): return not n.is_queued_for_deletion()):
+		assert(node.disabled and node.has_meta("recommended") == (str(node.name) == better))
+		assert(str(node.name) != better or node.modulate == Color.WHITE, "the better card stays lit")
+	assert(not drill.get_node("%Next").disabled and not drill.get_node("%Skip").visible)
+	assert(drill.get_node("%Other").visible == (continuation["own"] is Dictionary))
+	if drill.get_node("%Other").visible:
+		drill.get_node("%Other").pressed.emit()
+		assert(trick.call() == continuation["better"]["cards"].map(func(c): return int(c)))
+		assert(drill_text(drill, "%Status").contains(tr.tr_key("drill-line-better", {"card": table._card(int(feedback["better"]))})))
+
+# Nothing is cut or outside the window at the three sizes of the issue, in both
+# languages: question, answer, the older tricks and the last trick. The trick
+# runs card by card here, not at once.
+func drill_layout_flow(lang: String) -> void:
+	var history := "user://interaction-drill-layout-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-drill-layout.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var drill: Control = table.drill
+	var shots := OS.get_environment("GODOT_870_SCREENSHOTS")
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		table.get_window().content_scale_factor = entry[2]
+		for theme in ["draw-trumpf", "null-play"]:
+			table.flow.instant = false
+			table._themes_start(theme)
+			assert(drill.visible)
+			# A late trick (most older tricks) and, in Null, an open hand.
+			var view: Dictionary = {}
+			var best := -1
+			var target := 0
+			var count := int(JSON.parse_string(table.app.theme_view())["count"])
+			for number in range(1, count + 1):
+				view = JSON.parse_string(table.app.theme_view())
+				var pos: Dictionary = view["position"]
+				var score: int = pos["tricks"].size() + (20 if pos["contract"]["ouvert"] and pos["seat"] != pos["declarer"] else 0)
+				if score > best:
+					best = score
+					target = number
+				drill.get_node("%Skip").pressed.emit()
+				drill.get_node("%Next").pressed.emit()
+			for _i in range(target - 1):
+				drill.get_node("%Skip").pressed.emit()
+				drill.get_node("%Next").pressed.emit()
+			view = JSON.parse_string(table.app.theme_view())
+			var name := "%s-%s-%dx%d-%d" % [lang, theme, entry[0], entry[1], int(entry[2] * 100)]
+			await check_drill_layout(table, entry, name + " question")
+			if shots != "":
+				await capture(root, shots.path_join(name + "-question.png"))
+			if not view["position"]["tricks"].is_empty():
+				drill.get_node("%Older").button_pressed = true
+				for _i in 4:
+					await process_frame
+				var older: Control = drill.get_node("%OlderTricks")
+				assert(older.visible and drill.get_node("%Grid").get_child_count() == view["position"]["tricks"].size())
+				assert(Rect2(Vector2.ZERO, drill.size).encloses(older.get_global_rect()), "%s: older tricks %s" % [name, older.get_global_rect()])
+				if shots != "":
+					await capture(root, shots.path_join(name + "-older.png"))
+				drill.get_node("%Older").button_pressed = false
+				# The last trick from its pile, as in the game.
+				var piles: Array = drill.get_node("%Piles").get_children().filter(func(p): return not p.disabled)
+				assert(piles.size() == 1, name)
+				piles[0].pressed.emit()
+				await process_frame
+				assert(drill.flow.peek)
+				if shots != "":
+					await capture(root, shots.path_join(name + "-last-trick.png"))
+				drill.flow._dismiss()
+				assert(not drill.flow.peek)
+			var card: int = int(view["legal"][0])
+			drill.get_node("%Hand").get_node("Card%d" % card).pressed.emit()
+			var deadline := Time.get_ticks_msec() + 30000
+			while drill.shown < drill._added() and Time.get_ticks_msec() < deadline:
+				await process_frame
+			assert(drill.shown == drill._added(), name + ": the trick is played to its end")
+			assert(JSON.parse_string(table.app.theme_view())["feedback"] != null)
+			await check_drill_layout(table, entry, name + " answer")
+			if shots != "":
+				await capture(root, shots.path_join(name + "-answer.png"))
+			drill.get_node("%End").pressed.emit()
+			await process_frame
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+	table.get_window().content_scale_factor = 1.0
+	table.queue_free()
+	await process_frame
+
+func check_drill_layout(table: Node, entry: Array, context: String) -> void:
+	var drill: Control = table.drill
+	for frame in range(8):
+		await process_frame
+	var screen := Rect2(Vector2.ZERO, drill.size)
+	assert(absf(drill.size.x - entry[0] / entry[2]) < 2, context + str(drill.size))
+	assert(drill.find_children("*", "ScrollContainer", true, false).is_empty(), context)
+	var felt: Rect2 = drill.get_node("%Table").get_global_rect().grow(1)
+	for node in drill.find_children("*", "Control", true, false):
+		if not node.is_visible_in_tree() or node.modulate.a == 0.0:
+			continue
+		if node is Button or node is Label:
+			assert(screen.encloses(node.get_global_rect()), "%s: %s %s outside %s" % [context, node.name, node.get_global_rect(), screen])
+		if node is Label:
+			assert(node.get_visible_line_count() >= node.get_line_count(), "%s: %s is cut: %s" % [context, node.name, node.text])
+			if not node.clip_text:
+				assert(node.size.x >= node.get_minimum_size().x - 1 and node.size.y >= node.get_minimum_size().y - 1, "%s: %s too small" % [context, node.text])
+		if node is Button and node.text != "":
+			assert(node.size.x >= node.get_minimum_size().x - 1, "%s: %s is cut" % [context, node.text])
+	var hand: Control = drill.get_node("%HandArea")
+	for card in drill.get_node("%Hand").get_children() + drill.get_node("%Trick").get_children():
+		assert(card.is_queued_for_deletion() or felt.encloses(card.get_global_rect()), "%s: %s off the felt" % [context, card.name])
+	var trick: Rect2 = drill.get_node("%Trick").get_global_rect()
+	assert(not trick.intersects(hand.get_global_rect()), "%s: trick %s over the hand %s" % [context, trick, hand.get_global_rect()])
+	for row in drill.get_node("%SeatRows").get_children():
+		if row.is_visible_in_tree():
+			assert(not trick.intersects(row.get_global_rect()), "%s: trick over %s" % [context, row.name])
 
 # Card-play theme drills (#776): the learner's catalogue lists the five
 # themes; a drill asks for cards; feedback names the coach's card; the
@@ -1682,66 +1870,79 @@ func themes_flow(lang: String) -> void:
 	for theme in table.CARD_THEMES:
 		var button: Button = group.find_child("Theme_" + theme[0], true, false)
 		assert(button != null and button.text == tr.tr_key(theme[1]))
+	table.flow.instant = true
+	var drill: Control = table.drill
+	var game_before: String = table.app.view()
+	var others := 0
 	for theme in table.CARD_THEMES:
 		group.find_child("Theme_" + theme[0], true, false).pressed.emit()
 		await process_frame
+		assert(drill.visible and not window.visible and not table.get_node("Layout").visible)
 		var view: Dictionary = JSON.parse_string(table.app.theme_view())
 		var count := int(view["count"])
-		assert(count >= 5 and count <= 8 and window.get_node("Content/Error").text == "")
+		assert(count >= 5 and count <= 8)
 		var roles := {}
 		for number in range(1, count + 1):
 			view = JSON.parse_string(table.app.theme_view())
 			assert(int(view["number"]) == number and view["feedback"] == null)
-			assert(text.text.contains(tr.tr_key("theme-question")))
-			assert(not text.text.contains(tr.tr_key("theme-deciding", {"cards": ""})))
-			var pos: Dictionary = view["position"]
-			assert(text.text.contains(tr.tr_key("training-table") + ": "))
-			if pos["contract"]["ouvert"] and pos["seat"] != pos["declarer"]:
-				assert(text.text.contains(tr.tr_key("theme-open-hand", {"cards": table._focus_cards(int(pos["declarer_cards"]))})))
-			for card in view["legal"]:
-				assert(extra.find_child("Card%d" % int(card), false, false) != null)
+			assert(drill_text(drill, "%Heading") == tr.tr_key("theme-banner", {"theme": tr.tr_key(theme[1]), "number": number, "count": count}))
+			assert(drill_text(drill, "%Text").contains(tr.tr_key("theme-question")))
+			check_drill_table(table, view)
 			for word in forbidden:
-				assert(not text.text.contains(word), word)
+				assert(not visible_text(drill).contains(word), word)
 			var role := "declarer" if view["position"]["seat"] == view["position"]["declarer"] else "defender"
 			# The Null drill (#832) is shot once per role, the others once.
-			var suffix := ""
-			var shot: bool = theme[0] == "draw-trumpf" and number == 1
+			var suffix: String = "-" + theme[0]
+			var shot: bool = number == 1
 			if theme[0] == "null-play" and not roles.has(role):
-				suffix = "-null-" + role
+				suffix += "-" + role
 				shot = true
 			roles[role] = true
 			shot = shot and OS.has_environment("GODOT_THEMES_SCREENSHOTS")
 			if shot:
-				for _i in 4:
-					await process_frame
-				await RenderingServer.frame_post_draw
-				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("question" + suffix + "-" + lang + ".png")) == OK)
+				await capture(root, OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("question" + suffix + "-" + lang + ".png"))
+			# The first legal card by click, in one position by keyboard.
 			var card: int = int(view["legal"][0])
-			extra.find_child("Card%d" % card, false, false).pressed.emit()
+			var node: TextureButton = drill.get_node("%Hand").get_node("Card%d" % card)
+			if number == 2:
+				node.grab_focus()
+				await process_frame
+				for pressed in [true, false]:
+					var key := InputEventAction.new()
+					key.action = "ui_accept"
+					key.pressed = pressed
+					Input.parse_input_event(key)
+					await process_frame
+			else:
+				node.pressed.emit()
 			await process_frame
 			var settled: Dictionary = JSON.parse_string(table.app.theme_view())
 			var feedback: Dictionary = settled["feedback"]
 			assert(int(feedback["given"]) == card)
-			assert(text.text.contains(tr.tr_key("theme-deciding", {"cards": table._card_list(feedback["deciding"])})))
 			assert((feedback["null"] != null) == (theme[0] == "null-play"))
 			var sentence: String = table._theme_reason(feedback["reason"]) if feedback["null"] == null else table._theme_null(feedback["null"])
-			assert(text.text.contains(sentence))
+			var answer := drill_text(drill, "%Text")
+			assert(answer.contains(sentence), answer)
 			assert(not sentence.contains("{") and sentence != tr.tr_key("coach-card-reason-unknown"), sentence)
-			assert(text.text.contains(table._card(int(feedback["better"]))))
+			assert(answer.contains(table._card(int(feedback["better"]))))
+			assert(sentences(answer) <= 3, answer)
 			for word in forbidden:
-				assert(not text.text.contains(word), word)
-			assert(extra.find_child("Next", false, false) != null and extra.find_child("Card%d" % card, false, false) == null)
+				assert(not visible_text(drill).contains(word), word)
+			check_drill_answer(table, settled)
 			if shot:
-				for _i in 4:
-					await process_frame
-				await RenderingServer.frame_post_draw
-				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("feedback" + suffix + "-" + lang + ".png")) == OK)
-			extra.find_child("Next", false, false).pressed.emit()
+				await capture(root, OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("answer" + suffix + "-" + lang + ".png"))
+			others += int(drill.get_node("%Other").visible)
+			drill.get_node("%Next").pressed.emit()
 			await process_frame
 		if theme[0] == "null-play":
 			assert(count == 6 and roles.size() == 2, "both roles")
-		table._training_choose()
+		drill.get_node("%End").pressed.emit()
+		assert(not drill.visible and table.get_node("Layout").visible and table.app.view() == game_before, "the game is untouched")
 		await process_frame
+		game_before = table.app.view()
+		table.get_node("%LearningButtons/Training").pressed.emit()
+		await process_frame
+	assert(others > 0, "no answer differed from the coach's card")
 	# Learning page: per theme the count of recent matching answers and a repeat.
 	table._training_close()
 	await process_frame
@@ -1775,8 +1976,9 @@ func themes_flow(lang: String) -> void:
 		assert(table.get_node("History").get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("learning-" + lang + ".png")) == OK)
 	rows.find_child("Again_schmieren", true, false).pressed.emit()
 	await process_frame
-	assert(window.visible and int(JSON.parse_string(table.app.theme_view())["number"]) == 1)
-	assert(text.text.contains(tr.tr_key("theme-schmieren")))
+	await process_frame
+	assert(drill.visible and not window.visible and int(JSON.parse_string(table.app.theme_view())["number"]) == 1)
+	assert(drill_text(drill, "%Heading").contains(tr.tr_key("theme-schmieren")))
 	table.queue_free()
 	await process_frame
 
@@ -2418,12 +2620,11 @@ func series_mistakes_flow(lang: String) -> void:
 	table._series_mistakes_show(summary)
 	box.get_node("SeriesDrill1").pressed.emit()
 	await process_frame
-	assert(table.mistakes_active)
+	assert(table.drill.visible and table.drill.kind == "mistakes")
 	var view: Dictionary = JSON.parse_string(table.app.mistake_view())
 	assert(int(view["count"]) == 2 and int(view["number"]) == 1)
-	var text: Label = table.get_node("TrainingWindow/Content/Scroll/Text")
-	assert(text.text.contains(tr.tr_key("mistakes-banner", {"number": 1, "count": 2})))
-	table.get_node("TrainingWindow/Content/Close").pressed.emit()
+	assert(drill_text(table.drill, "%Heading") == tr.tr_key("mistakes-banner", {"number": 1, "count": 2}))
+	table.drill.get_node("%End").pressed.emit()
 	await process_frame
 	table._series_mistakes_show(summary)
 	box.get_node("SeriesDrill2").pressed.emit()

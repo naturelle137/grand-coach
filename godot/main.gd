@@ -48,8 +48,7 @@ var replay_total := 0
 var recording_save := false
 var entry_saving := false
 var training_active := false
-var mistakes_active := false  # the shown drill is the own-mistake drill (#743)
-var themes_active := false  # the shown drill is a card-play theme drill (#776)
+var drill: Control  # the card drills on the felt (#870), over the whole window
 var pre_active := false  # the shown drill is a pre-play theme drill (#797)
 var pre_pick := -1  # first card of a discard answer being chosen
 var focus_active := false
@@ -162,6 +161,9 @@ func _ready() -> void:
 		_coerce_rookie()
 	if not texts.load_language(language):
 		texts.load_language("de")
+	drill = preload("res://drill.tscn").instantiate()
+	add_child(drill)
+	drill.setup(self)
 	flow.name = "TrickFlow"
 	flow.table = self
 	flow.instant = OS.get_environment("GRAND_COACH_INSTANT_TABLE") == "1"
@@ -355,8 +357,6 @@ func _ready() -> void:
 # seen from one seat. The running game waits unchanged.
 func _training_open() -> void:
 	focus_active = false
-	mistakes_active = false
-	themes_active = false
 	pre_active = false
 	validation_active = false
 	validation_open = false
@@ -370,8 +370,6 @@ func _training_open() -> void:
 func _training_choose() -> void:
 	app.stop_training()
 	focus_active = false
-	mistakes_active = false
-	themes_active = false
 	pre_active = false
 	validation_chooser = false
 	validation_active = false
@@ -388,10 +386,10 @@ func _training_close() -> void:
 	validation_failed = false
 	validation_chooser = false
 	training_active = false
-	mistakes_active = false
-	themes_active = false
 	pre_active = false
 	app.stop_training()
+	drill.close()
+	$Layout.visible = true
 	$TrainingWindow.hide()
 	$TrainingWindow.exclusive = false  # a hidden exclusive window still blocks the replay's popup
 	if replay_hidden:
@@ -412,8 +410,6 @@ func _training_error(result: String) -> bool:
 
 func _training_start(topic: String) -> void:
 	focus_active = false
-	mistakes_active = false
-	themes_active = false
 	pre_active = false
 	if not _training_error(app.start_training(JSON.stringify(topic), JSON.stringify("AnswerBeforeReveal"))):
 		_training_show()
@@ -463,7 +459,7 @@ func _training_show() -> void:
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
 	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
 	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
-	var choosing := not focus_active and not mistakes_active and not themes_active and not pre_active and app.training_view() == ""
+	var choosing := not focus_active and not pre_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
 	# The counting and mechanism quizzes of the guided-dialogue era are for
@@ -505,18 +501,10 @@ func _training_show() -> void:
 		_family_button(family).text = texts.tr_key(FOCUS_FAMILIES[family])
 	for fold in window.get_node("Content/Families").get_children():
 		fold.title = texts.tr_key("training-group-" + str(fold.name).substr(5))
-	window.get_node("Content/FocusControls").visible = focus_active or mistakes_active or themes_active or pre_active
+	window.get_node("Content/FocusControls").visible = focus_active or pre_active
 	if pre_active:
 		controls.visible = false
 		_pre_show()
-		return
-	if themes_active:
-		controls.visible = false
-		_themes_show()
-		return
-	if mistakes_active:
-		controls.visible = false
-		_mistakes_show()
 		return
 	if validating:
 		window.get_node("Content/Controls").visible = false
@@ -620,94 +608,9 @@ func _themes_start(theme: String) -> void:
 		$TrainingWindow/Content/Error.text = texts.tr_key("theme-none")
 		return
 	$TrainingWindow/Content/Error.text = ""
-	themes_active = true
 	pre_active = false
-	mistakes_active = false
 	focus_active = false
-	_training_show()
-
-func _themes_command(command: Variant) -> void:
-	_training_error(app.theme_command(JSON.stringify(command)))
-	_training_show()
-
-func _themes_show() -> void:
-	var view: Dictionary = JSON.parse_string(app.theme_view())
-	var pos: Dictionary = view["position"]
-	var feedback = view["feedback"]
-	var settled: bool = feedback != null
-	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(int(pos["hand"])))
-	var extra := $TrainingWindow/Content/FocusControls
-	for child in extra.get_children():
-		extra.remove_child(child)
-		child.queue_free()
-	if not settled:
-		for card in view["legal"]:
-			var button := Button.new()
-			button.name = "Card%d" % int(card)
-			button.text = _card(int(card))
-			button.pressed.connect(_themes_command.bind({"Answer": int(card)}))
-			extra.add_child(button)
-		var skip := Button.new()
-		skip.name = "Skip"
-		skip.text = texts.tr_key("quiz-skip")
-		skip.pressed.connect(_themes_command.bind("Skip"))
-		extra.add_child(skip)
-	else:
-		var next := Button.new()
-		next.name = "Next"
-		next.text = texts.tr_key("training-next")
-		next.pressed.connect(_themes_command.bind("Next"))
-		extra.add_child(next)
-	var seat := _seat_name(pos["seat"])
-	var declarer := _seat_name(pos["declarer"])
-	var contract: Dictionary = pos["contract"]
-	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
-	var theme_name := ""
-	for theme in CARD_THEMES:
-		if str(view["theme"]) == _theme_wire(theme[0]):
-			theme_name = texts.tr_key(theme[1])
-	var lines: Array[String] = [texts.tr_key("theme-banner", {"theme": theme_name, "number": int(view["number"]), "count": int(view["count"])})]
-	if view["own"]:
-		lines.append(texts.tr_key("theme-own"))
-	lines.append(texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}))
-	lines.append(texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}))
-	# The running trick comes before the history: it decides the answer and
-	# must be in view without scrolling.
-	var current: Dictionary = pos["current_trick"]
-	var played: Array = current["cards"].filter(func(card): return card != null)
-	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
-	# Null Ouvert: the declarer's open hand.
-	if contract["ouvert"] and pos["declarer_cards"] != null and pos["seat"] != pos["declarer"]:
-		lines.append(texts.tr_key("theme-open-hand", {"cards": _focus_cards(int(pos["declarer_cards"]))}))
-	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
-	for trick in pos["tricks"]:
-		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
-		lines.append(_card_list(trick["cards"]))
-	if pos["own_skat"] == null:
-		lines.append(texts.tr_key("training-skat-unknown"))
-	else:
-		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
-	var tail := lines.slice(1)
-	lines = [lines[0]]
-	if not settled:
-		lines.append(texts.tr_key("theme-question"))
-	else:
-		lines.append(texts.tr_key("training-result"))
-		var better := _card(int(feedback["better"]))
-		if feedback["given"] == null:
-			lines.append(texts.tr_key("theme-skipped", {"better": better}))
-		elif feedback["correct"]:
-			lines.append(texts.tr_key("theme-correct", {"better": better}))
-		elif feedback["close"]:
-			lines.append(texts.tr_key("theme-close", {"given": _card(int(feedback["given"])), "better": better}))
-		else:
-			lines.append(texts.tr_key("theme-other", {"given": _card(int(feedback["given"])), "better": better}))
-		lines.append(texts.tr_key("theme-deciding", {"cards": _card_list(feedback["deciding"])}))
-		lines.append(_theme_reason(feedback["reason"]) if feedback["null"] == null else _theme_null(feedback["null"]))
-		if feedback["played"] != null:
-			lines.append(texts.tr_key("theme-played", {"card": _card(int(feedback["played"]))}))
-	lines.append_array(tail)
-	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+	_drill_open("theme")
 
 func _theme_wire(id: String) -> String:
 	return {"draw-trumpf": "DrawTrumpf", "schmieren": "Schmieren", "play-through": "PlayThrough",
@@ -755,8 +658,11 @@ func _pre_again(theme: String) -> void:
 
 func _themes_again(theme: String) -> void:
 	$History.hide()
-	_training_open()
+	training_active = true
+	app.stop_training()
 	_themes_start(theme)
+	if not drill.visible:
+		_training_open()
 
 # Pre-play theme drills (#797): bid limit, Hand or pickup, Drücken, the game and
 # Kontra, each a short drill of real decisions with the coach's answer.
@@ -803,8 +709,6 @@ func _pre_start(theme: String) -> void:
 	$TrainingWindow/Content/Error.text = ""
 	pre_active = true
 	pre_pick = -1
-	themes_active = false
-	mistakes_active = false
 	focus_active = false
 	_training_show()
 
@@ -1003,83 +907,24 @@ func _pre_show() -> void:
 func _mistakes_start() -> void:
 	if _training_error(app.start_mistakes()):
 		return
-	mistakes_active = true
 	pre_active = false
 	focus_active = false
-	_training_show()
+	_drill_open("mistakes")
 
-func _mistakes_command(command: Variant) -> void:
-	_training_error(app.mistake_command(JSON.stringify(command)))
-	_training_show()
+# The card drills are played on the felt (#870): over the whole window, the
+# game waits hidden and unchanged.
+func _drill_open(kind: String) -> void:
+	training_active = true
+	$TrainingWindow.hide()
+	$TrainingWindow.exclusive = false
+	$Layout.visible = false
+	drill.open(kind)
 
-func _mistakes_show() -> void:
-	var view: Dictionary = JSON.parse_string(app.mistake_view())
-	var pos: Dictionary = view["position"]
-	var feedback = view["feedback"]
-	var settled: bool = feedback != null
-	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(int(pos["hand"])))
-	var extra := $TrainingWindow/Content/FocusControls
-	for child in extra.get_children():
-		extra.remove_child(child)
-		child.queue_free()
-	if not settled:
-		for card in view["legal"]:
-			var button := Button.new()
-			button.name = "Card%d" % int(card)
-			button.text = _card(int(card))
-			button.pressed.connect(_mistakes_command.bind({"Answer": int(card)}))
-			extra.add_child(button)
-		var skip := Button.new()
-		skip.name = "Skip"
-		skip.text = texts.tr_key("quiz-skip")
-		skip.pressed.connect(_mistakes_command.bind("Skip"))
-		extra.add_child(skip)
-	else:
-		var next := Button.new()
-		next.name = "Next"
-		next.text = texts.tr_key("training-next")
-		next.pressed.connect(_mistakes_command.bind("Next"))
-		extra.add_child(next)
-	var seat := _seat_name(pos["seat"])
-	var declarer := _seat_name(pos["declarer"])
-	var contract: Dictionary = pos["contract"]
-	var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
-	var lines: Array[String] = [
-		texts.tr_key("mistakes-banner", {"number": int(view["number"]), "count": int(view["count"])}),
-		texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}),
-		texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer})]
-	for trick in pos["tricks"]:
-		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
-		lines.append(_card_list(trick["cards"]))
-	var current: Dictionary = pos["current_trick"]
-	var played: Array = current["cards"].filter(func(card): return card != null)
-	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
-	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
-	if pos["own_skat"] == null:
-		lines.append(texts.tr_key("training-skat-unknown"))
-	else:
-		lines.append(texts.tr_key("godot-focus-skat-own", {"cards": _focus_cards(int(pos["own_skat"]))}))
-	for line in _dev_lines(["training-isolation"]):
-		lines.insert(1, line)
-	var tail := lines.slice(1)
-	lines = [lines[0]]
-	if not settled:
-		lines.append(texts.tr_key("mistakes-question"))
-	else:
-		lines.append(texts.tr_key("training-result"))
-		if feedback["given"] == null:
-			lines.append(texts.tr_key("mistakes-skipped"))
-		else:
-			lines.append(texts.tr_key("mistakes-correct" if feedback["correct"] else "mistakes-other", {"given": _card(int(feedback["given"])), "better": _card(int(feedback["better"]))}))
-		lines.append(texts.tr_key("mistakes-original", {"chosen": _card(int(feedback["chosen"])), "better": _card(int(feedback["better"]))}))
-		lines.append(_card_reason(feedback["reason"]))
-		lines.append_array(_dev_lines(["mistakes-limits"]))
-	lines.append_array(tail)
-	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+# The table is in front: not behind settings, a window or the club game entry.
+func table_in_front() -> bool:
+	return %Table.is_visible_in_tree() and not replay_active and not training_active and not %Entry.visible
 
 func _focus_start(family: String) -> void:
-	mistakes_active = false
-	themes_active = false
 	pre_active = false
 	if not _training_error(app.start_focus(JSON.stringify(family))):
 		focus_active = true
@@ -3303,8 +3148,8 @@ func _portrait(key: String) -> Texture2D:
 			portraits[key] = ImageTexture.create_from_image(image)
 	return portraits[key]
 
-func _show_cast() -> void:
-	var box: Control = %Cast
+func _show_cast(at: Node = self) -> void:
+	var box: Control = at.get_node("%Cast")
 	_clear(box)
 	for seat in [1, 2]:
 		# Picture and name stay together; the right seat is the mirror image.
@@ -3377,8 +3222,8 @@ func _show_table_info(view: Dictionary) -> void:
 
 # Seat rows (#726): name, role, cards and tricks, last call, and one card back
 # per remaining card of each opponent (faces when the view carries open cards).
-func _show_seats(view: Dictionary) -> void:
-	var rows: Control = %SeatRows
+func _show_seats(view: Dictionary, at: Node = self) -> void:
+	var rows: Control = at.get_node("%SeatRows")
 	_clear(rows)
 	var declarer: Variant = view["declarer"]
 	for info in view["players"]:
@@ -3391,6 +3236,8 @@ func _show_seats(view: Dictionary) -> void:
 		var detail: Array[String] = []
 		if declarer != null:
 			detail.append(texts.tr_key("role-declarer" if int(declarer) == player else "role-defender"))
+		if info.has("position"):
+			detail.append(info["position"])
 		var call := _call_text(info["last_call"])
 		if call != "":
 			detail.append(call)
@@ -3627,11 +3474,10 @@ func _series_drill(filter: String) -> void:
 	validation_failed = false
 	training_active = true
 	app.stop_training()
-	if _training_error(app.start_mistakes_for(filter)):
-		_training_show()
-	else:
-		mistakes_active = true
-		_training_show()
+	if not _training_error(app.start_mistakes_for(filter)):
+		_drill_open("mistakes")
+		return
+	_training_show()
 	$TrainingWindow.exclusive = true
 	$TrainingWindow.popup_centered.call_deferred()
 
@@ -3679,7 +3525,9 @@ func _show() -> void:
 	%SettingsTitle.text = texts.tr_key("menu-settings")
 	%SettingsClose.text = texts.tr_key("godot-settings-close")
 	%SeedError.text = texts.tr_key("seed-invalid")
-	if training_active:
+	if drill.visible:
+		drill.refresh()
+	elif training_active:
 		_training_show()
 	%RecordingFiles/SaveRecording.disabled = not (view.get("can_next_game", false) or view.get("series_finished", false))
 	%ScaleLabel.text = texts.tr_key("godot-display-scale")
@@ -3833,7 +3681,7 @@ func _show() -> void:
 
 	_mark_legal(view, holding)
 	if not flow.held():
-		_mark_recommended(view)
+		_mark_recommended(_recommended_cards(view))
 	%Status.visible = %Status.text != "" or trick_on
 	_fit()
 	flow.launch()
@@ -3841,7 +3689,7 @@ func _show() -> void:
 # Contract header (#726): during play the game with its announcements, the
 # declarer, the bid and "Stich n/10"; during bidding the current bid and who
 # holds or says it.
-func _show_header(view: Dictionary) -> void:
+func _show_header(view: Dictionary, label: Label = %ContractHeader) -> void:
 	var parts: Array[String] = []
 	var phase := str(view["phase"])
 	if phase == "Reizen":
@@ -3868,11 +3716,11 @@ func _show_header(view: Dictionary) -> void:
 			parts.append(texts.tr_key("status-bid", {"value": int(view["bid"])}))
 		if phase == "Spiel":
 			parts.append(texts.tr_key("header-trick", {"number": mini(int(view["tricks_played"]) + 1, 10)}))
-	%ContractHeader.text = " · ".join(parts)
+	label.text = " · ".join(parts)
 
 # Legal own cards are highlighted by a frame, illegal ones dimmed, while the
 # human has to play a card; the accessibility text carries the state.
-func _mark_legal(view: Dictionary, holding: bool) -> void:
+func _mark_legal(view: Dictionary, holding: bool, box: Control = %Hand) -> void:
 	var legal := {}
 	var playing := false
 	for action in view["legal_actions"]:
@@ -3880,7 +3728,7 @@ func _mark_legal(view: Dictionary, holding: bool) -> void:
 			legal[int(action["Play"])] = true
 			playing = true
 	playing = playing and not holding and not view["opponent_to_move"]
-	for node in %Hand.get_children():
+	for node in box.get_children():
 		if not node is TextureButton:
 			continue
 		var card := int(node.name.trim_prefix("Card"))
@@ -3932,9 +3780,8 @@ func _recommended_cards(view: Dictionary) -> Array[int]:
 	return cards
 
 # A wide frame around the recommended card, which also stands higher in the fan.
-func _mark_recommended(view: Dictionary) -> void:
-	var recommended := _recommended_cards(view)
-	for node in %Hand.get_children():
+func _mark_recommended(recommended: Array[int], box: Control = %Hand) -> void:
+	for node in box.get_children():
 		if not node is TextureButton or node.is_queued_for_deletion():
 			continue
 		var card := int(node.name.trim_prefix("Card"))
@@ -3987,40 +3834,16 @@ func _fit() -> void:
 	var compact := size.x < COMPACT_WIDTH
 	var phone := size.x < PHONE_WIDTH
 	var narrow := size.x < NARROW_WIDTH
-	# Wide windows give the coach the room to say a whole answer (#830).
-	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else clampf(size.x * 0.28, 340.0, 460.0)
+	var coach_width := _coach_width()
 	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
 	%CoachPanel.custom_minimum_size.x = 0.0 if phone else coach_width
 	%SideColumn.custom_minimum_size.x = 0.0 if (phone or narrow) else side_width
 	_stack_columns(phone, narrow)
-	# Table card sizes (logical pixels): by window height, limited by the felt width.
 	var tall := size.y >= 800
 	var medium := size.y >= 600
-	var table_width: float = (size.x - 16.0) if phone else (size.x - 16 - coach_width - 4 - (0.0 if narrow else side_width + 4))
 	var small := size.y < 600
-	var lean := small or phone   # no card backs of the opponents on small windows
-	var tiny := size.y < 480 and not phone   # and no portraits or Skat
-	%Cast.visible = not tiny
-	# After the game the result shows the Skat face up instead.
-	%Skat.visible = not (%Result.visible or small or (phone and %Trick.visible))
-	%Felt.margin = 6.0 if tiny else (10.0 if (phone or small) else 14.0)
-	%Felt.rim = 7.0 if tiny else (10.0 if (phone or small) else 14.0)
-	%Table.inset = %Felt.felt_inset() + (0.0 if tiny else (2.0 if small else (4.0 if not tall else 8.0)))
-	var felt_width := maxf(table_width - 2.0 * %Table.inset, 100.0)
-	var hand_card := 80.0 if tall else (56.0 if medium else (44.0 if size.y >= 480 else 36.0))
-	hand_card = clampf(minf(hand_card, felt_width / 4.3), 34.0, 80.0)
-	var trick_card := 72.0 if tall else (54.0 if medium else (40.0 if size.y >= 480 else 32.0))
-	# Room for both opponents beside the trick, if the felt allows a card of at least 38.
-	var seat_need := 100.0 if lean else (28.0 * (1.0 if tall else 0.85) * 5.5)
-	var beside_card := (felt_width - 2.0 * seat_need - 16.0) / 2.5
-	if beside_card >= 32.0:
-		trick_card = minf(trick_card, beside_card)
-	if phone:
-		trick_card = 36.0
-		hand_card = minf(hand_card, 44.0)
-	trick_card = clampf(minf(trick_card, felt_width / 3.2), 30.0, 72.0)
-	var cards: Array = %Hand.get_children()
-	_size_cards(cards, hand_card)
+	var table_width: float = (size.x - 16.0) if phone else (size.x - 16 - coach_width - 4 - (0.0 if narrow else side_width + 4))
+	_fit_table(self, table_width)
 	# At the smallest logical width the text alternatives for playing cards
 	# otherwise occupy several rows below the window. Their physical font is
 	# still at least 15 px at the offered 150% display scale.
@@ -4032,9 +3855,7 @@ func _fit() -> void:
 				button.add_theme_font_size_override("font_size", ceili(15.0 / get_window().content_scale_factor))
 			else:
 				button.remove_theme_font_size_override("font_size")
-	_place_trick(%Trick, trick_card)
-	_place_trick_names(trick_card, maxi(13, ceili(15.0 / get_window().content_scale_factor)))
-	_place_skat(trick_card * 0.62)
+	%ContractHeader.add_theme_font_size_override("font_size", _header_font())
 	_place_result(tall, medium)
 	# Short windows: cards left after the game make room for the result.
 	%Hand.visible = not (%Result.visible and small)
@@ -4043,39 +3864,10 @@ func _fit() -> void:
 	if skat != null:
 		skat.alignment = FlowContainer.ALIGNMENT_CENTER
 		_size_cards(skat.get_children(), 36.0 if compact else 56.0)
-	var portrait := 30.0 if phone else (56.0 if tall else (44.0 if medium else 32.0))
-	for picture in %Cast.find_children("*", "TextureRect", true, false):
-		if picture is TextureRect:
-			picture.custom_minimum_size = Vector2.ONE * portrait
-	%ContractHeader.add_theme_font_size_override("font_size", 11 if size.x < 700 else (12 if size.x < 900 else (16 if size.x < 1000 else 18)))
-	# Plate text stays at least 15 physical pixels at every display scale.
-	var plate_font := maxi(14 if phone else (15 if tall else (14 if medium else 12)), ceili(15.0 / get_window().content_scale_factor))
-	for line in %SeatRows.find_children("Line", "Label", true, false):
-		line.add_theme_font_size_override("font_size", plate_font)
-	for name_label in %Cast.find_children("*", "Label", true, false):
-		name_label.add_theme_font_size_override("font_size", plate_font + (0 if phone else 1))
-	# Small windows leave out the own name plate; the header names declarer and bid.
-	for row in %SeatRows.get_children().slice(0, 1):
-		row.visible = not small
-	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
-		strip.visible = not lean
-		var open: bool = strip.get_meta("open")
-		var back_width := (40.0 if open else 28.0) * (1.0 if tall else (0.85 if medium else 0.7))
-		for picture in strip.get_children():
-			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
-		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
-		strip.custom_minimum_size.y = back_width * 1.5   # an empty hand keeps the plate's height
-	_size_piles(12.0 if lean else (28.0 if tall else 22.0), plate_font)
-	# The last card gone, the hand's place stays until the trick is taken.
-	%Hand.reserve = Vector2(hand_card, hand_card * 1.5) if %Trick.visible else Vector2.ZERO
-	%Hand.update_minimum_size()
 	_wrap(%CoachItems)
-	%HandArea.add_theme_constant_override("separation", 0 if lean else 4)
-	%Table.update_minimum_size()
-	%Table.queue_sort()
 	# The status lines keep their natural height; only tiny windows and phones
 	# squeeze them into a short scrolled strip.
-	var info_font := 13 if size.y < 700 else (14 if not tall else 16)
+	var info_font := _info_font()
 	for label in [%GameStatus, %CoachBasis, %ModeNote, %OpenCards, %Series]:
 		label.add_theme_font_size_override("font_size", info_font)
 	%CoachTitle.add_theme_font_size_override("font_size", info_font + 2)
@@ -4090,6 +3882,84 @@ func _fit() -> void:
 		else:
 			box.remove_theme_constant_override("separation")
 	_fit_centre()
+
+# Wide windows give the coach the room to say a whole answer (#830).
+func _coach_width() -> float:
+	return clampf(size.x * 0.28, 220, 320) if size.x < COMPACT_WIDTH else clampf(size.x * 0.28, 340.0, 460.0)
+
+func _info_font() -> int:
+	return 13 if size.y < 700 else (14 if size.y < 800 else 16)
+
+# Font size of the contract line over the table.
+func _header_font() -> int:
+	return 11 if size.x < 700 else (12 if size.x < 900 else (16 if size.x < 1000 else 18))
+
+# Card sizes and text of the table in `at` (the game or a drill, #870): by
+# window height, limited by the felt width.
+func _fit_table(at: Node, table_width: float) -> void:
+	var phone := size.x < PHONE_WIDTH
+	var tall := size.y >= 800
+	var medium := size.y >= 600
+	var small := size.y < 600
+	var lean := small or phone   # no card backs of the opponents on small windows
+	var tiny := size.y < 480 and not phone   # and no portraits or Skat
+	var cast: Control = at.get_node("%Cast")
+	var hand: Control = at.get_node("%Hand")
+	var trick: Control = at.get_node("%Trick")
+	var felt: Control = at.get_node("%Felt")
+	var felt_table: Control = at.get_node("%Table")
+	var seat_rows: Control = at.get_node("%SeatRows")
+	cast.visible = not tiny
+	# After the game the result shows the Skat face up instead.
+	at.get_node("%Skat").visible = not (at.get_node("%Result").visible or small or (phone and trick.visible))
+	felt.margin = 6.0 if tiny else (10.0 if (phone or small) else 14.0)
+	felt.rim = 7.0 if tiny else (10.0 if (phone or small) else 14.0)
+	felt_table.inset = felt.felt_inset() + (0.0 if tiny else (2.0 if small else (4.0 if not tall else 8.0)))
+	var felt_width := maxf(table_width - 2.0 * felt_table.inset, 100.0)
+	var hand_card := 80.0 if tall else (56.0 if medium else (44.0 if size.y >= 480 else 36.0))
+	hand_card = clampf(minf(hand_card, felt_width / 4.3), 34.0, 80.0)
+	var trick_card := 72.0 if tall else (54.0 if medium else (40.0 if size.y >= 480 else 32.0))
+	# Room for both opponents beside the trick, if the felt allows a card of at least 38.
+	var seat_need := 100.0 if lean else (28.0 * (1.0 if tall else 0.85) * 5.5)
+	var beside_card := (felt_width - 2.0 * seat_need - 16.0) / 2.5
+	if beside_card >= 32.0:
+		trick_card = minf(trick_card, beside_card)
+	if phone:
+		trick_card = 36.0
+		hand_card = minf(hand_card, 44.0)
+	trick_card = clampf(minf(trick_card, felt_width / 3.2), 30.0, 72.0)
+	_size_cards(hand.get_children(), hand_card)
+	_place_trick(trick, trick_card)
+	_place_trick_names(trick_card, maxi(13, ceili(15.0 / get_window().content_scale_factor)), trick)
+	_place_skat(trick_card * 0.62, at)
+	var portrait := 30.0 if phone else (56.0 if tall else (44.0 if medium else 32.0))
+	for picture in cast.find_children("*", "TextureRect", true, false):
+		if picture is TextureRect:
+			picture.custom_minimum_size = Vector2.ONE * portrait
+	# Plate text stays at least 15 physical pixels at every display scale.
+	var plate_font := maxi(14 if phone else (15 if tall else (14 if medium else 12)), ceili(15.0 / get_window().content_scale_factor))
+	for line in seat_rows.find_children("Line", "Label", true, false):
+		line.add_theme_font_size_override("font_size", plate_font)
+	for name_label in cast.find_children("*", "Label", true, false):
+		name_label.add_theme_font_size_override("font_size", plate_font + (0 if phone else 1))
+	# Small windows leave out the own name plate; the header names declarer and bid.
+	for row in seat_rows.get_children().slice(0, 1):
+		row.visible = not small
+	for strip in seat_rows.find_children("Cards", "HBoxContainer", true, false):
+		strip.visible = not lean
+		var open: bool = strip.get_meta("open")
+		var back_width := (40.0 if open else 28.0) * (1.0 if tall else (0.85 if medium else 0.7))
+		for picture in strip.get_children():
+			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
+		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
+		strip.custom_minimum_size.y = back_width * 1.5   # an empty hand keeps the plate's height
+	_size_piles(12.0 if lean else (28.0 if tall else 22.0), plate_font, at)
+	# The last card gone, the hand's place stays until the trick is taken.
+	hand.reserve = Vector2(hand_card, hand_card * 1.5) if trick.visible else Vector2.ZERO
+	hand.update_minimum_size()
+	at.get_node("%HandArea").add_theme_constant_override("separation", 0 if lean else 4)
+	felt_table.update_minimum_size()
+	felt_table.queue_sort()
 
 # The lines above the table keep their natural height. Tiny windows and phones
 # squeeze them into a short scrolled strip; the summary of a finished series
@@ -4147,8 +4017,8 @@ func _stack_columns(phone: bool, narrow: bool) -> void:
 
 # The Skat: two cards face down in the middle at the top of the felt; empty
 # outlines while the declarer holds it in hand.
-func _place_skat(width: float) -> void:
-	var box: Control = %Skat
+func _place_skat(width: float, at: Node) -> void:
+	var box: Control = at.get_node("%Skat")
 	var gap := maxf(width * 0.12, 3.0)
 	box.custom_minimum_size = Vector2(width * 2.0 + gap, width * 1.5)
 	var x := 0.0
@@ -4157,8 +4027,8 @@ func _place_skat(width: float) -> void:
 		node.size = Vector2(width, width * 1.5)
 		x += width + gap
 
-func _show_skat(view: Dictionary) -> void:
-	var box: Control = %Skat
+func _show_skat(view: Dictionary, at: Node = self) -> void:
+	var box: Control = at.get_node("%Skat")
 	_clear(box)
 	var held := str(view["phase"]) == "Druecken"
 	for i in range(2):
@@ -4369,8 +4239,8 @@ func _place_trick(box: Control, width: float) -> void:
 
 # Who played each card of a finished trick, written at the card's foot. Placed
 # by _place_trick_names once the card size and font are known.
-func _name_trick_cards() -> void:
-	for node in %Trick.get_children():
+func _name_trick_cards(box: Control = %Trick) -> void:
+	for node in box.get_children():
 		if node is Panel or node.is_queued_for_deletion():
 			continue
 		var who := Label.new()
@@ -4390,8 +4260,8 @@ func _name_trick_cards() -> void:
 
 # Names are never cut: the side cards' names reach outwards, clear of the own
 # card between them, the own name is centred.
-func _place_trick_names(card_width: float, font: int) -> void:
-	for who in %Trick.find_children("Who", "Label", true, false):
+func _place_trick_names(card_width: float, font: int, box: Control) -> void:
+	for who in box.find_children("Who", "Label", true, false):
 		who.add_theme_font_size_override("font_size", font)
 		who.size = who.get_combined_minimum_size()
 		var x: float = (card_width - who.size.x) / 2.0
@@ -4404,16 +4274,16 @@ func _place_trick_names(card_width: float, font: int) -> void:
 
 # The piles of won tricks, one before each player, with their number. Only the
 # pile holding the last trick can be opened; older tricks stay hidden.
-func _show_piles(view: Dictionary) -> void:
+func _show_piles(view: Dictionary, at: Node = self) -> void:
 	var last: Variant = view["last_trick"]
 	var playing := str(view["phase"]) == "Spiel"
-	%Piles.visible = playing
+	at.get_node("%Piles").visible = playing
 	for info in view["players"]:
 		var player := int(info["player"])
-		var pile: Button = %Piles.get_node("Pile%d" % player)
+		var pile: Button = at.get_node("%Piles").get_node("Pile%d" % player)
 		# A held trick is not in its pile yet (the view already says so), nor is one in the air.
-		var count := flow.pile_count(player, int(info["tricks"]))
-		var open: bool = playing and flow.hold.is_empty() and not flow.collecting() and last is Dictionary and int(last["winner"]) == player
+		var count: int = at.flow.pile_count(player, int(info["tricks"]))
+		var open: bool = playing and at.flow.hold.is_empty() and not at.flow.collecting() and last is Dictionary and int(last["winner"]) == player
 		pile.disabled = not open
 		pile.focus_mode = Control.FOCUS_ALL if open else Control.FOCUS_NONE
 		pile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if open else Control.CURSOR_ARROW
@@ -4430,9 +4300,9 @@ func _show_piles(view: Dictionary) -> void:
 		pile.accessibility_name = label
 
 # Pile size by the card backs of the window: up to three backs, the number on them.
-func _size_piles(width: float, font: int) -> void:
+func _size_piles(width: float, font: int, at: Node) -> void:
 	for player in range(3):
-		var pile: Button = %Piles.get_node("Pile%d" % player)
+		var pile: Button = at.get_node("%Piles").get_node("Pile%d" % player)
 		var card := Vector2(width, width * 1.5)
 		pile.set_meta("card", card)
 		for node_name in ["Back0", "Back1", "Back2", "Slot"]:
