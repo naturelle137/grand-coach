@@ -1983,6 +1983,44 @@ coach-card-null-shed = So wirst du meist die höhere Karte los und behältst die
 coach-card-null-partner = Meist gewinnt dann dein Partner diesen Stich und der Alleinspieler später einen Stich.
 coach-card-null-short = Der Alleinspieler kann höchstens { $count } Karte(n) dieser Farbe haben; meist muss er einen Stich nehmen.
 coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher } und nimmst diesen Stich meist nicht.
+null-defence-play = Spiel { $card }.
+null-defence-rank = { $rank ->
+    [0] die Sieben
+    [1] die Acht
+    [2] die Neun
+    [3] die Zehn
+    [4] den Buben
+    [5] die Dame
+    [6] den König
+   *[7] das Ass
+}
+null-defence-and = { $first } und { $last }
+null-defence-open = Er hat in { $suit } nur { $cards }.
+null-defence-open-none = Er hat kein { $suit } mehr.
+null-defence-word-certain = sicher
+null-defence-word-verylikely = sehr wahrscheinlich
+null-defence-word-rather = eher
+null-defence-forced = Du hast nur diese eine Karte.
+null-defence-equal = Welche du nimmst, ist hier egal: { $cards } liegen direkt nebeneinander.
+null-defence-stay-under = Der Alleinspieler liegt mit { $other } vorn: Bleib darunter, damit der Stich bei ihm bleiben kann.
+null-defence-go-over = Darunter kann er in { $suit } nicht bleiben: Er muss darüber.
+null-defence-go-over-likely = Er hat { $word } nichts in { $suit }, um darunter zu bleiben: Er muss darüber.
+null-defence-dont-overtake = Lass { $other } deines Partners liegen: Je niedriger der Stich bleibt, desto schwerer kommt der Alleinspieler darunter.
+null-defence-continue = Dein Partner hat { $suit } angespielt: Spiel die Farbe klein weiter.
+null-defence-void = Es ist deine letzte Karte in { $suit }: Danach kannst du bei { $suit } abwerfen.
+null-defence-clear-high = So wirst du die höhere Karte los; mit { $keep } kannst du später noch klein bleiben.
+null-defence-strip = Dafür muss er eine kleine Karte in { $suit } hergeben.
+null-defence-strip-likely = Er muss dafür { $word } eine kleine Karte in { $suit } hergeben.
+null-defence-shed-high = Deine höchste Karte geht weg, solange es nichts kostet.
+null-defence-keep-low = So behältst du { $keep }, um später darunter zu bleiben.
+null-defence-keep-high = Der Alleinspieler ist in diesem Stich schon darunter: { $keep } hebst du dir noch auf.
+null-defence-low = Es ist deine kleinste Karte in { $suit }: Darunter kommt er nur schwer.
+null-defence-declarer-void = Er hat kein { $suit } mehr und wirft ab; so wirst du die Karte los.
+null-defence-declarer-void-likely = Er hat { $word } kein { $suit } mehr und wirft dann ab; so wirst du die Karte los.
+null-defence-holds = Spielt er richtig, ist dieses Null nicht mehr zu schlagen. Das ist dein bester Versuch.
+null-defence-holds-likely = Nach allem, was du siehst, ist dieses Null wohl nicht mehr zu schlagen. Das ist dein bester Versuch.
+null-defence-beating = Spielt ihr richtig weiter, muss er noch einen Stich nehmen.
+null-defence-beating-likely = Spielt ihr richtig weiter, muss er wohl noch einen Stich nehmen.
 coach-null-recommend = Spiel { $card }; das ist hier die beste Wahl.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
 coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
