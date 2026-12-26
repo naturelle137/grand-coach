@@ -1607,7 +1607,7 @@ godot-live-range-choice-partner-largest = Partner: at most
 godot-live-range-amount = Number of Trumpf
 godot-live-response-range-other = Differs from the exact count over every fitting distribution
 godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
-coach-questions = Questions from the coach
+coach-questions = Coach questions
 godot-live-hand-value-start = Work out Spitzen and game value
 godot-live-hand-value-title = Live question at Reizen: Spitzen and game value
 godot-live-hand-value-intro = A deliberately chosen practice question about your own ten cards: you count the Spitzen and the game value yourself. For a bid limit, game and Hand, use “Bidding advice for my hand”.
@@ -1727,7 +1727,6 @@ coach-kontra-review-no = Not saying { $call } would clearly have been better her
 godot-bidding-advice-start = Bidding advice for my hand
 godot-bidding-advice-computing = Working out the bidding advice …
 godot-bidding-advice-unavailable = The bidding advice could not be worked out. Ask again.
-godot-bidding-advice-title = Bidding advice for your ten cards
 godot-bidding-advice-headline = { $hand ->
     [yes] Bid up to { $limit }, then { $game } Hand.
    *[no] Bid up to { $limit }, then { $game }.
@@ -1741,9 +1740,11 @@ godot-bidding-pass-reason = { $kind ->
   }: not enough to play.
 godot-bidding-pass-series = your standing in the series speaks against playing.
 godot-bidding-advice-cards = You have { $trumps } Trumpf, { $jacks ->
+    [0] no Jack
     [one] 1 Jack
    *[other] { $jacks } Jacks
   } and { $aces ->
+    [0] no Ace
     [one] 1 Ace
    *[other] { $aces } Aces
   }{ $leads ->
@@ -1751,9 +1752,11 @@ godot-bidding-advice-cards = You have { $trumps } Trumpf, { $jacks ->
    *[no] {""}
   }.
 godot-bidding-advice-cards-grand = You have { $jacks ->
+    [0] no Jack
     [one] 1 Jack
    *[other] { $jacks } Jacks
   } and { $aces ->
+    [0] no Ace
     [one] 1 Ace
    *[other] { $aces } Aces
   }{ $leads ->

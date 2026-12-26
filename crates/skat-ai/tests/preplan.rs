@@ -188,4 +188,28 @@ fn opponents_decide_as_before_the_bidding_advice_change() {
     assert_eq!(decided.join(";"), RECORDED);
 }
 
-const RECORDED: &str = "";
+const RECORDED: &str = "\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Karo), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Karo), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Karo), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Herz), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Herz), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Pik), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Pik), schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    Hand;\
+    Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
+    TakeSkat;\
+    Announce(Announcement { game: Farbe(Pik), schneider: false, schwarz: false, ouvert: false })";

@@ -60,6 +60,8 @@ var validation_failed := false
 var validation_attempt: Variant = null
 # Lines per page of the advice labels (main.tscn) and of the note beside them.
 const ADVICE_PAGE_LINES := 3
+# The bidding answer (#859) is read at once: the decision is never cut.
+const BIDDING_PAGE_LINES := 8
 # The note alone pages beyond this: a long card-play note would not fit.
 const NOTE_PAGE_LINES := 8
 const EXPOSURES := ["None", "Seen", "Unknown"]
@@ -4610,6 +4612,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if short_pages else NOTE_PAGE_LINES
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
+	var alone: bool = view["phase"] == "Reizen" and not %CoachAdvice.visible and not %CoachNote.visible
+	%BiddingAdvice.max_lines_visible = BIDDING_PAGE_LINES if alone else ADVICE_PAGE_LINES
+	_update_advice_pages.call_deferred(%BiddingAdvice, %BiddingAdvicePages)
 	_debriefing_practice(coach["debriefing"])
 
 # Keep every line of requested advice available without making the table
@@ -4662,7 +4667,6 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	var limit := int(a["limit"])
 	var facts: Dictionary = a["facts"]
 	var series = a["series"]
-	lines.append(texts.tr_key("godot-bidding-advice-title"))
 	# The decision comes first; a pass names its one reason in the same sentence.
 	if limit == 0:
 		lines.append(texts.tr_key("godot-bidding-advice-pass", {"reason": texts.tr_key("godot-bidding-pass-series")

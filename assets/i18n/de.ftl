@@ -1741,7 +1741,6 @@ coach-kontra-review-no = Kein { $call } wäre hier klar besser gewesen. { $readi
 godot-bidding-advice-start = Reizempfehlung für meine Hand
 godot-bidding-advice-computing = Die Reizempfehlung wird berechnet …
 godot-bidding-advice-unavailable = Die Reizempfehlung konnte nicht berechnet werden. Frage erneut an.
-godot-bidding-advice-title = Reizempfehlung für deine zehn Karten
 godot-bidding-advice-headline = { $hand ->
     [yes] Bis { $limit }, dann { $game } Hand.
    *[no] Bis { $limit }, dann { $game }.
@@ -1755,9 +1754,11 @@ godot-bidding-pass-reason = { $kind ->
   }, das reicht nicht zum Spielen.
 godot-bidding-pass-series = dein Stand in der Serie spricht gegen das Spielen.
 godot-bidding-advice-cards = Du hast { $trumps } Trumpf, { $jacks ->
+    [0] kein Bube
     [one] 1 Bube
    *[other] { $jacks } Buben
   } und { $aces ->
+    [0] kein Ass
     [one] 1 Ass
    *[other] { $aces } Asse
   }{ $leads ->
@@ -1765,9 +1766,11 @@ godot-bidding-advice-cards = Du hast { $trumps } Trumpf, { $jacks ->
    *[no] {""}
   }.
 godot-bidding-advice-cards-grand = Du hast { $jacks ->
+    [0] kein Bube
     [one] 1 Bube
    *[other] { $jacks } Buben
   } und { $aces ->
+    [0] kein Ass
     [one] 1 Ass
    *[other] { $aces } Asse
   }{ $leads ->
