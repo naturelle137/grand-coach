@@ -928,3 +928,32 @@ fn an_own_game_without_null_is_not_asked_in_the_null_drill() {
     assert_eq!(PreSession::own_available(&history, Some(PreTheme::Null)), 0);
     assert_eq!(PreSession::own_available(&history, None), 1);
 }
+
+/// The coach's card for a Null defender (#864) and the drill speak alike: in
+/// each defender position of the Null table it names the drill's better card or
+/// one the drill counts as good.
+#[test]
+fn the_null_defence_card_agrees_with_the_null_drill() {
+    let budget = skat_analysis::Budget {
+        samples: 48,
+        nodes_per_task: 1_000_000,
+    };
+    let (mut positions, mut disputed) = (0, Vec::new());
+    for entry in theme_table()
+        .iter()
+        .filter(|e| e.theme == CardTheme::NullPlay)
+    {
+        let position = entry.open().unwrap();
+        let view = &position.view;
+        if view.declarer == Some(view.seat) {
+            continue;
+        }
+        positions += 1;
+        let advice = skat_analysis::null_defence::advise(view, budget, entry.deal, None).unwrap();
+        if advice.card != entry.better && !entry.close.contains(&advice.card) {
+            disputed.push((entry.deal, advice.card, entry.better, advice.why));
+        }
+    }
+    assert!(positions >= 8, "{positions}");
+    assert!(disputed.is_empty(), "{disputed:?}");
+}

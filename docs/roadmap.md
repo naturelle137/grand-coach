@@ -6,9 +6,10 @@ views, six lessons, an optional learning focus, a card comparison and a debriefi
 decisions, an optional counting aid and counting questions. God Mode exposes
 the deal to the player and coach; an open display shows it to the player only. The debriefing can show the table as it
 appeared when the player acted. Platform coverage and release checks are in
-[testing.md](testing.md). Null and Null Ouvert card advice and debriefing can
-name a supported alternative and a card-based reason, with an uncertainty
-fallback ([coach](coach.md#card-debrief-724)). Godot is the sole frontend; the egui app, its dependencies, checks and
+[testing.md](testing.md). A Null defender gets a card with its reason at every
+choice ([coach](coach.md#null-defence-card-864)); Null declarer advice and the
+Null debriefing name a supported alternative and a card-based reason, with an
+uncertainty fallback ([coach](coach.md#card-debrief-724)). Godot is the sole frontend; the egui app, its dependencies, checks and
 distribution paths were removed after the [replacement checklist](godot-parity.md)
 was verified (the screen-reader limitation recorded there is accepted).
 
