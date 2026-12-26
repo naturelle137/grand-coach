@@ -68,11 +68,15 @@ func run() -> void:
 				assert(root.get_texture().get_image().save_png(path) == OK)
 	# A synthetic supported comparison uses cards from this dealt hand, so the
 	# actionable recommendation and its layout can also be inspected.
+	# No live update may replace the example while it is measured.
+	table.set_process(false)
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		table._show()
 		for size in [Vector2i(1152, 648), Vector2i(960, 640)]:
 			root.size = size
+			for frame in 6:
+				await process_frame
 			var example: Dictionary = view.duplicate(true)
 			var hints: Dictionary = example["coach"]["advice"].values()[0]
 			hints["null_advice"] = {"card": 22, "declarer": {"card": 22, "why": {"HighestUnder": {"over": 8}}, "danger": "Karo", "outlook": "Open", "certain": false}}
@@ -100,6 +104,7 @@ func run() -> void:
 			assert(advice.visible and advice.size.x <= column.size.x + 1.0, "Null advice overflows at scale %s" % scale)
 			assert(advice.get_theme_font_size("font_size") >= 14)
 		root.content_scale_factor = 1.0
+	table.set_process(true)
 	# Finish the same game and wait for its real review.
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -129,10 +134,13 @@ func run() -> void:
 		table._show()
 		for size in [Vector2i(1152, 648), Vector2i(960, 640)]:
 			root.size = size
+			for frame in 6:
+				await process_frame
 			var context := {"tricks": [], "action": {"Play": 8}, "bid": 18, "hand_game": false}
 			view["coach"]["last_move"] = null
 			view["coach"]["debriefing"] = {"Ready": []}
-			view["coach"]["card_reviews"] = [{"context": context, "result": {"Better": {"card": 22, "reason": {"NullKeepGuard": {"guard": 8, "high": 14}}}}}]
+			view["coach"]["post_game"] = {"analysed": 1, "clear": 1, "items": [{"actions": 0, "context": context,
+				"better": 22, "reason": {"NullKeepGuard": {"guard": 8, "high": 14}}, "cost": 20.0}]}
 			table._show_coach_text(view)
 			await process_frame
 			await process_frame
