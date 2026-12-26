@@ -1291,19 +1291,30 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	table._show()
 
 # Evidence for a column that leaves the window: what asks for the height, and
-# whether it settles over the next frames. The check itself keeps its rects.
+# whether a fresh measurement changes it. The check itself keeps its rects.
 func _report_overflow(table: Node, context: String) -> void:
-	var felt: Container = table.get_node("%Table")
-	for frame in [0, 1, 4, 30]:
-		for wait in range(frame):
-			await process_frame
-		var inner: float = maxf(felt.size.x - 2.0 * felt.inset, 1.0)
-		print("OVERFLOW %s +%d: centre %s table %s min %s hand %s plate %s piles %s plan %s status %s top %s" % [context, frame,
-			table.get_node("%Centre").size, felt.size, felt.get_combined_minimum_size(), table.get_node("%HandArea").get_combined_minimum_size(),
-			felt._own_plate_height(inner), felt._pile_height(), felt._plan(inner), table.get_node("%CentreScroll").size, table.get_node("Layout/TopBar").size])
-		for child in table.get_node("%HandArea").find_children("*", "Container", true, false) + felt.get_children():
-			if child is Control and child.is_visible_in_tree():
-				print("  ", child.name, " size ", child.size, " min ", child.get_combined_minimum_size())
+	var layout: Control = table.get_node("Layout")
+	print("OVERFLOW %s: coach scroll %d side scroll %d" % [context,
+		table.get_node("%CoachColumn").vertical_scroll_mode, table.get_node("%SideColumn").vertical_scroll_mode])
+	_report_heights(layout, 0)
+	for node in layout.find_children("*", "Control", true, false):
+		node.update_minimum_size()
+		if node is Container:
+			node.queue_sort()
+	for frame in range(4):
+		await process_frame
+	print("OVERFLOW %s remeasured" % context)
+	_report_heights(layout, 0)
+
+func _report_heights(control: Control, depth: int) -> void:
+	if not control.is_visible_in_tree():
+		return
+	var least := control.get_combined_minimum_size()
+	if depth < 3 or least.y >= 40:
+		print("  ".repeat(depth + 1), control.name, " min ", least, " size ", control.size, " at ", control.position)
+	for child in control.get_children():
+		if child is Control:
+			_report_heights(child, depth + 1)
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
