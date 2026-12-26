@@ -29,8 +29,9 @@ use skat_analysis::policy;
 use skat_coach::{Explanation, Judgement, Status, Verdict, advise};
 use skat_core::{Action, Card, CardSet, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Seat};
 
-use super::{MistakeAction, MistakeEntry, StoredMistake, TableRow};
+use super::{Continuation, MistakeAction, MistakeEntry, StoredMistake, TableRow, continuation};
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
+use crate::sort::sort_hand;
 
 /// Positions of one drill.
 pub const DRILL_POSITIONS: usize = 6;
@@ -883,6 +884,8 @@ pub struct ThemeFeedback {
     pub played: Option<Card>,
     /// The Null drill's answer sentence.
     pub null: Option<NullLine>,
+    /// The running trick played to its end, as an example.
+    pub continuation: Option<Continuation>,
 }
 
 /// The drill as the frontend sees it; no hint before the answer.
@@ -894,6 +897,8 @@ pub struct ThemeView {
     pub position: PlayerView,
     /// The legal cards to answer with.
     pub legal: Vec<Card>,
+    /// The own hand in the order it is held at the table.
+    pub hand: Vec<Card>,
     /// One-based position in the drill.
     pub number: usize,
     /// Positions in the drill.
@@ -1031,6 +1036,7 @@ impl ThemeSession {
             reason: item.reason(),
             played: item.own.then_some(m.chosen),
             null,
+            continuation: continuation(&m.view, m.better, given, m.id),
         });
         Ok(())
     }
@@ -1067,6 +1073,10 @@ impl ThemeSession {
             theme: self.theme,
             position: item.moment.view.clone(),
             legal: item.moment.legal_cards(),
+            hand: sort_hand(
+                item.moment.view.hand,
+                item.moment.view.contract.map(|c| c.game),
+            ),
             number: self.index + 1,
             count: self.items.len(),
             own: item.own,

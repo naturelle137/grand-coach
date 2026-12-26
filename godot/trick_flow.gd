@@ -215,13 +215,8 @@ func _clear_flights() -> void:
 		flight["ghost"].queue_free()
 	flights.clear()
 
-# The table is in front: not behind settings, a window or the club game entry.
-func _at_table() -> bool:
-	return table.get_node("%Table").is_visible_in_tree() and not table.replay_active \
-		and not table.training_active and not table.get_node("%Entry").visible
-
 func _process(delta: float) -> void:
-	if not _at_table():
+	if not table.table_in_front():
 		return
 	if not hold.is_empty():
 		hold["age"] += delta
@@ -246,14 +241,14 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	var felt: Control = table.get_node("%Table")
-	if click and not (_at_table() and felt.get_global_rect().has_point(event.global_position)):
+	if click and not (table.table_in_front() and felt.get_global_rect().has_point(event.global_position)):
 		return
 	if not held():
 		if click and Time.get_ticks_msec() < _guard_until:
 			get_viewport().set_input_as_handled()
 		return
 	if not click:
-		if not (event is InputEventKey and event.pressed and _at_table()):
+		if not (event is InputEventKey and event.pressed and table.table_in_front()):
 			return
 		if not (event.is_action("ui_accept") or event.is_action("ui_cancel")):
 			return
