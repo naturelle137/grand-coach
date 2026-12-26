@@ -571,6 +571,10 @@ pub struct LastMove {
     /// The reason for it, tied to the cards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<BetterWhy>,
+    /// The clearly located card that made the better card better: the
+    /// review's reading mistake, named right after the move (#834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<skat_coach::CardReading>,
 }
 
 /// Why the better choice of a [`LastMove`] is better (#812).
@@ -598,12 +602,18 @@ fn weaker(note: Option<Note>) -> bool {
 fn explain(last: &mut LastMove, r: &Reviewed) {
     last.better = None;
     last.why = None;
+    last.reading = None;
     if !weaker(last.note) {
         return;
     }
     let found = match r.context.action {
         Action::Play(_) => match r.card_debrief {
-            Some(CardDebrief::Better { card, reason, .. }) => {
+            Some(CardDebrief::Better {
+                card,
+                reason,
+                reading,
+            }) => {
+                last.reading = reading;
                 Some((Action::Play(card), BetterWhy::Card(reason)))
             }
             _ => None,
@@ -1033,6 +1043,7 @@ impl CoachState {
             lesson: None,
             better: None,
             why: None,
+            reading: None,
         };
         // A post-play card comparison needs the actual card, so even a
         // cached pre-play analysis cannot stand in for its review job.
