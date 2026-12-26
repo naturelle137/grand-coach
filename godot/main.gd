@@ -4740,7 +4740,7 @@ func _show_coach_text(view: Dictionary) -> void:
 	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if short_pages else NOTE_PAGE_LINES
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
-	var alone: bool = view["phase"] == "Reizen" and not %CoachAdvice.visible and not %CoachNote.visible
+	var alone: bool = view.get("phase") == "Reizen" and not %CoachAdvice.visible and not %CoachNote.visible
 	%BiddingAdvice.max_lines_visible = BIDDING_PAGE_LINES if alone else ADVICE_PAGE_LINES
 	_update_advice_pages.call_deferred(%BiddingAdvice, %BiddingAdvicePages)
 	_debriefing_practice(coach["debriefing"])
