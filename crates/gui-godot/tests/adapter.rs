@@ -542,6 +542,56 @@ fn finished_games_are_logged_kept_and_deleted() {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
+/// A finished game deleted with "Meine Daten löschen" (#867) stays deleted
+/// when the running series is continued (#868).
+#[test]
+fn a_continued_series_does_not_bring_back_deleted_games() {
+    let path = temp_file("game-log-resume");
+    let series = path.with_file_name("running-series.json");
+    let open = || {
+        let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+        adapter.use_learning_file(path.clone());
+        let found = adapter.use_series_file(series.clone());
+        (adapter, found)
+    };
+    let resume = |adapter: &mut Adapter| {
+        adapter.resume_series().unwrap();
+        // As the frontend does after resuming.
+        adapter
+            .execute_json(&command(Command::SetCoach(CoachSettings::default())))
+            .unwrap();
+        adapter.start_coach();
+        while adapter.coach_busy() {
+            let _ = adapter.poll_coach().unwrap();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+
+    let (mut adapter, _) = open();
+    play_one_game(&mut adapter);
+    assert_eq!(logged(&adapter), 1);
+    drop(adapter);
+    // Kept data: the continued game stays logged once.
+    let (mut adapter, found) = open();
+    assert!(found.contains("offer"), "{found}");
+    resume(&mut adapter);
+    assert_eq!(logged(&adapter), 1);
+    adapter.forget_progress().unwrap();
+    drop(adapter);
+
+    let (mut adapter, found) = open();
+    assert!(found.contains("offer"), "{found}");
+    resume(&mut adapter);
+    assert_eq!(logged(&adapter), 0);
+    assert_eq!(adapter.learning_events(), 0);
+    // The next game counts again.
+    adapter.execute_json(&command(Command::NextGame)).unwrap();
+    play_one_game(&mut adapter);
+    assert_eq!(logged(&adapter), 1);
+    drop(adapter);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn counting_aid_and_quiz_show_only_the_permitted_view() {
     let mut adapter = Adapter::new(&json(&config(3))).unwrap();

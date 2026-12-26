@@ -9,6 +9,7 @@ func run() -> void:
 	assert(not path.is_empty() and FileAccess.file_exists(path), "missing 20-game trace")
 	var records = JSON.parse_string(FileAccess.get_file_as_string(path))
 	assert(records is Array and records.size() >= 100)
+	OS.set_environment("GRAND_COACH_SERIES", "off")
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://coach-text-trace.cfg"
 	root.add_child(table)

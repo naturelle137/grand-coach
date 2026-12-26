@@ -61,6 +61,7 @@ mod replay_review;
 mod series;
 mod series_context;
 mod series_decision;
+mod series_save;
 mod series_summary;
 mod session;
 mod sort;
@@ -165,6 +166,7 @@ pub use series_context::{
     DistributionError, Outcome, SeriesContext, SeriesStanding, first_place_probability,
 };
 pub use series_decision::{CLEAR_GAIN, SeriesDecision, SeriesDecisionKind};
+pub use series_save::{SERIES_FILE, SeriesStore, Stored};
 pub use series_summary::{
     MIN_PATTERN_INSTANCES, MistakeFilter, PatternInstance, SeriesDecisionItem, SeriesMistakes,
     SeriesPattern,
