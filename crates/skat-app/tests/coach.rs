@@ -203,7 +203,8 @@ fn generic_prompt_rate_over_twenty_full_games() {
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn requested_discard_advice_and_weaker_pair_reach_the_debrief() {
-    let mut s = session(1, false);
+    // A deal whose tiny-budget advice separates a weaker pair from its noise.
+    let mut s = session(5, false);
     s.set_coach_budget(TINY);
     set(&mut s, CoachLevel::EveryMove, false);
     for _ in 0..100 {
