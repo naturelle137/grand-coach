@@ -1495,7 +1495,9 @@ impl CoachState {
                 let reliable = r.review.status == Status::Complete
                     && !basis.known
                     && basis.finished == basis.planned;
-                if reliable && r.review.chosen.value.is_some() && r.review.best.is_some() {
+                // Where the series standing decides, no option has a value: the
+                // decision was still analysed, and counts like any other.
+                if reliable {
                     analysed += 1;
                     let chosen = &r.review.chosen;
                     if chosen.judgement == skat_coach::Judgement::Weak

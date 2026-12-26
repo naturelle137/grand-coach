@@ -315,7 +315,8 @@ the caller's budget or seed. For the rating a Bid or Hold is worth the best
 option at that bid and a Pass 0. In a series where the standing calls for
 another action than the single game, the rating leaves the decision open and
 the series check (#796) reports a clearly wrong one. God Mode judges the real
-deal; the review of a recording has no standing and judges the single game.
+deal. The review of a recording knows the standing only for the first game of
+a series and otherwise judges the single game.
 
 Named values:
 

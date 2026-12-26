@@ -104,8 +104,9 @@ fn play(s: &mut Session, inject: bool) -> Option<Vec<(usize, f64)>> {
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn injected_mistakes_are_listed_costliest_first_with_links() {
     let mut verified_games = 0;
-    // At this budget only about one game in twenty offers a clearly weak card.
-    for seed in 0..120 {
+    // At this budget only about one game in twenty offers a clearly weak card,
+    // and deals the coach would bid on are no fixture (`play`).
+    for seed in 0..400 {
         let mut s = session(seed);
         let Some(injected) = play(&mut s, true).filter(|i| !i.is_empty()) else {
             continue;
