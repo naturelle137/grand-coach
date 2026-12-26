@@ -41,6 +41,11 @@ func held() -> bool:
 func busy() -> bool:
 	return held() or not flights.is_empty()
 
+# Another session is shown: what was on the felt does not lead into it.
+func forget() -> void:
+	_reset()
+	_game = ""
+
 # Called before the table is rebuilt: what changed since it was last shown.
 func observe(view: Dictionary) -> void:
 	var game := JSON.stringify([view["config"], view["game_number"], view["practice"]])
