@@ -159,6 +159,30 @@ impl SkatApp {
         }
     }
 
+    /// Keeps the running series in the file at `path` (#868); see
+    /// [`Adapter::use_series_file`]. No-op without a session.
+    #[func]
+    fn use_series_file(&mut self, path: GString) -> GString {
+        self.adapter
+            .as_mut()
+            .map(|a| GString::from(a.use_series_file(path.to_string().into()).as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Continues the offered series; returns its settings or an error JSON.
+    #[func]
+    fn resume_series(&mut self) -> GString {
+        self.entry_call(Adapter::resume_series)
+    }
+
+    /// Forgets the stored series.
+    #[func]
+    fn discard_series(&mut self) {
+        if let Some(adapter) = self.adapter.as_mut() {
+            adapter.discard_series();
+        }
+    }
+
     /// Whether another instance holds the learning history, so this one does
     /// not save it.
     #[func]

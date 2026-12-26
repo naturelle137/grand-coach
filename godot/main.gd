@@ -34,6 +34,7 @@ var seed_value := 1
 # A history already kept in user:// by an earlier Godot build stays in use
 # until the shared file exists.
 var learning_path := ""
+var series_path := ""  # "" = beside the learning history (#868)
 var legacy_learning_path := "user://learning-history.json"
 var compare_open := false  # UI only; the session owns the comparison
 var quiz_id := ""
@@ -2697,11 +2698,101 @@ func _start_series() -> void:
 		_report_error(error)
 		return
 	app.use_learning_file(ProjectSettings.globalize_path(_learning_file()))
+	var file := _series_file()
+	if file != "":
+		_series_found(app.use_series_file(ProjectSettings.globalize_path(file)))
 	_send_assist()
 	_send_coach()
 	debrief_model = app.set_learned_debrief(debrief_model)
 	%DebriefModel.set_pressed_no_signal(debrief_model)
 	_show()
+
+# The running series (#868) lies beside the learning history. Automated runs
+# that do not test it switch it off, so no offer waits for a click.
+func _series_file() -> String:
+	if series_path != "":
+		return series_path
+	if OS.get_environment("GRAND_COACH_SERIES") == "off" or OS.get_environment("GRAND_COACH_VALIDATION") == "1" \
+			or "--smoke" in OS.get_cmdline_user_args():
+		return ""
+	return _learning_file().get_base_dir().path_join("running-series.json")
+
+# The stored series is offered once, at the start. Until the player chooses,
+# nothing is written and no opponent moves; closing the offer continues it,
+# because that loses nothing.
+func _series_found(result: String) -> void:
+	if result == "":
+		return
+	var found = JSON.parse_string(result)
+	if not found is Dictionary:
+		return
+	var dialog := AcceptDialog.new()
+	dialog.title = texts.tr_key("godot-series-offer-title")
+	dialog.dialog_autowrap = true
+	if found.has("unreadable"):
+		dialog.name = "SeriesNotice"
+		dialog.dialog_text = texts.tr_key("godot-series-unreadable")
+	else:
+		var offer: Dictionary = found["offer"]
+		var args := {"number": int(offer["number"])}
+		if offer["games"] != null:
+			args["games"] = int(offer["games"])
+		dialog.name = "SeriesOffer"
+		dialog.dialog_text = texts.tr_key("godot-series-offer" if offer["games"] != null else "godot-series-offer-free", args)
+		dialog.ok_button_text = texts.tr_key("godot-series-continue")
+		dialog.add_button(texts.tr_key("godot-series-new"), false, "new")
+		dialog.confirmed.connect(_series_continue.bind(dialog))
+		dialog.canceled.connect(_series_continue.bind(dialog))
+		dialog.custom_action.connect(_series_new.bind(dialog))
+	add_child(dialog)
+	dialog.popup_centered.call_deferred(Vector2i(440, 0))
+
+func _series_new(_action: StringName, dialog: AcceptDialog) -> void:
+	dialog.queue_free()
+	app.discard_series()
+
+func _series_continue(dialog: AcceptDialog) -> void:
+	dialog.queue_free()
+	var result := app.resume_series()
+	if _report_error(result):
+		return
+	_adopt_series(JSON.parse_string(result))
+	flow.forget()
+	_send_assist()
+	_send_coach()
+	debrief_model = app.set_learned_debrief(debrief_model)
+	%DebriefModel.set_pressed_no_signal(debrief_model)
+	_show()
+
+# The settings shown and saved are those of the continued series.
+func _adopt_series(resumed: Dictionary) -> void:
+	var config: Dictionary = resumed["config"]
+	seed_value = int(resumed["seed"])
+	series_free = not config["series"] is Dictionary
+	if not series_free:
+		series_games = int(config["series"]["Fixed"])
+	kontra_re = config["kontra_re"]
+	open_display = config.get("display", "Closed") == "Open"
+	engine = config.get("engine", "Classic")
+	if config["opponents"] is Dictionary:
+		mode = "Levels"
+		levels = config["opponents"]["Levels"].duplicate()
+	else:
+		mode = config["opponents"]
+	for i in range(2):
+		%Opponents.get_child(i).select(LEVELS.find(levels[i]))
+		_save_setting("game", "level_%d" % i, levels[i])
+	for pair in [["seed", seed_value], ["series_free", series_free], ["series_games", series_games],
+			["kontra_re", kontra_re], ["open_display", open_display], ["engine", engine], ["mode", mode]]:
+		_save_setting("game", pair[0], pair[1])
+	%Seed.text = str(seed_value)
+	%SeriesKind.select(1 if series_free else 0)
+	%SeriesGames.set_value_no_signal(series_games)
+	%SeriesGames.editable = not series_free
+	%KontraRe.set_pressed_no_signal(kontra_re)
+	%OpenDisplay.set_pressed_no_signal(open_display)
+	%Mode.select(MODES.find(mode))
+	%Engine.select(ENGINES.find(engine))
 
 # Assistance (D-64) is set on every new session; changing it never changes
 # the game, so it needs no restart.

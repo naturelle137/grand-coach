@@ -13,6 +13,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://mistake-visual-data"))
+	OS.set_environment("GRAND_COACH_SERIES", "off")
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://mistake-visual.cfg"
 	table.learning_path = "user://mistake-visual-history.json"

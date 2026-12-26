@@ -12,6 +12,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://signal-visual-data"))
+	OS.set_environment("GRAND_COACH_SERIES", "off")
 	var table = load("res://main.tscn").instantiate()
 	table.settings_path = "user://signal-visual.cfg"
 	table.learning_path = "user://signal-visual-history.json"
