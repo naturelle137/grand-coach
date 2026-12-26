@@ -456,7 +456,7 @@ moments and whether the review was exhaustive. Recording the same recording
 again changes nothing; a stored partial review (cancelled or time-limited)
 is replaced only by an exhaustive one, so uncertainty is kept and the
 selection is never mistaken for opportunity or error prevalence. The
-Format 33 adds `post_game` records (#735): per finished game the recording fingerprint and up to three labelled moments (position, detector id, cost in tenths); the same game is stored once. The learning window shows the classification, partial-review count and the
+Format 33 adds `post_game` records (#735): per finished game the recording fingerprint and up to three labelled moments (position, detector id, cost in tenths); the same game is stored once. With the developer option the page shows the classification, partial-review count and the
 10-moment windows in German and English. Legacy wrong answers have no stored count and stay
 `MismatchUnrecorded`; their deviation is never reconstructed. `provenance`
 counts opportunities per lesson revision, with unversioned legacy ones
@@ -519,6 +519,39 @@ Any other version (from a newer build) is reported as unsupported. Older
 builds report a newer file as unsupported and keep it, so they never drop
 its provenance. Two app instances writing the same file are not
 coordinated; the last save wins.
+
+### Game log and "Mein Skat" (#867)
+
+`skat_app::GameLog` is a second local file beside the history
+(`learning-history.games.json`); the history's format does not change. It
+holds one entry per finished game in the order they ended: recording
+fingerprint, date, series seed, role, contract, won, the learner's
+Seeger-Fabian points and, once the post-game review is complete, its number
+of judged decisions, every clear mistake (detector id, role, cost; Kontra and
+Re included) and `DETECTOR_VERSION`. The file is versioned
+(`GAME_LOG_FORMAT`), bounded (5,000 games, oldest dropped), saved atomically
+under the history's lock and left unchanged when damaged. Practice, God Mode
+and the open display are not logged. A game entered from a real table is
+logged once it is complete, when it is saved or reviewed, and counted apart.
+Without a finished review (coach off, or the next game started first) a game
+counts for results only.
+
+`Progress::of` computes what the page shows; the frontend only words it.
+
+- The opening sentence names the mistake repeated at least twice in the
+  reviewed games among the last 20 that cost the most; an unnamed "better
+  card" only if no named pattern repeats. Its button starts the card or
+  pre-play theme of that mistake, else the own-mistake drill filtered to it.
+- Results compare the last 20 app games with the 20 before, only with both
+  windows full. A change is named only when clear: a win share by 30 points
+  with at least 5 games in the role in both windows, points per game by 20, a
+  mistake count at least 3 and a factor of 2 away from what the earlier rate
+  per judged decision predicts. Only reviews of the current detector version
+  count for mistakes.
+
+These thresholds are a floor against calling noise progress, not a
+statistical test and no statement about skill. Deleting removes the game log
+and the learning history, damaged ones too; saved recordings stay.
 
 ## Focused counting training (D-71)
 

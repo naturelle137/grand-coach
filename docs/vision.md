@@ -34,9 +34,10 @@ The training window offers card-play themes in a strong player's words:
 draw Trumpf or not, Schmieren, lead through the declarer, a bare ten or the
 stopper, counting to 61 and 90. Every position asks for a card and answers
 with the coach's card, the deciding cards and one reason; the learner's own
-stored moments of a theme come first. The learning page shows per theme
-"x von y zuletzt richtig" from the learner's own answers, latest first, with
-a one-click repeat. It claims no mastery, learning efficacy or transfer;
+stored moments of a theme come first. "Mein Skat" shows progress from real
+games: what costs the most at the moment with its drill, the last 20 games
+against the 20 before, and per theme "x von y zuletzt richtig" from the
+learner's drill answers, latest first, with a one-click repeat. It claims no mastery, learning efficacy or transfer;
 recognising the same opportunity at a real table remains the long-term
 measure.
 
