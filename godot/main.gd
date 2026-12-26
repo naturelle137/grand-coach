@@ -4711,6 +4711,8 @@ func _show_coach_text(view: Dictionary) -> void:
 	var last = coach["last_move"]
 	if last is Dictionary and coach["settings"]["level"] != "Off" and coach["debriefing"] == null:
 		note_lines.append(_note_line(last))
+		if last.get("reading") is Dictionary:
+			note_lines.append(_note_reading_line(view, last))
 		if last.get("lesson") is Dictionary:
 			var context := {"seats": [null, null, null]}
 			for player in view["players"]:
@@ -5167,6 +5169,16 @@ func _kontra_review_lines(reviews: Array) -> Array[String]:
 			{"call": _kontra_call_name(r["call"]), "reading": reading}))
 	return lines
 
+# The card readings of requested advice, under their heading; empty without one.
+func _inferred_lines(view: Dictionary, hints: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	for consideration in hints.get("considerations", []):
+		if consideration.has("Reading"):
+			lines.append("• " + _reading_line(view, consideration["Reading"]))
+	if not lines.is_empty():
+		lines.push_front(texts.tr_key("coach-section-inferred"))
+	return lines
+
 func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	if advice is String:
 		match advice:
@@ -5190,9 +5202,11 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-null-under", {"card": _card(int(recommendation["under"]))}))
 		else:
 			lines.append(texts.tr_key("coach-card-reason-unknown"))
+		lines.append_array(_inferred_lines(view, hints))
 		return lines
 	if hints.get("null_unclear", false):
 		lines.append(texts.tr_key("coach-null-unclear"))
+		lines.append_array(_inferred_lines(view, hints))
 		return lines
 	if hints.get("discard_advice") is Dictionary:
 		lines.append_array(_discard_advice_lines(hints["discard_advice"]))
@@ -5205,18 +5219,13 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-section-lesson"))
 		lines.append(texts.tr_key(LESSON_QUESTIONS[lesson.keys()[0]]))
 	var facts: Array[String] = []
-	var guesses: Array[String] = []
 	for consideration in hints["considerations"]:
 		if consideration.has("Known"):
 			facts.append("• " + _fact_line(view, consideration["Known"]))
-		else:
-			guesses.append("• " + _reading_line(view, consideration["Reading"]))
 	if not facts.is_empty():
 		lines.append(texts.tr_key("coach-section-facts"))
 		lines.append_array(facts)
-	if not guesses.is_empty():
-		lines.append(texts.tr_key("coach-section-inferred"))
-		lines.append_array(guesses)
+	lines.append_array(_inferred_lines(view, hints))
 	var situation = hints["situation"]
 	if situation is Dictionary:
 		lines.append(texts.tr_key("coach-section-situation"))
@@ -5379,8 +5388,18 @@ func _reading_line(view: Dictionary, reading: Dictionary, past := false) -> Stri
 			"Druecken":
 				because = texts.tr_key("coach-reading-because-druecken", {"player": player})
 			"Play":
-				var suffix: String = {"Schmier": "schmier", "NoSchmier": "noschmier", "Discard": "discard"}[str(data["signal"])]
-				because = texts.tr_key("coach-reading-because-" + suffix, {"player": player, "played": _card(int(data["card"]))})
+				var shown = data["signal"]
+				var played := int(data["card"])
+				if shown is Dictionary:
+					# Null: a card played under the trick.
+					because = texts.tr_key("coach-reading-because-under", {"player": player,
+						"over": _card(int(shown["Under"]["over"])), "card": _card(int(reading["card"]))})
+				elif shown is String and shown == "Throw":
+					because = texts.tr_key("coach-reading-because-throw", {"player": player,
+						"played": _card(played), "suit": _suit_name(played / 8)})
+				else:
+					var suffix: String = {"Schmier": "schmier", "NoSchmier": "noschmier", "Discard": "discard"}[shown]
+					because = texts.tr_key("coach-reading-because-" + suffix, {"player": player, "played": _card(played)})
 	elif cause == "Kontra":
 		because = texts.tr_key("coach-reading-because-kontra")
 	var key: String = {"Certain": "coach-reading-certain", "VeryLikely": "coach-reading-very-likely"}.get(str(reading["likelihood"]), "coach-reading-rather")
@@ -5398,8 +5417,18 @@ func _note_line(last: Dictionary) -> String:
 		"note": judged})
 	if last.get("better") == null:
 		return line
-	return line + " " + texts.tr_key("coach-note-better", {"best": _label(last["better"], int(last["bid"]), last["hand_game"]),
-		"reason": _better_reason(last)})
+	var reading = last.get("reading")
+	var reason := ""
+	# A reading that names the location replaces the "no single reason" line.
+	if reading == null or last["why"]["Card"] != null:
+		reason = _better_reason(last)
+	line += " " + texts.tr_key("coach-note-better", {"best": _label(last["better"], int(last["bid"]), last["hand_game"]),
+		"reason": reason}).strip_edges()
+	return line
+
+# The reading mistake right after the move (#834), under the review's condition.
+func _note_reading_line(view: Dictionary, last: Dictionary) -> String:
+	return texts.tr_key("coach-reading-note", {"line": _reading_line(view, last["reading"], true)})
 
 # The reason behind the better choice of the last move (#812), one sentence
 # tied to the cards.

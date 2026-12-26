@@ -1619,7 +1619,7 @@ fn considerations(
         .map(Consideration::Known)
         .collect();
     out.extend(
-        reading::decisive(analysis)
+        reading::decisive(analysis, view)
             .into_iter()
             .map(Consideration::Reading),
     );
