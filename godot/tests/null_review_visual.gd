@@ -75,14 +75,14 @@ func run() -> void:
 			root.size = size
 			var example: Dictionary = view.duplicate(true)
 			var hints: Dictionary = example["coach"]["advice"].values()[0]
-			hints["null_advice"] = {"card": 22, "under": null, "reason": {"NullKeepGuard": {"guard": 8, "high": 14}}}
+			hints["null_advice"] = {"card": 22, "declarer": {"card": 22, "why": {"HighestUnder": {"over": 8}}, "danger": "Karo", "outlook": "Open", "certain": false}}
 			hints["null_unclear"] = false
 			table._show_coach_text(example)
 			await process_frame
 			await process_frame
 			var advice: Label = table.get_node("%CoachAdvice")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
-			assert(advice.visible and advice.text.contains(table._card(22)) and advice.text.contains(table._card(8)) and advice.text.contains(table._card(14)))
+			assert(advice.visible and advice.text.contains(table._card(22)) and advice.text.contains(table._card(8)))
 			assert(advice.size.x <= column.size.x + 1.0 and advice.get_theme_font_size("font_size") >= 14)
 			column.ensure_control_visible(advice)
 			await process_frame
