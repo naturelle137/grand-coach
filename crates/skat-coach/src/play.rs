@@ -14,7 +14,7 @@ use skat_analysis::equal_order::{self, Ordered};
 use skat_analysis::play::{self, PlayFacts};
 use skat_analysis::sampling::World;
 use skat_analysis::{Budget, Cancel};
-use skat_core::{Action, Card, CardSet, PlayerView};
+use skat_core::{Action, Card, CardSet, OmniscientView, PlayerView};
 
 pub use skat_analysis::equal_order::{Principle, Reach};
 pub use skat_analysis::play::{
@@ -376,12 +376,13 @@ fn tied_cards(explanation: &Explanation) -> Tied {
 }
 
 /// Adds the finer comparison of the equally rated cards to a finished
-/// `explanation` of a requestable card decision: with every card of each of
-/// `samples` hidden distributions seen, or in the `known` deal.
-pub(crate) fn refine(
+/// `explanation` of a requestable card decision: with every card of each
+/// hidden distribution seen, or in the real deal `all` (God Mode). Only the
+/// recommendation reads it, so reviews and drills need not pay for it.
+pub fn refine(
     view: &PlayerView,
     explanation: &mut Explanation,
-    known: Option<World>,
+    all: Option<&OmniscientView>,
     budget: Budget,
     seed: u64,
     cancel: Option<&Cancel>,
@@ -404,7 +405,7 @@ pub(crate) fn refine(
     explanation.finer = equal_order::expected_augen(
         view,
         &tied,
-        known,
+        all.map(World::from_omniscient),
         samples,
         seed,
         budget.nodes_per_task,

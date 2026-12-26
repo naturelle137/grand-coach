@@ -7,7 +7,7 @@
 use skat_analysis::Budget;
 use skat_analysis::equal_order::{FINER_AUGEN, habit, reach};
 use skat_coach::play::{
-    CountEffect, NAMED_EQUALS, PlayAdvice, PlayConfidence, PlayPlan, recommend,
+    CountEffect, NAMED_EQUALS, PlayAdvice, PlayConfidence, PlayPlan, recommend, refine,
 };
 use skat_coach::{Judgement, advise};
 use skat_core::{Action, Announcement, Card, Deal, Game, GameType, Phase, RuleConfig, Seat, Suit};
@@ -62,7 +62,8 @@ fn equal_cards_get_one_natural_recommendation() {
                 })
                 .collect();
             if seat == learner && legal.len() >= 2 {
-                let e = advise(&view, BUDGET, seed, None).expect("analysis");
+                let mut e = advise(&view, BUDGET, seed, None).expect("analysis");
+                refine(&view, &mut e, None, BUDGET, seed, None);
                 let Some(PlayAdvice::Recommended(r)) = recommend(&view, &e) else {
                     panic!("seed {seed}: no card");
                 };

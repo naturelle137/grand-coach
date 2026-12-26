@@ -10,7 +10,7 @@ use std::io::Write;
 use skat_ai::{Level, Opponent};
 use skat_analysis::equal_order::{expected_augen, reach};
 use skat_analysis::{Budget, TrickState};
-use skat_coach::play::{PlayAdvice, PlayConfidence, PlayPlan, recommend};
+use skat_coach::play::{PlayAdvice, PlayConfidence, PlayPlan, recommend, refine};
 use skat_coach::{Judgement, advise, decision_seed};
 use skat_core::{Action, Card, Deal, Game, GameType, Phase, RuleConfig, Seat};
 
@@ -22,6 +22,7 @@ fn main() {
     let (mut played, mut seed) = (0, from);
     let mut time = std::time::Duration::ZERO;
     let mut slowest = std::time::Duration::ZERO;
+    let mut wording = std::time::Duration::ZERO;
     while played < games {
         seed += 1;
         let mut game = Game::from_deal(Deal::from_seed(seed), RuleConfig { kontra_re: false });
@@ -45,14 +46,25 @@ fn main() {
                 .collect();
             if suit_game && seat == learner && legal.len() >= 2 {
                 let started = std::time::Instant::now();
-                let e = advise(&view, Budget::INTERACTIVE, decision_seed(1, &view), None)
+                let mut e = advise(&view, Budget::INTERACTIVE, decision_seed(1, &view), None)
                     .expect("analysis");
+                refine(
+                    &view,
+                    &mut e,
+                    None,
+                    Budget::INTERACTIVE,
+                    decision_seed(1, &view),
+                    None,
+                );
                 let took = started.elapsed();
                 time += took;
                 slowest = slowest.max(took);
+                let worded = std::time::Instant::now();
                 let Some(PlayAdvice::Recommended(r)) = recommend(&view, &e) else {
                     panic!("no recommendation at deal {seed}");
                 };
+                // A frontend asks again on every refresh.
+                wording = wording.max(worded.elapsed());
                 let g = view.contract.unwrap().game;
                 let defender = view.declarer != Some(seat);
                 let state = TrickState::of(g, &view.current_trick);
@@ -183,7 +195,7 @@ fn main() {
         println!("{n:5}  {name}");
     }
     println!(
-        "advice time: mean {:?}, slowest {slowest:?}",
+        "advice time: mean {:?}, slowest {slowest:?}; slowest recommend() {wording:?}",
         time / counts[0].max(1)
     );
 }

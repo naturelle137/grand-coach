@@ -14,6 +14,8 @@
 //! [`reach`] answers who can still win the trick after a card, exactly, over
 //! every hidden distribution of the permitted view.
 
+use std::cell::RefCell;
+
 use skat_core::{Action, Card, CardSet, GameType, Phase, PlayerView, Seat, trick_winner};
 
 use crate::budget::{Cancel, Meter};
@@ -362,8 +364,34 @@ pub struct Ordered {
     pub principle: Option<Principle>,
 }
 
+/// [`reach`] per card of one view, asked once: a frontend words the advice on
+/// every refresh.
+struct Reaches<'a> {
+    view: &'a PlayerView,
+    seen: RefCell<Vec<(Card, Option<Reach>)>>,
+}
+
+impl<'a> Reaches<'a> {
+    fn new(view: &'a PlayerView) -> Self {
+        Reaches {
+            view,
+            seen: RefCell::default(),
+        }
+    }
+
+    fn of(&self, card: Card) -> Option<Reach> {
+        if let Some(&(_, r)) = self.seen.borrow().iter().find(|(c, _)| *c == card) {
+            return r;
+        }
+        let r = reach(self.view, card);
+        self.seen.borrow_mut().push((card, r));
+        r
+    }
+}
+
 /// How a principle splits a set of cards: the ones it keeps.
-fn apply(view: &PlayerView, principle: Principle, cards: &[Card]) -> Vec<Card> {
+fn apply(reaches: &Reaches<'_>, principle: Principle, cards: &[Card]) -> Vec<Card> {
+    let view = reaches.view;
     let Some(contract) = view.contract else {
         return cards.to_vec();
     };
@@ -381,7 +409,7 @@ fn apply(view: &PlayerView, principle: Principle, cards: &[Card]) -> Vec<Card> {
         Principle::FewestIntoLostTrick => {
             if cards
                 .iter()
-                .all(|&c| reach(view, c).is_some_and(Reach::lost))
+                .all(|&c| reaches.of(c).is_some_and(Reach::lost))
             {
                 best_of(&|c| u32::from(c.augen()))
             } else {
@@ -398,11 +426,18 @@ fn apply(view: &PlayerView, principle: Principle, cards: &[Card]) -> Vec<Card> {
             })
             .collect(),
         Principle::MostIntoPartnerTrick => {
+            if partner_of(view).is_none() {
+                return cards.to_vec();
+            }
             // Cards that leave the trick surely with the partner.
             let feeding: Vec<Card> = cards
                 .iter()
                 .copied()
-                .filter(|&c| reach(view, c).is_some_and(|r| !r.card && !r.opponent && r.partner))
+                .filter(|&c| {
+                    reaches
+                        .of(c)
+                        .is_some_and(|r| !r.card && !r.opponent && r.partner)
+                })
                 .collect();
             let best = feeding.iter().map(|c| c.augen()).max();
             match best {
@@ -478,10 +513,11 @@ pub fn order(view: &PlayerView, tied: &[Card]) -> Ordered {
     let mut rest = tied.to_vec();
     let mut out = Vec::new();
     let mut principle = None;
+    let reaches = Reaches::new(view);
     while !rest.is_empty() {
         let mut kept = rest.clone();
         for p in PRECEDENCE {
-            let next = apply(view, p, &kept);
+            let next = apply(&reaches, p, &kept);
             // Keeping the Ass is only said of the Zehn played for it.
             if next.len() < kept.len()
                 && out.is_empty()
@@ -518,8 +554,9 @@ pub fn order(view: &PlayerView, tied: &[Card]) -> Ordered {
 /// The card habit plays when nothing depends on it: the smallest, a side
 /// card before a Trumpf.
 pub fn habit(view: &PlayerView, cards: &[Card]) -> Card {
-    let side = apply(view, Principle::NoTrumpLead, cards);
-    apply(view, Principle::LowFromEquals, &side)[0]
+    let reaches = Reaches::new(view);
+    let side = apply(&reaches, Principle::NoTrumpLead, cards);
+    apply(&reaches, Principle::LowFromEquals, &side)[0]
 }
 
 /// `card` is a Zehn played while its Ass, one of the `cards`, stays at home.
@@ -547,11 +584,12 @@ pub fn as_good_in_trick(view: &PlayerView, card: Card, other: Card) -> bool {
 pub fn follows(view: &PlayerView, card: Card) -> Option<Principle> {
     let mut kept = legal(view);
     let mut named = None;
+    let reaches = Reaches::new(view);
     for p in PRECEDENCE {
         if p == Principle::LowFromEquals {
             break;
         }
-        let next = apply(view, p, &kept);
+        let next = apply(&reaches, p, &kept);
         if !next.contains(&card) {
             // The card goes against this principle: claim nothing further.
             return named;

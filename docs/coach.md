@@ -644,7 +644,9 @@ review and drills judge as before. The opponents do not use the ordering yet.
    count, twice in the third trick and four times from the fourth; in God
    Mode the known deal). Cards within `FINER_AUGEN` (1) of the best stay
    equal.
-   `skat-coach` stores it in `Explanation::finer`.
+   The live coach job adds it
+   (`coach::play::refine`, `Explanation::finer`); reviews and drills do not
+   compute it.
 2. **Principles**, in this order (`Principle`): fewest Augen into a lost
    trick; a defender leads no Trumpf while a side card is equal; the Ass stays
    when the Zehn is as good; most Augen into the partner's sure trick; a short

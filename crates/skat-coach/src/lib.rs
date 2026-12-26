@@ -1417,7 +1417,6 @@ pub fn advise(
     if view.phase == Phase::Druecken {
         explanation.discard_advice = discard_advice(view, budget, seed, cancel);
     }
-    play::refine(view, &mut explanation, None, budget, seed, cancel);
     Some(explanation)
 }
 
@@ -1449,7 +1448,6 @@ pub fn advise_experimental(
     if view.phase == Phase::Druecken {
         explanation.discard_advice = discard_advice(view, budget, seed, cancel);
     }
-    play::refine(view, &mut explanation, None, budget, seed, cancel);
     Some(explanation)
 }
 
@@ -1475,8 +1473,6 @@ pub fn advise_known(
     if view.phase == Phase::Druecken {
         explanation.discard_advice = discard_advice(view, budget, decision_seed(0, view), cancel);
     }
-    let world = World::from_omniscient(all);
-    play::refine(view, &mut explanation, Some(world), budget, 0, cancel);
     Some(explanation)
 }
 
