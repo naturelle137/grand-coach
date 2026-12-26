@@ -1290,31 +1290,21 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	table.set_process(true)
 	table._show()
 
-# Evidence for a column that leaves the window: what asks for the height, and
-# whether a fresh measurement changes it. The check itself keeps its rects.
-func _report_overflow(table: Node, context: String) -> void:
-	var layout: Control = table.get_node("Layout")
-	print("OVERFLOW %s: coach scroll %d side scroll %d" % [context,
-		table.get_node("%CoachColumn").vertical_scroll_mode, table.get_node("%SideColumn").vertical_scroll_mode])
-	_report_heights(layout, 0)
-	for node in layout.find_children("*", "Control", true, false):
-		node.update_minimum_size()
-		if node is Container:
-			node.queue_sort()
+# A minimum height that rises and falls within one frame is never signalled; the
+# layout must still return to the window. Forced here, as a wrapping line does
+# it by chance.
+func check_layout_shrinks_back(table: Node, context: String) -> void:
 	for frame in range(4):
 		await process_frame
-	print("OVERFLOW %s remeasured" % context)
-	_report_heights(layout, 0)
-
-func _report_heights(control: Control, depth: int) -> void:
-	if not control.is_visible_in_tree():
-		return
-	var least := control.get_combined_minimum_size()
-	if depth < 3 or least.y >= 40:
-		print("  ".repeat(depth + 1), control.name, " min ", least, " size ", control.size, " at ", control.position)
-	for child in control.get_children():
-		if child is Control:
-			_report_heights(child, depth + 1)
+	var layout: Control = table.get_node("Layout")
+	var fitted := layout.get_global_rect()
+	layout.custom_minimum_size.y = fitted.size.y + 200
+	layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	assert(layout.size.y > fitted.size.y + 100, context + ": the layout did not grow")
+	layout.custom_minimum_size.y = 0
+	for frame in range(4):
+		await process_frame
+	assert(layout.get_global_rect().is_equal_approx(fitted), "%s: layout stays %s, was %s" % [context, layout.get_global_rect(), fitted])
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
@@ -1327,8 +1317,6 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var centre: Rect2 = table.get_node("%Centre").get_global_rect()
 	var side: Rect2 = table.get_node("%SideColumn").get_global_rect()
 	var area: Control = table.get_node("%HandArea")
-	if table.size.x >= table.PHONE_WIDTH and not screen.encloses(centre):
-		await _report_overflow(table, context)
 	if table.size.x < table.PHONE_WIDTH:
 		# Phones: the coach and side sections lie under the table in one scrolled list.
 		var lower: Rect2 = table.get_node("Layout/Lower").get_global_rect()
@@ -4578,6 +4566,7 @@ func declaration_advice_flow(lang: String) -> void:
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
+	await check_layout_shrinks_back(table, "declaration %s" % lang)
 	await scroll_to(shown)
 	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
