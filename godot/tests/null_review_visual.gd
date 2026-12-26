@@ -58,7 +58,7 @@ func run() -> void:
 			await process_frame
 			var advice: Label = table.get_node("%CoachAdvice")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
-			assert(advice.visible and not advice.text.contains("coach-"))
+			assert(advice.visible and not table.coach_answer(advice).contains("coach-"))
 			assert(advice.size.x <= column.size.x + 1.0 and advice.get_theme_font_size("font_size") >= 14)
 			column.ensure_control_visible(advice)
 			await process_frame
@@ -82,7 +82,7 @@ func run() -> void:
 			await process_frame
 			var advice: Label = table.get_node("%CoachAdvice")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
-			assert(advice.visible and advice.text.contains(table._card(22)) and advice.text.contains(table._card(8)))
+			assert(advice.visible and table.coach_answer(advice).contains(table._card(22)) and table.coach_answer(advice).contains(table._card(8)))
 			assert(advice.size.x <= column.size.x + 1.0 and advice.get_theme_font_size("font_size") >= 14)
 			column.ensure_control_visible(advice)
 			await process_frame
@@ -119,7 +119,10 @@ func run() -> void:
 		if view["coach"]["debriefing"] is Dictionary and view["coach"]["debriefing"].has("Ready"):
 			break
 	assert(view["coach"]["debriefing"].has("Ready"))
-	assert(not view["coach"].get("card_reviews", []).is_empty())
+	# The Null is lost with a trick that either legal card takes: the ranking
+	# behind the advice calls the card as good as the other, so nothing is listed.
+	assert(view["coach"]["last_move"]["note"] == "AboutEqual", str(view["coach"]["last_move"]))
+	assert(view["coach"].get("card_reviews", []).is_empty())
 	table.set_process(false)
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
@@ -135,8 +138,8 @@ func run() -> void:
 			await process_frame
 			var note: Label = table.get_node("%CoachNote")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
-			assert(note.visible and note.text.contains(table._card(8)) and note.text.contains(table._card(14)) and note.text.contains(table._card(22)))
-			assert(note.text.contains(table.texts.tr_key("coach-card-null-guard", {"guard": table._card(8), "high": table._card(14)})))
+			assert(note.visible and table.coach_answer(note).contains(table._card(8)) and table.coach_answer(note).contains(table._card(14)) and table.coach_answer(note).contains(table._card(22)))
+			assert(table.coach_answer(note).contains(table.texts.tr_key("coach-card-null-guard", {"guard": table._card(8), "high": table._card(14)})))
 			assert(note.size.x <= column.size.x + 1.0 and note.get_theme_font_size("font_size") >= 14)
 			column.ensure_control_visible(note)
 			await process_frame
