@@ -683,7 +683,6 @@ record-first = First
 record-previous = Previous
 record-next = Next
 record-last = Last
-record-boundary = After { $count } actions
 record-reveal = Reveal all concealed cards and the Skat
 record-privileged = Full information — includes cards unknown at the time; no inference from a player's view.
 record-hands = Remaining cards at this position
@@ -715,7 +714,6 @@ practice-finished = Practice game over. Return to the series or start a new atte
 practice-not-scored = Practice: no score sheet entry. The series' score sheet is unchanged.
 practice-limit = Maximum number of attempts reached. Return to the series and reopen the recording.
 replay-coach-title = Comment on an earlier decision
-replay-coach-help = Choose one of your recorded decisions. A comment is computed only on request, one at a time and separate from the running series.
 replay-coach-decision = Decision
 replay-coach-none-selected = No decision selected
 replay-coach-option = Action { $number } · { $when } · { $action }
@@ -743,29 +741,22 @@ replay-coach-basis-known = Computed in the actual deal of this recording: all ca
 replay-coach-comment-historical = Comment from your view then: only your cards and the public history up to this move.
 replay-coach-comment-hindsight = Hindsight comment: computed with all cards, including those concealed then.
 record-reveal-note = Revealing changes only the display, not the comment's perspective.
-replay-review-title = Game review: teachable moments
-replay-review-help = On request the coach evaluates each of your decisions that had a choice, one after another and only with what you knew then, and selects up to three teachable moments. No card you could not see then is used.
+replay-review-title = Looking back
 replay-review-request = Review my decisions
-replay-review-eligible = { $count } decisions with a choice; limit { $total } s in total, { $each } s per decision.
 replay-review-running = Evaluating decision { $current } of { $eligible } …
 replay-review-cancel = Cancel review
 replay-review-continue = Continue review
-replay-review-again = Review again
-replay-review-busy = No single comment is computed while the game review runs.
 replay-review-single-busy = No game review starts while a comment is being computed.
 replay-review-incomplete = This recording ends before the game is over. A review of the whole game is not available; single comments are.
 replay-review-no-decisions = This recording contains no decision of yours. There is nothing to review.
-replay-review-complete = All { $eligible } decisions with a choice evaluated ({ $forced } without an alternative skipped).
-replay-review-cancelled = Cancelled: { $analysed } of { $eligible } decisions with a choice evaluated. The moments come from these only, not from the whole game.
-replay-review-time-limit = Time limit reached: { $analysed } of { $eligible } decisions with a choice evaluated. The moments come from these only, not from the whole game.
-replay-review-unavailable = { $count } decisions could not be evaluated (limit reached or error); they are missing from the selection.
-replay-review-provisional = { $count } evaluations are provisional; they are shown as neutral at most, never as mistakes.
-replay-review-none = No evaluated decision had a checked lesson, so there is no moment; this says nothing about how well you played.
-replay-review-fewer = { $count } moment(s): no more decisions had their own checked lesson. There is no required number of good or bad moments.
-replay-review-show = Show the table before this move
-replay-review-perspective = What you knew then: selection and comments use only your view at the time, never hindsight.
-replay-review-partial = { $analysed } of { $eligible } decisions with a choice evaluated. The moments come from these only, not from the whole game.
-replay-review-none-partial = None of the evaluated decisions had a checked lesson.
+replay-review-cancelled = Cancelled: { $analysed } of { $eligible } decisions checked.
+replay-review-time-limit = Time limit reached: { $analysed } of { $eligible } decisions checked.
+replay-review-unavailable = { $count ->
+    [one] One decision could not be checked.
+   *[other] { $count } decisions could not be checked.
+}
+replay-review-show = Show at the table
+replay-review-partial = { $analysed } of { $eligible } decisions checked.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Think through this decision together
@@ -1480,7 +1471,10 @@ guided-null-ouvert-defender-lead-limit = The visible hand does not determine eit
 strategic-title = Reviewed moves: classification of the selected moments
 strategic-limits = Only the at most three moments a review selected per recording are counted. They are neither frequencies nor error rates of your play and no evidence of skill or learning effect.
 strategic-empty = No reviewed recording in this history yet.
-strategic-reviews = Reviews { $reviews } (of these incomplete { $partial }) · moments { $moments }
+strategic-reviews = { $reviews ->
+    [one] 1 review
+   *[other] { $reviews } reviews
+} (of these incomplete { $partial }) · moments { $moments }
 strategic-counts = Moments { $total } · Decided well { $good } · weaker choice { $bad } · neither { $neutral }
 strategic-sparse = Fewer than 20 moments of this topic: no comparison yet.
 strategic-earlier = Earlier 10 moments of this topic
@@ -2152,7 +2146,10 @@ godot-entry-call = Call: { $player } to decide.
 godot-entry-complete = The whole game is entered.
 godot-entry-passed-in = Everybody passed – there is nothing to review.
 godot-entry-skat = Skat: { $cards }
-godot-entry-kept-superfluous = { $step } no longer exists in this game. Remove the entry or change the earlier one; { $count } entries from here are kept.
+godot-entry-kept-superfluous = { $step } no longer exists in this game. Remove the entry or change the earlier one; { $count ->
+    [one] one entry from here is kept.
+   *[other] { $count } entries from here are kept.
+}
 godot-entry-play-own = Trick { $trick }: which card did you play?
 godot-entry-call-own = Call: your turn.
 godot-entry-bid-turn-own = Bidding: your turn to call.
@@ -2172,8 +2169,14 @@ godot-entry-fix-call = Correction: which call is wrong?
 godot-entry-held = yes
 godot-entry-enter-sequence = Enter the bid sequence
 godot-entry-step-card = Trick { $trick }: { $card }
-godot-entry-kept-waiting = { $count } later entries are kept and return as soon as they fit.
-godot-entry-kept-broken = { $step } no longer fits: { $reason } Enter what really happened; { $count } entries from here are kept.
+godot-entry-kept-waiting = { $count ->
+    [one] One later entry is kept and returns as soon as it fits.
+   *[other] { $count } later entries are kept and return as soon as they fit.
+}
+godot-entry-kept-broken = { $step } no longer fits: { $reason } Enter what really happened; { $count ->
+    [one] one entry from here is kept.
+   *[other] { $count } entries from here are kept.
+}
 godot-entry-remove-step = Remove this entry
 godot-entry-drop-kept = Drop the kept ones ({ $count })
 godot-entry-reseated = With this correction later cards belong to other players now – please check the tricks.

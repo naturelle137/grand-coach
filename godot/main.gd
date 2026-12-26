@@ -284,7 +284,7 @@ func _ready() -> void:
 	%PracticeControls/Compare.pressed.connect(_comparison_show)
 	$Comparison.close_requested.connect(func(): $Comparison.hide())
 	$Comparison/Close.pressed.connect(func(): $Comparison.hide())
-	$Replay/Content/Navigation/Practice.pressed.connect(_practice_replay)
+	$Replay/Content/BoardColumn/Navigation/Practice.pressed.connect(_practice_replay)
 	%PracticeControls/Return.pressed.connect(_return_to_series)
 	%PracticeControls/HistoryButton.pressed.connect(_history)
 
@@ -295,9 +295,9 @@ func _ready() -> void:
 	$RecordingConsent.confirmed.connect(func(): _recording_save_dialog.call_deferred())
 	$RecordingFile.file_selected.connect(_recording_selected)
 	$Replay.close_requested.connect(_replay_close)
-	$Replay/Content/Navigation/Close.pressed.connect(_replay_close)
-	$Replay/Content/Navigation/Previous.pressed.connect(_replay_step.bind(-1))
-	$Replay/Content/Navigation/Next.pressed.connect(_replay_step.bind(1))
+	$Replay/Content/BoardColumn/Navigation/Close.pressed.connect(_replay_close)
+	$Replay/Content/BoardColumn/Navigation/Previous.pressed.connect(_replay_step.bind(-1))
+	$Replay/Content/BoardColumn/Navigation/Next.pressed.connect(_replay_step.bind(1))
 	var coach_ui := $Replay/Content/CoachScroll/Coach
 	coach_ui.get_node("Picker").item_selected.connect(_replay_select)
 	coach_ui.get_node("Buttons/Request").pressed.connect(_replay_request)
@@ -397,7 +397,7 @@ func _training_close() -> void:
 	$TrainingWindow.exclusive = false  # a hidden exclusive window still blocks the replay's popup
 	if replay_hidden:
 		replay_hidden = false
-		$Replay.popup_centered()
+		_replay_popup()
 
 # Report failures in the training window; the game stays unchanged.
 func _training_error(result: String) -> bool:
@@ -2003,7 +2003,7 @@ func show_entered_review() -> void:
 	replay_index = 0
 	_replay_show()
 	_replay_review()
-	$Replay.popup_centered.call_deferred()
+	_replay_popup()
 
 func _recording_save_dialog() -> void:
 	entry_saving = false
@@ -2038,8 +2038,13 @@ func _recording_selected(path: String) -> void:
 		replay_active = true
 		replay_index = 0
 		_replay_show()
-		_replay_coach_show()
-		$Replay.popup_centered.call_deferred()
+		_replay_review()
+		_replay_popup()
+
+# The window takes most of the table, so review and cards fit side by side;
+# the margin keeps its title bar on screen.
+func _replay_popup() -> void:
+	$Replay.popup_centered.call_deferred(Vector2i(size * Vector2(0.95, 0.88)))
 
 func _replay_close() -> void:
 	replay_active = false
@@ -2068,26 +2073,34 @@ func _replay_show() -> void:
 	var tricks: Array[String] = []
 	for trick in view["tricks"]:
 		tricks.append(_replay_cards(trick["cards"]))
-	_faces($Replay/Content/Scroll, "Faces", _replay_faces(replay, view))
+	_faces($Replay/Content/BoardColumn/BoardScroll/Board/Position, "Faces", _replay_faces(replay, view))
 	_replay_trick_show(view)
 	$Replay.title = texts.tr_key("record-title")
-	$Replay/Content/Scroll/Position.text = "\n".join([texts.tr_key("record-boundary", {"count": replay_index}), texts.tr_key("phase-" + str(view["phase"]).to_lower()), ", ".join(cards), texts.tr_key("record-bidding") + ": " + ", ".join(bids), texts.tr_key("record-tricks") + ": " + "; ".join(tricks), texts.tr_key("record-current-trick") + ": " + _replay_cards(view["current_trick"]["cards"])])
+	var position: Array[String] = [texts.tr_key("phase-" + str(view["phase"]).to_lower()), ", ".join(cards)]
+	if not bids.is_empty():
+		position.append(texts.tr_key("record-bidding") + ": " + ", ".join(bids))
+	if not tricks.is_empty():
+		position.append(texts.tr_key("record-tricks") + ": " + "; ".join(tricks))
+	var current := _replay_cards(view["current_trick"]["cards"])
+	if current != "":
+		position.append(texts.tr_key("record-current-trick") + ": " + current)
+	$Replay/Content/BoardColumn/BoardScroll/Board/Position.text = "\n".join(position.filter(func(line): return line != ""))
 	if view["contract"] is Dictionary:
 		var contract: Dictionary = view["contract"]
-		$Replay/Content/Scroll/Position.text += "\n" + texts.tr_key("label-announce") + " " + " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
+		$Replay/Content/BoardColumn/BoardScroll/Board/Position.text += "\n" + texts.tr_key("label-announce") + " " + " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
 	if view["own_skat"] != null:
 		var skat: Array[String] = []
 		for i in range(32):
 			if int(view["own_skat"]) & (1 << i):
 				skat.append(_card(i))
-		$Replay/Content/Scroll/Position.text += "\n" + texts.tr_key("label-own-skat") + " " + ", ".join(skat)
-	$Replay/Content/Navigation/Practice.text = texts.tr_key("record-practice-start")
-	$Replay/Content/Navigation/Close.text = texts.tr_key("record-close")
-	$Replay/Content/Navigation/Practice.disabled = JSON.parse_string(app.view())["practice"] or not replay["practicable"]
-	$Replay/Content/Navigation/Previous.text = texts.tr_key("record-previous")
-	$Replay/Content/Navigation/Next.text = texts.tr_key("record-next")
-	$Replay/Content/Navigation/Previous.disabled = replay_index == 0
-	$Replay/Content/Navigation/Next.disabled = replay_index == replay_total
+		$Replay/Content/BoardColumn/BoardScroll/Board/Position.text += "\n" + texts.tr_key("label-own-skat") + " " + ", ".join(skat)
+	$Replay/Content/BoardColumn/Navigation/Practice.text = texts.tr_key("record-practice-start")
+	$Replay/Content/BoardColumn/Navigation/Close.text = texts.tr_key("record-close")
+	$Replay/Content/BoardColumn/Navigation/Practice.disabled = JSON.parse_string(app.view())["practice"] or not replay["practicable"]
+	$Replay/Content/BoardColumn/Navigation/Previous.text = texts.tr_key("record-previous")
+	$Replay/Content/BoardColumn/Navigation/Next.text = texts.tr_key("record-next")
+	$Replay/Content/BoardColumn/Navigation/Previous.disabled = replay_index == 0
+	$Replay/Content/BoardColumn/Navigation/Next.disabled = replay_index == replay_total
 
 # On-demand comment, hindsight and review of the opened recording. Texts are
 # formatted from the structured `skat-app` result; nothing is computed here.
@@ -2102,7 +2115,6 @@ func _replay_coach_show() -> void:
 	var review_running: bool = review is Dictionary and review.has("Running")
 	var selected = coach["selected"]
 	ui.get_node("Title").text = texts.tr_key("replay-coach-title")
-	ui.get_node("Help").text = texts.tr_key("replay-coach-help")
 	var picker: OptionButton = ui.get_node("Picker")
 	picker.clear()
 	picker.add_item(texts.tr_key("replay-coach-none-selected"))
@@ -2111,7 +2123,6 @@ func _replay_coach_show() -> void:
 	picker.select(0 if selected == null else int(selected) + 1)
 	var none: bool = status is String and status == "NoDecisions"
 	picker.visible = not none
-	ui.get_node("Help").visible = not none
 	var comment := ""
 	if none:
 		comment = texts.tr_key("replay-coach-no-decisions")
@@ -2145,7 +2156,7 @@ func _replay_coach_show() -> void:
 		situation.add_child(title)
 		_situation_card(situation, coach["context"])
 	_replay_question_show(ui.get_node("Question"), coach)
-	_replay_review_show(ui, review, data["limits"], computing)
+	_replay_review_show(ui, review, computing)
 
 # The offered question of a recorded decision (#576): wording and evidence are
 # those of the live question; the answer is never stored or counted.
@@ -2504,17 +2515,17 @@ func _kebab(name: String) -> String:
 		out += c.to_lower()
 	return out
 
-func _replay_review_show(ui: Node, review: Variant, limits: Dictionary, single_busy: bool) -> void:
-	ui.get_node("ReviewTitle").text = texts.tr_key("replay-review-title")
+# The teacher review of the recording: the same items, better choices and
+# reasons as after playing the game (#850). Each opens its decision on the
+# table and offers the theme drill.
+func _replay_review_show(ui: Node, review: Variant, single_busy: bool) -> void:
+	var title: Label = ui.get_node("ReviewTitle")
+	title.text = texts.tr_key("replay-review-title")
 	var request: Button = ui.get_node("ReviewButtons/ReviewRequest")
 	var cancel: Button = ui.get_node("ReviewButtons/ReviewCancel")
-	var help: Label = ui.get_node("ReviewHelp")
 	var text: Label = ui.get_node("ReviewText")
-	var moments: Node = ui.get_node("Moments")
-	for child in moments.get_children():
-		moments.remove_child(child)
-		child.queue_free()
-	help.text = texts.tr_key("replay-review-help")
+	var box: Node = ui.get_node("Moments")
+	_clear(box)
 	cancel.text = texts.tr_key("replay-review-cancel")
 	cancel.visible = false
 	request.visible = true
@@ -2527,11 +2538,7 @@ func _replay_review_show(ui: Node, review: Variant, limits: Dictionary, single_b
 	match state:
 		"Unavailable":
 			request.visible = false
-			help.visible = false
 			lines.append(texts.tr_key("replay-review-incomplete" if body == "Incomplete" else "replay-review-no-decisions"))
-		"Idle":
-			lines.append(texts.tr_key("replay-review-eligible", {"count": int(body["eligible"]),
-				"total": int(limits["total"]), "each": int(limits["each"])}))
 		"Running":
 			request.visible = false
 			cancel.visible = true
@@ -2539,51 +2546,103 @@ func _replay_review_show(ui: Node, review: Variant, limits: Dictionary, single_b
 				"eligible": int(body["eligible"])}))
 		"Done":
 			var exhaustive: bool = int(body["analysed"]) == int(body["eligible"])
-			key = "replay-review-again" if exhaustive else "replay-review-continue"
-			lines.append_array(_review_summary_lines(body, exhaustive))
-			_review_moments(moments, body)
+			key = "replay-review-continue"
+			request.visible = not exhaustive
+			lines.append_array(_review_scope_lines(body, exhaustive))
+			var post_game: Dictionary = body["review"]
+			if post_game["items"].is_empty():
+				lines.append_array(_post_game_lines(post_game))
+			else:
+				title.text = texts.tr_key("coach-post-game-title")
+				_review_items(box, post_game["items"])
+			_review_kontra(box, body["kontra_reviews"])
 	request.text = texts.tr_key(key)
 	text.text = "\n".join(lines)
 	text.visible = not lines.is_empty()
 
-func _review_summary_lines(s: Dictionary, exhaustive: bool) -> Array[String]:
-	var args := {"analysed": int(s["analysed"]), "eligible": int(s["eligible"]), "forced": int(s["forced"])}
-	var scope := "replay-review-partial"
+# What a review that did not reach every decision covers.
+func _review_scope_lines(s: Dictionary, exhaustive: bool) -> Array[String]:
+	var lines: Array[String] = []
+	var args := {"analysed": int(s["analysed"]), "eligible": int(s["eligible"])}
 	if s["end"] == "Cancelled":
-		scope = "replay-review-cancelled"
+		lines.append(texts.tr_key("replay-review-cancelled", args))
 	elif s["end"] == "TimeLimit":
-		scope = "replay-review-time-limit"
-	elif exhaustive:
-		scope = "replay-review-complete"
-	var lines: Array[String] = [texts.tr_key("replay-review-perspective"), texts.tr_key(scope, args)]
+		lines.append(texts.tr_key("replay-review-time-limit", args))
+	elif not exhaustive and int(s["unavailable"]) == 0:
+		lines.append(texts.tr_key("replay-review-partial", args))
 	if int(s["unavailable"]) > 0:
 		lines.append(texts.tr_key("replay-review-unavailable", {"count": int(s["unavailable"])}))
-	if int(s["provisional"]) > 0:
-		lines.append(texts.tr_key("replay-review-provisional", {"count": int(s["provisional"])}))
-	var count: int = s["moments"].size()
-	if count == 0:
-		lines.append(texts.tr_key("replay-review-none" if exhaustive else "replay-review-none-partial"))
-	elif count < 3 and exhaustive:
-		lines.append(texts.tr_key("replay-review-fewer", {"count": count}))
 	return lines
 
-func _review_moments(box: Node, summary: Dictionary) -> void:
-	var practised: Array[String] = []
-	for entry in summary["moments"]:
-		var moment: Dictionary = entry["moment"]
-		var review: Dictionary = moment["review"]
-		var label := Label.new()
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.text = "%s\n%s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)]
-		box.add_child(label)
-		_situation_card(box, entry["context"])
-		var show := Button.new()
-		show.text = texts.tr_key("replay-review-show")
-		show.pressed.connect(_replay_select.bind(int(entry["decision"]) + 1))
-		box.add_child(show)
-		if not practised.has(str(moment["concept"])):
-			practised.append(str(moment["concept"]))
-			_practise_button(box, moment["concept"])
+func _review_label(box: Node, label_name: String, lines: Array[String]) -> void:
+	var label := Label.new()
+	label.name = label_name
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = "\n".join(lines)
+	box.add_child(label)
+
+# "Show at the table" and the theme drill below one listed decision.
+func _review_buttons(box: Node, box_name: String, actions: int, theme: Variant) -> void:
+	var buttons := HFlowContainer.new()
+	buttons.name = box_name
+	var show := Button.new()
+	show.name = "Show"
+	show.text = texts.tr_key("replay-review-show")
+	show.pressed.connect(_replay_show_decision.bind(actions))
+	buttons.add_child(show)
+	if theme != null:
+		_drill_button(buttons, str(theme))
+	box.add_child(buttons)
+
+func _review_items(box: Node, items: Array) -> void:
+	for index in range(items.size()):
+		var item: Dictionary = items[index]
+		_review_label(box, "Item%d" % (index + 1), _post_game_item_lines(index + 1, item))
+		_review_buttons(box, "ItemButtons%d" % (index + 1), int(item["actions"]), item.get("theme"))
+
+func _review_kontra(box: Node, reviews: Array) -> void:
+	var lines := _kontra_review_lines(reviews)
+	for index in range(lines.size()):
+		var line: Array[String] = [lines[index]]
+		_review_label(box, "Kontra%d" % (index + 1), line)
+		_review_buttons(box, "KontraButtons%d" % (index + 1), int(reviews[index]["context"]["actions"]), "kontra")
+
+# Select the recorded decision taken after `actions` actions.
+func _replay_show_decision(actions: int) -> void:
+	var decisions: Array = JSON.parse_string(app.replay_coach())["coach"]["decisions"]
+	for index in range(decisions.size()):
+		if int(decisions[index]["prefix"]) == actions:
+			_replay_select(index + 1)
+			return
+
+# The drill of a card-play or pre-play theme, by its id.
+func _drill_button(box: Node, theme: String) -> void:
+	var key := ""
+	for entry in CARD_THEMES + PRE_THEMES:
+		if str(entry[0]) == theme:
+			key = str(entry[1])
+	if key == "":
+		return
+	var drill := Button.new()
+	drill.name = "Drill"
+	drill.text = texts.tr_key("godot-practise-theme-named", {"theme": texts.tr_key(key)})
+	drill.pressed.connect(_practise_drill.bind(theme))
+	box.add_child(drill)
+
+func _practise_drill(theme: String) -> void:
+	# Both windows are exclusive: the replay waits hidden, state kept.
+	if $Replay.visible:
+		replay_hidden = true
+		$Replay.hide()
+	focus_active = false
+	training_active = true
+	app.stop_training()
+	if PRE_THEMES.any(func(entry): return str(entry[0]) == theme):
+		_pre_start(theme)
+	else:
+		_themes_start(theme)
+	$TrainingWindow.exclusive = true
+	$TrainingWindow.popup_centered.call_deferred()
 
 func _replay_select(item: int) -> void:
 	app.replay_select(item - 1)
@@ -2624,7 +2683,7 @@ func _replay_faces(replay: Dictionary, view: Dictionary) -> Array:
 
 # The current trick of the recorded position, below the card strip.
 func _replay_trick_show(view: Dictionary) -> void:
-	var content := $Replay/Content
+	var content := $Replay/Content/BoardColumn/BoardScroll/Board
 	var old := content.get_node_or_null("Trick")
 	if old != null:
 		content.remove_child(old)
@@ -3534,7 +3593,7 @@ func _series_open(game: int, actions: int) -> void:
 	replay_index = actions
 	_replay_show()
 	_replay_coach_show()
-	$Replay.popup_centered.call_deferred()
+	_replay_popup()
 
 func _series_drill(filter: String) -> void:
 	focus_active = false
@@ -5376,42 +5435,46 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-post-game-unavailable"))
 		return lines
 	lines.append(texts.tr_key("coach-post-game-title"))
-	var rank := 0
-	for item in items:
-		rank += 1
-		var context: Dictionary = item["context"]
-		var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
-		if item.get("advice") is Dictionary:
-			lines.append_array(_pre_play_item_lines(rank, item, item["advice"]))
-			continue
-		var weight := _weight(float(item["cost"]))
-		if item.get("alternative") != null:
-			var other := _label(item["alternative"], int(context["bid"]), context["hand_game"])
-			lines.append(texts.tr_key("coach-post-game-bid-item", {"rank": rank, "chosen": chosen, "best": other,
-				"reason": _hand_reason(item["facts"]), "weight": weight}))
-			continue
-		if item.get("discard") is Dictionary:
-			var best := _label({"Discard": item["discard"]["cards"]}, int(context["bid"]), context["hand_game"])
-			lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "best": best,
-				"game": _discard_game(item["discard"]), "reason": _discard_reason(item["discard"], best), "weight": weight}))
-			continue
-		var reason := _card_reason(item["reason"], _card(int(item["better"])))
-		var mistake := ""
-		if item.get("reading") is Dictionary:
-			# The location was clear then: name it as a reading mistake (#793).
-			var seats: Array = []
-			for index in range(context["seats"].size()):
-				seats.append({"seat": context["seats"][index], "player": index})
-			mistake = texts.tr_key("coach-reading-mistake", {"line": _reading_line({"players": seats}, item["reading"], true),
-				"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))})
-			if item["reason"] == null:
-				reason = ""
-		elif item["reason"] == null:
-			reason = texts.tr_key("coach-why-card-unknown", {"best": _card(int(item["better"]))})
-		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
-			"best": _card(int(item["better"])), "reason": reason, "weight": _weight(float(item["cost"]))}).strip_edges().replace("  ", " "))
-		if mistake != "":
-			lines.append(mistake)
+	for index in range(items.size()):
+		lines.append_array(_post_game_item_lines(index + 1, items[index]))
+	return lines
+
+# One listed decision: what was chosen, what is better and why.
+func _post_game_item_lines(rank: int, item: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var context: Dictionary = item["context"]
+	var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
+	if item.get("advice") is Dictionary:
+		lines.append_array(_pre_play_item_lines(rank, item, item["advice"]))
+		return lines
+	var weight := _weight(float(item["cost"]))
+	if item.get("alternative") != null:
+		var other := _label(item["alternative"], int(context["bid"]), context["hand_game"])
+		lines.append(texts.tr_key("coach-post-game-bid-item", {"rank": rank, "chosen": chosen, "best": other,
+			"reason": _hand_reason(item["facts"]), "weight": weight}))
+		return lines
+	if item.get("discard") is Dictionary:
+		var best := _label({"Discard": item["discard"]["cards"]}, int(context["bid"]), context["hand_game"])
+		lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "best": best,
+			"game": _discard_game(item["discard"]), "reason": _discard_reason(item["discard"], best), "weight": weight}))
+		return lines
+	var reason := _card_reason(item["reason"], _card(int(item["better"])))
+	var mistake := ""
+	if item.get("reading") is Dictionary:
+		# The location was clear then: name it as a reading mistake (#793).
+		var seats: Array = []
+		for index in range(context["seats"].size()):
+			seats.append({"seat": context["seats"][index], "player": index})
+		mistake = texts.tr_key("coach-reading-mistake", {"line": _reading_line({"players": seats}, item["reading"], true),
+			"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))})
+		if item["reason"] == null:
+			reason = ""
+	elif item["reason"] == null:
+		reason = texts.tr_key("coach-why-card-unknown", {"best": _card(int(item["better"]))})
+	lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
+		"best": _card(int(item["better"])), "reason": reason, "weight": _weight(float(item["cost"]))}).strip_edges().replace("  ", " "))
+	if mistake != "":
+		lines.append(mistake)
 	return lines
 
 # A clear bidding, Hand or declaration gap (#760): the chosen and the better
@@ -5543,7 +5606,7 @@ func _post_game_open(actions: int) -> void:
 	replay_index = actions
 	_replay_show()
 	_replay_coach_show()
-	$Replay.popup_centered.call_deferred()
+	_replay_popup()
 
 # The model's judgement of the chosen option, unrated when there is none.
 func _chosen_line(review: Dictionary) -> String:

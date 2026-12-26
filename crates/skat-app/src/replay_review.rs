@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Bounded review of a completed recording (M7, D-69). On request, every
-//! recorded human decision with a choice is analysed, one at a time and in
-//! game order, from the human's historical permitted view with the seed of
-//! the single historical comment (D-67); the shared
-//! [`skat_coach::moments`] (D-58) then selects zero to three teachable
-//! moments, exactly as the live debriefing does. Nothing here analyses,
-//! ranks or thresholds on its own, and no hindsight or concealed card is
-//! ever used.
+//! Bounded review of a completed recording or an entered club game (M7,
+//! D-69, #850): the post-game teacher review. Every recorded human decision
+//! with a choice goes through the live coach's own queue
+//! ([`CoachState`]), one analysis at a time and in game order, from the
+//! human's historical permitted view. The listed items, the better choices
+//! and their reasons are therefore those of the review after playing the
+//! same game. Nothing here analyses, ranks or thresholds on its own, and no
+//! hindsight or concealed card is ever used. The shared D-58 moments of the
+//! same reviews feed the learning history (#13).
 //!
 //! Review jobs and results are their own types: they cannot be passed to
 //! [`crate::Session::finish_coach`] or [`crate::ReplayCoach::finish`], and
@@ -17,13 +18,16 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use skat_ai::{Budget, Cancel};
-use skat_coach::{ComparedOption, Concept, Moment, MoveReview, decision_seed, moments};
-use skat_core::{Action, PlayerView};
+use skat_coach::{ComparedOption, Concept, Moment, MoveReview, moments, review};
+use skat_core::PlayerView;
 
-use crate::coach::Unavailable;
+use crate::coach::{
+    CoachJob, CoachLevel, CoachResult, CoachState, DecisionKey, KontraReview, Unavailable,
+};
 use crate::context::DecisionContext;
+use crate::post_game::PostGameReview;
 use crate::recording::RecordingEnd;
-use crate::replay_coach::{REPLAY_COACH_SEED, ReplayCoach, ReplayComment, ReplayStale, comment};
+use crate::replay_coach::{ReplayCoach, ReplayComment, ReplayPerspective, ReplayStale};
 
 /// Wall-clock limit a frontend gives one decision of the review on top of
 /// its sample and node budget. A decision that reaches it counts as
@@ -48,30 +52,22 @@ struct ReviewKey {
     seed: u64,
 }
 
-/// The analysis of one recorded decision for the review. Holds only the
-/// human's permitted view before the action; there is no hindsight review.
-#[derive(Clone, Debug, PartialEq)]
+/// One analysis of the review: a job of the coach's queue for one recorded
+/// decision. Holds only the human's permitted view before the action; there
+/// is no hindsight review.
+#[derive(Clone, Debug)]
 pub struct ReplayReviewJob {
     key: ReviewKey,
-    view: Box<PlayerView>,
-    chosen: Action,
+    job: CoachJob,
 }
 
 impl ReplayReviewJob {
-    /// Analyses and judges the recorded action with the shared coach, as a
-    /// historical single comment would. `cancel` (with
-    /// [`REPLAY_REVIEW_DECISION_LIMIT`]) stops it.
+    /// Analyses the recorded action with the shared coach, as after playing
+    /// it. `cancel` (with [`REPLAY_REVIEW_DECISION_LIMIT`]) stops it.
     pub fn run(&self, cancel: Option<&Cancel>) -> ReplayReviewResult {
         ReplayReviewResult {
             key: self.key,
-            outcome: comment(
-                &self.view,
-                None,
-                self.chosen,
-                self.key.budget,
-                self.key.seed,
-                cancel,
-            ),
+            result: Box::new(self.job.run(cancel)),
         }
     }
 
@@ -80,8 +76,8 @@ impl ReplayReviewJob {
         self.key.decision
     }
 
-    /// Sampling seed: [`decision_seed`] of [`REPLAY_COACH_SEED`] and the
-    /// permitted view, as for the historical single comment.
+    /// Sampling seed, from the permitted view alone as for the historical
+    /// single comment.
     pub fn seed(&self) -> u64 {
         self.key.seed
     }
@@ -93,7 +89,7 @@ impl ReplayReviewJob {
 
     /// The permitted view analysed (the human's, before the action).
     pub fn view(&self) -> &PlayerView {
-        &self.view
+        self.job.permitted_view()
     }
 }
 
@@ -110,10 +106,10 @@ impl ReplayReviewJob {
 ///     let _ = live.finish_coach(r);
 /// }
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct ReplayReviewResult {
     key: ReviewKey,
-    outcome: Result<Box<ReplayComment>, Unavailable>,
+    result: Box<CoachResult>,
 }
 
 impl ReplayReviewResult {
@@ -124,7 +120,7 @@ impl ReplayReviewResult {
 
     /// `true` if the analysis was cancelled (by its deadline).
     pub fn cancelled(&self) -> bool {
-        self.outcome == Err(Unavailable::Cancelled)
+        self.result.failure() == Some(Unavailable::Cancelled)
     }
 }
 
@@ -182,7 +178,12 @@ pub struct ReviewSummary {
     pub unavailable: u32,
     /// The focus the moments were selected with.
     pub focus: Option<Concept>,
-    /// Zero to three moments among the analysed decisions, in game order.
+    /// The post-game teacher review of the analysed decisions.
+    pub review: PostGameReview,
+    /// The Kontra and Re decisions, as after playing.
+    pub kontra_reviews: Vec<KontraReview>,
+    /// Zero to three D-58 moments among the analysed decisions, in game
+    /// order (learning history).
     pub moments: Vec<ReviewMoment>,
 }
 
@@ -203,10 +204,12 @@ impl ReviewSummary {
 /// summary (#794). Storing is idempotent per recording and move.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClubRecord {
-    /// The labelled weaker moments, for the series summary.
+    /// The labelled listed decisions, for the series summary.
     pub post_game: Option<crate::PostGameRecord>,
     /// The weaker card plays with a better card, for the own-mistake drill.
     pub mistakes: Vec<crate::StoredMistake>,
+    /// The pre-play decisions with a clear gap, for the pre-play drills.
+    pub pre_moments: Vec<crate::PreMoment>,
 }
 
 /// What the review part of the recording window shows.
@@ -240,8 +243,12 @@ pub(crate) struct ReviewState {
     outstanding: Option<ReviewKey>,
     /// The ended review's moments were already handed out for persistence.
     taken: bool,
-    /// Per decision, the outcome computed with the coach's current budget.
-    results: Vec<Option<Result<Box<ReplayComment>, Unavailable>>>,
+    /// The coach's queue and reviews, with the current budget.
+    coach: Option<Box<CoachState>>,
+    /// Per decision, the historical comment of its analysis.
+    comments: Vec<Option<ReplayComment>>,
+    /// Per decision, its analysis reached a limit or failed.
+    failed: Vec<bool>,
 }
 
 impl ReviewState {
@@ -256,10 +263,7 @@ impl ReviewState {
 
     /// The cached historical comment on decision `index`, if analysed.
     pub(crate) fn cached(&self, index: usize) -> Option<&ReplayComment> {
-        match self.results.get(index) {
-            Some(Some(Ok(c))) => Some(c),
-            _ => None,
-        }
+        self.comments.get(index).and_then(Option::as_ref)
     }
 
     fn running(&self) -> bool {
@@ -295,13 +299,13 @@ impl ReplayCoach {
         if self.review_unavailable().is_some() || self.computing() {
             return false;
         }
-        let r = &mut self.review;
-        r.results.resize(self.decisions.len(), None);
-        for slot in &mut r.results {
-            if matches!(slot, Some(Err(_))) {
-                *slot = None;
-            }
+        if self.review.coach.is_none() {
+            self.review.coach = Some(Box::new(self.queued_coach()));
         }
+        let decisions = self.decisions.len();
+        let r = &mut self.review;
+        r.comments.resize(decisions, None);
+        r.failed = vec![false; decisions];
         r.generation += 1;
         r.outstanding = None;
         r.requested = true;
@@ -311,6 +315,33 @@ impl ReplayCoach {
             self.review.end = Some(ReviewEnd::Finished);
         }
         true
+    }
+
+    /// The coach after every recorded decision with a choice: what it queues
+    /// for review while the game is played.
+    fn queued_coach(&self) -> CoachState {
+        // The seed only drives the bidding advice on request, never a job.
+        let mut coach = CoachState::new(0, false);
+        coach.settings.level = CoachLevel::OnRequest;
+        coach.budget = self.budget;
+        for (index, d) in self.decisions.iter().enumerate() {
+            if d.options <= 1 {
+                continue;
+            }
+            let key = DecisionKey {
+                lineage: 0,
+                number: self.recording.context.number,
+                actions: d.prefix,
+            };
+            coach.record(
+                key,
+                &self.human_view(d.prefix),
+                None,
+                self.context_of(index),
+                None,
+            );
+        }
+        coach
     }
 
     /// The next review analysis, in game order. `None` unless the review
@@ -324,21 +355,17 @@ impl ReplayCoach {
             return None;
         };
         let d = self.decisions[index];
-        let view = self.human_view(d.prefix);
+        let job = self.review.coach.as_ref()?.job_at(d.prefix)?;
         let key = ReviewKey {
             source: self.source,
             generation: self.review.generation,
             decision: index,
             prefix: d.prefix,
             budget: self.budget,
-            seed: decision_seed(REPLAY_COACH_SEED, &view),
+            seed: job.seed(),
         };
         self.review.outstanding = Some(key);
-        Some(ReplayReviewJob {
-            key,
-            view: Box::new(view),
-            chosen: d.action,
-        })
+        Some(ReplayReviewJob { key, job })
     }
 
     /// Accepts the result of the outstanding review analysis only. The
@@ -348,7 +375,33 @@ impl ReplayCoach {
             return Err(ReplayStale::Stale);
         }
         self.review.outstanding = None;
-        self.review.results[result.key.decision] = Some(result.outcome);
+        let index = result.key.decision;
+        let chosen = self.decisions[index].action;
+        // A comparison of a bid that cannot be evaluated is dropped, as after
+        // playing; it is no failure of the decision.
+        let failure = result.result.failure();
+        if failure.is_some()
+            && !(result.result.is_pre_play() && failure != Some(Unavailable::Cancelled))
+        {
+            self.review.failed[index] = true;
+        } else {
+            if let Some(explanation) = result.result.explanation()
+                && let Some(review) = review(explanation, chosen)
+            {
+                self.review.comments[index] = Some(ReplayComment {
+                    perspective: ReplayPerspective::Historical,
+                    alternative: review
+                        .chosen
+                        .compared_with
+                        .and_then(|a| explanation.option(a))
+                        .cloned(),
+                    review,
+                });
+            }
+            if let Some(coach) = &mut self.review.coach {
+                coach.accept_review(&result.result);
+            }
+        }
         if self.next_review_decision().is_none() {
             self.review.end = Some(ReviewEnd::Finished);
         }
@@ -389,50 +442,23 @@ impl ReplayCoach {
         })
     }
 
-    /// The moments of a finished review of an entered game, ready for the
-    /// learning history. Only weaker choices count (the review's `Bad`
-    /// moments); `None` for an app recording or an unfinished review.
+    /// What a finished review of an entered game leaves for the learning
+    /// history: the listed decisions and their drill positions; `None` for an
+    /// app recording or an unfinished review.
     pub fn club_record(&self) -> Option<ClubRecord> {
-        use crate::post_game::{DETECTOR_GAP, MomentRole, PostGameMoment, PostGameRecord};
         self.recording.entered?;
         let ReviewStatus::Done(summary) = self.review_status() else {
             return None;
         };
-        let human = self.human_seat();
-        let mut moments = Vec::new();
-        let mut mistakes = Vec::new();
-        for m in &summary.moments {
-            let Some(best) = &m.alternative else { continue };
-            let d = self.decisions[m.decision];
-            if m.moment.kind != skat_coach::MomentKind::Bad || best.action == d.action {
-                continue;
-            }
-            let view = self.human_view(d.prefix);
-            let role = (view.phase == skat_core::Phase::Spiel)
-                .then_some(view.declarer)
-                .flatten()
-                .map(|s| {
-                    if s == human {
-                        MomentRole::Declarer
-                    } else {
-                        MomentRole::Defender
-                    }
-                });
-            moments.push(PostGameMoment {
-                actions: d.prefix as u32,
-                detector: DETECTOR_GAP.to_owned(),
-                cost_tenths: (m.moment.review.chosen.gap * 10.0).round().max(0.0) as u32,
-                role,
-            });
-            if let (Action::Play(chosen), Action::Play(better)) = (d.action, best.action)
-                && let Some(mistake) = crate::StoredMistake::new(&view, chosen, better, None)
-            {
-                mistakes.push(mistake);
-            }
-        }
+        let coach = self.review.coach.as_ref()?;
         Some(ClubRecord {
-            post_game: PostGameRecord::new(&self.recording, moments),
-            mistakes,
+            post_game: crate::PostGameRecord::of(
+                crate::strategic::recording_fingerprint(&self.recording),
+                &summary.review,
+                Vec::new(),
+            ),
+            mistakes: coach.mistakes(),
+            pre_moments: coach.reviewed_pre_moments(),
         })
     }
 
@@ -458,22 +484,33 @@ impl ReplayCoach {
         if !r.requested {
             return ReviewStatus::Idle { eligible };
         }
-        let outcomes = || {
+        let Some(coach) = &r.coach else {
+            return ReviewStatus::Idle { eligible };
+        };
+        let choices = || {
             self.decisions
                 .iter()
                 .enumerate()
                 .filter(|(_, d)| d.options > 1)
-                .filter_map(|(i, _)| r.results.get(i).and_then(Option::as_ref).map(|o| (i, o)))
         };
+        let failed = |i: usize| r.failed.get(i) == Some(&true);
+        let done = |i: usize, prefix: usize| !failed(i) && coach.job_at(prefix).is_none();
         let Some(end) = r.end else {
             return ReviewStatus::Running {
-                attempted: outcomes().count() as u32,
+                attempted: choices()
+                    .filter(|&(i, d)| failed(i) || done(i, d.prefix))
+                    .count() as u32,
                 eligible,
             };
         };
-        let analysed: Vec<(usize, &ReplayComment)> = outcomes()
-            .filter_map(|(i, o)| o.as_deref().ok().map(|c| (i, c)))
-            .collect();
+        let mut analysed: Vec<(usize, &ReplayComment)> = Vec::new();
+        for (i, d) in choices() {
+            if done(i, d.prefix)
+                && let Some(c) = r.cached(i)
+            {
+                analysed.push((i, c));
+            }
+        }
         let reviews: Vec<MoveReview> = analysed.iter().map(|(_, c)| c.review.clone()).collect();
         let moments = moments(&reviews, r.focus)
             .into_iter()
@@ -497,16 +534,21 @@ impl ReplayCoach {
                 .iter()
                 .filter(|(_, c)| c.review.status != skat_coach::Status::Complete)
                 .count() as u32,
-            unavailable: outcomes().filter(|(_, o)| o.is_err()).count() as u32,
+            unavailable: choices().filter(|&(i, _)| failed(i)).count() as u32,
             focus: r.focus,
+            review: coach.post_game(),
+            kontra_reviews: coach.kontra_reviews(),
             moments,
         }))
     }
 
-    /// The first eligible decision without an outcome.
+    /// The first eligible decision with an analysis still due.
     fn next_review_decision(&self) -> Option<usize> {
+        let coach = self.review.coach.as_ref()?;
         (0..self.decisions.len()).find(|&i| {
-            self.decisions[i].options > 1 && matches!(self.review.results.get(i), Some(None))
+            self.decisions[i].options > 1
+                && self.review.failed.get(i) != Some(&true)
+                && coach.job_at(self.decisions[i].prefix).is_some()
         })
     }
 }
