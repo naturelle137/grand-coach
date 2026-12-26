@@ -533,14 +533,25 @@ also not with the figures setting. If no card is decisive the section is
 absent: the coach does not name a card to fill the line. `Consideration::Reading`
 replaced `Consideration::Inferred`. Play signals (#793) are evidence too:
 "… : Peter hat Schellen-Zehn in den Stich des Partners geschmiert", a
-withheld Schmier, a thrown card or the way the Skat was put away.
+withheld Schmier, a thrown card or the way the Skat was put away. In Null
+and Null Ouvert it is a card played under the trick ("Peter ist unter
+Herz-Neun geblieben, also hat Peter Herz-Acht wohl nicht") or a suit thrown
+off ("Herz ist bei Peter bald frei"). One card's place rarely has a stake of
+its own in Null, so a free line there names a card such a play places (at
+least *eher*) in a suit the learner still holds, the led suit first (#834).
+On the 30 seeded positions of the `reading` test, play signals were cited in
+1 line of 43 before #834; the stronger evidence by leave-one-out is named,
+so a bid or the announcement wins where it moves the card more.
 
 In the post-game review a weaker card gets a second line, *Lesefehler*, when
 a certain or very probable location made the difference
 (`docs/analysis.md#card-reading-792`): the card, where it sat, why the
 player could know it, and that with the card elsewhere the played card would
 have cost little. Without such a location the review says nothing about
-reading.
+reading. The note after a weaker card says the same as "Das war erkennbar:
+…", under the same condition (#834). It comes with the background review of
+that move and is replaced by the post-game review at the end of the game, so
+each decision is named once and no card waits for it.
 
 ## Requested advice (D-49)
 
