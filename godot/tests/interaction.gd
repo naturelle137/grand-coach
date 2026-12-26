@@ -936,7 +936,10 @@ func check_coach_text(table: Node, context: String) -> void:
 
 # The three sizes of the acceptance. With GODOT_830_SHOTS=DIR (under xvfb-run)
 # each is captured, page by page.
+# Headless has other font sizes and takes long enough: the rendered run only.
 func check_coach_sizes(table: Node, context: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
 		var at := "%s %s" % [context, entry]
 		root.size = Vector2i(entry[0], entry[1])
@@ -5119,7 +5122,8 @@ func coach_text_flow(lang: String) -> void:
 	var saw_note := false
 	var saw_debriefing := false
 	var saw_lesson := false
-	var saw_review := false
+	# Waiting for the review costs minutes; the rendered run does it.
+	var saw_review := DisplayServer.get_name() == "headless"
 	while Time.get_ticks_msec() < deadline + 120000:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
