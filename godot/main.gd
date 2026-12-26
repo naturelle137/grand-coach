@@ -5500,8 +5500,17 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-post-game-unavailable"))
 		return lines
 	lines.append(texts.tr_key("coach-post-game-title"))
+	# What one item has said, a later one does not repeat (#884).
+	var said := {}
 	for index in range(items.size()):
-		lines.append_array(_post_game_item_lines(index + 1, items[index]))
+		for line in _post_game_item_lines(index + 1, items[index]):
+			var fresh := ""
+			for part in coach_pages.sentences(line):
+				if not said.has(part[1]):
+					said[part[1]] = true
+					fresh += part[1] if fresh.is_empty() else part[0] + part[1]
+			if not fresh.is_empty():
+				lines.append(fresh)
 	return lines
 
 # One listed decision: what was chosen, what is better and why.

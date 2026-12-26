@@ -144,9 +144,18 @@ pub struct PostGameReview {
 
 impl PostGameReview {
     /// Ranks `clear` gaps by cost (ties in game order) and keeps the top ones.
+    /// The steps of one auction are one decision: only the costliest bid,
+    /// hold or pass is listed (#884).
     pub(crate) fn select(mut clear: Vec<PostGameItem>, analysed: u32) -> PostGameReview {
         let count = clear.len() as u32;
         clear.sort_by(|a, b| b.cost.total_cmp(&a.cost).then(a.actions.cmp(&b.actions)));
+        let mut bid_listed = false;
+        clear.retain(|item| {
+            !matches!(
+                item.context.action,
+                Action::Bid(_) | Action::Hold | Action::Pass
+            ) || !std::mem::replace(&mut bid_listed, true)
+        });
         clear.truncate(MAX_POST_GAME_ITEMS);
         for item in &mut clear {
             item.theme = item.drill();
@@ -335,6 +344,29 @@ mod tests {
             cost,
             theme: None,
         }
+    }
+
+    #[test]
+    fn one_auction_lists_one_bidding_step() {
+        let step = |actions, cost, action| {
+            let mut i = item(actions, cost);
+            i.context.phase = Phase::Reizen;
+            i.context.action = action;
+            i
+        };
+        let review = PostGameReview::select(
+            vec![
+                step(3, 200.0, Action::Hold),
+                step(5, 220.0, Action::Hold),
+                step(7, 210.0, Action::Pass),
+                item(20, 30.0),
+                item(24, 20.0),
+            ],
+            9,
+        );
+        let listed: Vec<_> = review.items.iter().map(|i| i.actions).collect();
+        assert_eq!(listed, [5, 20, 24]);
+        assert_eq!(review.clear, 5);
     }
 
     #[test]

@@ -1202,7 +1202,9 @@ func review_first_page_flow(lang: String) -> void:
 	root.add_child(table)
 	assert(table.texts.load_language(lang))
 	table.series_free = true
-	for seed in [2, 3, 4, 5]:
+	# Seed 29 lists three decisions before the first trick: the overbid, Hand
+	# instead of picking up and the announcement (#884).
+	for seed in [2, 3, 4, 5, 29]:
 		table.seed_value = seed
 		table._start_series()
 		var view: Dictionary = {}
@@ -1222,6 +1224,7 @@ func review_first_page_flow(lang: String) -> void:
 		var post_game = view["coach"].get("post_game")
 		assert(post_game is Dictionary and not post_game["items"].is_empty(), "%s seed %d: no review item" % [lang, seed])
 		table._show()
+		check_no_repeat(table, post_game, "%s seed %d" % [lang, seed])
 		var first: Dictionary = post_game.duplicate()
 		first["items"] = [post_game["items"][0]]
 		var lines: Array = table._post_game_lines(first)
@@ -1239,8 +1242,39 @@ func review_first_page_flow(lang: String) -> void:
 			var page: String = note.get_meta("pages")[0]
 			assert(page.contains(head), "%s seed %d %s: first page without better choice and reason: %s" % [lang, seed, entry, page])
 		await check_coach_sizes(table, "review seed %d %s" % [seed, lang])
+		if seed == 29:
+			assert(post_game["items"].filter(func(i): return i.get("advice") is Dictionary).size() == 3,
+				"%s: seed 29 no longer lists three decisions before play" % lang)
+			await check_longest_review(table, view, lang)
 	table.queue_free()
 	await process_frame
+
+# A review lists one bidding step and no sentence twice (#884).
+func check_no_repeat(table: Node, post_game: Dictionary, context: String) -> void:
+	var said := {}
+	for part in table.coach_pages.sentences(table.coach_answer(table.get_node("%CoachNote"))):
+		assert(not said.has(part[1]), "%s: said twice: %s" % [context, part[1]])
+		said[part[1]] = true
+	var bids: Array = post_game["items"].filter(func(i):
+		var action = i["context"]["action"]
+		return str(action) in ["Hold", "Pass"] or (action is Dictionary and action.has("Bid")))
+	assert(bids.size() <= 1, "%s: %d bidding steps listed" % [context, bids.size()])
+
+# The same three decisions with eight losers each, all lists different: as long
+# as such a review gets, and still whole at 1600 × 1000 (#884).
+func check_longest_review(table: Node, view: Dictionary, lang: String) -> void:
+	var long_view: Dictionary = view.duplicate(true)
+	var items: Array = long_view["coach"]["post_game"]["items"]
+	for index in range(items.size()):
+		var advice: Dictionary = items[index]["advice"]
+		var facts: Dictionary = advice["Declaration"] if advice.has("Declaration") else advice["Bidding"]
+		facts["weak"] = true
+		facts["losers"] = 0xff << (8 * index)
+	table.set_process(false)
+	table._show_coach_text(long_view)
+	await check_coach_sizes(table, "longest review %s" % lang)
+	table.set_process(true)
+	table._show()
 
 func review_game_action(actions: Array) -> Variant:
 	for want in ["Hold", {"Bid": 18}, "Hand", "KeinKontra", "KeinRe"]:
