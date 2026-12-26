@@ -2,7 +2,8 @@
 
 **Learner view (#776, [D-83](decisions.md)).**
 The training window lists six card-play themes under "Kartenspiel"
-([theme drills](#card-play-theme-drills-776)). The counting and mechanism
+([theme drills](#card-play-theme-drills-776)); a chosen drill is played
+[on the felt](#card-drills-on-the-felt-870). The counting and mechanism
 families described below remain as developer material: their buttons appear
 only with the developer option; their cases, tests and the reserved validation
 kit are unchanged.
@@ -1192,6 +1193,28 @@ own games. It lives in `training/mistakes.rs` beside the catalogue sessions.
 
 The Godot interaction test loads `godot/tests/fixtures/own-mistakes-history.json`
 (three moments; a Rust test keeps it equal to the generated history).
+
+## Card drills on the felt (#870)
+
+The card-play themes and "Meine Fehler" are played on the table
+(`godot/drill.gd`), not read in the training window. The scene copies the
+game's table nodes and fills and lays them out with the game's own functions:
+felt, seats with names, positions and roles, contract line, the current trick
+and the own fan. The game waits hidden and unchanged.
+
+- **Question.** The learner clicks a legal card or picks it with the keyboard.
+  The last trick opens from its pile as in the game; "Bisherige Stiche" shows
+  the earlier tricks on request. The declarer sees the own Skat, a defender
+  against Null Ouvert the open hand.
+- **Answer.** The trick is played to its end. The better card is framed in the
+  hand and the coach panel says verdict and reason in at most three
+  sentences. "Andere Karte zeigen" plays the own card and then the better one.
+- **Continuation** (`training/continuation.rs`). The position is the permitted
+  view, so the other seats' remaining cards come from one hypothetical deal
+  consistent with it, played by the shared double-dummy solver; both lines use
+  the same deal. Of up to eight deals the first in which the better card does
+  better is shown. It is an example, labelled "zum Beispiel so" whenever a
+  card from a hidden hand appears, not a prediction or evidence.
 
 ## Card-play theme drills (#776)
 

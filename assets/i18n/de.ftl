@@ -1926,12 +1926,10 @@ card-illegal = nicht spielbar
 mistakes-entry = Meine Fehler ({ $count })
 mistakes-none = Noch keine eigenen Stellungen. Nach einer Partie mit eingeschaltetem Coach und fertiger Nachbesprechung erscheinen hier Karten, für die eine bessere Karte gefunden wurde.
 mistakes-intro = Meine Fehler: Spiele Stellungen aus deinen eigenen Partien nach, in denen die Nachbesprechung eine bessere Karte als die gespielte fand. Zuerst wird nach einer Karte gefragt; danach folgen die bessere Karte und der Grund.
-mistakes-banner = Meine Fehler – Stellung { $number } von { $count }
-mistakes-question = Welche Karte spielst du hier? Wähle eine der erlaubten Karten unten.
+mistakes-banner = Meine Fehler, { $number } von { $count }
 mistakes-skipped = Du hast die Antwort ohne Kartenwahl aufgedeckt.
 mistakes-correct = Du hast { $given } gewählt, die Karte, die die Nachbesprechung bevorzugte.
-mistakes-other = Du hast { $given } gewählt. Die Nachbesprechung bevorzugte { $better }.
-mistakes-original = In der Partie hast du { $chosen } gespielt; die Nachbesprechung bevorzugt dagegen { $better }.
+mistakes-other = Du hast { $given } gewählt; die Nachbesprechung bevorzugte { $better }.
 mistakes-limits = Gezählt wird nur, was du hier geantwortet hast. Es ist ein Modellvergleich mit der damals gespielten Karte, kein Beweis, dass keine andere Karte gleich gut ist.
 series-standing-gaps = Abstand zu Platz 1: { $gaps }
 series-standing-games = Noch { $games } { $games ->
@@ -2094,11 +2092,11 @@ theme-null-keep-low = Spiel { $card } und behalte { $keep }: Unter { $keep } ble
 theme-null-keep-low-only-higher = Spiel { $card } und behalte { $keep }: In { $suit } kann er nur noch höhere Karten haben. Spielst du { $keep } später aus und er bedient, muss er drüber.
 theme-null-force = Spiel { $card }: So hast du die beste Chance, dass er noch einen Stich nehmen muss.
 theme-open-hand = Offene Karten des Alleinspielers: { $cards }
-theme-banner = { $theme } – Stellung { $number } von { $count }
+theme-banner = { $theme }, { $number } von { $count }
 theme-own = Diese Stellung stammt aus einer deiner Partien.
-theme-question = Welche Karte spielst du hier? Wähle eine der erlaubten Karten unten.
+theme-question = Welche Karte spielst du? Klick sie in deiner Hand an.
 theme-correct = Richtig: { $better }.
-theme-close = Mit { $given } liegst du fast gleichauf. Der Coach spielt { $better }.
+theme-close = Mit { $given } liegst du fast gleichauf; der Coach spielt { $better }.
 theme-other = Der Coach spielt { $better }, nicht { $given }.
 theme-skipped = Der Coach spielt { $better }.
 theme-deciding = Entscheidend: { $cards }
@@ -2115,6 +2113,21 @@ theme-reason-save-ace = Heb dein { $card } als Stopper auf: Es gewinnt dir spät
 theme-recent = { $theme }: { $matched } von { $answered } zuletzt richtig
 theme-recent-none = { $theme }: noch keine Antwort
 theme-recent-latest = Zuletzt, neueste zuerst: { $marks }
+drill-end = Beenden
+drill-other = Andere Karte zeigen
+drill-older = Bisherige Stiche
+drill-older-winner = { $who ->
+    [you] an dich
+   *[other] an { $player }
+  }
+drill-example = zum Beispiel so
+drill-line-own = Deine Karte: { $card }
+drill-line-better = Die bessere Karte: { $card }
+drill-trick-to = { $who ->
+    [you] Der Stich geht an dich, { $augen } Augen
+   *[other] Der Stich geht an { $player }, { $augen } Augen
+  }
+drill-skat = Dein Skat: { $card }
 theme-again = nochmal üben
 
 # Training der Vorspiel-Themen (#797)

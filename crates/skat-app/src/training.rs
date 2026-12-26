@@ -18,6 +18,7 @@
 
 mod validation;
 pub use validation::*;
+mod continuation;
 mod focus;
 mod fresh;
 mod mistakes;
@@ -25,6 +26,7 @@ mod observation;
 mod pre_themes;
 mod table_rows;
 mod themes;
+pub use continuation::*;
 pub use focus::*;
 pub use fresh::*;
 pub use mistakes::*;

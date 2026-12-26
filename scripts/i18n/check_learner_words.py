@@ -6,7 +6,7 @@ from pathlib import Path
 
 # Key families of the drills (card play, pre-play, "Meine Fehler", including the
 # debrief reasons they reuse), the learning page and the series summary.
-PREFIXES = ("theme-", "mistakes-", "pre-", "coach-card-", "coach-discard-",
+PREFIXES = ("drill-", "theme-", "mistakes-", "pre-", "coach-card-", "coach-discard-",
             "series-mistake", "series-decision", "series-pattern-", "series-role-",
             "godot-series-advice-")
 # Coach, post-game review, series summary and replay texts (#812): no analysis
@@ -21,6 +21,7 @@ KEYS = {
     "training-intro", "training-next", "training-result", "training-role-declarer",
     "training-role-defender", "training-skat-unknown", "training-table",
     "training-trick", "training-you-lead",
+    "coach-panel-title", "godot-trick-last-shown",
 }
 # Developer-only keys (shown only with the developer option).
 DEVELOPER_ONLY = {"mistakes-limits", "training-isolation"}

@@ -18,9 +18,10 @@ use serde::{Deserialize, Serialize};
 use skat_analysis::debrief::Reason;
 use skat_core::{Action, Card, Phase, PlayerView};
 
-use super::CardTheme;
+use super::{CardTheme, Continuation, continuation};
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
 use crate::series_summary::MistakeFilter;
+use crate::sort::sort_hand;
 
 /// Most stored weak moments; the oldest are dropped first.
 pub const MAX_STORED_MISTAKES: usize = 200;
@@ -276,6 +277,8 @@ pub struct MistakeFeedback {
     pub given: Option<Card>,
     /// `given` is `better`.
     pub correct: bool,
+    /// The running trick played to its end, as an example.
+    pub continuation: Option<Continuation>,
 }
 
 /// The drill as the frontend sees it. The position carries no hint; chosen
@@ -286,6 +289,8 @@ pub struct MistakeView {
     pub position: PlayerView,
     /// The legal cards to answer with.
     pub legal: Vec<Card>,
+    /// The own hand in the order it is held at the table.
+    pub hand: Vec<Card>,
     /// One-based position in the drill.
     pub number: usize,
     /// Positions in the drill.
@@ -403,6 +408,7 @@ impl MistakeSession {
             reason: m.reason,
             given,
             correct,
+            continuation: continuation(&m.view, m.better, given, m.id),
         });
         Ok(())
     }
@@ -442,6 +448,7 @@ impl MistakeSession {
         MistakeView {
             position: m.view.clone(),
             legal: m.legal_cards(),
+            hand: sort_hand(m.view.hand, m.view.contract.map(|c| c.game)),
             number: self.index + 1,
             count: self.moments.len(),
             feedback: self.settled,
