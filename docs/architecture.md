@@ -599,3 +599,29 @@ A failed validation save blocks feedback and advancement. Exact descriptive
 counts and the actual signed elapsed interval are derived from retained events;
 neither a reported absence of exposure nor a local file alone independently
 proves external novelty. See the [preregistration](validation54.md).
+
+## Running series (D-86)
+
+`SeriesStore::open(path)` returns what the file holds (`Stored::Nothing`,
+`Series(session)` at the stored decision, or `Unreadable`, after moving the file
+to `<name>.unreadable`). `SeriesStore::save(&session)` returns at once; its own
+thread writes `<name>.tmp`, syncs it and renames it over the file, and dropping
+the store finishes pending writes. A session is stored once anything has
+happened in it; a practice attempt leaves the file as it is, a finished series
+and God Mode delete it.
+
+The file is `{format, version, games}`: the recordings (D-65) of the finished
+games in order, then of the game in progress. Resuming replays each game through
+a new session built from the first recording's configuration, checks the dealt
+header (context with opponent seeds and model identity, seed, rules, deal) and
+the replayed recording against the stored one, and takes own actions as played,
+so notes, debriefing and post-game review cover them again. Coach and
+assistance settings are the frontend's own and are set after resuming; open
+questions and dialogues are not stored.
+
+The Godot table keeps the file beside the learning history and uses it only
+while it holds that history's lock. At its start it offers "Serie fortsetzen" or
+"Neue Serie" (closing the offer continues); nothing is written and no opponent
+moves before the choice. Changing a setting that starts a new series asks first
+(as before) and deletes the file. Automated runs switch it off with
+`GRAND_COACH_SERIES=off`; `--smoke` and the validation launcher never use it.

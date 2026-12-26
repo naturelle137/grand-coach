@@ -6,6 +6,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	for lang in ["de", "en"]:
+		OS.set_environment("GRAND_COACH_SERIES", "off")
 		var table = load("res://main.tscn").instantiate()
 		table.settings_path = "user://replay-evidence-settings.cfg"
 		table.learning_path = "user://replay-evidence-history.json"
