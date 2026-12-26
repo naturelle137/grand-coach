@@ -653,7 +653,8 @@ never show it, and every legal card stays playable.
   stay under the declarer, leave the partner's card, carry on the partner's
   suit, clear a high card, become void, keep a low card, and so on. Null Ouvert
   names the declarer's open cards of the suit when three or fewer are left.
-  Hidden facts use the likelihood words of the card reading.
+  Hidden facts use the likelihood words of the card reading: "sicher" only by
+  enumeration or proof from the view, never because every sample agrees.
 - **Honesty:** neighbouring cards without a reason of their own are called
   equal. A Null no examined distribution can beat is called so, with the best
   practical try; "wohl" marks every sampled statement. No figures.

@@ -5,9 +5,12 @@
 
 use skat_analysis::double_dummy::{Position, Solver, TrickClass};
 use skat_analysis::null_defence::Why;
+use skat_analysis::reading::Likelihood;
 use skat_analysis::{Budget, Meter, analyze, hand::null_risks, policy};
 use skat_coach::{CardDebrief, card_debrief, explain};
-use skat_core::{Action, Announcement, Card, Game, GameType, Phase, PlayerView, RuleConfig, Seat};
+use skat_core::{
+    Action, Announcement, Card, Game, GameType, Phase, PlayerView, RuleConfig, Seat, Suit,
+};
 
 const BUDGET: Budget = Budget {
     samples: 48,
@@ -98,6 +101,29 @@ fn beaten(game: &Game, card: Card) -> bool {
             != TrickClass::None
 }
 
+/// What the reason calls certain about the declarer's hand is true on the
+/// real deal.
+fn assert_certain_is_true(game: &Game, view: &PlayerView, why: &Why) {
+    let declarer = view.declarer.unwrap();
+    let hand = game.omniscient_view().hands[declarer.index()];
+    let suit_of = |suit: Suit| hand & suit.cards();
+    let certain = |l: &Option<Likelihood>| matches!(l, None | Some(Likelihood::Certain));
+    let ok = match why {
+        Why::GoOver { suit, likelihood } if certain(likelihood) => !suit_of(*suit).is_empty(),
+        Why::DeclarerVoid { suit, likelihood } if certain(likelihood) => suit_of(*suit).is_empty(),
+        Why::KeepHigh {
+            likelihood: None, ..
+        } => {
+            let trick = view.current_trick;
+            let leader = trick.leader.unwrap();
+            (0..trick.len()).any(|i| Seat::from_index(leader.index() + i) == declarer)
+                || suit_of(trick.led().unwrap().suit()).is_empty()
+        }
+        _ => true,
+    };
+    assert!(ok, "{why:?} with the declarer holding {hand:?}");
+}
+
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn forty_seeded_null_games_name_a_card_with_a_reason() {
@@ -132,6 +158,7 @@ fn forty_seeded_null_games_name_a_card_with_a_reason() {
                         .legal_actions
                         .iter()
                         .any(|a| matches!(a, Action::Play(c) if beaten(&game, *c)));
+                    assert_certain_is_true(&game, &view, &defence.why);
                     let hands = beaten(&game, advice.card);
                     winnable += u32::from(can);
                     missed += u32::from(can && !hands);

@@ -1996,7 +1996,11 @@ null-defence-rank = { $rank ->
 }
 null-defence-and = { $first } und { $last }
 null-defence-open = Er hat in { $suit } nur { $cards }.
-null-defence-open-none = Er hat kein { $suit } mehr.
+null-defence-open-none = Er hat { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } mehr.
 null-defence-word-certain = sicher
 null-defence-word-verylikely = sehr wahrscheinlich
 null-defence-word-rather = eher
@@ -2004,7 +2008,7 @@ null-defence-forced = Du hast nur diese eine Karte.
 null-defence-equal = Egal welche: { $cards } liegen direkt nebeneinander.
 null-defence-stay-under = Er liegt mit { $other } vorn: Bleib darunter.
 null-defence-go-over = Darunter kann er nicht bleiben: Er muss darüber.
-null-defence-go-over-likely = Darunter hat er { $word } nichts, dann muss er darüber.
+null-defence-go-over-likely = Er hat { $word } in { $suit } nur höhere Karten und muss dann darüber.
 null-defence-dont-overtake = Lass { $other } deines Partners liegen, dann kommt er schwerer darunter.
 null-defence-continue = Dein Partner hat { $suit } angespielt: klein weiterspielen.
 null-defence-void = Deine letzte in { $suit }: Danach kannst du dort abwerfen.
@@ -2014,9 +2018,18 @@ null-defence-strip-likely = Dafür gibt er { $word } eine kleine in { $suit } he
 null-defence-shed-high = Die höchste geht weg, solange es nichts kostet.
 null-defence-keep-low = So behältst du { $keep }, um darunter zu bleiben.
 null-defence-keep-high = Dieser Stich geht nicht an ihn: { $keep } hebst du auf.
+null-defence-keep-high-likely = Dieser Stich geht { $word } nicht an ihn: { $keep } hebst du auf.
 null-defence-low = Deine kleinste in { $suit }: Darunter kommt er schwer.
-null-defence-declarer-void = Er hat kein { $suit } mehr: So wirst du die Karte los.
-null-defence-declarer-void-likely = Er hat { $word } kein { $suit } mehr: So wirst du die Karte los.
+null-defence-declarer-void = Er hat { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } mehr: So wirst du die Karte los.
+null-defence-declarer-void-likely = Er hat { $word } { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } mehr: So wirst du die Karte los.
 null-defence-holds = Richtig gespielt, ist es nicht mehr zu schlagen: dein bester Versuch.
 null-defence-holds-likely = Wohl nicht mehr zu schlagen: dein bester Versuch.
 null-defence-beating = Spielt ihr richtig, nimmt er noch einen Stich.

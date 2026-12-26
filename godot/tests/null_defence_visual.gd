@@ -48,12 +48,14 @@ func null_defence_flow() -> void:
 	table.set_process(false)
 	for case in [["long-go-over", {"GoOver": {"suit": "Karo", "likelihood": "VeryLikely"}}, "Holds"],
 			["long-dont-overtake", {"DontOvertake": {"partner": 30}}, "Beating"],
-			["long-keep-high", {"KeepHigh": {"keep": 14}}, "Holds"]]:
+			["long-keep-high", {"KeepHigh": {"keep": 14, "likelihood": "VeryLikely"}}, "Holds"],
+			["long-declarer-void", {"DeclarerVoid": {"suit": "Karo", "likelihood": "VeryLikely"}}, "Holds"]]:
 		var example: Dictionary = view.duplicate(true)
 		example["coach"]["advice"] = {"Ready": {"decision": "Card", "role": "Defender",
 			"null_advice": {"card": 25, "under": null, "reason": null, "defence": {
 				"card": 25, "why": case[1], "open": ["Karo", 0x25 << 24], "outlook": case[2], "exact": false}}}}
 		await _check_null_advice(table, example, case[0], [25])
+	_check_suit_grammar(table)
 	table.queue_free()
 	await process_frame
 
@@ -75,6 +77,22 @@ func _defender_turn(table: Node) -> Dictionary:
 			table._act({"Act": legal[0]})
 	assert(false, "no defender turn")
 	return {}
+
+# Both decks' suit names agree with their article.
+func _check_suit_grammar(table: Node) -> void:
+	assert(table.texts.load_language("de"))
+	var deck: String = table.deck
+	for entry in ["french", "german"]:
+		table.deck = entry
+		for index in 4:
+			var suit: String = table._suit_name(index)
+			var article := "keine" if suit in ["Eichel", "Schellen"] else "kein"
+			var wanted := "%s %s mehr" % [article, suit]
+			for line in [table.texts.tr_key("null-defence-open-none", {"suit": suit}),
+					table.texts.tr_key("null-defence-declarer-void", {"suit": suit}),
+					table.texts.tr_key("null-defence-declarer-void-likely", {"suit": suit, "word": "sicher"})]:
+				assert(line.contains(wanted), line)
+	table.deck = deck
 
 # Every line of the advice can be read at every size: the column neither
 # scrolls sideways nor down, long advice pages.

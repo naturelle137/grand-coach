@@ -15,7 +15,9 @@
 //! pick the card there.
 //!
 //! The reason only states what the cards show: the declarer's open hand in
-//! Null Ouvert, otherwise the likelihood words of the card reading.
+//! Null Ouvert, otherwise the likelihood words of the card reading. As there,
+//! a hidden fact is certain only by enumeration or by proof from the view,
+//! never because every sample agrees.
 
 use std::collections::HashMap;
 
@@ -29,7 +31,7 @@ use crate::declarer::HiddenModel;
 use crate::double_dummy::{Position, Solver, TrickClass};
 use crate::evidence::Evidence;
 use crate::reading::Likelihood;
-use crate::sampling::{HiddenCards, World};
+use crate::sampling::{HiddenCards, Place, World};
 
 const NULL: GameType = GameType::Null;
 
@@ -127,6 +129,9 @@ pub enum Why {
     KeepHigh {
         /// The card kept.
         keep: Card,
+        /// How sure that the trick is not the declarer's, when the
+        /// declarer's hand is hidden and its void unproven.
+        likelihood: Option<Likelihood>,
     },
     /// The legal cards are neighbours: no card between them is still out.
     Equal {
@@ -200,7 +205,8 @@ pub fn advise(
     let (worlds, exact) = own_worlds_for(view, &hidden, samples, seed, HiddenModel::default());
     let evidence = Evidence::new(view);
     let weights: Vec<f64> = worlds.iter().map(|w| evidence.weight(w)).collect();
-    judge(view, &worlds, &weights, exact, cancel).map(|(defence, _)| defence)
+    let possible = possible(view, &hidden);
+    judge(view, &worlds, &weights, exact, possible, cancel).map(|(defence, _)| defence)
 }
 
 /// [`advise`] on the real deal (God Mode, D-62).
@@ -208,7 +214,16 @@ pub fn advise_known(view: &PlayerView, world: World, cancel: Option<&Cancel>) ->
     if !defending(view) {
         return None;
     }
-    judge(view, &[world], &[1.0], true, cancel).map(|(defence, _)| defence)
+    judge(view, &[world], &[1.0], true, CardSet::ALL, cancel).map(|(defence, _)| defence)
+}
+
+/// The cards the declarer can hold by the rules and the cards seen.
+fn possible(view: &PlayerView, hidden: &HiddenCards) -> CardSet {
+    hidden
+        .slots()
+        .iter()
+        .find(|slot| view.declarer.map(Place::Seat) == Some(slot.place))
+        .map_or(CardSet::ALL, |slot| slot.allowed)
 }
 
 fn defending(view: &PlayerView) -> bool {
@@ -229,6 +244,7 @@ fn judge(
     worlds: &[World],
     weights: &[f64],
     exact: bool,
+    possible: CardSet,
     cancel: Option<&Cancel>,
 ) -> Option<(Defence, Vec<Score>)> {
     let declarer = view.declarer?;
@@ -251,6 +267,8 @@ fn judge(
         weights,
         total,
         legal: &legal,
+        exact,
+        possible,
     };
     let mut solver = Solver::new(NULL, declarer);
     let positions: Vec<Position> = worlds
@@ -391,6 +409,10 @@ struct Table<'a> {
     weights: &'a [f64],
     total: f64,
     legal: &'a [Card],
+    /// The worlds are every consistent distribution.
+    exact: bool,
+    /// The cards the declarer can hold.
+    possible: CardSet,
 }
 
 impl Table<'_> {
@@ -412,8 +434,29 @@ impl Table<'_> {
         if let Some(hand) = self.view.declarer_cards {
             return test(hand).then_some(None);
         }
-        let share = self.share(test);
-        Likelihood::of(share, share >= 1.0 - 1e-9).map(Some)
+        let proven = self.proven(&test);
+        Likelihood::of(self.share(test), proven).map(Some)
+    }
+
+    /// Whether `test` holds in every consistent distribution: the open hand,
+    /// or all of them examined. Samples that all agree prove nothing.
+    fn proven(&self, test: impl Fn(CardSet) -> bool) -> bool {
+        if let Some(hand) = self.view.declarer_cards {
+            return test(hand);
+        }
+        self.exact
+            && self
+                .worlds
+                .iter()
+                .all(|w| test(w.hands[self.declarer.index()]))
+    }
+
+    /// The declarer has no card of `suit` left.
+    fn void(&self, suit: Suit) -> Option<Option<Likelihood>> {
+        if self.view.declarer_cards.is_none() && (self.possible & suit.cards()).is_empty() {
+            return Some(Some(Likelihood::Certain));
+        }
+        self.holds(|hand| (hand & suit.cards()).is_empty())
     }
 
     /// The declarer holds the suit and nothing of it below `card`.
@@ -486,7 +529,7 @@ impl Table<'_> {
         if let Some(likelihood) = self.must_go_over(card) {
             return Why::GoOver { suit, likelihood };
         }
-        if let Some(likelihood) = self.holds(|hand| (hand & suit.cards()).is_empty()) {
+        if let Some(likelihood) = self.void(suit) {
             return Why::DeclarerVoid { suit, likelihood };
         }
         let lower = self.lower_kept(card);
@@ -520,11 +563,15 @@ impl Table<'_> {
             }
         }
         let over = NULL.beats(card, best, led);
-        // The trick can no longer be the declarer's once a card under it, or
-        // none of the suit, is certain.
-        let declarer_played = (0..trick.len())
-            .any(|i| Seat::from_index(leader.index() + i) == self.declarer)
-            || self.share(|hand| (hand & led.suit().cards()).is_empty()) >= 1.0 - 1e-9;
+        // The trick is past the declarer once the declarer has played to it,
+        // or if no examined distribution leaves a card of the suit; the
+        // latter is hedged unless proven.
+        let played =
+            (0..trick.len()).any(|i| Seat::from_index(leader.index() + i) == self.declarer);
+        let void = |hand: CardSet| (hand & led.suit().cards()).is_empty();
+        let proven = played || (self.possible & led.suit().cards()).is_empty() || self.proven(void);
+        let declarer_played = proven || self.share(void) >= 1.0 - 1e-9;
+        let past = (!proven).then_some(Likelihood::VeryLikely);
         if !over && by == self.declarer {
             return Why::StayUnder { declarer: best };
         }
@@ -552,7 +599,10 @@ impl Table<'_> {
                 .filter(|&c| below(card, c))
                 .max_by_key(|c| c.index())
             {
-                Some(keep) => Why::KeepHigh { keep },
+                Some(keep) => Why::KeepHigh {
+                    keep,
+                    likelihood: past,
+                },
                 None => Why::ShedHigh,
             };
         }
@@ -747,5 +797,60 @@ fn declarer_choice(pos: &Position, gone: CardSet) -> Vec<(Card, f64)> {
             .max_by_key(|c| c.index() % 8)
             .map(|c| vec![(c, 1.0)])
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use skat_core::{Game, RuleConfig};
+
+    use super::*;
+
+    /// Every reason's likelihood word over seeded defender decisions, judged
+    /// on the real deal alone, as if it were every distribution or one
+    /// sample.
+    fn words(exact: bool) -> Vec<Likelihood> {
+        let mut words = Vec::new();
+        for seed in 0..40 {
+            let mut game = Game::new(seed, RuleConfig::default());
+            for action in [Action::Bid(18), Action::Pass, Action::Pass] {
+                game.apply(action).unwrap();
+            }
+            while let Some(seat) = game.current_seat() {
+                let view = game.view(seat);
+                let action = match view.phase {
+                    Phase::SkatAufnahme => Action::Hand,
+                    Phase::Ansage => *view
+                        .legal_actions
+                        .iter()
+                        .find(|a| matches!(a, Action::Announce(x) if x.game == NULL && !x.ouvert))
+                        .unwrap(),
+                    _ => view.legal_actions[0],
+                };
+                if defending(&view) && view.legal_actions.len() > 1 {
+                    let world = World::from_omniscient(&game.omniscient_view());
+                    let (defence, _) =
+                        judge(&view, &[world], &[1.0], exact, CardSet::ALL, None).unwrap();
+                    words.extend(match defence.why {
+                        Why::GoOver { likelihood, .. }
+                        | Why::Strip { likelihood, .. }
+                        | Why::DeclarerVoid { likelihood, .. } => likelihood,
+                        _ => None,
+                    });
+                }
+                game.apply(action).unwrap();
+            }
+        }
+        words
+    }
+
+    #[test]
+    fn only_enumeration_makes_a_hidden_fact_certain() {
+        let sampled = words(false);
+        assert!(!sampled.is_empty());
+        assert!(sampled.iter().all(|&w| w == Likelihood::VeryLikely));
+        let exact = words(true);
+        assert!(exact.iter().all(|&w| w == Likelihood::Certain));
+        assert_eq!(exact.len(), sampled.len());
     }
 }
