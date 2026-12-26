@@ -80,6 +80,8 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: scripts/check.sh pr
+      - name: Install software rendering
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
       - name: Godot headless interaction (DE/EN, pinned Godot)
         run: scripts/godot-headless.sh
       - name: Godot Linux export and launch smoke (proxy host)

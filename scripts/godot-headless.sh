@@ -89,6 +89,25 @@ if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/run.log" ||
     exit 1
 fi
 
+# No coach text is cut and nothing pages while room is free (#830): font sizes
+# differ without a display, so this runs rendered. Windows has no Xvfb.
+if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]]; then
+    command -v xvfb-run >/dev/null || {
+        echo "xvfb-run is required for the rendered coach panel check" >&2
+        exit 1
+    }
+    status=0
+    GODOT_830_ONLY=1 timeout --kill-after=10 1800 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET \
+        xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path godot --rendering-driver opengl3 \
+        --audio-driver Dummy --script res://tests/interaction.gd >"$work/fit.log" 2>&1 || status=$?
+    cat "$work/fit.log"
+    if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/fit.log" ||
+        ! grep -q '^Coach answers fit: German and English' "$work/fit.log"; then
+        echo "Godot rendered coach panel check failed (exit $status)" >&2
+        exit 1
+    fi
+fi
+
 status=0
 gd 120 --headless --path godot --script res://tests/replay_evidence.gd >"$work/replay.log" 2>&1 || status=$?
 cat "$work/replay.log"

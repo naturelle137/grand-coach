@@ -66,32 +66,34 @@ func run() -> void:
 			var note: Label = table.get_node("%CoachNote")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
 			var label := "Lesefehler" if lang == "de" else "Reading mistake"
-			assert(note.visible and note.text.contains(label) and note.text.contains(table._card(int(reading["card"]))), note.text)
-			assert(not note.text.contains("coach-"), note.text)
+			assert(note.visible and table.coach_answer(note).contains(label) and table.coach_answer(note).contains(table._card(int(reading["card"]))), table.coach_answer(note))
+			assert(not table.coach_answer(note).contains("coach-"), table.coach_answer(note))
 			assert(note.size.x <= column.size.x + 1.0 and note.get_theme_font_size("font_size") >= 14)
-			var from: int = note.text.find(label)
-			var to: int = note.text.find("\n", from)
-			await _pages(note, from, note.text.length() if to < 0 else to, "mistake-%s-%dx%d" % [lang, size.x, size.y])
-		print(table.get_node("%CoachNote").text)
+			var from: int = table.coach_answer(note).find(label)
+			var to: int = table.coach_answer(note).find("\n", from)
+			await _pages(table, note, table.get_node("%CoachNotePages"), table.coach_answer(note).substr(from, -1 if to < 0 else to - from), "mistake-%s-%dx%d" % [lang, size.x, size.y])
+		print(table.coach_answer(table.get_node("%CoachNote")))
 	quit(0)
 
-# The coach panel is paged by `lines_skipped`: save every page that holds part
-# of `text[from, to)` and check that the whole passage was on some page.
-func _pages(label: Label, from: int, to: int, name: String) -> void:
-	var per_page := maxi(1, label.max_lines_visible)
-	var seen := {}
-	for page in range(ceili(float(label.get_line_count()) / per_page)):
-		label.lines_skipped = page * per_page
+# Saves every page of an answer (coach_pages.gd) that holds part of
+# `text[from, to)`; together the pages must show the whole passage.
+func _pages(table: Node, label: Label, pager: HBoxContainer, passage: String, name: String) -> void:
+	var seen := ""
+	var page := 1
+	while true:
 		await process_frame
 		await RenderingServer.frame_post_draw
-		var shown := false
-		for index in range(from, to):
-			if label.text[index] != " " and label.get_character_bounds(index).size.x > 0.0:
-				seen[index] = true
-				shown = true
-		if shown and OS.has_environment("GODOT_READING_SCREENSHOTS"):
-			var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("%s-page%d.png" % [name, page + 1])
+		assert(label.get_visible_line_count() == label.get_line_count(), "cut: " + label.text)
+		seen += label.text + " "
+		if OS.has_environment("GODOT_READING_SCREENSHOTS"):
+			var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("%s-page%d.png" % [name, page])
 			assert(root.get_texture().get_image().save_png(path) == OK)
-	label.lines_skipped = 0
-	for index in range(from, to):
-		assert(label.text[index] == " " or seen.has(index), "never shown: %s" % label.text.substr(from, to - from))
+		var next: Button = pager.get_node("Next")
+		if not next.is_visible_in_tree() or next.disabled:
+			break
+		next.pressed.emit()
+		page += 1
+	while pager.visible and not pager.get_node("Previous").disabled:
+		pager.get_node("Previous").pressed.emit()
+	for word in passage.split(" ", false):
+		assert(seen.contains(word), "never shown: %s" % passage)

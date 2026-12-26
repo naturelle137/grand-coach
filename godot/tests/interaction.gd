@@ -38,6 +38,21 @@ func run() -> void:
 		print("Game end on the felt: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_830_ONLY"):
+		# Every coach answer of the seeded flows, at the sizes of the
+		# acceptance; run under xvfb-run (scripts/godot-headless.sh does).
+		for lang in ["de", "en"]:
+			await bidding_advice_flow(lang)
+			await declaration_advice_flow(lang)
+			await live_discard_flow(lang)
+			await kontra_advice_flow(lang)
+			await lead_recommendation_flow(lang)
+			await play_recommendation_flow(lang)
+			await coach_text_flow(lang)
+			await review_first_page_flow(lang)
+		print("Coach answers fit: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_755_ONLY"):
 		for lang in ["de", "en"]:
 			await coach_panel_flow(lang)
@@ -789,7 +804,7 @@ func coach_panel_flow(lang: String) -> void:
 	table._show()
 	check_highlight(table, [card], lang + " requested card")
 	var advice: Label = table.get_node("%CoachAdvice")
-	assert(advice.is_visible_in_tree() and advice.lines_skipped == 0 and advice.text.begins_with(
+	assert(advice.is_visible_in_tree() and int(advice.get_meta("page")) == 0 and advice.text.begins_with(
 		table.texts.tr_key("coach-play-title" if view["current_trick"].size() > 0 else "coach-lead-title", {"card": table._card(card)})))
 	await check_panel_clear(table, [card], lang + " card", "card")
 	table._act({"Act": {"Play": card}})
@@ -1024,22 +1039,111 @@ func check_settings_panel(table: Node) -> void:
 	table.get_node("%SettingsClose").pressed.emit()
 	assert(not panel.visible)
 
-func check_advice_pages(table: Node, label: Label, controls: HBoxContainer, context: String) -> void:
-	await process_frame
-	var count := label.get_line_count()
-	assert(label.visible and count > label.max_lines_visible and controls.visible, context + " pagination missing")
-	var next: Button = controls.get_node("Next")
-	var previous: Button = controls.get_node("Previous")
-	assert(previous.disabled, context)
-	var last := 0
-	while not next.disabled:
-		next.pressed.emit()
-		assert(label.lines_skipped == last + label.max_lines_visible, context)
-		last = label.lines_skipped
-	assert(last < count and last + label.max_lines_visible >= count, context)
-	while not previous.disabled:
-		previous.pressed.emit()
-	assert(label.lines_skipped == 0, context)
+# The panel as the learner sees it (#830): no coach text is cut, an answer is
+# only paged when the column really has no room for it, pages break between
+# sentences and the first one says what to do and why.
+func check_coach_text(table: Node, context: String) -> void:
+	var column: ScrollContainer = table.get_node("%CoachColumn")
+	var items: VBoxContainer = table.get_node("%CoachItems")
+	var scrolls_all := column.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+	for label in column.find_children("*", "Label", true, false):
+		if not label.is_visible_in_tree() or label.text.is_empty():
+			continue
+		assert(label.max_lines_visible < 0 and label.lines_skipped == 0 and label.get_visible_line_count() == label.get_line_count(),
+			"%s: cut text %s" % [context, label.text])
+		assert(label.size.y >= label.get_minimum_size().y - 1, "%s: squeezed text %s" % [context, label.text])
+	var probe := Label.new()
+	probe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	probe.visible = false
+	root.add_child(probe)
+	# Nothing is wider than the panel: it would run out of it sideways.
+	for child in items.get_children():
+		assert(not child is Control or not child.visible or child.get_combined_minimum_size().x <= column.size.x,
+			"%s: %s wider than the panel" % [context, child.name])
+	var whole := items.get_combined_minimum_size().y
+	var paged: Array[String] = []
+	for pair in table.coach_pages.answers:
+		var label: Label = pair[0]
+		var pager: HBoxContainer = pair[1]
+		if not label.is_visible_in_tree():
+			assert(not pager.visible, context)
+			continue
+		var full: String = table.coach_answer(label)
+		var pages: Array = label.get_meta("pages")
+		var page := int(label.get_meta("page"))
+		assert(label.text == pages[page], context)
+		assert(pager.visible == (pages.size() > 1), context)
+		probe.add_theme_font_size_override("font_size", label.get_theme_font_size("font_size"))
+		probe.text = full
+		probe.size = Vector2(column.size.x - column.get_v_scroll_bar().get_combined_minimum_size().x, 0)
+		whole += probe.get_line_count() * (probe.get_line_height() + probe.get_theme_constant("line_spacing")) - label.size.y
+		if pages.size() == 1:
+			assert(label.text == full, "%s: %s" % [context, label.text])
+			continue
+		paged.append(label.name)
+		whole -= pager.size.y + items.get_theme_constant("separation")
+		var at := 0
+		for i in range(pages.size()):
+			var found := full.find(pages[i], at)
+			assert(found >= at and full.substr(at, found - at).strip_edges().is_empty(), "%s: page %d is not the next part: %s" % [context, i, pages[i]])
+			if i > 0:
+				assert(".!?…:\"“”)".contains(full[at - 1]) or full[at] == "\n", "%s: break inside a sentence before '%s'" % [context, pages[i]])
+			at = found + pages[i].length()
+		assert(at == full.length(), context + " text after the last page")
+		var recommendation: String = label.get_meta("recommendation")
+		assert(recommendation.is_empty() or (pages[0].contains(recommendation) and pages[0].length() > recommendation.length()),
+			"%s: first page without recommendation and reason: %s" % [context, pages[0]])
+	probe.queue_free()
+	if not paged.is_empty():
+		assert(not scrolls_all and whole > column.size.y, "%s: %s paged although %s of %s is enough" % [context, paged, whole, column.size.y])
+
+# The three sizes of the acceptance. With GODOT_830_SHOTS=DIR (under xvfb-run)
+# each is captured, page by page.
+# Headless has other font sizes and takes long enough: the rendered run only.
+func check_coach_sizes(table: Node, context: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		var at := "%s %s" % [context, entry]
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		for frame in range(6):
+			await process_frame
+		check_coach_text(table, at)
+		var column: ScrollContainer = table.get_node("%CoachColumn")
+		var bar := column.get_v_scroll_bar()
+		# Only a review's links and buttons may lie below a small panel.
+		var reviewing: bool = entry[0] < 1600 and table.get_node("%PostGameDismiss").visible
+		assert(reviewing or bar.max_value <= bar.page + 1, "%s: coach column scrolls (%s of %s): %s" % [at, bar.max_value, bar.page, _visible_heights(column.get_child(0))])
+		for pair in table.coach_pages.answers:
+			var label: Label = pair[0]
+			if not label.is_visible_in_tree():
+				continue
+			assert(column.get_global_rect().grow(1).encloses(label.get_global_rect()), "%s: %s outside the panel" % [at, label.name])
+			assert(entry[0] != 1600 or not pair[1].visible, "%s: %s paged at 1600 × 1000: %s" % [at, label.name, table.coach_answer(label)])
+		if not OS.has_environment("GODOT_830_SHOTS"):
+			continue
+		var stem := OS.get_environment("GODOT_830_SHOTS").path_join("%s-%dx%d-%d" % [context.replace(" ", "-"), entry[0], entry[1], int(entry[2] * 100)])
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(stem + ".png") == OK)
+		for pair in table.coach_pages.answers:
+			var next: Button = pair[1].get_node("Next")
+			var page := 1
+			while next.is_visible_in_tree() and not next.disabled:
+				next.pressed.emit()
+				page += 1
+				for frame in range(4):
+					await process_frame
+				check_coach_text(table, "%s page %d" % [at, page])
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png("%s-page%d.png" % [stem, page]) == OK)
+			while pair[1].visible and not pair[1].get_node("Previous").disabled:
+				pair[1].get_node("Previous").pressed.emit()
+				await process_frame
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	for frame in range(4):
+		await process_frame
 
 # Visible children of a column with their heights and text length, to name what
 # makes a column scroll when an assertion fails.
@@ -1050,6 +1154,71 @@ func _visible_heights(box: Node) -> String:
 			var text := " (%d chars)" % child.text.length() if "text" in child else ""
 			parts.append("%s %d%s" % [child.name, int(child.get_combined_minimum_size().y), text])
 	return ", ".join(parts)
+
+# The review of a real game (#830): its first page holds the intro and the
+# first item with the better choice and the reason. These deals have long ones:
+# Kreuz (Eichel) Hand announced after holding the bids.
+func review_first_page_flow(lang: String) -> void:
+	# Real text heights only; see check_coach_sizes.
+	if DisplayServer.get_name() == "headless":
+		return
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-review-page.cfg"
+	table.learning_path = "user://interaction-review-page-history-%s.json" % lang
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table.series_free = true
+	for seed in [2, 3, 4, 5]:
+		table.seed_value = seed
+		table._start_series()
+		var view: Dictionary = {}
+		var deadline := Time.get_ticks_msec() + 600000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			assert(not table.failed, table.get_node("%Status").text)
+			view = JSON.parse_string(table.app.view())
+			if view["can_next_game"] and view["coach"].get("post_game") is Dictionary:
+				break
+			if view["opponent_to_move"] or view["legal_actions"].is_empty():
+				continue
+			if view["coach"]["pending"] != null:
+				table._act("ProceedAnyway")
+				continue
+			table._act({"Act": review_game_action(view["legal_actions"])})
+		var post_game = view["coach"].get("post_game")
+		assert(post_game is Dictionary and not post_game["items"].is_empty(), "%s seed %d: no review item" % [lang, seed])
+		table._show()
+		var first: Dictionary = post_game.duplicate()
+		first["items"] = [post_game["items"][0]]
+		var lines: Array = table._post_game_lines(first)
+		# Title, choice and better choice; of a declaration or Hand reason the
+		# first sentence, the rest (losers, counts) may follow on later pages.
+		if first["items"][0].get("advice") is Dictionary:
+			lines[-1] = table.coach_pages.sentences(lines[-1])[0][1]
+		var head := "\n".join(lines)
+		var note: Label = table.get_node("%CoachNote")
+		for entry in [[1280, 820, 1.5], [960, 640, 1.0]]:
+			root.size = Vector2i(entry[0], entry[1])
+			root.content_scale_factor = entry[2]
+			for frame in range(6):
+				await process_frame
+			var page: String = note.get_meta("pages")[0]
+			assert(page.contains(head), "%s seed %d %s: first page without better choice and reason: %s" % [lang, seed, entry, page])
+		await check_coach_sizes(table, "review seed %d %s" % [seed, lang])
+	table.queue_free()
+	await process_frame
+
+func review_game_action(actions: Array) -> Variant:
+	for want in ["Hold", {"Bid": 18}, "Hand", "KeinKontra", "KeinRe"]:
+		if actions.has(want):
+			return want
+	for action in actions:
+		if action is Dictionary and action.has("Announce"):
+			var said: Dictionary = action["Announce"]
+			if said["game"] is Dictionary and said["game"].get("Farbe") == "Kreuz" \
+					and not said["schneider"] and not said["schwarz"] and not said["ouvert"]:
+				return action
+	return actions[0]
 
 # The note on the last move and the debriefing arrive asynchronously and can be
 # long: while the game runs they page instead of scrolling the coach column.
@@ -1064,8 +1233,6 @@ func check_long_note(table: Node, view: Dictionary, context: String) -> void:
 	var note: Label = table.get_node("%CoachNote")
 	for entry in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry, "%s long note %s" % [context, entry])
-		assert(note.max_lines_visible > 0, context + " note unpaged")
-		assert(note.get_line_count() <= note.max_lines_visible or table.get_node("%CoachNotePages").visible, context + " note pages missing")
 		if OS.has_environment("GODOT_NOTE_SCREENSHOTS") and context.ends_with("Spiel tricks 1.0") and entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_NOTE_SCREENSHOTS").path_join("%s-%dx%d-%d.png" % [context.left(2), entry[0], entry[1], int(entry[2] * 100)]))
@@ -1081,24 +1248,21 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	root.size = Vector2i(1600, 1000)
 	for frame in range(4):
 		await process_frame
-	note.max_lines_visible = 3
 	note.visible = true
-	var text := "word"
-	note.text = text
+	var text := " ".join(range(1, 15).map(func(i): return "Das ist Satz Nummer %d der langen Notiz." % i))
+	table._set_advice_text(note, text)
 	for frame in range(4):
 		await process_frame
-	while note.get_line_count() <= 3:
-		text += " word"
-		note.text = text
-	table._set_advice_text(note, pages, text.trim_suffix(" word"))
-	for frame in range(4):
-		await process_frame
-	assert(note.get_line_count() == 3 and not pages.visible, "%s wide note paged: %d lines, width %s, pages %s" % [context, note.get_line_count(), note.size.x, pages.visible])
+	assert(note.text == text and not pages.visible, "%s wide note paged: %d lines, width %s" % [context, note.get_line_count(), note.size.x])
 	root.size = Vector2i(960, 640)
-	for frame in range(4):
+	for frame in range(6):
 		await process_frame
-	assert(note.get_line_count() > 3, context + " narrow note did not wrap")
-	assert(pages.visible, "%s note pages missing after a width change: %d lines, width %s" % [context, note.get_line_count(), note.size.x])
+	assert(pages.visible, "%s note pages missing after a resize: %d lines, width %s" % [context, note.get_line_count(), note.size.x])
+	check_coach_text(table, context + " resized")
+	root.size = Vector2i(1600, 1000)
+	for frame in range(6):
+		await process_frame
+	assert(note.text == text and not pages.visible, context + " note stays paged after the window grew")
 	table.set_process(true)
 	table._show()
 
@@ -1164,6 +1328,7 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		var name_label: Label = pair.get_child(1)
 		assert(name_label.get_line_count() == 1 and name_label.size.x >= name_label.get_minimum_size().x - 1, "%s: name %s wraps" % [context, name_label.text])
 		assert(screen.encloses(pair.get_global_rect()), context + " portrait row outside")
+	check_coach_text(table, context)
 	var cards: Array = table.get_node("%Hand").get_children()
 	assert(cards.size() == view["hand"].size(), context)
 	var actions: Array = table.get_node("%Actions").get_children()
@@ -2967,26 +3132,27 @@ func lead_recommendation_flow(lang: String) -> void:
 		ready = view["coach"].get("lead") is Dictionary
 	assert(ready, "no lead recommendation arrived")
 	await process_frame
-	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
+	assert(advice.visible and not table.coach_answer(advice).contains("coach-") and not table.coach_answer(advice).contains("{"))
 	assert(not lead_button.visible)
 	var shown = view["coach"]["lead"]["Ready"]
 	assert(shown is Dictionary, "a requested card must be named")
 	if shown is Dictionary:
 		var rec: Dictionary = shown["Recommended"]
 		assert(view["legal_actions"].any(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) == int(rec["card"])))
-		assert(advice.text.contains(texts.tr_key("coach-lead-title", {"card": table._card(int(rec["card"]))})))
+		assert(table.coach_answer(advice).contains(texts.tr_key("coach-lead-title", {"card": table._card(int(rec["card"]))})))
 		if rec["plan"] == "DrawTrumpf":
-			assert(advice.text.contains(table._card_list(rec["missing_trumpf"])))
-			assert(advice.text.contains(table._card_list(rec["own_trumpf"])))
+			assert(table.coach_answer(advice).contains(table._card_list(rec["missing_trumpf"])))
+			assert(table.coach_answer(advice).contains(table._card_list(rec["own_trumpf"])))
 		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
-		assert(advice.text.contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
-			or advice.text.contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
+		assert(table.coach_answer(advice).contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
+			or table.coach_answer(advice).contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	check_highlight(table, [int(shown["Recommended"]["card"])], lang + " lead")
 	var enabled = table.get_node("%Hand").get_children().filter(
 		func(node): return not node.is_queued_for_deletion() and not node.disabled)
 	assert(enabled.size() >= 2)
+	await check_coach_sizes(table, "lead %s" % lang)
 	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
 		root.size = Vector2i(1280, 800)
 		await scroll_to(advice)
@@ -3098,13 +3264,13 @@ func play_recommendation_flow(lang: String) -> void:
 		ready = view["coach"].get("lead") is Dictionary
 	assert(ready, "no card recommendation arrived")
 	await process_frame
-	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
+	assert(advice.visible and not table.coach_answer(advice).contains("coach-") and not table.coach_answer(advice).contains("{"))
 	var shown = view["coach"]["lead"]["Ready"]
 	var rendered := ""
 	assert(shown is Dictionary, "a requested card must be named")
 	if shown is Dictionary:
 		var rec: Dictionary = shown["Recommended"]
-		assert(advice.text.contains(texts.tr_key("coach-play-title", {"card": table._card(int(rec["card"]))})))
+		assert(table.coach_answer(advice).contains(texts.tr_key("coach-play-title", {"card": table._card(int(rec["card"]))})))
 		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		# Exercise the fallback wording on this actual view in both languages.
 		var kept = view["legal_actions"].filter(func(a): return a is Dictionary and a.has("Play") and int(a["Play"]) != int(rec["card"]))[0]["Play"]
@@ -3116,6 +3282,7 @@ func play_recommendation_flow(lang: String) -> void:
 		assert(rendered.contains(table._card(int(rec["card"]))) and rendered.contains(table._card(int(kept))))
 		assert(rendered.contains(texts.tr_key("coach-play-unranked")))
 	assert(view["hand"] == hand_before)
+	await check_coach_sizes(table, "card %s" % lang)
 	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
 		root.size = Vector2i(1280, 800)
 		await scroll_to(advice)
@@ -3124,7 +3291,8 @@ func play_recommendation_flow(lang: String) -> void:
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-recommendation-%s.png" % lang)) == OK)
 		# Show the same position with the unranked, retained-card trade-off.
 		await process_frame
-		advice.text = rendered
+		table._set_advice_text(advice, rendered)
+		await process_frame
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("play-unranked-%s.png" % lang)) == OK)
 	table.queue_free()
@@ -3187,10 +3355,10 @@ func kontra_advice_flow(lang: String) -> void:
 		ready = view["coach"].get("kontra") is Dictionary
 	assert(ready, "no Kontra advice arrived")
 	await process_frame
-	assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
+	assert(advice.visible and not table.coach_answer(advice).contains("coach-") and not table.coach_answer(advice).contains("{"))
 	var a: Dictionary = view["coach"]["kontra"]["Ready"]
 	var title := ("coach-re-title-" if re else "coach-kontra-title-") + ("say" if a["say"] else "no")
-	assert(advice.text.contains(texts.tr_key(title)))
+	assert(table.coach_answer(advice).contains(texts.tr_key(title)))
 	var cards: Dictionary = a["cards"]
 	var named: Array = []
 	for group in ["trumpf", "heavy", "null", "strongest"]:
@@ -3198,13 +3366,14 @@ func kontra_advice_flow(lang: String) -> void:
 	assert(not named.is_empty(), "advice must name own cards")
 	for c in named:
 		assert(hand_before.has(c) or hand_before.has(float(c)) or hand_before.map(func(x): return int(x)).has(int(c)))
-		assert(advice.text.contains(table._card(int(c))))
-	assert(advice.text.contains(table._kontra_reading(a["declarer"], str(a["reason"]), int(a["declarer_percent"]))))
+		assert(table.coach_answer(advice).contains(table._card(int(c))))
+	assert(table.coach_answer(advice).contains(table._kontra_reading(a["declarer"], str(a["reason"]), int(a["declarer_percent"]))))
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
-		assert(not advice.text.contains(banned), banned)
+		assert(not table.coach_answer(advice).contains(banned), banned)
 	# Nothing was called or played.
 	assert(view["hand"] == hand_before and view["legal_actions"] == legal_before)
 	assert(not button.visible)
+	await check_coach_sizes(table, "kontra %s" % lang)
 	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
 		root.size = Vector2i(1280, 800)
 		await scroll_to(advice)
@@ -3222,7 +3391,7 @@ func kontra_advice_flow(lang: String) -> void:
 	view["coach"]["kontra_reviews"] = [review]
 	view["coach"].erase("kontra")
 	table._show_coach_text(view)
-	assert(table.get_node("%CoachNote").text.contains(lines[0]))
+	assert(table.coach_answer(table.get_node("%CoachNote")).contains(lines[0]))
 	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
 		await scroll_to(table.get_node("%CoachNote"))
 		await RenderingServer.frame_post_draw
@@ -4230,8 +4399,7 @@ func bidding_advice_flow(lang: String) -> void:
 	assert(view["legal_actions"] == legal and view["phase"] == "Reizen")
 	var a: Dictionary = advice["Ready"]
 	assert(shown.visible)
-	var text := shown.text
-	assert(text.contains(texts.tr_key("godot-bidding-advice-title")))
+	var text: String = table.coach_answer(shown)
 	assert(text.contains(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
 		"limit": int(a["limit"]), "game": table._game_name(a["game"])})))
 	var held: Array = []
@@ -4245,13 +4413,13 @@ func bidding_advice_flow(lang: String) -> void:
 	# No bot level, bot rule or hidden card in the learner text.
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
+	await check_coach_sizes(table, "bidding %s" % lang)
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "bidding advice %s %s" % [lang, entry_size])
-		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "bidding %s %s" % [lang, entry_size])
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(shown.text.contains(texts.tr_key("godot-bidding-advice-title")))
+		assert(table.coach_answer(shown).begins_with(texts.tr_key("godot-bidding-advice-headline", {"hand": "no", "limit": 0, "game": ""}).get_slice(" ", 0)))
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		table.get_node("TrainingWindow").hide()
 		var scroll: Node = shown
@@ -4317,29 +4485,22 @@ func declaration_advice_flow(lang: String) -> void:
 	var a: Dictionary = advice["Declaration"]
 	assert(legal.has({"Announce": a["announcement"]}) or legal.has({"Announce": a["announcement"].duplicate()}), str(a["announcement"]))
 	assert(shown.visible)
-	var text := shown.text
-	assert(text.contains(texts.tr_key("godot-declaration-advice-title")))
+	var text: String = table.coach_answer(shown)
 	assert(text.contains(texts.tr_key("godot-declaration-advice-headline", {"game": table._announcement_name(a["announcement"], a["hand"])})))
 	assert(text.contains(table._declaration_value_line(a["value_low"], a["value_high"], a["bid"])))
 	assert(text.contains(texts.tr_key("godot-declaration-advice-win", {"win": int(a["win_percent"])})))
 	# No sample counts in the learner text.
 	for sample_word in ["Probeverteilungen", "trial distributions", "Basis:", "Grundlage:"]:
 		assert(not text.contains(sample_word), sample_word)
-	# The note on the learner's last move pages beside the advice, so the coach
-	# column never scrolls however long that note is.
-	var note: Label = table.get_node("%CoachNote")
-	var note_pages: HBoxContainer = table.get_node("%CoachNotePages")
-	assert(note.max_lines_visible == table.ADVICE_PAGE_LINES)
-	assert(note.get_line_count() <= note.max_lines_visible or note_pages.visible)
 	var own: Array = view["hand"].map(func(c): return int(c))
 	for i in range(32):
 		if int(a["losers"]) & (1 << i):
 			assert(own.has(i) and text.contains(table._card(i)))
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
+	await check_coach_sizes(table, "declaration %s" % lang)
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "declaration advice %s %s" % [lang, entry_size])
-		await check_advice_pages(table, shown, table.get_node("%BiddingAdvicePages"), "declaration %s %s" % [lang, entry_size])
 		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
@@ -4352,7 +4513,7 @@ func declaration_advice_flow(lang: String) -> void:
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(shown.text.contains(texts.tr_key("godot-declaration-advice-title")))
+		assert(table.coach_answer(shown).begins_with(texts.tr_key("godot-declaration-advice-headline", {"game": ""}).get_slice(" ", 0)))
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-declaration-advice.cfg", "user://interaction-declaration-advice-history.json"]:
@@ -4424,11 +4585,11 @@ func series_advice_flow(lang: String) -> void:
 				assert(not text.contains(claim), text)
 		# Words, never decimals or fractions of the first-place chance.
 		assert(not text.contains("0."), text)
-		table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), text)
+		table._set_advice_text(shown, text)
 		shown.visible = true
 	# The equal-share case (#824) stays in the panel for the screenshot.
 	a["series"] = cases[-1][0]
-	table._set_advice_text(shown, table.get_node("%BiddingAdvicePages"), "\n".join(table._bidding_advice_lines(view)))
+	table._set_advice_text(shown, "\n".join(table._bidding_advice_lines(view)))
 	if OS.has_environment("GODOT_SERIES_SCREENSHOTS"):
 		root.size = Vector2i(1152, 648)
 		root.content_scale_factor = 1.0
@@ -4483,13 +4644,13 @@ func hand_value_flow(lang: String) -> void:
 	var asked = JSON.parse_string(table.app.live_abstich())
 	assert(asked is Dictionary and asked["kind"] == "HandValue" and dialogue.visible and not asked["unsupported"])
 	var shown = dialogue.get_node("Text")
-	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-title")))
-	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-select")))
-	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-intro")))
+	assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-hand-value-title")))
+	assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-hand-value-select")))
+	assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-hand-value-intro")))
 	press(table, texts.tr_key("game-grand"))
 	asked = JSON.parse_string(table.app.live_abstich())
 	assert(asked["id"]["asked"] == "Grand" and asked["hand_value"] == null and asked["response"] == null)
-	assert(shown.text.contains(texts.tr_key("godot-live-hand-value-question", {"game": texts.tr_key("game-grand")})))
+	assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-hand-value-question", {"game": texts.tr_key("game-grand")})))
 	var buttons = dialogue.get_node("Buttons")
 	var held: OptionButton = buttons.find_child("HandValueHeld", false, false)
 	var spitzen: SpinBox = buttons.find_child("HandValueSpitzen", false, false)
@@ -4515,8 +4676,8 @@ func hand_value_flow(lang: String) -> void:
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(shown.text.contains(texts.tr_key("godot-live-hand-value-title")) and shown.text.contains(texts.tr_key("godot-live-hand-value-skat")))
-	assert(shown.text.contains(answer) and shown.text.contains(texts.tr_key("godot-live-hand-value-correct")))
+		assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-hand-value-title")) and table.coach_answer(shown).contains(texts.tr_key("godot-live-hand-value-skat")))
+	assert(table.coach_answer(shown).contains(answer) and table.coach_answer(shown).contains(texts.tr_key("godot-live-hand-value-correct")))
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		await shoot_dialogue(table, dialogue, "-hand-value-" + lang)
 	await check_live_practice(table, asked, "HandStructure", lang)
@@ -4536,7 +4697,7 @@ func hand_value_flow(lang: String) -> void:
 # marked cards and a game, the two-part answer and the history line; nothing is
 # discarded.
 # The longest discard advice (#828): a trump in the Skat with its proof and
-# fact, and three choices as good. Every line stays reachable by paging.
+# fact, and three choices as good.
 func check_longest_discard_advice(table: Node, suggestion: Dictionary, lang: String) -> void:
 	var best := suggestion.duplicate(true)
 	best["reasons"] = [{"ClearlyBetter": {"card": 30}}, {"SecuredPoints": {"points": 22}}]
@@ -4547,26 +4708,8 @@ func check_longest_discard_advice(table: Node, suggestion: Dictionary, lang: Str
 	assert(lines[3].contains(table._mask_cards(int(other["cards"]))))
 	table.set_process(false)
 	var label: Label = table.get_node("%CoachAdvice")
-	table._set_advice_text(label, table.get_node("%CoachAdvicePages"), "\n".join(lines))
-	for entry_size in [[960, 640, 1.0], [1280, 820, 1.5]]:
-		root.size = Vector2i(entry_size[0], entry_size[1])
-		root.content_scale_factor = entry_size[2]
-		for i in 4:
-			await process_frame
-		await check_advice_pages(table, label, table.get_node("%CoachAdvicePages"), "longest discard %s %s" % [lang, entry_size])
-		if OS.has_environment("GODOT_DISCARD_SCREENSHOTS"):
-			for page in 3:
-				for i in 4:
-					await process_frame
-				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_png(OS.get_environment("GODOT_DISCARD_SCREENSHOTS").path_join("longest-%s-%d-page%d.png" % [lang, entry_size[0], page + 1]))
-				var next: Button = table.get_node("%CoachAdvicePages").get_node("Next")
-				if next.disabled:
-					break
-				next.pressed.emit()
-			var previous: Button = table.get_node("%CoachAdvicePages").get_node("Previous")
-			while not previous.disabled:
-				previous.pressed.emit()
+	table._set_advice_text(label, "\n".join(lines))
+	await check_coach_sizes(table, "discard-longest %s" % lang)
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	table.set_process(true)
@@ -4619,12 +4762,12 @@ func live_discard_flow(lang: String) -> void:
 	assert(advice is Dictionary, "discard advice did not arrive")
 	assert(view["hand"] == before_hand and view["phase"] == "Druecken")
 	var suggestion: Dictionary = advice["best"]
-	var coach_text: String = table.get_node("%CoachAdvice").text
+	var coach_text: String = table.coach_answer(table.get_node("%CoachAdvice"))
 	assert(coach_text.contains(table._mask_cards(int(suggestion["cards"]))))
 	assert(coach_text.contains(table._discard_game(suggestion)))
+	await check_coach_sizes(table, "discard %s" % lang)
 	for entry_size in LAYOUT_SIZES:
 		await check_in_viewport(table, view, entry_size, "discard advice %s %s" % [lang, entry_size])
-		await check_advice_pages(table, table.get_node("%CoachAdvice"), table.get_node("%CoachAdvicePages"), "discard %s %s" % [lang, entry_size])
 		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-discard.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
@@ -4643,7 +4786,7 @@ func live_discard_flow(lang: String) -> void:
 	assert(asked is Dictionary and asked["kind"] == "Discard" and dialogue.visible and not asked["unsupported"] and asked["id"] == null)
 	var shown = dialogue.get_node("Text")
 	for key in ["godot-live-discard-title", "godot-live-discard-intro", "godot-live-discard-select"]:
-		assert(shown.text.contains(texts.tr_key(key)))
+		assert(table.coach_answer(shown).contains(texts.tr_key(key)))
 	var buttons = dialogue.get_node("Buttons")
 	var cards: Array = buttons.find_child("DiscardCards", false, false).get_children()
 	var games = buttons.find_child("DiscardGames", false, false)
@@ -4664,7 +4807,7 @@ func live_discard_flow(lang: String) -> void:
 	asked = JSON.parse_string(table.app.live_abstich())
 	assert(asked["id"]["asked"] == "Grand" and int(asked["id"]["discard"]) == (1 << two[0]) | (1 << two[1]))
 	assert(asked["discard"] == null and asked["response"] == null)
-	assert(shown.text.contains(texts.tr_key("godot-live-discard-question", {"game": texts.tr_key("game-grand"), "first": table._card(mini(two[0], two[1])), "second": table._card(maxi(two[0], two[1]))})))
+	assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-discard-question", {"game": texts.tr_key("game-grand"), "first": table._card(mini(two[0], two[1])), "second": table._card(maxi(two[0], two[1]))})))
 	var amount: SpinBox = buttons.find_child("DiscardAugen", false, false)
 	var empty: SpinBox = buttons.find_child("DiscardOpen", false, false)
 	assert(amount.accessibility_name == texts.tr_key("godot-live-discard-augen-amount") and amount.max_value == 22)
@@ -4679,9 +4822,9 @@ func live_discard_flow(lang: String) -> void:
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(shown.text.contains(texts.tr_key("godot-live-discard-title")) and shown.text.contains(texts.tr_key("godot-live-discard-yours")))
-		assert(shown.text.contains(texts.tr_key("godot-live-discard-augen", {"game": texts.tr_key("game-grand"), "augen": augen})))
-	assert(shown.text.contains(texts.tr_key("godot-live-discard-correct")))
+		assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-discard-title")) and table.coach_answer(shown).contains(texts.tr_key("godot-live-discard-yours")))
+		assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-discard-augen", {"game": texts.tr_key("game-grand"), "augen": augen})))
+	assert(table.coach_answer(shown).contains(texts.tr_key("godot-live-discard-correct")))
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		await shoot_dialogue(table, dialogue, "-live-discard-" + lang)
 	await check_live_practice(table, asked, "Druecken", lang)
@@ -5082,11 +5225,11 @@ func coach_text_flow(lang: String) -> void:
 	last["lesson"] = {"ProvenVoid": {"game": "Null", "voids": [{"trick": 1, "seat": "Mittelhand", "card": 0, "led": 9, "follow": {"Farbe": "Kreuz"}}]}}
 	view["coach"] = {"last_move": last, "settings": {"level": "OnRequest", "show_figures": true}, "help_available": false, "next_stage": null, "skippable": false, "advice": "Hidden", "debriefing": null}
 	table._show_coach_text(view)
-	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-section-lesson-review")))
-	assert(table.get_node("%CoachNote").text.contains(table._player(1)))
+	assert(table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-section-lesson-review")))
+	assert(table.coach_answer(table.get_node("%CoachNote")).contains(table._player(1)))
 	last["lesson"] = null
 	table._show_coach_text(view)
-	assert(not table.get_node("%CoachNote").text.contains(t.tr_key("coach-section-lesson-review")))
+	assert(not table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-section-lesson-review")))
 	last["note"] = null
 	assert(table._note_line(last).contains(t.tr_key("coach-note-computing")))
 	var moment := {"moment": {"concept": "ProvenVoid", "review": {"bid": 18, "hand_game": false, "status": "Complete",
@@ -5105,7 +5248,7 @@ func coach_text_flow(lang: String) -> void:
 	var second := {"actions": 11, "context": card_context, "better": 3, "reason": null, "detector": "card-gap", "cost": 12.0}
 	view["coach"]["post_game"] = {"items": [item, second], "analysed": 8, "clear": 2}
 	table._show_coach_text(view)
-	var card_text: String = table.get_node("%CoachNote").text
+	var card_text: String = table.coach_answer(table.get_node("%CoachNote"))
 	assert(card_text.contains(t.tr_key("coach-post-game-title")))
 	assert(card_text.contains(table._card(0)) and card_text.contains(table._card(9)) and not card_text.contains("30.2"))
 	assert(card_text.contains(t.tr_key("coach-weight-costly")) and card_text.contains(t.tr_key("coach-weight-some")))
@@ -5122,7 +5265,7 @@ func coach_text_flow(lang: String) -> void:
 	var discard_item := {"actions": 4, "context": discard_context, "discard": {"cards": 12, "game": "Grand", "ouvert": false, "reasons": [{"SecuredPoints": {"points": 14}}]}, "cost": 15.0}
 	view["coach"]["post_game"] = {"items": [bid_item, discard_item], "analysed": 8, "clear": 2}
 	table._show_coach_text(view)
-	card_text = table.get_node("%CoachNote").text
+	card_text = table.coach_answer(table.get_node("%CoachNote"))
 	assert(card_text.contains(table._hand_reason(bid_facts)) and card_text.contains(t.tr_key("button-pass")))
 	assert(card_text.contains(t.tr_key("coach-discard-points", {"points": 14})))
 	assert(links.get_child(0).text == t.tr_key("coach-post-game-bid-link", {"rank": 1}))
@@ -5133,15 +5276,15 @@ func coach_text_flow(lang: String) -> void:
 	table.post_game_dismissed = true
 	table._show_coach_text(view)
 	assert(not table.get_node("%PostGameDismiss").visible and not links.visible)
-	assert(not table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-title")))
+	assert(not table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-post-game-title")))
 	table.post_game_dismissed = false
 	view["coach"]["post_game"] = {"items": [], "analysed": 8, "clear": 0}
 	table._show_coach_text(view)
-	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-none")))
+	assert(table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-post-game-none")))
 	assert(not links.visible)
 	view["coach"]["post_game"] = {"items": [], "analysed": 0, "clear": 0}
 	table._show_coach_text(view)
-	assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-post-game-unavailable")))
+	assert(table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-post-game-unavailable")))
 	view["coach"].erase("post_game")
 	hints["null_advice"] = {"card": 9, "under": null, "reason": {"NullShedHigh": {"low": 0}}}
 	var null_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
@@ -5175,16 +5318,26 @@ func coach_text_flow(lang: String) -> void:
 		view_now = JSON.parse_string(table.app.view())
 	assert(view_now["coach"]["advice"] is Dictionary, "advice did not arrive")
 	await process_frame
-	assert(advice.visible and advice.text.contains(t.tr_key("coach-decision-" + str(view_now["coach"]["advice"].values()[0]["decision"]).to_lower())))
-	assert(not advice.text.contains("coach-"))
-	assert(not advice.text.contains(t.tr_key("coach-section-figures")))
+	assert(advice.visible and table.coach_answer(advice).contains(t.tr_key("coach-decision-" + str(view_now["coach"]["advice"].values()[0]["decision"]).to_lower())))
+	assert(not table.coach_answer(advice).contains("coach-"))
+	assert(not table.coach_answer(advice).contains(t.tr_key("coach-section-figures")))
 	for stage in ["Situation", "Figures"]:
 		assert(ask.visible and ask.text == t.tr_key(table.STAGE_KEYS[stage]))
 		ask.pressed.emit()
 		await process_frame
 		view_now = JSON.parse_string(table.app.view())
 		assert(view_now["coach"]["advice"].values()[0]["stage"] == stage)
-	assert(advice.text.contains(t.tr_key("coach-section-figures")))
+	assert(table.coach_answer(advice).contains(t.tr_key("coach-section-figures")))
+	# The figures per option are an opt-in table, too long for any panel: it
+	# pages between sentences. Without them the hints fit like any answer.
+	check_coach_text(table, "figures %s" % lang)
+	table.get_node("%ShowFigures").button_pressed = false
+	for i in range(4):
+		await process_frame
+	await check_coach_sizes(table, "hints %s" % lang)
+	table.get_node("%ShowFigures").button_pressed = true
+	for i in range(4):
+		await process_frame
 	if OS.has_environment("GODOT_COACH_SCREENSHOT"):
 		root.size = Vector2i(1152, 648)
 		await scroll_to(advice)
@@ -5197,6 +5350,8 @@ func coach_text_flow(lang: String) -> void:
 	var saw_note := false
 	var saw_debriefing := false
 	var saw_lesson := false
+	# Waiting for the review costs minutes; the rendered run does it.
+	var saw_review := DisplayServer.get_name() == "headless"
 	while Time.get_ticks_msec() < deadline + 120000:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -5205,15 +5360,21 @@ func coach_text_flow(lang: String) -> void:
 		if view_now["coach"]["last_move"] is Dictionary and view_now["coach"]["last_move"]["lesson"] is Dictionary \
 				and not (view_now["coach"]["last_move"].get("better") != null \
 				and view_now["coach"]["last_move"]["lesson"].keys()[0] in ["HandStructure", "GameValue"]):
-			assert(table.get_node("%CoachNote").text.contains(t.tr_key("coach-section-lesson-review")) or table.get_node("%CoachNote").text.contains(t.tr_key("coach-section-lesson-mechanism")))
+			assert(table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-section-lesson-review")) or table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-section-lesson-mechanism")))
 			if not saw_lesson and OS.has_environment("GODOT_COACH_SCREENSHOT"):
 				await scroll_to(table.get_node("%CoachNote"))
 				await process_frame
 				await process_frame
 				root.get_texture().get_image().save_png(OS.get_environment("GODOT_COACH_SCREENSHOT") + "-lesson-" + lang + ".png")
 			saw_lesson = true
-		saw_note = saw_note or table.get_node("%CoachNote").text.contains(t.tr_key("coach-note", {"action": "", "note": ""}).substr(0, 8))
-		saw_debriefing = saw_debriefing or (view_now["coach"]["debriefing"] != null and table.get_node("%CoachNote").text.contains(t.tr_key("coach-debriefing-title")))
+		saw_note = saw_note or table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-note", {"action": "", "note": ""}).substr(0, 8))
+		saw_debriefing = saw_debriefing or (view_now["coach"]["debriefing"] != null and table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-debriefing-title")))
+		# The first finished game: its note, review and links, all computed.
+		if view_now["can_next_game"] and not saw_review:
+			if not view_now["coach"].get("post_game") is Dictionary:
+				continue
+			saw_review = true
+			await check_coach_sizes(table, "review %s" % lang)
 		if view_now["series_finished"]:
 			break
 		if view_now["opponent_to_move"] or view_now["coach"]["pending"] != null:
@@ -5222,7 +5383,7 @@ func coach_text_flow(lang: String) -> void:
 			table._act({"Act": view_now["legal_actions"][0]})
 		elif view_now["can_next_game"]:
 			table._act("NextGame")
-	assert(saw_note and saw_debriefing and saw_lesson, "note, lesson or debriefing missing")
+	assert(saw_note and saw_debriefing and saw_lesson and saw_review, "note, lesson, debriefing or review missing")
 	table.queue_free()
 	await process_frame
 

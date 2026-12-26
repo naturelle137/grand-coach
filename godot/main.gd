@@ -59,14 +59,12 @@ var validation_active := false  # the shown focus task belongs to a validation
 var validation_open := false  # ... and is not settled yet
 var validation_failed := false
 var validation_attempt: Variant = null
-# Lines per page of the advice labels (main.tscn) and of the note beside them.
-const ADVICE_PAGE_LINES := 3
-# A Null defender's card and reason belong on one page (#864).
-const NULL_DEFENCE_PAGE_LINES := 12
+# Shares the coach column's free height between the answers (#830).
+var coach_pages := preload("res://coach_pages.gd").new()
+# The lines of the shown answers that say what to do; they are marked.
+var recommendations: Array[String] = []
 # More open cards of a suit are no gap worth a sentence: they lie on the table.
 const OPEN_GAP_CARDS := 3
-# The note alone pages beyond this: a long card-play note would not fit.
-const NOTE_PAGE_LINES := 8
 const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
 # Family -> Fluent key, from skat-app's registry (see _ready).
@@ -244,14 +242,9 @@ func _ready() -> void:
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
-	for pair in [[%CoachAdvice, %CoachAdvicePages], [%BiddingAdvice, %BiddingAdvicePages], [%CoachNote, %CoachNotePages]]:
-		var label: Label = pair[0]
-		var controls: HBoxContainer = pair[1]
-		controls.get_node("Previous").pressed.connect(_advice_page.bind(label, controls, -1))
-		controls.get_node("Next").pressed.connect(_advice_page.bind(label, controls, 1))
-		# Deferred: `resized` fires before the Label has rewrapped, so the line
-		# count read inside the signal still belongs to the old width.
-		label.resized.connect(_update_advice_pages.bind(label, controls), CONNECT_DEFERRED)
+	add_child(coach_pages)
+	coach_pages.setup(%CoachColumn, %CoachItems, [[%BiddingAdvice, %BiddingAdvicePages],
+		[%CoachAdvice, %CoachAdvicePages], [%CoachNote, %CoachNotePages]], texts)
 	%PostGameDismiss.pressed.connect(_dismiss_post_game)
 	%DialogueEntry/Guided.pressed.connect(_act.bind("StartGuided"))
 	%DialogueEntry/Abstich.pressed.connect(_act.bind("StartLiveAbstich"))
@@ -4021,7 +4014,8 @@ func _fit() -> void:
 	var compact := size.x < COMPACT_WIDTH
 	var phone := size.x < PHONE_WIDTH
 	var narrow := size.x < NARROW_WIDTH
-	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else 340.0
+	# Wide windows give the coach the room to say a whole answer (#830).
+	var coach_width := clampf(size.x * 0.28, 220, 320) if compact else clampf(size.x * 0.28, 340.0, 460.0)
 	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
 	%CoachPanel.custom_minimum_size.x = 0.0 if phone else coach_width
 	%SideColumn.custom_minimum_size.x = 0.0 if (phone or narrow) else side_width
@@ -4699,24 +4693,28 @@ func _show_coach_text(view: Dictionary) -> void:
 	help.get_node("Kontra").text = texts.tr_key("button-coach-re" if view.get("legal_actions", []).has("Re") else "button-coach-kontra")
 	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible \
 		or help.get_node("Kontra").visible
+	recommendations.clear()
 	var lines := _lead_lines(view, lead)
+	# A requested call comes before the hints of the stages.
+	lines.append_array(_kontra_lines(kontra))
 	lines.append_array(_advice_lines(view, coach["advice"]))
+	%CoachAdvice.visible = not lines.is_empty()
+	# A Null defender's card and reason belong on one page (#864).
 	var advice = coach["advice"]
 	var defence: bool = advice is Dictionary and not advice.has("Unavailable") and _has_null_defence(advice.values()[0])
-	%CoachAdvice.max_lines_visible = NULL_DEFENCE_PAGE_LINES if defence else ADVICE_PAGE_LINES
-	lines.append_array(_kontra_lines(kontra))
-	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
-	%CoachAdvice.visible = not lines.is_empty()
+	_set_advice_text(%CoachAdvice, "\n".join(lines), "\n".join(lines) if defence else "")
 	var bidding := _bidding_advice_lines(view)
-	_set_advice_text(%BiddingAdvice, %BiddingAdvicePages, "\n".join(bidding))
 	%BiddingAdvice.visible = not bidding.is_empty()
+	_set_advice_text(%BiddingAdvice, "\n".join(bidding))
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
 	if last is Dictionary and coach["settings"]["level"] != "Off" and coach["debriefing"] == null:
 		note_lines.append(_note_line(last))
 		if last.get("reading") is Dictionary:
 			note_lines.append(_note_reading_line(view, last))
-		if last.get("lesson") is Dictionary:
+		# Current advice comes first (#830): beside it the note stays short.
+		if last.get("lesson") is Dictionary and not %BiddingAdvice.visible and recommendations.is_empty() \
+				and not coach["advice"] is Dictionary:
 			var context := {"seats": [null, null, null]}
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
@@ -4728,6 +4726,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
 	note_lines.append_array(debrief_lines)
+	var review_lead := _review_lead(shown_post_game)
+	if not review_lead.is_empty():
+		review_lead = "\n".join(note_lines + [review_lead])
 	note_lines.append_array(_post_game_lines(shown_post_game))
 	note_lines.append_array(_kontra_review_lines(kontra_reviews))
 	_post_game_links(shown_post_game)
@@ -4737,42 +4738,21 @@ func _show_coach_text(view: Dictionary) -> void:
 			and not post_game["items"].any(func(i): return i.get("discard") is Dictionary):
 		note_lines.append(texts.tr_key("coach-discard-review"))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]).slice(0, 2))
-	# The note pages so the column needs no scroll bar (#734). It arrives
-	# asynchronously with a length not known up front: while the game runs, and
-	# beside requested advice, in the short advice pages (longer ones overflow at
-	# 150 % scale); after the game in longer pages.
-	var short_pages: bool = %BiddingAdvice.visible or not (view.get("can_next_game", false) or view.get("series_finished", false))
-	%CoachNote.max_lines_visible = ADVICE_PAGE_LINES if short_pages else NOTE_PAGE_LINES
 	%CoachNote.visible = not note_lines.is_empty()
-	_set_advice_text(%CoachNote, %CoachNotePages, "\n".join(note_lines))
+	_set_advice_text(%CoachNote, "\n".join(note_lines), review_lead)
 	_debriefing_practice(coach["debriefing"])
 
-# Keep every line of requested advice available without making the table
-# column scroll. Label wraps at the real column width, including after resize.
-func _set_advice_text(label: Label, controls: HBoxContainer, value: String) -> void:
-	if label.text != value:
-		label.text = value
-		label.lines_skipped = 0
-	_update_advice_pages.call_deferred(label, controls)
+# The answer as a whole; its Label holds what is on screen (coach_pages.gd).
+func _set_advice_text(label: Label, value: String, lead := "") -> void:
+	var marked := ""
+	for line in value.split("\n"):
+		if recommendations.has(line):
+			marked = line
+			break
+	coach_pages.set_text(label, value, marked, lead)
 
-func _update_advice_pages(label: Label, controls: HBoxContainer) -> void:
-	var count := label.get_line_count()
-	label.lines_skipped = mini(label.lines_skipped, maxi(0, count - 1))
-	var previous: Button = controls.get_node("Previous")
-	var next: Button = controls.get_node("Next")
-	previous.text = texts.tr_key("coach-page-previous")
-	next.text = texts.tr_key("coach-page-next")
-	if label.max_lines_visible <= 0:
-		label.lines_skipped = 0
-		controls.visible = false
-		return
-	controls.visible = label.visible and count > label.max_lines_visible
-	previous.disabled = label.lines_skipped == 0
-	next.disabled = label.lines_skipped + label.max_lines_visible >= count
-
-func _advice_page(label: Label, controls: HBoxContainer, direction: int) -> void:
-	label.lines_skipped = clampi(label.lines_skipped + direction * label.max_lines_visible, 0, maxi(0, label.get_line_count() - 1))
-	_update_advice_pages(label, controls)
+func coach_answer(label: Label) -> String:
+	return coach_pages.full_text(label)
 
 func _dismiss_post_game() -> void:
 	post_game_dismissed = true
@@ -4794,25 +4774,22 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 		return _declaration_advice_lines(advice["Declaration"])
 	var a: Dictionary = advice["Ready"]
 	var is_null: bool = str(a["game"]) == "Null"
-	lines.append(texts.tr_key("godot-bidding-advice-title"))
-	lines.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+	_recommend(lines, texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
 		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
 	var game_name := _game_name(a["game"])
 	if a["hand"]:
 		game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
 	lines.append_array(_series_advice_lines(a["series"], game_name, int(a["win_percent"])))
+	lines.append(_bidding_reason(a))
+	var win := int(a["win_percent"])
+	if a["weak"]:
+		lines.append(texts.tr_key("godot-bidding-advice-weak", {"win": win}))
+	lines.append(_bidding_losers_line(a))
 	if is_null:
 		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
 	else:
 		lines.append(texts.tr_key("godot-bidding-advice-cards", {"mit": "yes" if a["spitzen"]["mit"] else "no",
 			"count": int(a["spitzen"]["count"]), "trumpf": int(a["trumpf"])}))
-	lines.append(_bidding_losers_line(a))
-	lines.append(_bidding_reason(a))
-	var win := int(a["win_percent"])
-	var other = a["other_mode_percent"]
-	var other_win: int = win if other == null else int(other)
-	if a["weak"]:
-		lines.append(texts.tr_key("godot-bidding-advice-weak", {"win": win}))
 	if a["close"] is Dictionary:
 		var close: Dictionary = a["close"]
 		var other_name := _game_name(close["game"])
@@ -4825,6 +4802,11 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-bidding-advice-partial"))
 	return lines
+
+# The line that says what to do: an answer's first, marked in the panel.
+func _recommend(lines: Array[String], line: String) -> void:
+	lines.append(line)
+	recommendations.append(line)
 
 # The named losers of the hand.
 func _bidding_losers_line(a: Dictionary) -> String:
@@ -4856,13 +4838,15 @@ func _bidding_reason(a: Dictionary) -> String:
 # and one reason, worded from the plain data of the permitted analysis. The
 # losers are named exactly like the bidding advice names them.
 func _declaration_advice_lines(a: Dictionary) -> Array[String]:
-	var lines: Array[String] = [texts.tr_key("godot-declaration-advice-title")]
+	var lines: Array[String] = []
 	var announcement: Dictionary = a["announcement"]
 	var game = announcement["game"]
 	var is_null: bool = str(game) == "Null"
-	lines.append(texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
+	_recommend(lines, texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
 	lines.append_array(_series_advice_lines(a["series"], _announcement_name(announcement, a["hand"]), int(a["win_percent"])))
 	lines.append(_declaration_reason(a))
+	if a["weak"]:
+		lines.append(texts.tr_key("godot-declaration-advice-weak", {"win": int(a["win_percent"])}))
 	var losers: Array = []
 	for i in range(32):
 		if int(a["losers"]) & (1 << i):
@@ -4883,8 +4867,6 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 			"win": int(a["win_percent"]), "plain": int(a["plain_percent"])}))
 	elif not is_null and a["hand"] and not (announcement["schneider"] or announcement["schwarz"] or announcement["ouvert"]):
 		lines.append(texts.tr_key("godot-declaration-advice-plain"))
-	if a["weak"]:
-		lines.append(texts.tr_key("godot-declaration-advice-weak", {"win": int(a["win_percent"])}))
 	if a["other"] is Dictionary:
 		var other: Dictionary = a["other"]
 		lines.append(texts.tr_key("godot-declaration-advice-other-close" if other["close"] else "godot-declaration-advice-other",
@@ -4975,9 +4957,7 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 	var r: Dictionary = advice["Recommended"]
 	var card := _card(int(r["card"]))
 	var leading: bool = view["current_trick"].is_empty()
-	lines.append(texts.tr_key("coach-lead-title" if leading else "coach-play-title", {"card": card}))
-	if r.get("count") != null:
-		lines.append_array(_count_lines(r["count"], card))
+	_recommend(lines, texts.tr_key("coach-lead-title" if leading else "coach-play-title", {"card": card}))
 	var plan = r["plan"]
 	var table = _card(int(r["table_card"])) if r.get("table_card") != null else ""
 	var suit_of := _suit_name(int(r["card"]) / 8)
@@ -5022,6 +5002,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-cash-trump", {"suit": suit}))
 	else:
 		lines.append(texts.tr_key("coach-lead-no-reason", {"card": card}))
+	if r.get("count") != null:
+		lines.append_array(_count_lines(r["count"], card))
 	match str(r["confidence"]):
 		"Clear":
 			lines.append(texts.tr_key("coach-lead-clear", {"card": card}))
@@ -5099,7 +5081,8 @@ func _kontra_lines(kontra: Variant) -> Array[String]:
 	var a: Dictionary = kontra["Ready"]
 	var call := _kontra_call_name(a["call"])
 	var re: bool = str(a["call"]) == "Re"
-	lines.append(texts.tr_key(("coach-re-title-" if re else "coach-kontra-title-") + ("say" if a["say"] else "no")))
+	_recommend(lines, texts.tr_key(("coach-re-title-" if re else "coach-kontra-title-") + ("say" if a["say"] else "no")))
+	lines.append(_kontra_reading(a["declarer"], str(a["reason"]), int(a["declarer_percent"])))
 	var cards: Dictionary = a["cards"]
 	if not cards["trumpf"].is_empty():
 		lines.append(texts.tr_key("coach-kontra-cards-trumpf", {"cards": _card_list(cards["trumpf"])}))
@@ -5112,7 +5095,6 @@ func _kontra_lines(kontra: Variant) -> Array[String]:
 		var null_game: bool = str(a["game"]) == "Null"
 		lines.append(texts.tr_key("coach-kontra-cards-null-safe" if null_game else "coach-kontra-cards-strongest",
 			{"cards": _card_list(cards["strongest"])}))
-	lines.append(_kontra_reading(a["declarer"], str(a["reason"]), int(a["declarer_percent"])))
 	lines.append(texts.tr_key("coach-kontra-figures", {"with": int(a["points_with"]),
 		"without": int(a["points_without"]), "call": call}))
 	match str(a["confidence"]):
@@ -5160,14 +5142,15 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	if state == "Unavailable":
 		return [texts.tr_key("coach-unavailable-" + str(advice[state]).to_lower())]
 	var hints: Dictionary = advice[state]
-	var lines: Array[String] = [texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · "
-		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())]
+	var heading: String = texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · " \
+		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())
+	var lines: Array[String] = []
 	if _has_null_defence(hints):
 		# The card and its reason only: the table already names role and turn.
 		return _null_defence_lines(hints["null_advice"]["defence"])
 	if hints.get("null_advice") is Dictionary:
 		var recommendation: Dictionary = hints["null_advice"]
-		lines.append(texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
+		_recommend(lines, texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
 		if recommendation.get("reason") != null:
 			lines.append(_card_reason(recommendation["reason"]))
 		elif recommendation["under"] != null:
@@ -5175,13 +5158,18 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		else:
 			lines.append(texts.tr_key("coach-card-reason-unknown"))
 		lines.append_array(_inferred_lines(view, hints))
+		lines.append(heading)
 		return lines
+	if hints.get("discard_advice") is Dictionary:
+		var discard := _discard_advice_lines(hints["discard_advice"])
+		recommendations.append(discard[0])
+		lines.append_array(discard)
+		lines.append(heading)
+		return lines
+	lines.append(heading)
 	if hints.get("null_unclear", false):
 		lines.append(texts.tr_key("coach-null-unclear"))
 		lines.append_array(_inferred_lines(view, hints))
-		return lines
-	if hints.get("discard_advice") is Dictionary:
-		lines.append_array(_discard_advice_lines(hints["discard_advice"]))
 		return lines
 	lines.append(_objective_line(hints["role"], hints["objective"]))
 	if state == "Provisional":
@@ -5263,7 +5251,7 @@ func _null_defence_lines(defence: Dictionary) -> Array[String]:
 			var last: String = ranks.pop_back()
 			var cards := last if ranks.is_empty() else texts.tr_key("null-defence-and", {"first": ", ".join(ranks), "last": last})
 			lines.append(texts.tr_key("null-defence-open", {"suit": suit, "cards": cards}))
-	lines.append(texts.tr_key("null-defence-play", {"card": _card(int(defence["card"]))}))
+	_recommend(lines, texts.tr_key("null-defence-play", {"card": _card(int(defence["card"]))}))
 	var args := {}
 	if data.has("suit"):
 		args["suit"] = _suit_name(["Kreuz", "Pik", "Herz", "Karo"].find(str(data["suit"])))
@@ -5620,6 +5608,19 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 		if mistake != "":
 			lines.append(mistake)
 	return lines
+
+# What the first page of a review holds (#830): its title and the first item
+# with the better choice and the reason. A bidding, Hand or declaration reason
+# goes on to losers and counts; its first sentence names the reason.
+func _review_lead(post_game: Variant) -> String:
+	if not post_game is Dictionary or post_game["items"].is_empty():
+		return ""
+	var first: Dictionary = post_game.duplicate()
+	first["items"] = [post_game["items"][0]]
+	var lines := _post_game_lines(first)
+	if first["items"][0].get("advice") is Dictionary:
+		lines[-1] = coach_pages.sentences(lines[-1])[0][1]
+	return "\n".join(lines)
 
 # A clear bidding, Hand or declaration gap (#760): the chosen and the better
 # bid limit, Hand decision or announcement, then the reason and the losers
