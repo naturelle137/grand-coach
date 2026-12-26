@@ -117,3 +117,16 @@ if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/coach-trace.log" ||
     echo "Godot coach text trace failed (exit $status)" >&2
     exit 1
 fi
+
+# The post-game review and the debrief notes of 20 seeded games (#812): the
+# Rust test checks each decision once; the table's wording is checked here.
+export GRAND_COACH_POST_GAME_TRACE="$work/post-game-trace.json"
+cargo test --release --locked -p skat-app --test post_game_words -- --ignored --nocapture
+status=0
+timeout 120 "$godot" --headless --path godot --script res://tests/post_game_trace.gd >"$work/post-game.log" 2>&1 || status=$?
+cat "$work/post-game.log"
+if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/post-game.log" ||
+    ! grep -q '^Post-game trace: .* notes in German and English' "$work/post-game.log"; then
+    echo "Godot post-game trace failed (exit $status)" >&2
+    exit 1
+fi

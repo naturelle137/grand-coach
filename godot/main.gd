@@ -2373,7 +2373,7 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 				suffix += "-more" if reason[kind]["this"] > reason[kind]["other"] else "-less"
 			var figures_text := ""
 			if reason is Dictionary and show_figures:
-				var fmt := func(x: float) -> String: return "%.0f %%" % (x * 100.0) if kind in ["WinChance", "ThrownIn"] else "%+.1f" % x
+				var fmt := func(x: float) -> String: return "%.0f %%" % (x * 100.0) if kind in ["WinChance", "ThrownIn"] else "%+.0f" % x
 				figures_text = " (%s / %s)" % [fmt.call(float(reason[kind]["this"])), fmt.call(float(reason[kind]["other"]))]
 			lines.append("• " + label + texts.tr_key("coach-reason-" + suffix, {"other": other}) + figures_text)
 	for option in [chosen, alternative]:
@@ -2483,6 +2483,18 @@ func _replay_lesson_lines(lesson: Dictionary, context: Dictionary) -> Array[Stri
 				lines.append(texts.tr_key(key))
 	return lines
 
+# The lesson below the note on the last move. Below a named better choice it
+# must not argue against it (#812): the value table and the hand counts say that
+# no choice is better, and a mechanism's caveat says the same about its card.
+func _note_lesson_lines(lesson: Dictionary, context: Dictionary, better: bool) -> Array[String]:
+	var kind: String = lesson.keys()[0]
+	if better and kind in ["HandStructure", "GameValue"]:
+		return []
+	var lines := _replay_lesson_lines(lesson, context)
+	if better and kind in ["TrumpfVulnerability", "PartnerOvertake"]:
+		lines.erase(texts.tr_key("coach-lesson-%s-exception" % _kebab(kind).to_lower()))
+	return lines
+
 func _kebab(name: String) -> String:
 	var out := ""
 	for i in range(name.length()):
@@ -2556,6 +2568,7 @@ func _review_summary_lines(s: Dictionary, exhaustive: bool) -> Array[String]:
 	return lines
 
 func _review_moments(box: Node, summary: Dictionary) -> void:
+	var practised: Array[String] = []
 	for entry in summary["moments"]:
 		var moment: Dictionary = entry["moment"]
 		var review: Dictionary = moment["review"]
@@ -2568,7 +2581,9 @@ func _review_moments(box: Node, summary: Dictionary) -> void:
 		show.text = texts.tr_key("replay-review-show")
 		show.pressed.connect(_replay_select.bind(int(entry["decision"]) + 1))
 		box.add_child(show)
-		_practise_button(box, moment["concept"])
+		if not practised.has(str(moment["concept"])):
+			practised.append(str(moment["concept"]))
+			_practise_button(box, moment["concept"])
 
 func _replay_select(item: int) -> void:
 	app.replay_select(item - 1)
@@ -4574,30 +4589,29 @@ func _show_coach_text(view: Dictionary) -> void:
 	%BiddingAdvice.visible = not bidding.is_empty()
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
-	if last is Dictionary and coach["settings"]["level"] != "Off":
+	if last is Dictionary and coach["settings"]["level"] != "Off" and coach["debriefing"] == null:
 		note_lines.append(_note_line(last))
 		if last.get("lesson") is Dictionary:
 			var context := {"seats": [null, null, null]}
 			for player in view["players"]:
 				context["seats"][int(player["player"])] = player["seat"]
-			note_lines.append_array(_replay_lesson_lines(last["lesson"], context))
+			note_lines.append_array(_note_lesson_lines(last["lesson"], context, last.get("better") != null))
 	var kontra_reviews: Array = coach.get("kontra_reviews", [])
 	var post_game = coach.get("post_game")
 	if post_game == null:
 		post_game_dismissed = false
 	var shown_post_game = null if post_game_dismissed else post_game
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
-	if (shown_post_game is Dictionary and not shown_post_game["items"].is_empty()) or not kontra_reviews.is_empty():
-		debrief_lines.erase(texts.tr_key("coach-debriefing-none"))
 	note_lines.append_array(debrief_lines)
 	note_lines.append_array(_post_game_lines(shown_post_game))
 	note_lines.append_array(_kontra_review_lines(kontra_reviews))
 	_post_game_links(shown_post_game)
 	%PostGameDismiss.visible = shown_post_game is Dictionary
 	%PostGameDismiss.text = texts.tr_key("coach-post-game-dismiss")
-	if coach.get("discard_review") is Dictionary:
+	if coach.get("discard_review") is Dictionary and post_game is Dictionary \
+			and not post_game["items"].any(func(i): return i.get("discard") is Dictionary):
 		note_lines.append(texts.tr_key("coach-discard-review"))
-		note_lines.append_array(_discard_advice_lines(coach["discard_review"]))
+		note_lines.append_array(_discard_advice_lines(coach["discard_review"]).slice(0, 2))
 	# The note pages so the column needs no scroll bar (#734). It arrives
 	# asynchronously with a length not known up front: while the game runs, and
 	# beside requested advice, in the short advice pages (longer ones overflow at
@@ -4667,28 +4681,11 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	else:
 		lines.append(texts.tr_key("godot-bidding-advice-cards", {"mit": "yes" if a["spitzen"]["mit"] else "no",
 			"count": int(a["spitzen"]["count"]), "trumpf": int(a["trumpf"])}))
-	var losers: Array = []
-	for i in range(32):
-		if int(a["losers"]) & (1 << i):
-			losers.append(i)
-	var suffix := "-null" if is_null else ""
-	if losers.is_empty():
-		lines.append(texts.tr_key("godot-bidding-advice-no-losers" + suffix))
-	else:
-		lines.append(texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers)}))
+	lines.append(_bidding_losers_line(a))
+	lines.append(_bidding_reason(a))
 	var win := int(a["win_percent"])
 	var other = a["other_mode_percent"]
 	var other_win: int = win if other == null else int(other)
-	var hand_win: int = win if a["hand"] else other_win
-	var pickup_win: int = other_win if a["hand"] else win
-	var reason = a["reason"]
-	if reason is Dictionary:
-		lines.append(texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]]),
-			"hand": hand_win, "pickup": pickup_win}))
-	else:
-		lines.append(texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
-			"HandBetter": "godot-bidding-advice-reason-hand-better",
-			"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)], {"hand": hand_win, "pickup": pickup_win}))
 	if a["weak"]:
 		lines.append(texts.tr_key("godot-bidding-advice-weak", {"win": win}))
 	if a["close"] is Dictionary:
@@ -4704,6 +4701,32 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 		lines.append(texts.tr_key("godot-bidding-advice-partial"))
 	return lines
 
+# The named losers of the hand.
+func _bidding_losers_line(a: Dictionary) -> String:
+	var losers: Array = []
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			losers.append(i)
+	var suffix := "-null" if str(a["game"]) == "Null" else ""
+	if losers.is_empty():
+		return texts.tr_key("godot-bidding-advice-no-losers" + suffix)
+	return texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers)})
+
+# Hand or pickup, with one reason tied to the cards.
+func _bidding_reason(a: Dictionary) -> String:
+	var win := int(a["win_percent"])
+	var other = a["other_mode_percent"]
+	var other_win: int = win if other == null else int(other)
+	var hand_win: int = win if a["hand"] else other_win
+	var pickup_win: int = other_win if a["hand"] else win
+	var reason = a["reason"]
+	if reason is Dictionary:
+		return texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]]),
+			"hand": hand_win, "pickup": pickup_win})
+	return texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
+		"HandBetter": "godot-bidding-advice-reason-hand-better",
+		"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)], {"hand": hand_win, "pickup": pickup_win})
+
 # Declaration advice (#741): game, announcements, game value against the bid
 # and one reason, worded from the plain data of the permitted analysis. The
 # losers are named exactly like the bidding advice names them.
@@ -4714,20 +4737,7 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	var is_null: bool = str(game) == "Null"
 	lines.append(texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
 	lines.append_array(_series_advice_lines(a["series"], _announcement_name(announcement, a["hand"]), int(a["win_percent"])))
-	var reason = a["reason"]
-	if reason is String:
-		lines.append(texts.tr_key("godot-declaration-advice-reason-null-safe"))
-	else:
-		var kind: String = reason.keys()[0]
-		var data: Dictionary = reason[kind]
-		match kind:
-			"Grand":
-				lines.append(texts.tr_key("godot-declaration-advice-reason-grand", {"jacks": int(data["jacks"]), "aces": int(data["aces"])}))
-			"Trumps":
-				lines.append(texts.tr_key("godot-declaration-advice-reason-trumps", {"game": _game_name(game),
-					"trumps": int(data["trumps"]), "jacks": int(data["jacks"])}))
-			"NullRisk":
-				lines.append(texts.tr_key("godot-declaration-advice-reason-null-risk", {"losers": int(data["losers"])}))
+	lines.append(_declaration_reason(a))
 	var losers: Array = []
 	for i in range(32):
 		if int(a["losers"]) & (1 << i):
@@ -4807,7 +4817,8 @@ func _debriefing_practice(debriefing: Variant) -> void:
 	var concepts: Array[String] = []
 	if debriefing is Dictionary:
 		for entry in debriefing["Computing"]["moments"] if debriefing.has("Computing") else debriefing["Ready"]:
-			concepts.append(str(entry["moment"]["concept"]))
+			if not concepts.has(str(entry["moment"]["concept"])):
+				concepts.append(str(entry["moment"]["concept"]))
 	var box := %DebriefPractice
 	var key := ",".join(concepts) + "|" + texts.language
 	if box.has_meta("key") and box.get_meta("key") == key:
@@ -5229,28 +5240,125 @@ func _note_line(last: Dictionary) -> String:
 		"Forced": "coach-note-forced", "Uncertain": "coach-note-uncertain"}
 	var note = last["note"]
 	var judged := texts.tr_key(keys[note] if note is String else "coach-note-computing")
-	return texts.tr_key("coach-note", {"action": _label(last["action"], int(last["bid"]), last["hand_game"]),
+	var line := texts.tr_key("coach-note", {"action": _label(last["action"], int(last["bid"]), last["hand_game"]),
 		"note": judged})
+	if last.get("better") == null:
+		return line
+	return line + " " + texts.tr_key("coach-note-better", {"best": _label(last["better"], int(last["bid"]), last["hand_game"]),
+		"reason": _better_reason(last)})
 
+# The reason behind the better choice of the last move (#812), one sentence
+# tied to the cards.
+func _better_reason(last: Dictionary) -> String:
+	var why: Dictionary = last["why"]
+	var kind: String = why.keys()[0]
+	var data: Variant = why[kind]
+	var best := _label(last["better"], int(last["bid"]), last["hand_game"])
+	match kind:
+		"Card":
+			return _card_reason(data) if data != null else texts.tr_key("coach-why-card-unknown", {"best": best})
+		"Discard":
+			return _discard_reason(data, best)
+		"Advice":
+			return _advice_reason(data, last["action"])
+		"Kontra":
+			return _kontra_reading(data["declarer"], str(data["reason"]), int(data["declarer_percent"]))
+	return _hand_reason(data)
+
+func _hand_reason(facts: Dictionary) -> String:
+	return texts.tr_key("coach-why-hand", {"jacks": int(facts["jacks"]), "aces": int(facts["aces"]),
+		"length": int(facts["length"]), "suit": _suit_name(SUITS[facts["suit"]])})
+
+func _discard_reason(candidate: Dictionary, best: String) -> String:
+	var lines := _discard_advice_lines({"best": candidate, "equal": []})
+	if candidate["reasons"].is_empty():
+		return texts.tr_key("coach-why-discard-unknown", {"best": best})
+	return lines[1]
+
+# One reason of the hand's advice: the losers while bidding, Hand against
+# pickup, or the cards behind the announced game. A weak hand is said as such
+# after the reason for the better choice.
+func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
+	var a: Dictionary = advice["Declaration"] if advice.has("Declaration") else advice["Bidding"]
+	var reason := ""
+	if advice.has("Declaration"):
+		reason = _overannounced_reason(a, chosen)
+		# A weak hand's own game is no argument against a bolder announcement.
+		if reason.is_empty():
+			reason = _declaration_reason(a)
+		elif not a["weak"]:
+			reason += " " + _declaration_reason(a)
+		var missing := _no_game_reason(a, chosen)
+		if not missing.is_empty():
+			reason += " " + missing
+	elif str(chosen) in ["Hand", "TakeSkat"]:
+		# No comparison of tiny win chances for a weak hand.
+		if a["weak"]:
+			reason = texts.tr_key("coach-why-weak-hand" if a["hand"] else "coach-why-weak-pickup")
+		else:
+			reason = _bidding_reason(a)
+	elif not a["weak"]:
+		reason = _bidding_losers_line(a)
+	if not a["weak"]:
+		return reason
+	var losers: Array = []
+	for i in range(32):
+		if int(a["losers"]) & (1 << i):
+			losers.append(i)
+	var weak := texts.tr_key("coach-why-weak-no-losers") if losers.is_empty() \
+		else texts.tr_key("coach-why-weak", {"cards": _card_list(losers)})
+	return weak if reason.is_empty() else reason + " " + weak
+
+# The advice describes only the better game's cards. Where that says nothing
+# about the chosen game (a weak hand, or one suit against another), say so
+# instead of inventing a comparison. A Schneider or Schwarz too many is itself
+# a reason against the chosen announcement.
+func _no_game_reason(a: Dictionary, chosen: Variant) -> String:
+	if not (chosen is Dictionary and chosen.has("Announce")):
+		return ""
+	var made: Dictionary = chosen["Announce"]
+	var better: Dictionary = a["announcement"]
+	var suits: bool = made["game"] is Dictionary and better["game"] is Dictionary
+	if str(made["game"]) == str(better["game"]) or not (a["weak"] or suits) \
+			or (made["schneider"] and not better["schneider"]) or (made["schwarz"] and not better["schwarz"]):
+		return ""
+	return texts.tr_key("coach-why-no-game-reason", {"best": _game_name(better["game"]), "chosen": _game_name(made["game"])})
+
+# What the chosen announcement demands beyond the better one, if anything.
+func _overannounced_reason(a: Dictionary, chosen: Variant) -> String:
+	if not (chosen is Dictionary and chosen.has("Announce")):
+		return ""
+	var made: Dictionary = chosen["Announce"]
+	var better: Dictionary = a["announcement"]
+	var keys := {"schwarz": "coach-why-announced-schwarz", "schneider": "coach-why-announced-schneider",
+		"ouvert": "coach-why-announced-ouvert"}
+	for level: String in keys:
+		if made[level] and not better[level]:
+			return texts.tr_key(keys[level])
+	return ""
+
+func _declaration_reason(a: Dictionary) -> String:
+	var reason = a["reason"]
+	var game = a["announcement"]["game"]
+	if reason is String:
+		return texts.tr_key("godot-declaration-advice-reason-null-safe")
+	var kind: String = reason.keys()[0]
+	var data: Dictionary = reason[kind]
+	match kind:
+		"Grand":
+			return texts.tr_key("godot-declaration-advice-reason-grand", {"jacks": int(data["jacks"]), "aces": int(data["aces"])})
+		"Trumps":
+			return texts.tr_key("godot-declaration-advice-reason-trumps", {"game": _game_name(game),
+				"trumps": int(data["trumps"]), "jacks": int(data["jacks"])})
+	return texts.tr_key("godot-declaration-advice-reason-null-risk", {"losers": int(data["losers"])})
+
+# The end-of-game decisions are listed once, by the post-game review (#812);
+# here only the progress of the comparisons it still waits for.
 func _debriefing_lines(debriefing: Variant) -> Array[String]:
 	var lines: Array[String] = []
-	if debriefing == null:
-		return lines
-	lines.append(texts.tr_key("coach-debriefing-title"))
-	var moments: Array = []
-	if debriefing.has("Computing"):
+	if debriefing != null and debriefing.has("Computing"):
+		lines.append(texts.tr_key("coach-debriefing-title"))
 		lines.append(texts.tr_key("coach-debriefing-computing", {"count": int(debriefing["Computing"]["remaining"])}))
-		moments = debriefing["Computing"]["moments"]
-		if not moments.is_empty():
-			lines.append(texts.tr_key("coach-debriefing-partial"))
-	else:
-		moments = debriefing["Ready"]
-		if moments.is_empty():
-			lines.append(texts.tr_key("coach-debriefing-none"))
-	for entry in moments:
-		var moment: Dictionary = entry["moment"]
-		var review: Dictionary = moment["review"]
-		lines.append("• %s: %s" % [texts.tr_key(CONCEPT_KEYS[moment["concept"]]), _chosen_line(review)])
 	return lines
 
 # Post-game review (#735): the costliest clear card gaps, ranked by the
@@ -5263,11 +5371,11 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 	var items: Array = post_game["items"]
 	if items.is_empty():
 		if int(post_game["analysed"]) > 0:
-			lines.append(texts.tr_key("coach-post-game-none", {"analysed": int(post_game["analysed"])}))
+			lines.append(texts.tr_key("coach-post-game-none"))
 		else:
 			lines.append(texts.tr_key("coach-post-game-unavailable"))
 		return lines
-	lines.append(texts.tr_key("coach-post-game-title", {"shown": items.size(), "clear": int(post_game["clear"]), "analysed": int(post_game["analysed"])}))
+	lines.append(texts.tr_key("coach-post-game-title"))
 	var rank := 0
 	for item in items:
 		rank += 1
@@ -5276,21 +5384,16 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 		if item.get("advice") is Dictionary:
 			lines.append_array(_pre_play_item_lines(rank, item, item["advice"]))
 			continue
+		var weight := _weight(float(item["cost"]))
 		if item.get("alternative") != null:
 			var other := _label(item["alternative"], int(context["bid"]), context["hand_game"])
-			lines.append(texts.tr_key("coach-post-game-bid-item", {"rank": rank, "chosen": chosen, "best": other, "cost": "%.1f" % float(item["cost"])}))
-			var contrast = item.get("bid_reason")
-			if contrast is Dictionary and not contrast.is_empty():
-				var kind: String = contrast.keys()[0]
-				var suffix: String = {"WinChance": "win", "Points": "points", "ThrownIn": "thrown-in"}.get(kind, "")
-				if suffix != "":
-					suffix += "-more" if float(contrast[kind]["this"]) > float(contrast[kind]["other"]) else "-less"
-					lines.append("%s %s" % [chosen, texts.tr_key("coach-reason-" + suffix, {"other": other})])
-			lines.append(texts.tr_key("coach-post-game-bid-reason"))
+			lines.append(texts.tr_key("coach-post-game-bid-item", {"rank": rank, "chosen": chosen, "best": other,
+				"reason": _hand_reason(item["facts"]), "weight": weight}))
 			continue
 		if item.get("discard") is Dictionary:
-			lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "cost": "%.1f" % float(item["cost"])}))
-			lines.append_array(_discard_advice_lines({"best": item["discard"], "equal": []}).slice(0, 2))
+			var best := _label({"Discard": item["discard"]["cards"]}, int(context["bid"]), context["hand_game"])
+			lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "best": best,
+				"game": _discard_game(item["discard"]), "reason": _discard_reason(item["discard"], best), "weight": weight}))
 			continue
 		var reason := _card_reason(item["reason"], _card(int(item["better"])))
 		var mistake := ""
@@ -5303,8 +5406,10 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 				"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))})
 			if item["reason"] == null:
 				reason = ""
+		elif item["reason"] == null:
+			reason = texts.tr_key("coach-why-card-unknown", {"best": _card(int(item["better"]))})
 		lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
-			"best": _card(int(item["better"])), "cost": "%.1f" % float(item["cost"]), "reason": reason}).strip_edges())
+			"best": _card(int(item["better"])), "reason": reason, "weight": _weight(float(item["cost"]))}).strip_edges().replace("  ", " "))
 		if mistake != "":
 			lines.append(mistake)
 	return lines
@@ -5315,7 +5420,7 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Array[String]:
 	var context: Dictionary = item["context"]
 	var params := {"rank": rank, "chosen": _label(context["action"], int(context["bid"]), context["hand_game"]),
-		"cost": "%.1f" % float(item["cost"])}
+		"weight": _weight(float(item["cost"]))}
 	var detector: String = item["detector"]
 	var lines: Array[String] = []
 	if advice.has("Bidding"):
@@ -5329,14 +5434,19 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 			if int(a["limit"]) == 0:
 				key += "-none"
 		lines.append(texts.tr_key(key, params))
-		lines.append_array(_bidding_advice_lines({"bidding_advice": {"Ready": a}, "phase": "Reizen"}).slice(3, 5))
+		lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
 	else:
 		var a: Dictionary = advice["Declaration"]
 		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
 		params["best"] = _announcement_name(item["alternative"]["Announce"], a["hand"])
 		lines.append(texts.tr_key("coach-post-game-pre-" + detector, params))
-		lines.append_array(_declaration_advice_lines(a).slice(2, 4))
+		# The better game and why, without the value table of the advice.
+		lines.append(_advice_reason(advice, context["action"]))
 	return lines
+
+# How costly a mistake was, in words: the figure behind it is an estimate.
+func _weight(cost: float) -> String:
+	return texts.tr_key("coach-weight-very" if cost >= 50.0 else "coach-weight-costly" if cost >= 25.0 else "coach-weight-some")
 
 func _post_game_trick(item: Dictionary) -> int:
 	return int(item["context"]["tricks"].size()) + 1
@@ -6033,11 +6143,11 @@ func _metrics_line(role: String, e: Dictionary) -> String:
 		"Defender": "coach-party-defenders"}.get(role, "coach-party-own"))
 	var text := texts.tr_key("coach-metric-win", {"party": party,
 		"chance": "%.0f %%" % (float(e["win_chance"]) * 100.0)}) + " · " \
-		+ texts.tr_key("coach-metric-score", {"score": "%+.1f" % float(e["expected_score"]),
-		"se": "%.1f" % float(e["score_std_error"])})
+		+ texts.tr_key("coach-metric-score", {"score": "%+.0f" % float(e["expected_score"]),
+		"se": "%.0f" % float(e["score_std_error"])})
 	if role != "Declarer":
 		text += " · " + texts.tr_key("coach-metric-game-points",
-			{"points": "%+.1f" % float(e["expected_game_points"])})
+			{"points": "%+.0f" % float(e["expected_game_points"])})
 	return text
 
 # Skataufnahme, Drücken and Ansage: candidate branch, threshold, card or value

@@ -1748,12 +1748,20 @@ fn hints_and_note_show_only_the_permitted_view_and_never_delay_the_decision() {
     direct.execute(Command::Act(action)).unwrap();
     assert!(adapter.start_review());
     assert!(!adapter.start_review(), "one review at a time");
-    finish_coach(&mut adapter);
-    let result = direct.coach_review_job().expect("review due").run(None);
-    direct.finish_coach(result).unwrap();
+    // A weaker card is noted once its own review names the better one
+    // (#812); earlier decisions are reviewed first.
+    loop {
+        finish_coach(&mut adapter);
+        let result = direct.coach_review_job().expect("review due").run(None);
+        direct.finish_coach(result).unwrap();
+        let noted = view(&adapter);
+        let last = noted.coach.last_move.as_ref().expect("note on the move");
+        if last.note.is_some() {
+            break;
+        }
+        assert!(adapter.start_review(), "the move is still to review");
+    }
     let noted = view(&adapter);
-    let last = noted.coach.last_move.as_ref().expect("note on the move");
-    assert!(last.note.is_some());
     assert_eq!(noted.coach, direct.view().coach);
 }
 
