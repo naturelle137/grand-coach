@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Table functions that write drill, learning-page and series-summary texts.
 # A new one belongs here.
 DRILL_FUNCTIONS = {
-    "_themes_texts", "_themes_show", "_theme_reason", "_theme_rows", "_add_recent_marks",
+    "_themes_texts", "_themes_show", "_theme_reason", "_theme_null", "_theme_rows", "_add_recent_marks",
     "_pre_rows", "_pre_texts", "_pre_answer", "_pre_reason", "_pre_show",
     "_mistakes_show", "_card_reason", "_series_mistakes_show", "_series_decisions_show",
 }
@@ -58,7 +58,16 @@ class LearnerWords(unittest.TestCase):
         self.assertEqual(violations("theme-x = Spiel die Zehn\nmistakes-limits = Modellvergleich"), [])
 
     def test_ignores_other_prefixes(self):
-        self.assertEqual(violations("coach-x = Modell"), [])
+        self.assertEqual(violations("setting-x = Modell"), [])
+
+    def test_flags_coach_review_and_replay_texts(self):
+        for key in ("coach-post-game-x", "replay-coach-x", "series-x", "guided-x"):
+            self.assertTrue(violations(f"{key} = in den Stichproben"), key)
+
+    def test_flags_decimals_but_not_ranks_or_variables(self):
+        self.assertTrue(violations("coach-x = etwa 63.3 Punkte"))
+        self.assertTrue(violations("coach-x = etwa 63,3 Punkte"))
+        self.assertEqual(violations("coach-x = { $rank }. Stich 3. { $samples }"), [])
 
     def test_flags_english_seed(self):
         self.assertTrue(violations("mistakes-y = The seed is 4"))

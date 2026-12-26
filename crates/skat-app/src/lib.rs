@@ -100,8 +100,9 @@ pub use bidding_advice::{
     BIDDING_SAMPLES, BiddingAdviceJob, BiddingAdviceResult, BiddingAdviceView,
 };
 pub use coach::{
-    Advice, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView, Debriefing,
-    DebriefingMoment, KontraReview, KontraState, LastMove, LeadState, Pending, Unavailable,
+    Advice, BetterWhy, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView,
+    Debriefing, DebriefingMoment, KontraReview, KontraState, LastMove, LeadState, Pending,
+    Unavailable,
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};
@@ -127,8 +128,8 @@ pub use neural::{
     pre_play_model_available,
 };
 pub use post_game::{
-    DETECTOR_GAP, MAX_POST_GAME_ITEMS, MomentRole, PostGameItem, PostGameMoment, PostGameRecord,
-    PostGameReview,
+    DETECTOR_GAP, HandFacts, MAX_POST_GAME_ITEMS, MomentRole, PostGameItem, PostGameMoment,
+    PostGameRecord, PostGameReview,
 };
 pub use practice_comparison::{ComparisonRow, PracticeComparison};
 pub use pre_play::{
@@ -202,7 +203,7 @@ pub use training::{
     CardTheme, DRILL_POSITIONS, FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask,
     FocusView, FreshEntry, FreshSource, MAX_STORED_MISTAKES, MAX_STORED_PRE, MistakeAction,
     MistakeEntry, MistakeError, MistakeFeedback, MistakeSession, MistakeView,
-    NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, ObservationCounts, ObservationEntry,
+    NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, NullLine, ObservationCounts, ObservationEntry,
     ObservationResponse, ObservationView, PRE_DRILL_POSITIONS, PreAnswer, PreEntry, PreFeedback,
     PreMoment, PreReason, PreRecent, PreSession, PreTheme, PreThemeError, PreView, PriorExposure,
     RowSource, StaleRow, StoredMistake, TableEntry, TableRow, ThemeError, ThemeFeedback,

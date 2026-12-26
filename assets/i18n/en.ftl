@@ -260,7 +260,7 @@ coach-contrast-points = { $more } adds { $difference } more Augen to this trick 
 coach-status-no-lesson = The coach has no checked lesson for this decision. Hints are available on request.
 button-coach-skip = Hide
 coach-moment-focus = your focus
-coach-moment-chosen-provisional = You chose { $action }. The analysis did not finish here, so the model does not rate the move.
+coach-moment-chosen-provisional = You chose { $action }. I did not finish working it out, so I do not judge it.
 coach-panel-title = Your coach
 coach-title = Coach
 button-coach-considerations = What should I consider?
@@ -275,21 +275,46 @@ coach-section-figures = Figures per option (not judged – compare them yourself
 coach-note = Your last move ({ $action }): { $note }
 coach-note-good = good.
 coach-note-about-equal = about as good as the best.
-coach-note-somewhat-weaker = somewhat weaker than the best.
-coach-note-clearly-weaker = clearly weaker than the best.
+coach-note-somewhat-weaker = there was a somewhat better choice.
+coach-note-clearly-weaker = that was clearly too weak.
 coach-note-forced = there was no choice.
-coach-note-uncertain = no reliable judgement.
+coach-note-uncertain = close or open – I cannot say for sure whether there was anything better.
+coach-note-better = Better: { $best }. { $reason }
+coach-why-hand = In your hand: { $jacks ->
+        [0] no Bube
+        [one] one Bube
+       *[other] { $jacks } Buben
+    }, { $aces ->
+        [0] no Ass
+        [one] one Ass
+       *[other] { $aces } Asse
+    } and { $length ->
+        [one] one card
+       *[other] { $length } cards
+    } in { $suit }.
+coach-why-card-unknown = I see no single reason, but with { $best } the game goes better on average.
+coach-why-discard-unknown = I see no single reason, but with { $best } in the Skat the game goes better on average.
+coach-why-no-game-reason = I cannot tie to any card why { $best } is better than { $chosen } here.
+coach-why-weak = Every choice is weak with this hand: { $cards } are losers. This way you come off best on average.
+coach-why-weak-no-losers = Every choice is weak with this hand. This way you come off best on average.
+coach-why-weak-hand = Hand, because the Skat changes little about these cards.
+coach-why-weak-pickup = Not Hand: the Skat gives you two new cards, and you may discard two weak ones.
+coach-why-announced-schwarz = Schwarz demands every trick, and that is too much for these cards.
+coach-why-announced-schneider = Announced Schneider demands 90 card points, and that is too much for these cards.
+coach-why-announced-ouvert = Playing open shows the opponents your weak spots, and they aim at them.
+coach-weight-some = A noticeable mistake.
+coach-weight-costly = A costly mistake.
+coach-weight-very = A very costly mistake.
 coach-note-computing = the coach is still judging it …
 coach-debriefing-title = Debriefing
 coach-debriefing-computing = The coach is still evaluating { $count } decisions …
-coach-debriefing-none = No decision in this game had a checked lesson.
 coach-moment-trick = Trick { $trick }
-coach-moment-chosen-best = You chose { $action }. The model rates it highest here.
-coach-moment-chosen-equivalent = You chose { $action }. The model rates it about as high as { $best }.
-coach-moment-chosen-worse = You chose { $action }. The model rates it somewhat lower than { $best }.
-coach-moment-chosen-weak = You chose { $action }. The model rates it clearly lower than { $best }.
-coach-moment-chosen-unrated = You chose { $action }. The model gives no reliable rating for it.
-coach-moment-no-reason = The lesson does not explain the model's rating; the model's comparison is in the analysis details.
+coach-moment-chosen-best = You chose { $action }. As far as I can see, nothing was better.
+coach-moment-chosen-equivalent = You chose { $action }. { $best } would have been about as good.
+coach-moment-chosen-worse = You chose { $action }. { $best } would have been somewhat better.
+coach-moment-chosen-weak = You chose { $action }. { $best } would have been clearly better.
+coach-moment-chosen-unrated = You chose { $action }. I cannot say for sure whether there was anything better.
+coach-moment-no-reason = The explanation below describes the position, not the difference between your options.
 coach-context-position = Then: you in { $seat }, { $role }; dealer { $dealer }.
 coach-context-bid = Bid so far: { $value }
 coach-context-no-bid = No bid yet.
@@ -309,15 +334,15 @@ coach-context-past-trick = Trick { $trick }: { $cards } – { $winner } takes it
 coach-context-card = { $player } { $card }
 coach-context-no-tricks = No trick played yet.
 coach-details = Analysis details
-coach-details-comparison = Model comparison of { $action } with { $other }:
-coach-details-rating = Model rating of { $action }: { $judgement }
+coach-details-comparison = Comparison of { $action } with { $other }:
+coach-details-rating = Verdict on { $action }: { $judgement }
 coach-metric-label-win = Winning chance ({ $party })
 coach-metric-label-points = Ranking value (expected Seeger-Fabian points)
 coach-metric-label-points-defender = Ranking value (expected Seeger-Fabian points plus half of the declarer's lost game points)
 coach-metric-label-declarer = Declarer's game points (incl. Kontra/Re)
 coach-metric-label-thrown-in = Chance that all pass
-coach-moment-trap = The model rates { $trap } clearly lower here.
-coach-moment-trap-loss = Gap in the model's ranking value: about { $points } points.
+coach-moment-trap = { $trap } would have been clearly worse here.
+coach-moment-trap-loss = Difference: about { $points } points.
 coach-status-analysing = The coach is thinking …
 coach-status-computing = The coach is still working on your question …
 coach-status-idle = Ask the coach whenever you want help.
@@ -352,7 +377,7 @@ coach-discard-null = You discard { $card } and keep the lower card { $lower }.
 coach-discard-no-reason = No checkable card reason was found for this suggestion.
 coach-discard-close = Just as good: { $cards } with { $game }.
 coach-discard-precious = { $card } belongs in the Skat here: every choice that keeps such cards is clearly weaker.
-coach-discard-review = At the discard, this suggestion scored higher in the comparison:
+coach-discard-review = There was another option when discarding:
 coach-decision-announce = Announce the game
 coach-decision-card = Play a card
 coach-decision-kontra = Kontra or not
@@ -402,7 +427,7 @@ coach-lesson-class-trumpf = trumps
 coach-lesson-remaining-trumpf-question = Count: which trumps have you not seen yet, and where can they be?
 coach-lesson-remaining-trumpf-total = { $kind ->
         [grand] In Grand only the { $count } Jacks are trumps.
-       *[suit] In a { $game } game there are { $count } trumps: the 4 Jacks and the 7 { $game } cards.
+       *[suit] With { $game } as trumps there are { $count } trumps: the 4 Jacks and the 7 { $game } cards.
     }
 coach-lesson-remaining-trumpf-own = In your hand: { $count ->
         [0] none.
@@ -444,7 +469,7 @@ coach-lesson-trumpf-vulnerability-evidence = { $player } plays after your { $car
        *[possible] { $player } can only trump it while holding no { $suit } and at least one trump. Both are possible, not certain: you have not seen { $count } cards of { $suit } and { $trumps } trumps.
     }
 coach-lesson-trumpf-vulnerability-rule = Rule (ISkO): a player who can follow suit must. Only a player without { $suit } may trump – or discard instead.
-coach-lesson-trumpf-vulnerability-exception = Note: being able to trump does not mean they will. A possible trump-in alone does not show that drawing trumps first would have been better; the rating of your move above is a separate model judgement.
+coach-lesson-trumpf-vulnerability-exception = Note: being able to trump does not mean they will. A possible trump-in alone does not show that drawing trumps first would have been better; the verdict on your move above stands on its own.
 coach-lesson-trumpf-vulnerability-transfer = Before you play an Ace or a Ten of a side suit: who plays after you, can they be out of that suit, and can they still hold trumps?
 coach-lesson-partner-overtake-evidence = { $declarer } led { $best } as declarer; after your { $card } it still takes the trick. { $player } plays last.
 coach-lesson-partner-overtake-ways = { $player } can beat it { $way ->
@@ -465,7 +490,7 @@ coach-lesson-spitzen = { $case ->
         [mit] with { $count }
        *[ohne] without { $count }
     }
-coach-lesson-preplay-model = The rating of your move above is a coarse model estimate: before card play the model simulates only a few deals, and in them everyone plays as if they saw all cards.
+coach-lesson-preplay-model = The verdict on your choice above is only a rough estimate: before card play little can be said for sure.
 coach-lesson-hand-structure-question = For each suit and for Grand: which Jacks and how many trumps do you hold – and with or without how many?
 coach-lesson-hand-structure-game = { $game }: { $kind ->
         [grand] { $count } Jacks
@@ -552,7 +577,7 @@ coach-reason-thrown-in-less = less often thrown in than { $other }
 coach-reason-same = leads to the same result as { $other }
 coach-reason-uncertain = The difference is within the uncertainty of the estimate.
 coach-more-options = … and { $count } more options
-coach-basis-exact = Every possible distribution of the hidden cards was evaluated (exact within the model).
+coach-basis-exact = Every possible distribution of the hidden cards was worked through.
 coach-basis-known = Computed in the real deal: the coach sees every card (God Mode).
 coach-basis-sampled = Estimate over randomly drawn distributions of the hidden cards.
 coach-basis-sampled-figures = Estimate over { $finished } randomly drawn distributions of the hidden cards.
@@ -697,7 +722,7 @@ replay-coach-option = Action { $number } · { $when } · { $action }
 replay-coach-forced-option = { $label } (only option)
 replay-coach-no-decisions = This recording contains no decision of yours yet. There is nothing to comment on.
 replay-coach-perspective-historical = Perspective: what you knew then. Only what you could see before this move; concealed cards are estimated.
-replay-coach-perspective-hindsight = HINDSIGHT: all cards known. A model comparison in the actual deal using cards unknown at the time; no proof that your move was a mistake then.
+replay-coach-perspective-hindsight = HINDSIGHT: all cards known. The comparison uses the actual deal, including cards you did not know then; your move may still have been right at the time.
 replay-coach-request = Request comment
 replay-coach-retry = Compute again
 replay-coach-hindsight = Hindsight: compare with all cards
@@ -710,9 +735,9 @@ godot-replay-question-title = Question about this recorded move
 godot-replay-question-note = Answered from the table you could see before this move, not from the outcome. This answer is not stored in your learning history and is counted in no score or denominator, because you may already know how the move turned out.
 godot-replay-question-close = Close question
 replay-coach-before = The table before your recorded move
-replay-coach-alternative = Compared with { $action } (model rating: { $judgement }).
+replay-coach-alternative = Compared with { $action } (verdict: { $judgement }).
 replay-coach-forced = You only had { $action }. Without an alternative there is no comparison.
-replay-coach-fallback = No checked lesson fits this decision. Only the model comparison is available, no strategic reason.
+replay-coach-fallback = No checked lesson fits this decision. I can only compare the options, without a sure reason.
 replay-coach-provisional = Provisional: the analysis did not finish. Small differences decide nothing here.
 replay-coach-basis-known = Computed in the actual deal of this recording: all cards known (hindsight).
 replay-coach-comment-historical = Comment from your view then: only your cards and the public history up to this move.
@@ -811,10 +836,10 @@ guided-winner = Actual trick winner: { $seat }.
 guided-unknown = I don't know – show me
 guided-reveal = Deliberately reveal the rule answer
 guided-return = Skip dialogue / return to free play
-guided-figures = Request a separate model comparison
-guided-model-title = Model comparison of the original decision – separate from Easy
-guided-budget = Game { $game }, decision after { $actions } actions. Work budget: { $samples } distributions, { $nodes } search nodes per task.
-guided-model-unavailable = No usable model comparison is available for this decision. The rule answer needs no estimate.
+guided-figures = Request a separate comparison
+guided-model-title = Comparison of the original decision – separate from Easy
+guided-budget = Game { $game }, decision after { $actions } actions. Effort: { $samples } distributions, { $nodes } steps per task.
+guided-model-unavailable = No usable comparison is available for this decision. The rule answer needs no estimate.
 guided-basis-own = Basis: frozen own view, no later card knowledge.
 guided-consider = Consider card: { $card }
 guided-bid-current = Current public bid: { $bid }.
@@ -1408,7 +1433,6 @@ live-abstich-definition = Possible means at least one but not all permitted hidd
 
 setting-debrief-model = Experimental: prioritize debriefing with model estimates
 setting-debrief-model-description = Changes only the order. Every decision receives Classic analysis. Model estimates are not facts or proof of a mistake. Without a usable model, Classic ordering stays active.
-coach-debriefing-partial = Moments already checked. The selection may change as more analyses finish.
 
 mode-hybrid = Hybrid (experimental)
 mode-hybrid-description = Experimental proposals are verified by Classic search; Easy verifies with one sample. If the model is unavailable, the selected Classic level takes over. Quality and speed are unmeasured.
@@ -1778,24 +1802,23 @@ godot-bidding-advice-partial = The estimate did not quite finish, so it is less 
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
 
-coach-post-game-title = Post-game review, costliest decisions first: { $clear } of { $analysed } compared decisions show a clear gap in the model; the worst { $shown } are listed.
-coach-post-game-item = { $rank }. Trick { $trick }: you played { $chosen }; the model prefers { $best }, about { $cost } points more in sampled lines. { $reason }
-coach-post-game-none = No clear mistake in the { $analysed } decisions compared.
-coach-post-game-unavailable = No reliable decision comparison is available for this game.
-coach-post-game-discard-item = { $rank }. You chose { $chosen }; the model finds about { $cost } more points for the other choice in sampled lines.
+coach-post-game-title = Looking back: what a strong player would have done differently, the costliest first.
+coach-post-game-item = { $rank }. Trick { $trick }: you played { $chosen }; better was { $best }. { $reason } { $weight }
+coach-post-game-none = No clear mistake in the decisions I checked. Where it was close, more than one way works.
+coach-post-game-unavailable = I cannot judge any decision of this game reliably.
+coach-post-game-discard-item = { $rank }. Your choice: { $chosen }. Better: { $best } and declare { $game }. { $reason } { $weight }
 coach-post-game-discard-link = { $rank }. Show discard in the recording
-coach-post-game-bid-item = { $rank }. You chose { $chosen }; the model prefers { $best }, about { $cost } points more in sampled lines.
-coach-post-game-bid-reason = The model continues bidding using a fixed bid limit.
+coach-post-game-bid-item = { $rank }. Your choice: { $chosen }. Better: { $best }. { $reason } { $weight }
 coach-post-game-bid-link = { $rank }. Show bidding in the recording
 coach-post-game-dismiss = Close review
 coach-post-game-link = { $rank }. Show in the recording (trick { $trick })
-coach-post-game-pre-bid-over-limit = { $rank }. You bid { $chosen }; this hand carries { $game } only up to { $limit }. Better: stop bidding at { $limit }, about { $cost } points more.
-coach-post-game-pre-bid-over-limit-none = { $rank }. You bid { $chosen }; with this hand you pass. Better: pass, about { $cost } points more.
-coach-post-game-pre-bid-passed-playable = { $rank }. You passed; this hand carries { $game } up to { $limit }. Better: keep bidding up to { $limit }, about { $cost } points more.
-coach-post-game-pre-hand-missed = { $rank }. You picked up the Skat; with this hand { $game } plays better as Hand, about { $cost } points more in sampled lines.
-coach-post-game-pre-hand-unneeded = { $rank }. You played Hand; with this hand { $game } plays better after picking up the Skat, about { $cost } points more in sampled lines.
-coach-post-game-pre-declaration-game = { $rank }. You declared { $chosen }; better: { $best }, about { $cost } points more in sampled lines.
-coach-post-game-pre-declaration-announcement = { $rank }. You declared { $chosen }; better: { $best } (Schneider, Schwarz and Ouvert change the stake), about { $cost } points more in sampled lines.
+coach-post-game-pre-bid-over-limit = { $rank }. You bid { $chosen }, but this hand carries { $game } only up to { $limit }. Better: stop at { $limit }. { $weight }
+coach-post-game-pre-bid-over-limit-none = { $rank }. You bid { $chosen }, but with this hand you pass. Better: pass. { $weight }
+coach-post-game-pre-bid-passed-playable = { $rank }. You passed, but this hand carries { $game } up to { $limit }. Better: keep bidding up to { $limit }. { $weight }
+coach-post-game-pre-hand-missed = { $rank }. You picked up the Skat. Better: play { $game } as Hand. { $weight }
+coach-post-game-pre-hand-unneeded = { $rank }. You played Hand. Better: pick up the Skat first, then play { $game }. { $weight }
+coach-post-game-pre-declaration-game = { $rank }. You declared { $chosen }. With your cards, { $best } would have been better. { $weight }
+coach-post-game-pre-declaration-announcement = { $rank }. You declared { $chosen }. Better: { $best }, because Schneider, Schwarz and Ouvert change the stake. { $weight }
 coach-post-game-pre-hand-link = { $rank }. Show Hand decision in the recording
 coach-post-game-pre-declaration-link = { $rank }. Show declaration in the recording
 godot-declaration-advice-start = Declaration advice for my game
@@ -1810,7 +1833,11 @@ godot-declaration-advice-reason-grand = Grand: { $jacks } { $jacks ->
     [one] one standing Ace
    *[other] { $aces } standing Aces
   }.
-godot-declaration-advice-reason-trumps = { $game } as Trumpf: you hold { $trumps } Trumpf, { $jacks } of them Buben.
+godot-declaration-advice-reason-trumps = { $game } as Trumpf: you hold { $trumps } Trumpf, { $jacks ->
+    [0] no Bube
+    [one] one Bube
+   *[other] { $jacks } Buben
+  } among them.
 godot-declaration-advice-reason-null-safe = Null: none of your cards forces you to take a trick.
 godot-declaration-advice-reason-null-risk = Null: { $losers } of your cards could force you to take a trick.
 godot-declaration-advice-value = The game is worth { $low } to { $high } in the trial deals, your bid is { $bid }.
@@ -1969,7 +1996,7 @@ coach-card-null-shed = This usually sheds the higher card and keeps your { $low 
 coach-card-null-partner = Your partner then usually wins this trick and the declarer wins a later one.
 coach-card-null-short = The declarer can have at most { $count } card(s) in this suit; they usually have to take a trick.
 coach-card-null-under = This stays under the { $higher } already played and usually avoids taking this trick.
-coach-null-recommend = Play { $card }; the model prefers this card.
+coach-null-recommend = Play { $card }; it is the best choice here.
 coach-null-unclear = It is unclear which card is better here.
 coach-null-under = This stays under the { $card } already played; further cards can still change the trick.
 training-group-Hand = Hand and game value
@@ -1986,6 +2013,20 @@ theme-schmieren = Schmieren
 theme-play-through = Lead through the declarer
 theme-guard-ten = Bare ten / hold the stopper
 theme-count-points = Counting to 61 and 90
+theme-null-play = Playing Null
+theme-null-stay-under = Stay under with { $card }: { $higher } is higher.
+theme-null-shed-high = Get rid of { $card } and keep { $low }: that lets you stay under later.
+theme-null-keep-guard = Keep { $guard } as cover for { $high }.
+theme-null-throw-off = You cannot follow suit: throw { $card } away, or it will catch you later.
+theme-null-avoid = Play { $card }: that gives you the best chance of staying under in the later tricks too.
+theme-null-leave-partner = Leave the trick to your partner: that gives you the better chance to make the declarer take one.
+theme-null-leave-declarer = Stay under with { $card }: then the trick is the declarer's.
+theme-null-lead = Play { $card }: in { $suit } only { $below } keeps the declarer under it. Holding none of those but a higher one, they have to go over.
+theme-null-lead-only-higher = Play { $card }: the declarer can only have higher cards in { $suit }. If they follow suit, they have to go over.
+theme-null-keep-low = Play { $card } and keep { $keep }: only { $below } keeps the declarer under it. Lead { $keep } later, and holding none of those but a higher one, they have to go over.
+theme-null-keep-low-only-higher = Play { $card } and keep { $keep }: the declarer can only have higher cards in { $suit }. Lead { $keep } later, and if they follow suit, they have to go over.
+theme-null-force = Play { $card }: that gives you the best chance that the declarer still has to take a trick.
+theme-open-hand = The declarer's open cards: { $cards }
 theme-banner = { $theme } – position { $number } of { $count }
 theme-own = This position comes from one of your games.
 theme-question = Which card do you play here? Choose one of the legal cards below.

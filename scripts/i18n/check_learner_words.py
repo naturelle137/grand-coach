@@ -9,6 +9,10 @@ from pathlib import Path
 PREFIXES = ("theme-", "mistakes-", "pre-", "coach-card-", "coach-discard-",
             "series-mistake", "series-decision", "series-pattern-", "series-role-",
             "godot-series-advice-")
+# Coach, post-game review, series summary and replay texts (#812): no analysis
+# vocabulary and no decimals. Settings and developer texts stay outside.
+COACH_PREFIXES = ("coach-", "replay-", "series-", "godot-series", "godot-bidding-advice-",
+                  "godot-declaration-advice-", "godot-replay-", "guided-")
 # Single keys the drills share with other views.
 KEYS = {
     "godot-bidding-advice-pass", "godot-bidding-pass-reason", "godot-bidding-advice-cards",
@@ -25,11 +29,26 @@ BANNED = re.compile(
     r"kein beweis|kein maß|sagt nichts über|not proof|no proof|no mastery|says nothing about",
     re.IGNORECASE,
 )
+COACH_BANNED = re.compile(r"modell|stichprobe|model|sampl|\d+[.,]\d+", re.IGNORECASE)
+# Variable names are not text the learner reads.
+VARIABLE = re.compile(r"\$[a-z_]+")
 ENTRY = re.compile(r"^([a-z0-9-]+)\s*=\s*(.*)$")
 
 
 def learner_facing(key):
     return key not in DEVELOPER_ONLY and (key in KEYS or key.startswith(PREFIXES))
+
+
+def banned_in(key, value):
+    """The first word the learner must not read in `value` of `key`, or None."""
+    value = VARIABLE.sub("", value)
+    if key in DEVELOPER_ONLY:
+        return None
+    if learner_facing(key) and (hit := BANNED.search(value)):
+        return hit.group()
+    if key.startswith(COACH_PREFIXES) and (hit := COACH_BANNED.search(value)):
+        return hit.group()
+    return None
 
 
 def violations(text):
@@ -44,11 +63,11 @@ def violations(text):
         else:
             key = None
             continue
-        if key is None or not learner_facing(key):
+        if key is None:
             continue
-        hit = BANNED.search(value)
+        hit = banned_in(key, value)
         if hit:
-            found.append((number, key, hit.group()))
+            found.append((number, key, hit))
     return found
 
 
