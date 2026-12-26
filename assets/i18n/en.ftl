@@ -961,8 +961,8 @@ guided-ann-null-plain = Null with { $count ->
 guided-ann-plain = Null ouvert is not available here; plain Null is shown.
 guided-ann-caveat = A conditional rule of thumb of Easy from your known cards and the public bid, not a promise to win and not a rating of the announcement.
 # Learning history (M8 foundation, D-70)
-learning-open = Learning history …
-learning-title = Learning history
+learning-open = My Skat …
+learning-title = My Skat
 learning-memory-only = Not saved: no data folder is available, so this history only lasts until the app closes.
 learning-file = Saved locally in: { $path }
 learning-retention = Kept on this computer across restarts until you reset it. Contains counting events and bounded catalogue/live Abstich response evidence, no full deals or recordings.
@@ -1960,8 +1960,8 @@ series-pattern-declaration-announcement = Announcement with an unfavourable stak
 series-pattern-discard-gap = Discard: clearly weaker cards put in the Skat
 series-pattern-discard-void = Discard: suit not cleared
 series-pattern-discard-secured-points = Discard: card points not secured
-series-pattern-discard-guarded-ten = Discard: guarded ten put in the Skat
-series-pattern-discard-loose-ten = Discard: unguarded ten put in the Skat
+series-pattern-discard-guarded-ten = Discard: ten split from its ace
+series-pattern-discard-loose-ten = Discard: bare ten kept
 series-pattern-discard-kept-trumps = Discard: trumps not kept
 series-pattern-discard-null-higher = Discard in Null: higher card kept
 coach-card-null-guard = This usually keeps your { $guard } as a guard for your { $high }.
@@ -2200,3 +2200,87 @@ godot-pile = { $who ->
    *[other] Tricks of { $player }: { $count }.
 }
 godot-pile-open = Look at the last trick.
+
+# "My Skat" (#867): progress from real games
+progress-empty = Play a few games and this shows what costs you most.
+progress-unjudged = Your last games have no post-game review. Leave the coach on and this shows what costs you most.
+progress-no-repeat = { $games ->
+    [one] No clear mistake repeats in your last game.
+   *[other] No clear mistake repeats in your last { $games } games.
+}
+progress-practise = Practise
+progress-who-declarer = { " " }as declarer
+progress-who-defender = { " " }as defender
+progress-damaged = The file with your games is damaged. It is left unchanged and new games are not saved.
+progress-results = Your games
+progress-compare = The last 20 games and the 20 before
+progress-too-few = Not enough games for a comparison yet.
+progress-games = { $games ->
+    [one] Your last game
+   *[other] Your last { $games } games
+}
+progress-declarer = Won as declarer: { $won } of { $played }
+progress-defender = Won as defender: { $won } of { $played }
+progress-points = Points per game: { $points }
+progress-share = You were declarer in { $played } of { $games } games
+progress-before-won = before { $won } of { $played }
+progress-before-points = before { $points }
+progress-before-share = before { $played } of { $games }
+progress-better = better
+progress-worse = worse
+progress-same = about the same
+progress-mistakes = Clear mistakes
+progress-mistakes-none = No clear mistakes.
+progress-mistake = { $mistake }: { $count } times
+progress-mistake-before = before { $count } times
+progress-rarer = less often
+progress-oftener = more often
+progress-pattern-kontra-gap = Kontra or Re misjudged
+progress-club = Entered club games
+progress-club-line = { $games ->
+    [one] One game
+   *[other] { $games } games
+}. Won as declarer: { $won } of { $played }. Won as defender: { $defwon } of { $defplayed }.
+progress-drills = Your drills
+progress-delete = Delete my data …
+progress-delete-confirm = Delete all stored game results and drills on this computer? Your saved recordings stay.
+progress-delete-failed = The data could not be deleted.
+progress-top-card-gap = You too often play a weaker card{ $who }: { $count } times in { $games } games
+progress-top-null-stay-under = In Null{ $who } you too often fail to stay under the card played: { $count } times in { $games } games
+progress-top-null-keep-guard = In Null{ $who } you too often give up your guard: { $count } times in { $games } games
+progress-top-null-shed-high = In Null{ $who } you too often keep high cards instead of throwing them off: { $count } times in { $games } games
+progress-top-null-partner = In Null{ $who } you too often miss that your partner can take the trick: { $count } times in { $games } games
+progress-top-null-lead-short = In Null{ $who } you too often fail to lead the short suit: { $count } times in { $games } games
+progress-top-null-avoid-trick = In Null{ $who } you too often take tricks you can avoid: { $count } times in { $games } games
+progress-top-null-force-trick = In Null{ $who } you too often let the declarer get away: { $count } times in { $games } games
+progress-top-draw-trump = You too often draw Trumpf too late{ $who }: { $count } times in { $games } games
+progress-top-save-trump = You too often spend Trumpf too early{ $who }: { $count } times in { $games } games
+progress-top-feed-partner = You too often give your partner too few points{ $who }: { $count } times in { $games } games
+progress-top-guard-ten = You too often give up the guard of your ten{ $who }: { $count } times in { $games } games
+progress-top-cut = You too often do not trump{ $who } when it pays: { $count } times in { $games } games
+progress-top-save-ace = You too often play an ace too early{ $who }: { $count } times in { $games } games
+progress-top-count-points = You too often miss your point target{ $who }: { $count } times in { $games } games
+progress-top-lead-through = You too often do not lead through the declarer{ $who }: { $count } times in { $games } games
+progress-top-short-way = You too often miss the short way to your partner{ $who }: { $count } times in { $games } games
+progress-top-lead-into = You too often lead into the declarer's fork{ $who }: { $count } times in { $games } games
+progress-top-take-trick = You too often leave a trick{ $who }: { $count } times in { $games } games
+progress-top-partner-trick = You too often take the trick away from your partner{ $who }: { $count } times in { $games } games
+progress-top-spare-augen = You too often give the opponents card points{ $who }: { $count } times in { $games } games
+progress-top-keep-card = You too often play an important card too early{ $who }: { $count } times in { $games } games
+progress-top-better-trick = You too often get too little out of a trick{ $who }: { $count } times in { $games } games
+progress-top-later-trick = You too often give away a card that is worth more later{ $who }: { $count } times in { $games } games
+progress-top-bidding-gap = You too often decide wrongly in the bidding: { $count } times in { $games } games
+progress-top-bid-over-limit = You too often bid higher than your hand is worth: { $count } times in { $games } games
+progress-top-bid-passed-playable = You too often pass with a playable hand: { $count } times in { $games } games
+progress-top-hand-missed = You too often pick up the Skat when Hand is better: { $count } times in { $games } games
+progress-top-hand-unneeded = You too often play Hand when you need the Skat: { $count } times in { $games } games
+progress-top-declaration-game = You too often announce the weaker game: { $count } times in { $games } games
+progress-top-declaration-announcement = You too often choose the wrong announcement: { $count } times in { $games } games
+progress-top-discard-gap = You too often put the wrong valuable card in the Skat: { $count } times in { $games } games
+progress-top-discard-void = When discarding you too often fail to clear a suit: { $count } times in { $games } games
+progress-top-discard-secured-points = You too often put too few points in the Skat: { $count } times in { $games } games
+progress-top-discard-guarded-ten = When discarding you too often split a ten from its ace: { $count } times in { $games } games
+progress-top-discard-loose-ten = You too often keep a bare ten instead of discarding it: { $count } times in { $games } games
+progress-top-discard-kept-trumps = You too often discard trumps you need: { $count } times in { $games } games
+progress-top-discard-null-higher = In Null you too often keep a high card instead of discarding it: { $count } times in { $games } games
+progress-top-kontra-gap = You too often misjudge Kontra and Re: { $count } times in { $games } games

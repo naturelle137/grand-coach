@@ -80,6 +80,12 @@ func run() -> void:
 		print("Own mistakes drill: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_867_ONLY"):
+		for lang in ["de", "en"]:
+			await progress_flow(lang)
+		print("Mein Skat: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
@@ -106,6 +112,7 @@ func run() -> void:
 		await learner_mistakes_flow(lang)
 		await themes_flow(lang)
 		await pre_themes_flow(lang)
+		await progress_flow(lang)
 		await series_mistakes_flow(lang)
 		await entry_flow(lang)
 		await series_standing_flow(lang)
@@ -1395,6 +1402,170 @@ func themes_flow(lang: String) -> void:
 	await process_frame
 	assert(window.visible and int(JSON.parse_string(table.app.theme_view())["number"]) == 1)
 	assert(text.text.contains(tr.tr_key("theme-schmieren")))
+	table.queue_free()
+	await process_frame
+
+# "Mein Skat" (#867) from a synthetic game log: the opening sentence and its
+# drill, the comparison of the last 20 games with the 20 before, the club line,
+# deletion, and no cut text or sideways scrolling at every required size.
+func progress_games(earlier: int, latest: int) -> Array:
+	var games: Array = []
+	for i in earlier + latest:
+		var early := i < earlier
+		var n := i if early else i - earlier
+		var role := "Declarer" if n % 5 < 2 else "Defender"
+		var won := (n % 7 == 0) if early else (n % 3 != 0)
+		var mistakes: Array = []
+		if early and n < 8:
+			mistakes.append({"detector": "feed-partner", "role": "Defender", "cost_tenths": 90})
+		if not early and n % 4 == 1:
+			mistakes.append({"detector": "save-trump", "role": "Defender", "cost_tenths": 210})
+		if n % 9 == 2:
+			mistakes.append({"detector": "discard-void", "role": "Declarer", "cost_tenths": 60})
+		games.append({"recording": i + 1, "date": 1766000000 + i * 600, "series": 1, "entered": false,
+			"role": role, "contract": null, "won": won, "points": 8 if early else 41,
+			"review": {"detector_version": 1, "judged": 9, "mistakes": mistakes}})
+	for i in 3:
+		games.append({"recording": 1000 + i, "date": 1766500000, "series": 0, "entered": true,
+			"role": "Declarer" if i < 2 else "Defender", "contract": null, "won": i != 1, "points": 0, "review": null})
+	return games
+
+func progress_table(lang: String, games: Array):
+	var path := "user://interaction-867-history.json"
+	for stale in [path, path.get_basename() + ".games.json"]:
+		DirAccess.remove_absolute(stale)
+	var file := FileAccess.open(path.get_basename() + ".games.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"format": 1, "games": games}))
+	file.close()
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-867-settings.cfg"
+	table.learning_path = path
+	root.add_child(table)
+	await process_frame
+	table._language_changed(0 if lang == "de" else 1)
+	await process_frame
+	return table
+
+func progress_fits(table, context: String) -> void:
+	var page: Window = table.get_node("History")
+	var scroll: ScrollContainer = page.get_node("Body/ThemesScroll")
+	var rows: Control = scroll.get_node("Themes")
+	var headline: Label = page.get_node("Body/Headline")
+	var where := "%s: page %s %s in %s" % [context, page.position, page.size, table.size]
+	assert(page.position.x >= 0 and page.position.y >= page.get_theme_constant("title_height"), where)
+	assert(page.position.x + page.size.x <= table.size.x + 1 and page.position.y + page.size.y <= table.size.y + 1, where)
+	assert(rows.get_combined_minimum_size().x <= scroll.size.x + 1, where + " sideways %s > %s" % [rows.get_combined_minimum_size().x, scroll.size.x])
+	assert(headline.get_visible_line_count() == headline.get_line_count() and headline.size.x <= page.size.x, where + " headline cut")
+	for control in [headline, page.get_node("Body/Practise"), page.get_ok_button()]:
+		if control.visible:
+			var rect: Rect2 = control.get_global_rect()
+			assert(rect.position.x >= 0 and rect.end.x <= page.size.x + 1 and rect.end.y <= page.size.y + 1, where + " %s outside %s" % [control, rect])
+	assert(scroll.size.y >= 60, where + " list collapsed %s" % scroll.size)
+	for label in rows.find_children("*", "Label", true, false):
+		assert(label.size.y + 1 >= label.get_combined_minimum_size().y, where + " cut: " + label.text)
+		assert(label.get_global_rect().end.x <= page.size.x + 1, where + " wide: " + label.text)
+
+func progress_shot(table, name: String) -> void:
+	if not OS.has_environment("GODOT_867_SCREENSHOTS"):
+		return
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_867_SCREENSHOTS").path_join(name + ".png")) == OK)
+
+func progress_flow(lang: String) -> void:
+	var table = await progress_table(lang, progress_games(20, 20))
+	var tr = table.texts
+	var page: Window = table.get_node("History")
+	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
+	for _i in 4:
+		await process_frame
+	assert(page.title == tr.tr_key("learning-title"))
+	var headline: Label = page.get_node("Body/Headline")
+	var sentence: String = tr.tr_key("progress-top-save-trump", {"who": tr.tr_key("progress-who-defender"), "count": 5, "games": 20})
+	assert(headline.text == sentence, headline.text)
+	assert(" 5" in sentence and "20" in sentence)
+	var rows: Node = page.get_node("Body/ThemesScroll/Themes")
+	var line := func(name: String) -> String: return rows.get_node(name).text
+	assert(line.call("Declarer").ends_with(tr.tr_key("progress-better")), str(line.call("Declarer")))
+	assert(line.call("Points") == "%s · %s – %s" % [tr.tr_key("progress-points", {"points": 41}), tr.tr_key("progress-before-points", {"points": 8}), tr.tr_key("progress-better")], str(line.call("Points")))
+	assert(not line.call("Share").contains(tr.tr_key("progress-better")) and not line.call("Share").contains(tr.tr_key("progress-same")))
+	assert(line.call("Club").contains("3"))
+	var mistakes: Array = rows.get_children().filter(func(c): return str(c.name).begins_with("Mistake")).map(func(c): return c.text)
+	assert(mistakes.any(func(t): return t.contains(tr.tr_key("series-pattern-feed-partner")) and t.ends_with(tr.tr_key("progress-rarer"))), str(mistakes))
+	assert(mistakes.any(func(t): return t.contains(tr.tr_key("series-pattern-discard-void")) and t.ends_with(tr.tr_key("progress-same"))), str(mistakes))
+	assert(rows.find_child("Again_schmieren", true, false) != null and rows.find_child("PreAgain_discard", true, false) != null)
+	for label in page.find_children("*", "Label", true, false):
+		assert(not label.is_visible_in_tree() or not label.text.contains("|"), label.text)
+	# The longest opening sentence, too, fits at every size.
+	var longest := sentence
+	for key in ["card-gap", "null-stay-under", "null-keep-guard", "null-shed-high", "null-partner", "null-lead-short", "null-avoid-trick", "null-force-trick", "draw-trump", "save-trump", "feed-partner", "guard-ten", "cut", "save-ace", "count-points", "lead-through", "short-way", "lead-into", "take-trick", "partner-trick", "spare-augen", "keep-card", "better-trick", "later-trick", "bidding-gap", "bid-over-limit", "bid-passed-playable", "hand-missed", "hand-unneeded", "declaration-game", "declaration-announcement", "discard-gap", "discard-void", "discard-secured-points", "discard-guarded-ten", "discard-loose-ten", "discard-kept-trumps", "discard-null-higher", "kontra-gap"]:
+		var other: String = tr.tr_key("progress-top-" + key, {"who": tr.tr_key("progress-who-declarer"), "count": 15, "games": 20})
+		if other.length() > longest.length():
+			longest = other
+	var original := [root.size, root.content_scale_factor]
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		page.hide()
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		for _i in 4:
+			await process_frame
+		table._history()
+		for _i in 6:
+			await process_frame
+		var context := "%s %dx%d@%d" % [lang, entry[0], entry[1], int(entry[2] * 100)]
+		progress_fits(table, context)
+		await progress_shot(table, "%s-%dx%d-%d" % [lang, entry[0], entry[1], int(entry[2] * 100)])
+		var scroll: ScrollContainer = page.get_node("Body/ThemesScroll")
+		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+		for _i in 3:
+			await process_frame
+		await progress_shot(table, "%s-%dx%d-%d-end" % [lang, entry[0], entry[1], int(entry[2] * 100)])
+		scroll.scroll_vertical = 0
+		headline.text = longest
+		page._fit()
+		for _i in 6:
+			await process_frame
+		progress_fits(table, context + " longest")
+	root.size = original[0]
+	root.content_scale_factor = original[1]
+	page.hide()
+	for _i in 4:
+		await process_frame
+	table._history()
+	for _i in 4:
+		await process_frame
+	# "Üben" starts the drill of the sentence.
+	page.get_node("Body/Practise").pressed.emit()
+	await process_frame
+	assert(not page.visible and table.get_node("TrainingWindow").visible)
+	assert(JSON.parse_string(table.app.theme_view())["theme"] == "DrawTrumpf")
+	table._training_close()
+	await process_frame
+	# Deleting asks first and then empties the page and the disk.
+	table._history()
+	await process_frame
+	page._custom_action("delete")
+	await process_frame
+	assert(FileAccess.file_exists("user://interaction-867-history.games.json"))
+	page._confirm.confirmed.emit()
+	page._confirm.hide()
+	for _i in 4:
+		await process_frame
+	assert(not FileAccess.file_exists("user://interaction-867-history.games.json"))
+	assert(page.visible and headline.text == tr.tr_key("progress-empty"))
+	assert(not page.get_node("Body/Practise").visible)
+	table.queue_free()
+	await process_frame
+	# Under two full windows nothing is called better or worse.
+	table = await progress_table(lang, progress_games(5, 20))
+	tr = table.texts
+	table._history()
+	for _i in 4:
+		await process_frame
+	rows = table.get_node("History/Body/ThemesScroll/Themes")
+	assert(rows.get_node("TooFew").text == tr.tr_key("progress-too-few"))
+	for word in ["progress-better", "progress-worse", "progress-rarer", "progress-oftener", "progress-same"]:
+		for label in rows.find_children("*", "Label", true, false):
+			assert(not label.text.contains(tr.tr_key(word)), label.text)
 	table.queue_free()
 	await process_frame
 

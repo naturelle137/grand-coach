@@ -1,11 +1,12 @@
 ; SPDX-License-Identifier: EUPL-1.2
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
 [ext_resource type="Script" path="res://table_layout.gd" id="table_layout"]
 [ext_resource type="Script" path="res://table_felt.gd" id="table_felt"]
 [ext_resource type="Script" path="res://hand_fan.gd" id="hand_fan"]
 [ext_resource type="Script" path="res://entry.gd" id="entry"]
+[ext_resource type="Script" path="res://progress.gd" id="progress"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -17,15 +18,24 @@ script = ExtResource("1")
 [node name="ConfirmRestart" type="ConfirmationDialog" parent="."]
 
 [node name="History" type="AcceptDialog" parent="."]
+script = ExtResource("progress")
 
 [node name="Body" type="VBoxContainer" parent="History"]
+
+[node name="Headline" type="Label" parent="History/Body"]
+layout_mode = 2
+theme_type_variation = &"HeaderMedium"
+autowrap_mode = 3
+
+[node name="Practise" type="Button" parent="History/Body"]
+layout_mode = 2
+size_flags_horizontal = 0
 
 [node name="ThemesScroll" type="ScrollContainer" parent="History/Body"]
 layout_mode = 2
 horizontal_scroll_mode = 0
 
 [node name="Themes" type="VBoxContainer" parent="History/Body/ThemesScroll"]
-custom_minimum_size = Vector2(760, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 

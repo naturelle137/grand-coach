@@ -454,6 +454,94 @@ fn temp_file(name: &str) -> std::path::PathBuf {
     dir.join("learning-history.json")
 }
 
+/// Plays one game of `adapter` to the end: passes in the bidding, then the
+/// first legal card.
+fn play_one_game(adapter: &mut Adapter) {
+    loop {
+        let v = view(adapter);
+        if v.opponent_to_move {
+            assert!(adapter.start_opponent());
+            finish_opponent(adapter).expect("move applied");
+        } else if let Some(&first) = v.legal_actions.first() {
+            let action = if v.legal_actions.contains(&skat_app::Action::Pass) {
+                skat_app::Action::Pass
+            } else {
+                first
+            };
+            adapter
+                .execute_json(&command(Command::Act(action)))
+                .unwrap();
+        } else {
+            return;
+        }
+    }
+}
+
+fn logged(adapter: &Adapter) -> u64 {
+    let value: serde_json::Value = serde_json::from_str(&adapter.progress_json()).unwrap();
+    value["progress"]["now"]["games"].as_u64().unwrap()
+}
+
+/// The game log (#867): written after every game beside the history, read
+/// again after a restart, deleted on request, and a damaged file is kept.
+#[test]
+fn finished_games_are_logged_kept_and_deleted() {
+    let path = temp_file("game-log");
+    let games = path.with_extension("games.json");
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    assert_eq!(logged(&adapter), 0);
+    play_one_game(&mut adapter);
+    assert_eq!(logged(&adapter), 1);
+    assert_eq!(
+        skat_app::GameLog::open_local(&games).unwrap().games().len(),
+        1
+    );
+    adapter.execute_json(&command(Command::NextGame)).unwrap();
+    play_one_game(&mut adapter);
+    drop(adapter);
+
+    let mut adapter = Adapter::new(&json(&config(4))).unwrap();
+    adapter.use_learning_file(path.clone());
+    assert_eq!(logged(&adapter), 2);
+    // A second window reads but neither saves nor deletes.
+    let mut second = Adapter::new(&json(&config(5))).unwrap();
+    second.use_learning_file(path.clone());
+    assert!(second.forget_progress().is_err());
+    drop(second);
+    assert!(games.exists());
+
+    // Deleting with a finished game on the table: it stays deleted.
+    play_one_game(&mut adapter);
+    assert_eq!(logged(&adapter), 3);
+    adapter.forget_progress().unwrap();
+    assert_eq!(logged(&adapter), 0);
+    assert!(!games.exists());
+    assert_eq!(adapter.learning_events(), 0);
+    adapter.start_coach();
+    while adapter.coach_busy() {
+        let _ = adapter.poll_coach().unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(logged(&adapter), 0);
+    // The next game counts again.
+    adapter.execute_json(&command(Command::NextGame)).unwrap();
+    play_one_game(&mut adapter);
+    assert_eq!(logged(&adapter), 1);
+    drop(adapter);
+
+    std::fs::write(&games, "not json").unwrap();
+    let mut adapter = Adapter::new(&json(&config(3))).unwrap();
+    adapter.use_learning_file(path.clone());
+    play_one_game(&mut adapter);
+    let value: serde_json::Value = serde_json::from_str(&adapter.progress_json()).unwrap();
+    assert_eq!(value["damaged"], true);
+    assert_eq!(std::fs::read_to_string(&games).unwrap(), "not json");
+    adapter.forget_progress().unwrap();
+    assert!(!games.exists());
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn counting_aid_and_quiz_show_only_the_permitted_view() {
     let mut adapter = Adapter::new(&json(&config(3))).unwrap();
@@ -5150,6 +5238,65 @@ mod club_entry {
             Err(AdapterError::Entry(e)) => e,
             other => panic!("expected an entry error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_completely_entered_club_game_has_its_own_line() {
+        let dir = std::env::temp_dir().join(format!("gc-club-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let history = dir.join("learning-history.json");
+        let mut a = adapter();
+        a.use_learning_file(history.clone());
+        start(&mut a);
+        a.entry_bid_result("\"Vorhand\"", 18).unwrap();
+        a.entry_step(&step(Seat::Vorhand, EntryAction::Hand))
+            .unwrap();
+        a.entry_step(&step(
+            Seat::Vorhand,
+            EntryAction::Announce(Announcement::plain(GameType::Grand)),
+        ))
+        .unwrap();
+        // An unfinished entry is no game yet.
+        a.entry_open_review().unwrap();
+        a.replay_stop();
+        let games = |a: &Adapter| {
+            serde_json::from_str::<serde_json::Value>(&a.progress_json()).unwrap()["progress"]
+                ["club"]["games"]
+                .as_u64()
+        };
+        assert_eq!(games(&a), None);
+        // The cards the others hold; each seat follows suit (Grand: the Buben
+        // are Trumpf) where it can.
+        let class = |c: Card| (c.rank() != Rank::Bube).then(|| c.suit());
+        let others: Vec<Card> = (0..32)
+            .filter_map(Card::from_index)
+            .filter(|c| !hand().contains(c))
+            .collect();
+        let mut held = [hand(), others[..10].to_vec(), others[10..20].to_vec()];
+        let mut trick: Vec<Card> = Vec::new();
+        let mut v = view(&a.entry_view_json().unwrap());
+        while let Some(seat) = v.expected {
+            let cards = &mut held[seat.index()];
+            let at = trick
+                .first()
+                .and_then(|&lead| cards.iter().position(|&c| class(c) == class(lead)))
+                .unwrap_or(0);
+            let card = cards.remove(at);
+            v = view(&a.entry_step(&step(seat, EntryAction::Play(card))).unwrap());
+            trick.push(card);
+            if trick.len() == 3 {
+                trick.clear();
+            }
+        }
+        a.entry_save(&dir.join("club.json")).unwrap();
+        a.entry_open_review().unwrap();
+        a.replay_stop();
+        assert_eq!(games(&a), Some(1), "the same game counts once");
+        let stored =
+            skat_app::GameLog::open_local(dir.join("learning-history.games.json")).unwrap();
+        assert!(stored.games()[0].entered);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

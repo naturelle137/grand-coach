@@ -1352,6 +1352,45 @@ impl CoachState {
 
     /// The costliest clear gaps among the finished comparisons.
     pub(crate) fn post_game(&self) -> PostGameReview {
+        let (clear, analysed) = self.compared();
+        PostGameReview::select(clear, analysed)
+    }
+
+    /// Every clear mistake of the finished game, Kontra decisions included,
+    /// for the game log (#867).
+    pub(crate) fn logged_review(&self) -> crate::LoggedReview {
+        let (clear, mut judged) = self.compared();
+        let mut mistakes: Vec<_> = clear
+            .iter()
+            .map(|i| crate::LoggedMistake {
+                detector: i.detector.clone(),
+                role: crate::MomentRole::of(i.context.declarer),
+                cost_tenths: (i.cost * 10.0).round().max(0.0) as u32,
+            })
+            .collect();
+        for r in &self.reviews {
+            if let Some(d) = &r.kontra_debrief {
+                judged += 1;
+                mistakes.push(crate::LoggedMistake {
+                    detector: crate::DETECTOR_KONTRA.to_owned(),
+                    role: crate::MomentRole::of(r.context.declarer),
+                    // Game points at stake; a defender counts half (as the
+                    // other items' costs).
+                    cost_tenths: d.points_with.abs_diff(d.points_without)
+                        * if d.declarer { 10 } else { 5 },
+                });
+            }
+        }
+        crate::LoggedReview {
+            detector_version: crate::DETECTOR_VERSION,
+            judged,
+            mistakes,
+        }
+    }
+
+    /// All clear gaps among the finished comparisons and how many own
+    /// decisions were judged.
+    fn compared(&self) -> (Vec<PostGameItem>, u32) {
         let mut analysed = 0;
         let mut clear = Vec::new();
         for r in &self.reviews {
@@ -1461,7 +1500,7 @@ impl CoachState {
             });
         }
         self.add_pre_play(&mut clear, &mut analysed);
-        PostGameReview::select(clear, analysed)
+        (clear, analysed)
     }
 
     /// The own decisions clearly wrong for the series standings (#796).

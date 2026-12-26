@@ -975,8 +975,8 @@ guided-ann-null-plain = Null mit { $count ->
 guided-ann-plain = Null ouvert ist hier nicht wählbar; gezeigt ist der einfache Null.
 guided-ann-caveat = Bedingte Faustregel von Easy aus deinen bekannten Karten und dem öffentlichen Gebot, kein Gewinnversprechen und keine Bewertung der Ansage.
 # Lernverlauf (M8-Grundlage, D-70)
-learning-open = Lernverlauf …
-learning-title = Lernverlauf
+learning-open = Mein Skat …
+learning-title = Mein Skat
 learning-memory-only = Nicht gespeichert: Es steht kein Datenordner zur Verfügung, daher gilt dieser Verlauf nur bis zum Schließen.
 learning-file = Lokal gespeichert in: { $path }
 learning-retention = Bleibt auf diesem Computer über Neustarts erhalten, bis du ihn zurücksetzt. Enthält Zählereignisse und begrenzte Belege zu Katalog- und Live-Abstich-Antworten, keine vollständigen Verteilungen oder Aufzeichnungen.
@@ -1974,10 +1974,10 @@ series-pattern-declaration-announcement = Ansage mit ungünstigem Einsatz
 series-pattern-discard-gap = Drücken: klar schwächere Karten gedrückt
 series-pattern-discard-void = Drücken: Farbe nicht frei gemacht
 series-pattern-discard-secured-points = Drücken: Augen nicht gesichert
-series-pattern-discard-guarded-ten = Drücken: gedeckte Zehn gedrückt
-series-pattern-discard-loose-ten = Drücken: ungedeckte Zehn gedrückt
+series-pattern-discard-guarded-ten = Drücken: Zehn von ihrem Ass getrennt
+series-pattern-discard-loose-ten = Drücken: blanke Zehn behalten
 series-pattern-discard-kept-trumps = Drücken: Trümpfe nicht behalten
-series-pattern-discard-null-higher = Drücken beim Null: höhere Karte behalten
+series-pattern-discard-null-higher = Drücken beim Null: hohe Karte behalten
 coach-card-null-guard = So behältst du meist die { $guard } als Deckung für deine { $high }.
 coach-card-null-shed = So wirst du meist die höhere Karte los und behältst die { $low }.
 coach-card-null-partner = Meist gewinnt dann dein Partner diesen Stich und der Alleinspieler später einen Stich.
@@ -2214,3 +2214,87 @@ godot-pile = { $who ->
    *[other] Stiche von { $player }: { $count }.
 }
 godot-pile-open = Letzten Stich ansehen.
+
+# „Mein Skat“ (#867): Fortschritt aus echten Partien
+progress-empty = Spiel ein paar Partien, dann steht hier, was dich am meisten kostet.
+progress-unjudged = Zu deinen letzten Spielen fehlt die Nachbesprechung. Lass den Coach eingeschaltet, dann steht hier, was dich am meisten kostet.
+progress-no-repeat = { $games ->
+    [one] In deinem letzten Spiel wiederholt sich kein klarer Fehler.
+   *[other] In deinen letzten { $games } Spielen wiederholt sich kein klarer Fehler.
+}
+progress-practise = Üben
+progress-who-declarer = { " " }als Alleinspieler
+progress-who-defender = { " " }als Gegenspieler
+progress-damaged = Die Datei mit deinen Spielen ist beschädigt und bleibt unverändert. Neue Spiele werden nicht gespeichert.
+progress-results = Deine Spiele
+progress-compare = Die letzten 20 Spiele und die 20 davor
+progress-too-few = Noch zu wenige Spiele für einen Vergleich.
+progress-games = { $games ->
+    [one] Dein letztes Spiel
+   *[other] Deine letzten { $games } Spiele
+}
+progress-declarer = Als Alleinspieler gewonnen: { $won } von { $played }
+progress-defender = Als Gegenspieler gewonnen: { $won } von { $played }
+progress-points = Punkte je Spiel: { $points }
+progress-share = Alleinspieler warst du in { $played } von { $games } Spielen
+progress-before-won = davor { $won } von { $played }
+progress-before-points = davor { $points }
+progress-before-share = davor { $played } von { $games }
+progress-better = besser geworden
+progress-worse = schlechter geworden
+progress-same = etwa gleich
+progress-mistakes = Klare Fehler
+progress-mistakes-none = Keine klaren Fehler.
+progress-mistake = { $mistake }: { $count }-mal
+progress-mistake-before = davor { $count }-mal
+progress-rarer = seltener
+progress-oftener = häufiger
+progress-pattern-kontra-gap = Kontra oder Re falsch eingeschätzt
+progress-club = Eingegebene Vereinsspiele
+progress-club-line = { $games ->
+    [one] Ein Spiel
+   *[other] { $games } Spiele
+}. Als Alleinspieler gewonnen: { $won } von { $played }. Als Gegenspieler gewonnen: { $defwon } von { $defplayed }.
+progress-drills = Deine Übungen
+progress-delete = Meine Daten löschen …
+progress-delete-confirm = Alle gespeicherten Spielergebnisse und Übungen auf diesem Computer löschen? Deine gespeicherten Aufnahmen bleiben erhalten.
+progress-delete-failed = Die Daten konnten nicht gelöscht werden.
+progress-top-card-gap = Du spielst{ $who } zu oft eine schwächere Karte: { $count }-mal in { $games } Spielen
+progress-top-null-stay-under = Du bleibst beim Null{ $who } zu oft nicht unter der gespielten Karte: { $count }-mal in { $games } Spielen
+progress-top-null-keep-guard = Du gibst beim Null{ $who } zu oft deine Deckung auf: { $count }-mal in { $games } Spielen
+progress-top-null-shed-high = Du behältst beim Null{ $who } zu oft hohe Karten, statt sie abzuwerfen: { $count }-mal in { $games } Spielen
+progress-top-null-partner = Du übersiehst beim Null{ $who } zu oft, dass dein Partner den Stich nehmen kann: { $count }-mal in { $games } Spielen
+progress-top-null-lead-short = Du spielst beim Null{ $who } zu oft nicht die kurze Farbe aus: { $count }-mal in { $games } Spielen
+progress-top-null-avoid-trick = Du nimmst beim Null{ $who } zu oft Stiche, die du vermeiden kannst: { $count }-mal in { $games } Spielen
+progress-top-null-force-trick = Du lässt beim Null{ $who } den Alleinspieler zu oft entkommen: { $count }-mal in { $games } Spielen
+progress-top-draw-trump = Du ziehst{ $who } zu oft Trumpf zu spät: { $count }-mal in { $games } Spielen
+progress-top-save-trump = Du gibst{ $who } zu oft Trumpf zu früh aus: { $count }-mal in { $games } Spielen
+progress-top-feed-partner = Du schmierst{ $who } deinem Partner zu oft zu wenig: { $count }-mal in { $games } Spielen
+progress-top-guard-ten = Du gibst{ $who } zu oft die Deckung deiner Zehn auf: { $count }-mal in { $games } Spielen
+progress-top-cut = Du stichst{ $who } zu oft nicht, obwohl es sich lohnt: { $count }-mal in { $games } Spielen
+progress-top-save-ace = Du spielst{ $who } zu oft ein Ass zu früh: { $count }-mal in { $games } Spielen
+progress-top-count-points = Du verfehlst{ $who } zu oft dein Augenziel: { $count }-mal in { $games } Spielen
+progress-top-lead-through = Du spielst{ $who } zu oft nicht durch den Alleinspieler: { $count }-mal in { $games } Spielen
+progress-top-short-way = Du nutzt{ $who } zu oft den kurzen Weg zum Partner nicht: { $count }-mal in { $games } Spielen
+progress-top-lead-into = Du spielst{ $who } zu oft in die Gabel des Alleinspielers: { $count }-mal in { $games } Spielen
+progress-top-take-trick = Du lässt{ $who } zu oft einen Stich liegen: { $count }-mal in { $games } Spielen
+progress-top-partner-trick = Du nimmst{ $who } deinem Partner zu oft den Stich weg: { $count }-mal in { $games } Spielen
+progress-top-spare-augen = Du schenkst{ $who } den Gegnern zu oft Augen: { $count }-mal in { $games } Spielen
+progress-top-keep-card = Du spielst{ $who } zu oft eine wichtige Karte zu früh: { $count }-mal in { $games } Spielen
+progress-top-better-trick = Du holst{ $who } zu oft zu wenig aus einem Stich: { $count }-mal in { $games } Spielen
+progress-top-later-trick = Du gibst{ $who } zu oft eine Karte her, die später mehr bringt: { $count }-mal in { $games } Spielen
+progress-top-bidding-gap = Du entscheidest beim Reizen zu oft falsch: { $count }-mal in { $games } Spielen
+progress-top-bid-over-limit = Du reizt zu oft höher, als deine Hand hergibt: { $count }-mal in { $games } Spielen
+progress-top-bid-passed-playable = Du passt zu oft mit einer spielbaren Hand: { $count }-mal in { $games } Spielen
+progress-top-hand-missed = Du nimmst zu oft den Skat auf, obwohl Hand besser ist: { $count }-mal in { $games } Spielen
+progress-top-hand-unneeded = Du spielst zu oft Hand, obwohl du den Skat brauchst: { $count }-mal in { $games } Spielen
+progress-top-declaration-game = Du sagst zu oft das schwächere Spiel an: { $count }-mal in { $games } Spielen
+progress-top-declaration-announcement = Du wählst zu oft die falsche Ansage: { $count }-mal in { $games } Spielen
+progress-top-discard-gap = Du drückst zu oft eine wertvolle Karte nicht richtig: { $count }-mal in { $games } Spielen
+progress-top-discard-void = Du machst beim Drücken zu oft keine Farbe frei: { $count }-mal in { $games } Spielen
+progress-top-discard-secured-points = Du drückst zu oft zu wenig Augen: { $count }-mal in { $games } Spielen
+progress-top-discard-guarded-ten = Du trennst beim Drücken zu oft eine Zehn von ihrem Ass: { $count }-mal in { $games } Spielen
+progress-top-discard-loose-ten = Du behältst zu oft eine blanke Zehn, statt sie zu drücken: { $count }-mal in { $games } Spielen
+progress-top-discard-kept-trumps = Du drückst zu oft Trümpfe, die du brauchst: { $count }-mal in { $games } Spielen
+progress-top-discard-null-higher = Du behältst beim Null zu oft eine hohe Karte, statt sie zu drücken: { $count }-mal in { $games } Spielen
+progress-top-kontra-gap = Du liegst bei Kontra und Re zu oft daneben: { $count }-mal in { $games } Spielen

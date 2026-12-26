@@ -210,3 +210,45 @@ fn every_card_reason_is_rendered_by_the_table() {
         "reasons shown as unknown by _card_reason: {missing:?}"
     );
 }
+
+/// "Mein Skat" words a mistake by its detector id (#867): every id the
+/// review can log needs a sentence and a line in both languages.
+#[test]
+fn every_logged_mistake_has_a_progress_sentence() {
+    let mut detectors: BTreeSet<String> = messages("de.ftl")
+        .iter()
+        .filter_map(|id| id.strip_prefix("series-pattern-"))
+        .map(str::to_owned)
+        .collect();
+    // The ids of the analysis and app sources, so a new detector without a
+    // text is found.
+    for (file, prefix) in [
+        ("crates/skat-analysis/src/debrief.rs", "Reason::"),
+        ("crates/skat-analysis/src/discard_advice.rs", "Self::"),
+    ] {
+        let text = fs::read_to_string(root().join(file)).unwrap();
+        let body = text.split("fn detector_id").nth(1).expect(file);
+        for line in body.split("\n    }").next().unwrap().lines() {
+            if line.trim_start().starts_with(prefix) {
+                detectors.insert(line.split('"').nth(1).expect(line).to_owned());
+            }
+        }
+    }
+    assert!(detectors.len() > 30, "detector scan broken: {detectors:?}");
+    detectors.insert(skat_app::DETECTOR_KONTRA.to_owned());
+    detectors.insert(skat_app::DETECTOR_GAP.to_owned());
+    let (de, en) = (messages("de.ftl"), messages("en.ftl"));
+    for detector in detectors {
+        for set in [&de, &en] {
+            assert!(
+                set.contains(&format!("progress-top-{detector}")),
+                "no sentence for {detector}"
+            );
+            assert!(
+                detector == skat_app::DETECTOR_KONTRA
+                    || set.contains(&format!("series-pattern-{detector}")),
+                "no line for {detector}"
+            );
+        }
+    }
+}
