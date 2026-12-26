@@ -5077,8 +5077,6 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-cash-trump", {"suit": suit}))
 	else:
 		lines.append(texts.tr_key("coach-lead-no-reason", {"card": card}))
-	if r.get("count") != null:
-		lines.append_array(_count_lines(r["count"], card))
 	# The count line says it already from the fourth trick on.
 	if r.get("count") == null and not reach.is_empty() and reach["partner"] and not reach["card"] and reach["opponent"]:
 		lines.append(texts.tr_key("coach-play-partner-only", {"card": card}))
@@ -5089,6 +5087,8 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 		lines.append(texts.tr_key("coach-principle-" + PRINCIPLE_KEYS[principle]))
 	if r["trump_over_side"]:
 		lines.append(texts.tr_key("coach-play-trump-over-side", {"card": card}))
+	if r.get("count") != null:
+		lines.append_array(_count_lines(r["count"], card))
 	match str(r["confidence"]):
 		"Clear":
 			lines.append(texts.tr_key("coach-lead-clear", {"card": card}))
