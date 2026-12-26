@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! Card-play theme drills (#776): five themes, 5-8 positions each, own
+//! Card-play theme drills (#776): six themes, 5-8 positions each, own
 //! moments first, generated positions from the shipped table, feedback with
 //! the better card, deciding cards and one reason, and the learning counts.
 
 use skat_analysis::debrief::Reason;
 use skat_app::*;
+use skat_core::{Card, CardSet, PlayerView, Rank, Seat};
 
 fn views() -> Vec<PlayerView> {
     [
@@ -231,6 +232,210 @@ fn theme_answers_persist_and_reload() {
         .answered,
         1
     );
+}
+
+#[test]
+fn the_null_table_has_both_roles_ouvert_and_plain_and_clear_positions() {
+    let rows: Vec<_> = theme_table()
+        .iter()
+        .filter(|e| e.theme == CardTheme::NullPlay)
+        .map(|e| (e, e.open().unwrap().view))
+        .collect();
+    assert!(rows.len() >= 16, "{}", rows.len());
+    for declarer in [true, false] {
+        for ouvert in [true, false] {
+            let n = rows
+                .iter()
+                .filter(|(_, v)| {
+                    (v.declarer == Some(v.seat)) == declarer && v.contract.unwrap().ouvert == ouvert
+                })
+                .count();
+            assert!(n >= 3, "declarer {declarer} ouvert {ouvert}: {n}");
+        }
+    }
+    for (e, v) in &rows {
+        assert_eq!(v.contract.unwrap().game, GameType::Null);
+        assert!(e.close.len() <= 2, "a real answer: deal {}", e.deal);
+    }
+}
+
+#[test]
+fn a_null_drill_mixes_the_roles_and_ouvert_and_every_answer_has_its_sentence() {
+    for seed in 1..=10 {
+        let mut history = LearningHistory::new();
+        let mut session = ThemeSession::start(&mut history, CardTheme::NullPlay, seed).unwrap();
+        assert_eq!(session.view().count, DRILL_POSITIONS);
+        let mut kinds = std::collections::BTreeMap::new();
+        for _ in 0..DRILL_POSITIONS {
+            let view = session.view();
+            assert_eq!(view.feedback, None);
+            let pos = view.position;
+            assert!(view.legal.len() >= 2);
+            session.skip(&mut history).unwrap();
+            let f = session.view().feedback.unwrap();
+            let declarer = pos.declarer == Some(pos.seat);
+            *kinds
+                .entry((declarer, pos.contract.unwrap().ouvert))
+                .or_insert(0) += 1;
+            let line = f.null.expect("a Null sentence");
+            assert_eq!(
+                matches!(
+                    line,
+                    NullLine::StayUnder { .. }
+                        | NullLine::ShedHigh { .. }
+                        | NullLine::KeepGuard { .. }
+                        | NullLine::ThrowOff { .. }
+                        | NullLine::Avoid { .. }
+                ),
+                declarer,
+                "seed {seed}: {line:?}"
+            );
+            assert!(f.deciding.contains(&f.better));
+            if matches!(line, NullLine::Lead { .. } | NullLine::KeepLow { .. }) {
+                assert!(f.deciding.len() >= 2, "the reason names its cards: {f:?}");
+            }
+            session.next(&mut history).unwrap();
+        }
+        assert_eq!(kinds.len(), 4, "seed {seed}: {kinds:?}");
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|(k, _)| k.0)
+                .map(|(_, n)| n)
+                .sum::<i32>(),
+            3,
+            "seed {seed}: {kinds:?}"
+        );
+    }
+}
+
+/// The Null order, lowest first, written out apart from the rule engine.
+fn null_rank(card: Card) -> usize {
+    use Rank::*;
+    [Sieben, Acht, Neun, Zehn, Bube, Dame, Koenig, Ass]
+        .iter()
+        .position(|&r| r == card.rank())
+        .unwrap()
+}
+
+/// Every card under `lead` the declarer may still hold; asserts that they may
+/// hold a higher one of its suit.
+fn under_lead(v: &PlayerView, lead: Card, deal: u64) -> CardSet {
+    let declarer = v.declarer.unwrap();
+    assert!(
+        (v.proven_voids()[declarer.index()] & lead.suit().cards()).is_empty(),
+        "deal {deal}: the declarer has no {lead:?} suit"
+    );
+    let mut held = v.declarer_cards.unwrap_or_else(|| {
+        let mut unseen = !v.hand;
+        for t in &v.tricks {
+            for c in t.cards {
+                unseen -= CardSet::single(c);
+            }
+        }
+        for c in v.current_trick.cards.iter().flatten() {
+            unseen -= CardSet::single(*c);
+        }
+        unseen
+    });
+    held &= lead.suit().cards();
+    assert!(
+        held.iter().any(|c| null_rank(c) > null_rank(lead)),
+        "deal {deal}: nothing can go over {lead:?}"
+    );
+    held.iter()
+        .filter(|&c| null_rank(c) < null_rank(lead))
+        .collect()
+}
+
+#[test]
+fn every_null_defender_row_states_a_reason_that_holds_in_its_position() {
+    for e in theme_table()
+        .iter()
+        .filter(|e| e.theme == CardTheme::NullPlay)
+    {
+        let v = e.open().unwrap().view;
+        if v.declarer == Some(v.seat) {
+            continue;
+        }
+        let deal = e.deal;
+        let trick = &v.current_trick;
+        let table: Vec<Card> = trick.cards.iter().flatten().copied().collect();
+        // The winner so far and whether the declarer played it.
+        let winner = trick.led().map(|led| {
+            let (i, card) = trick
+                .cards
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| c.map(|c| (i, c)))
+                .filter(|(_, c)| c.suit() == led.suit())
+                .max_by_key(|&(_, c)| null_rank(c))
+                .unwrap();
+            let seat = Seat::from_index(trick.leader.unwrap().index() + i);
+            (card, Some(seat) == v.declarer)
+        });
+        let takes = |c: Card, w: Card| c.suit() == w.suit() && null_rank(c) > null_rank(w);
+        match e.null_line().unwrap() {
+            NullLine::Lead { card, below } => {
+                assert!(table.is_empty() && card == e.better, "deal {deal}");
+                assert_eq!(below, under_lead(&v, card, deal), "deal {deal}");
+                assert!(below.len() <= 2, "deal {deal}");
+                assert!(
+                    v.declarer_cards.is_none() || below.is_empty(),
+                    "deal {deal}"
+                );
+            }
+            NullLine::KeepLow { card, keep, below } => {
+                assert_eq!((card, keep), (e.better, e.weaker), "deal {deal}");
+                assert!(takes(card, keep), "deal {deal}");
+                assert_eq!(below, under_lead(&v, keep, deal), "deal {deal}");
+                assert!(below.len() <= 2, "deal {deal}");
+                assert!(
+                    v.declarer_cards.is_none() || below.is_empty(),
+                    "deal {deal}"
+                );
+            }
+            NullLine::LeaveToPartner { .. } => {
+                let (w, declarer) = winner.unwrap();
+                assert!(!declarer, "deal {deal}");
+                assert!(takes(e.weaker, w) && !takes(e.better, w), "deal {deal}");
+            }
+            NullLine::LeaveToDeclarer { .. } => {
+                let (w, declarer) = winner.unwrap();
+                assert!(declarer && table.len() == 2, "deal {deal}");
+                assert!(takes(e.weaker, w) && !takes(e.better, w), "deal {deal}");
+            }
+            line => panic!("deal {deal}: no reason for this position: {line:?}"),
+        }
+    }
+}
+
+#[test]
+fn own_null_mistakes_come_first_in_the_null_drill() {
+    let entry = theme_table()
+        .iter()
+        .find(|e| e.theme == CardTheme::NullPlay)
+        .unwrap();
+    let mine = entry.open().unwrap();
+    let mut history = LearningHistory::new();
+    history.record_mistake(&mine).unwrap();
+    assert_eq!(
+        ThemeSession::own_available(&history, CardTheme::NullPlay),
+        1
+    );
+    let mut session = ThemeSession::start(&mut history, CardTheme::NullPlay, 1).unwrap();
+    assert!(session.view().own);
+    assert_eq!(session.view().position, mine.view);
+    session.answer(&mut history, mine.chosen).unwrap();
+    let f = session.view().feedback.unwrap();
+    assert_eq!(f.played, Some(mine.chosen));
+    assert!(f.null.is_some() && !f.correct);
+    let recent = history.theme_recent();
+    let null = recent
+        .iter()
+        .find(|r| r.theme == CardTheme::NullPlay)
+        .unwrap();
+    assert_eq!((null.answered, null.matched), (1, 0));
 }
 
 /// The places of the stale rows, for a failure message.
