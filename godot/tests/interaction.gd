@@ -6919,6 +6919,11 @@ func replay_fits(table: Node, context: String) -> void:
 		table._replay_popup()
 		for frame in 8:
 			await process_frame
+		# A headless display server gives popups no size of their own.
+		if DisplayServer.get_name() == "headless":
+			replay.size = Vector2i(table.size * Vector2(0.95, 0.88))
+			for frame in 4:
+				await process_frame
 		var at := "%s %s %s" % [context, table.texts.language, size_entry]
 		assert(replay.size.x <= table.size.x and replay.size.y <= table.size.y, "%s: window %s of %s" % [at, replay.size, table.size])
 		var screen := Rect2(Vector2.ZERO, Vector2(replay.size))
@@ -7213,6 +7218,9 @@ func entry_complete_game(lang: String) -> void:
 	assert(refused and entry.view["phase"] == "Beendet" and entry.view["derived"] != null, str(entry.view))
 	assert(entry.view["tricks"].size() == 10)
 	await entry_fits(table, "complete")
+	# The finished game uses the free height: the trick cards grow.
+	var face: Control = entry.find_child(entry_cell(0, 0), true, false)
+	assert(face.size.y >= 90.0, "finished entry: card %s" % face.size)
 	entry_press(table, "Review")
 	assert(entry_clicks <= 50, "a complete game took %d clicks" % entry_clicks)
 	print("Club game entry %s: complete game in %d clicks" % [lang, entry_clicks])

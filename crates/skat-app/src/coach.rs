@@ -1120,17 +1120,21 @@ impl CoachState {
         Some(out)
     }
 
-    /// The analysis still due for the decision at `actions`: its review
-    /// first, then its pre-play comparison (recording review, #850).
-    pub(crate) fn job_at(&self, actions: usize) -> Option<CoachJob> {
-        if let Some(q) = self.queue.iter().find(|q| q.key.actions == actions) {
+    /// The analyses still due for the decision at `actions`: its review and
+    /// its pre-play comparison (recording review, #850).
+    pub(crate) fn jobs_at(&self, actions: usize) -> Vec<CoachJob> {
+        let review = self.queue.iter().find(|q| q.key.actions == actions);
+        let review = review.map(|q| {
             let mut job = self.job(q.key, (*q.view).clone(), None);
             job.review = true;
             job.played = Some(q.context.action);
-            return Some(job);
-        }
-        let q = self.pre_queue.iter().find(|q| q.key.actions == actions)?;
-        Some(self.compare_job(q))
+            job
+        });
+        let compared = self.pre_queue.iter().find(|q| q.key.actions == actions);
+        review
+            .into_iter()
+            .chain(compared.map(|q| self.compare_job(q)))
+            .collect()
     }
 
     fn compare_job(&self, q: &Queued) -> CoachJob {

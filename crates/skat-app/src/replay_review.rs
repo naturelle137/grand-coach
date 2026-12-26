@@ -52,13 +52,13 @@ struct ReviewKey {
     seed: u64,
 }
 
-/// One analysis of the review: a job of the coach's queue for one recorded
-/// decision. Holds only the human's permitted view before the action; there
+/// The analyses of one recorded decision: the jobs the coach's queue holds for
+/// it. Holds only the human's permitted view before the action; there
 /// is no hindsight review.
 #[derive(Clone, Debug)]
 pub struct ReplayReviewJob {
     key: ReviewKey,
-    job: CoachJob,
+    jobs: Vec<CoachJob>,
 }
 
 impl ReplayReviewJob {
@@ -67,7 +67,7 @@ impl ReplayReviewJob {
     pub fn run(&self, cancel: Option<&Cancel>) -> ReplayReviewResult {
         ReplayReviewResult {
             key: self.key,
-            result: Box::new(self.job.run(cancel)),
+            results: self.jobs.iter().map(|job| job.run(cancel)).collect(),
         }
     }
 
@@ -89,7 +89,7 @@ impl ReplayReviewJob {
 
     /// The permitted view analysed (the human's, before the action).
     pub fn view(&self) -> &PlayerView {
-        self.job.permitted_view()
+        self.jobs[0].permitted_view()
     }
 }
 
@@ -109,7 +109,7 @@ impl ReplayReviewJob {
 #[derive(Clone, Debug)]
 pub struct ReplayReviewResult {
     key: ReviewKey,
-    result: Box<CoachResult>,
+    results: Vec<CoachResult>,
 }
 
 impl ReplayReviewResult {
@@ -120,7 +120,9 @@ impl ReplayReviewResult {
 
     /// `true` if the analysis was cancelled (by its deadline).
     pub fn cancelled(&self) -> bool {
-        self.result.failure() == Some(Unavailable::Cancelled)
+        self.results
+            .iter()
+            .any(|r| r.failure() == Some(Unavailable::Cancelled))
     }
 }
 
@@ -355,17 +357,17 @@ impl ReplayCoach {
             return None;
         };
         let d = self.decisions[index];
-        let job = self.review.coach.as_ref()?.job_at(d.prefix)?;
+        let jobs = self.review.coach.as_ref()?.jobs_at(d.prefix);
         let key = ReviewKey {
             source: self.source,
             generation: self.review.generation,
             decision: index,
             prefix: d.prefix,
             budget: self.budget,
-            seed: job.seed(),
+            seed: jobs.first()?.seed(),
         };
         self.review.outstanding = Some(key);
-        Some(ReplayReviewJob { key, job })
+        Some(ReplayReviewJob { key, jobs })
     }
 
     /// Accepts the result of the outstanding review analysis only. The
@@ -377,15 +379,17 @@ impl ReplayCoach {
         self.review.outstanding = None;
         let index = result.key.decision;
         let chosen = self.decisions[index].action;
-        // A comparison of a bid that cannot be evaluated is dropped, as after
-        // playing; it is no failure of the decision.
-        let failure = result.result.failure();
-        if failure.is_some()
-            && !(result.result.is_pre_play() && failure != Some(Unavailable::Cancelled))
-        {
-            self.review.failed[index] = true;
-        } else {
-            if let Some(explanation) = result.result.explanation()
+        for result in &result.results {
+            // A comparison of a bid that cannot be evaluated is dropped, as
+            // after playing; it is no failure of the decision.
+            let failure = result.failure();
+            if failure.is_some()
+                && !(result.is_pre_play() && failure != Some(Unavailable::Cancelled))
+            {
+                self.review.failed[index] = true;
+                continue;
+            }
+            if let Some(explanation) = result.explanation()
                 && let Some(review) = review(explanation, chosen)
             {
                 self.review.comments[index] = Some(ReplayComment {
@@ -399,7 +403,7 @@ impl ReplayCoach {
                 });
             }
             if let Some(coach) = &mut self.review.coach {
-                coach.accept_review(&result.result);
+                coach.accept_review(result);
             }
         }
         if self.next_review_decision().is_none() {
@@ -494,7 +498,7 @@ impl ReplayCoach {
                 .filter(|(_, d)| d.options > 1)
         };
         let failed = |i: usize| r.failed.get(i) == Some(&true);
-        let done = |i: usize, prefix: usize| !failed(i) && coach.job_at(prefix).is_none();
+        let done = |i: usize, prefix: usize| !failed(i) && coach.jobs_at(prefix).is_empty();
         let Some(end) = r.end else {
             return ReviewStatus::Running {
                 attempted: choices()
@@ -548,7 +552,7 @@ impl ReplayCoach {
         (0..self.decisions.len()).find(|&i| {
             self.decisions[i].options > 1
                 && self.review.failed.get(i) != Some(&true)
-                && coach.job_at(self.decisions[i].prefix).is_some()
+                && !coach.jobs_at(self.decisions[i].prefix).is_empty()
         })
     }
 }
