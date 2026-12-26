@@ -1017,3 +1017,108 @@ fn entry_bid_result_names_the_way_to_a_defenders_kontra() {
         })
         .unwrap();
 }
+
+/// How the scripted learner of [`played_in_the_app`] errs.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Style {
+    /// Stops bidding early or never starts; plays any legal card.
+    Careless,
+    /// Bids on, always picks up the Skat.
+    Pickup,
+    /// Bids on, plays Hand and says Kontra or Re whenever it may.
+    Reckless,
+}
+
+/// A game played in the app: the live coach answers before and after every
+/// move, as the frontend runs it. The recording and the post-game coach view
+/// are returned.
+fn played_in_the_app(seed: u64, style: Style, budget: Budget) -> (GameRecording, CoachView) {
+    let mut s = Session::new(SessionConfig {
+        seed,
+        series: SeriesLength::Fixed(1),
+        opponents: Opponents::Levels([Level::Easy; 2]),
+        kontra_re: true,
+        ..SessionConfig::default()
+    });
+    s.set_coach_budget(budget);
+    for step in 0..80 {
+        s.run_opponents();
+        let view = s.view();
+        if view.legal_actions.is_empty() {
+            break;
+        }
+        while let Some(job) = s.coach_job() {
+            s.finish_coach(job.run(None)).unwrap();
+        }
+        let legal = view.legal_actions;
+        let has = |a: Action| legal.contains(&a);
+        let bid_on = style != Style::Careless && step < 8;
+        let action = match view.phase {
+            _ if style == Style::Reckless && has(Action::Kontra) => Action::Kontra,
+            _ if style == Style::Reckless && has(Action::Re) => Action::Re,
+            Phase::Reizen
+                if has(Action::Pass)
+                    && !bid_on
+                    && (seed.is_multiple_of(3) || step > (seed % 5) as usize) =>
+            {
+                Action::Pass
+            }
+            Phase::Reizen => *legal.iter().find(|a| **a != Action::Pass).unwrap(),
+            Phase::SkatAufnahme if style == Style::Reckless => Action::Hand,
+            Phase::SkatAufnahme => Action::TakeSkat,
+            _ => legal[(seed as usize * 7 + step * 3) % legal.len()],
+        };
+        s.execute(Command::Act(action)).unwrap();
+    }
+    while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
+        s.finish_coach(job.run(None)).unwrap();
+    }
+    let coach = s.view().coach;
+    (s.export_current_recording_privileged().unwrap(), coach)
+}
+
+/// The acceptance of #850: the review of the re-entered game, and of the
+/// saved recording, lists the items of the post-game review with the same
+/// better choice and reason. One pinned deal per kind of decision.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn entry_review_lists_the_post_game_items_of_the_game_played_in_the_app() {
+    let wide = Budget {
+        samples: 24,
+        nodes_per_task: 2_000_000,
+    };
+    let deep = Budget {
+        samples: 8,
+        nodes_per_task: 50_000_000,
+    };
+    let deals = [
+        (45, Style::Careless, wide, Some(Phase::Reizen)),
+        (1279, Style::Pickup, deep, Some(Phase::SkatAufnahme)),
+        (5, Style::Careless, wide, Some(Phase::Druecken)),
+        (8, Style::Careless, wide, Some(Phase::Ansage)),
+        (1, Style::Careless, wide, Some(Phase::Spiel)),
+        (9, Style::Reckless, wide, None),
+    ];
+    for (seed, style, budget, listed) in deals {
+        let (original, coach) = played_in_the_app(seed, style, budget);
+        let app = coach.post_game.expect("complete review");
+        match listed {
+            Some(phase) => assert!(
+                app.items.iter().any(|i| i.context.phase == phase),
+                "seed {seed}: no {phase:?} item in {:?}",
+                app.items
+            ),
+            None => assert!(!coach.kontra_reviews.is_empty(), "seed {seed}: no Kontra"),
+        }
+        let entered = reenter(&original, original.actions.len())
+            .recording()
+            .unwrap();
+        for recording in [original, entered] {
+            let mut review = ReplayCoach::open(&recording, budget).unwrap();
+            let summary = run(&mut review);
+            assert_eq!(summary.unavailable, 0, "seed {seed}");
+            assert_eq!(summary.review, app, "seed {seed} {style:?}");
+            assert_eq!(summary.kontra_reviews, coach.kontra_reviews, "seed {seed}");
+        }
+    }
+}
