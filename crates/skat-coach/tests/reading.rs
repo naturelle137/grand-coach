@@ -115,6 +115,82 @@ fn reading_calibration_over_two_thousand_seeded_positions() {
     assert!(rate(tally[1]) >= 0.60, "rather: {tally:?}");
 }
 
+/// A seeded card-play decision of the Null game of `seed`, played by Easy.
+/// `None` unless Null comes about by itself. Easy hardly ever plays Null, so
+/// seeds without a hand the policy would play as Null are skipped unplayed.
+fn null_position(seed: u64) -> Option<Game> {
+    let dealt = Game::new(seed, RuleConfig::default()).omniscient_view();
+    if !dealt
+        .hands
+        .iter()
+        .any(|&hand| policy::choose_game(hand).0 == GameType::Null)
+    {
+        return None;
+    }
+    let mut game = Game::new(seed, RuleConfig::default());
+    let mut plays = Vec::new();
+    while let Some(seat) = game.current_seat() {
+        let view = game.view(seat);
+        if view.phase == Phase::Spiel {
+            if view.contract.is_none_or(|c| c.game != GameType::Null) {
+                return None;
+            }
+            plays.push(game.clone());
+        }
+        game.apply(easy(&view)).ok()?;
+    }
+    let pick = (mix(seed) % plays.len().max(1) as u64) as usize;
+    plays.into_iter().nth(pick)
+}
+
+const NULL_POSITIONS: u64 = 1_000;
+
+/// Null has its own calibration (#834): naturally announced Null and Null
+/// Ouvert games, apart from the mixed positions above.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn reading_calibration_over_a_thousand_seeded_null_positions() {
+    let mut tally = [(0u32, 0u32); 2];
+    let (mut positions, mut ouvert, mut seed) = (0, 0, 1_000_000);
+    while positions < NULL_POSITIONS {
+        seed += 1;
+        let Some(game) = null_position(seed) else {
+            continue;
+        };
+        positions += 1;
+        let announced = game.view(Seat::Vorhand).contract.expect("a game");
+        ouvert += u32::from(announced.ouvert);
+        for seat in Seat::ALL {
+            let view = game.view(seat);
+            for (card, place, chance, proven) in chances(&view, 400, seed) {
+                let slot = match Likelihood::of(chance, proven) {
+                    Some(Likelihood::Certain) => {
+                        assert_eq!(truth(&game, card), place, "seed {seed}: {card:?} is proven");
+                        continue;
+                    }
+                    Some(Likelihood::VeryLikely) => 0,
+                    Some(Likelihood::Rather) => 1,
+                    None => continue,
+                };
+                tally[slot].1 += 1;
+                tally[slot].0 += u32::from(truth(&game, card) == place);
+            }
+        }
+    }
+    let rate = |t: (u32, u32)| f64::from(t.0) / f64::from(t.1.max(1));
+    eprintln!(
+        "Null ({ouvert} Ouvert, last seed {seed}): very likely {:.3} of {}, rather {:.3} of {}",
+        rate(tally[0]),
+        tally[0].1,
+        rate(tally[1]),
+        tally[1].1
+    );
+    assert!(ouvert > 0, "no Null Ouvert among the positions");
+    assert!(tally[0].1 >= 500 && tally[1].1 >= 500, "{tally:?}");
+    assert!(rate(tally[0]) >= 0.85, "very likely: {tally:?}");
+    assert!(rate(tally[1]) >= 0.60, "rather: {tally:?}");
+}
+
 /// Thirty seeded positions found by scanning games played by Easy (Null and
 /// Grand announced by force, as Easy hardly ever plays Null): the seed, the
 /// forced game and what the position is.
@@ -258,7 +334,7 @@ fn reading_texts_carry_no_figures_or_model_wording() {
             .lines()
             .filter(|l| l.starts_with("coach-reading-"))
             .collect();
-        assert_eq!(lines.len(), 18, "{file}");
+        assert_eq!(lines.len(), 21, "{file}");
         for line in lines {
             let lower = line.to_lowercase();
             for word in [
@@ -285,7 +361,7 @@ fn reading_texts_carry_no_figures_or_model_wording() {
                 assert!(
                     [
                         "card", "where", "because", "player", "value", "played", "line", "better",
-                        "chosen"
+                        "chosen", "over", "suit"
                     ]
                     .contains(&name.as_str()),
                     "{file}: {line}"
@@ -399,4 +475,31 @@ fn a_weaker_card_is_a_reading_mistake_only_if_the_location_was_clear() {
     // Herz-König elsewhere only halves a large gap (155 to 77 points), so the
     // weaker card would not have cost little.
     assert_eq!(judged(567, 7, 0, card(Kreuz, Acht), card(Kreuz, Ass)), None);
+}
+
+/// In Null a card a play placed is named although its place alone has no
+/// stake (#834): here the declarer stayed under the Herz-König.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn reading_names_the_null_card_the_declarer_stayed_under() {
+    let view = decision(1_033_477, 3, 0);
+    assert_eq!(view.contract.map(|c| c.game), Some(GameType::Null));
+    let e = advise(&view, Budget::INTERACTIVE, decision_seed(1, &view), None).expect("advice");
+    let line = readings(&e)
+        .into_iter()
+        .find(|r| r.is_null_signal())
+        .expect("a signal line");
+    assert_eq!(line.card, card(Suit::Herz, Rank::Bube));
+    assert!(
+        matches!(
+            line.cause,
+            Cause::Play {
+                signal: PlaySignal::Under { over },
+                card: under,
+                ..
+            } if over == card(Suit::Herz, Rank::Koenig) && under == card(Suit::Herz, Rank::Acht)
+        ),
+        "{line:?}"
+    );
+    assert!(view.hand.iter().any(|c| c.suit() == line.card.suit()));
 }

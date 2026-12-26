@@ -19,7 +19,7 @@
 //! choosing the best option per place of the card instead of the best option
 //! overall, counting only gains clearly beyond the paired noise.
 
-use skat_core::{Action, Card, CardSet, PlayerView, Seat, legal_cards};
+use skat_core::{Action, Card, CardSet, GameType, PlayerView, Seat, legal_cards};
 
 use crate::analysis::{option_utilities, own_worlds, own_worlds_for};
 use crate::budget::{Budget, Cancel};
@@ -164,6 +164,20 @@ pub struct CardReading {
     pub cause: Cause,
 }
 
+impl CardReading {
+    /// `true` if a Null play placed the card: a card played under the trick
+    /// or a suit thrown off.
+    pub fn is_null_signal(&self) -> bool {
+        matches!(
+            self.cause,
+            Cause::Play {
+                signal: PlaySignal::Under { .. } | PlaySignal::Throw,
+                ..
+            }
+        )
+    }
+}
+
 /// One evaluated distribution: its weight and the utility of every option
 /// (`None`: not evaluated there).
 pub(crate) struct Evaluated<'a> {
@@ -200,7 +214,10 @@ pub(crate) fn read(
             .then(b.chance.total_cmp(&a.chance))
             .then(a.card.index().cmp(&b.card.index()))
     });
-    out.truncate(KEPT);
+    // Null keeps every card a play signal places: the coach names those even
+    // without a stake.
+    let rest = out.split_off(KEPT.min(out.len()));
+    out.extend(rest.into_iter().filter(CardReading::is_null_signal));
     out
 }
 
@@ -239,7 +256,7 @@ fn read_all(
     enumerated: bool,
     uniform: Option<&(Vec<World>, Vec<f64>)>,
 ) -> Vec<CardReading> {
-    let weights: Vec<f64> = applied.iter().map(|&m| evidence::weight_of(m)).collect();
+    let weights: Vec<f64> = applied.iter().map(|&m| model.weight_of(m)).collect();
     let present = applied.iter().fold(0u64, |a, &m| a | m);
     let total: f64 = weights.iter().sum();
     if total <= 0.0 {
@@ -309,11 +326,21 @@ fn read_all(
                     continue;
                 }
                 let factor = Factor::from_index(i);
+                if let Factor::Play(p) = factor
+                    && !(model.play(p).speaks_about(card)
+                        && place != Place::Seat(model.play(p).seat))
+                    && matches!(
+                        model.play(p).signal,
+                        PlaySignal::Under { .. } | PlaySignal::Throw
+                    )
+                {
+                    continue;
+                }
                 // Chance with this observation removed.
                 let (mut with_card, mut all) = (0.0, 0.0);
                 for ((world, &flags), &w) in worlds.iter().zip(applied).zip(&weights) {
                     let w = if flags & bit != 0 {
-                        w / factor.value()
+                        w / model.value(factor)
                     } else {
                         w
                     };
@@ -401,7 +428,18 @@ pub fn mistake_reading(
     candidates.sort_by_key(|r| {
         let game = view.contract.map(|c| c.game);
         let trump = game.is_some_and(|g| g.is_trump(r.card));
-        (!trump, std::cmp::Reverse(r.card.augen()), r.card.index())
+        // In Null no card counts Augen: the suits of the decision go first.
+        let apart = game == Some(GameType::Null)
+            && ![Some(chosen), Some(better), view.current_trick.led()]
+                .iter()
+                .flatten()
+                .any(|c| c.suit() == r.card.suit());
+        (
+            !trump,
+            apart,
+            std::cmp::Reverse(r.card.augen()),
+            r.card.index(),
+        )
     });
     candidates.truncate(MISTAKE_CARDS);
     if candidates.is_empty() {

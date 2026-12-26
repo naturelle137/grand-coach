@@ -564,10 +564,13 @@ coach-reading-because-counting = Nach den Karten, die du siehst, bleibt kaum ein
 coach-reading-because-schmier = { $player } hat { $played } in den Stich des Partners geschmiert.
 coach-reading-because-noschmier = { $player } hat in den Stich des Partners nur { $played } gegeben.
 coach-reading-because-discard = { $player } hat { $played } abgeworfen.
+coach-reading-because-throw = { $player } hat { $played } abgeworfen: { $suit } ist bei { $player } bald frei.
+coach-reading-because-under = { $player } ist unter { $over } geblieben, also hat { $player } { $card } wohl nicht.
 coach-reading-because-druecken = { $player } hat gedrückt, und dabei bleiben Karten meist so liegen.
 coach-reading-past-certain = { $card } saß sicher { $where }: { $because }
 coach-reading-past-very-likely = { $card } saß sehr wahrscheinlich { $where }: { $because }
 coach-reading-mistake = Lesefehler: { $line } Darum war { $better } besser. Läge die Karte woanders, hätte { $chosen } kaum weniger gebracht.
+coach-reading-note = Das war erkennbar: { $line }
 coach-judgement-best = am besten
 coach-judgement-equivalent = etwa gleich gut
 coach-judgement-worse = etwas schwächer
@@ -697,7 +700,6 @@ record-first = Anfang
 record-previous = Zurück
 record-next = Weiter
 record-last = Ende
-record-boundary = Nach { $count } Aktionen
 record-reveal = Alle verdeckten Karten und den Skat aufdecken
 record-privileged = Vollständige Information — enthält damals unbekannte Karten; keine Schlussfolgerung aus Spielersicht.
 record-hands = Restkarten an dieser Stelle
@@ -729,7 +731,6 @@ practice-finished = Übungsspiel beendet. Oben zurück zur Serie oder einen neue
 practice-not-scored = Übung: kein Eintrag in die Spielliste. Die Spielliste der Serie bleibt unverändert.
 practice-limit = Höchstzahl an Versuchen erreicht. Zurück zur Serie und die Aufnahme erneut öffnen.
 replay-coach-title = Frühere Entscheidung kommentieren
-replay-coach-help = Wähle eine deiner aufgenommenen Entscheidungen. Ein Kommentar wird nur auf Anfrage berechnet, immer nur einer und getrennt von der laufenden Serie.
 replay-coach-decision = Entscheidung
 replay-coach-none-selected = Keine Entscheidung gewählt
 replay-coach-option = Aktion { $number } · { $when } · { $action }
@@ -757,29 +758,22 @@ replay-coach-basis-known = Berechnet im tatsächlichen Blatt dieser Aufnahme: al
 replay-coach-comment-historical = Kommentar aus damaliger Sicht: nur deine Karten und der öffentliche Verlauf bis zu diesem Zug.
 replay-coach-comment-hindsight = Rückblick-Kommentar: berechnet mit allen Karten, auch den damals verdeckten.
 record-reveal-note = Aufdecken ändert nur die Anzeige, nicht die Sicht des Kommentars.
-replay-review-title = Spielauswertung: lehrreiche Momente
-replay-review-help = Auf Anfrage wertet der Coach jede deiner Entscheidungen mit Wahl aus, nacheinander und nur mit deinem damaligen Wissen, und wählt bis zu drei lehrreiche Momente. Keine Karte, die du damals nicht sehen konntest, fließt ein.
+replay-review-title = Rückblick
 replay-review-request = Meine Entscheidungen auswerten
-replay-review-eligible = { $count } Entscheidungen mit Wahl; Grenze { $total } s insgesamt, { $each } s je Entscheidung.
 replay-review-running = Werte Entscheidung { $current } von { $eligible } aus …
 replay-review-cancel = Auswertung abbrechen
 replay-review-continue = Auswertung fortsetzen
-replay-review-again = Erneut auswerten
-replay-review-busy = Während der Spielauswertung wird kein einzelner Kommentar berechnet.
 replay-review-single-busy = Während ein Kommentar berechnet wird, startet keine Spielauswertung.
 replay-review-incomplete = Diese Aufnahme endet vor dem Spielende. Eine Auswertung des ganzen Spiels ist nicht verfügbar; einzelne Kommentare schon.
 replay-review-no-decisions = Diese Aufnahme enthält keine Entscheidung von dir. Es gibt nichts auszuwerten.
-replay-review-complete = Alle { $eligible } Entscheidungen mit Wahl ausgewertet ({ $forced } ohne Alternative übersprungen).
-replay-review-cancelled = Abgebrochen: { $analysed } von { $eligible } Entscheidungen mit Wahl ausgewertet. Die Momente stammen nur aus diesen, nicht aus dem ganzen Spiel.
-replay-review-time-limit = Zeitgrenze erreicht: { $analysed } von { $eligible } Entscheidungen mit Wahl ausgewertet. Die Momente stammen nur aus diesen, nicht aus dem ganzen Spiel.
-replay-review-unavailable = { $count } Entscheidungen konnten nicht ausgewertet werden (Grenze erreicht oder Fehler); sie fehlen in der Auswahl.
-replay-review-provisional = { $count } Auswertungen sind vorläufig; diese werden höchstens neutral gezeigt, nie als Fehler.
-replay-review-none = Keine ausgewertete Entscheidung hatte eine geprüfte Lektion. Deshalb gibt es keinen Moment; das sagt nichts über die Güte deines Spiels.
-replay-review-fewer = { $count } Moment(e): Mehr Entscheidungen mit eigener geprüfter Lektion gab es nicht. Es gibt keine Pflichtzahl an guten oder schlechten Momenten.
-replay-review-show = Am Tisch vor diesem Zug zeigen
-replay-review-perspective = Damaliger Wissensstand: Auswahl und Kommentare nutzen nur deine damalige Sicht, nie den Rückblick.
-replay-review-partial = { $analysed } von { $eligible } Entscheidungen mit Wahl ausgewertet. Die Momente stammen nur aus diesen, nicht aus dem ganzen Spiel.
-replay-review-none-partial = Unter den ausgewerteten Entscheidungen hatte keine eine geprüfte Lektion.
+replay-review-cancelled = Abgebrochen: { $analysed } von { $eligible } Entscheidungen geprüft.
+replay-review-time-limit = Zeitgrenze erreicht: { $analysed } von { $eligible } Entscheidungen geprüft.
+replay-review-unavailable = { $count ->
+    [one] Eine Entscheidung konnte ich nicht prüfen.
+   *[other] { $count } Entscheidungen konnte ich nicht prüfen.
+}
+replay-review-show = Am Tisch zeigen
+replay-review-partial = { $analysed } von { $eligible } Entscheidungen geprüft.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Entscheidung gemeinsam durchdenken
@@ -1494,7 +1488,10 @@ guided-null-ouvert-defender-lead-limit = Das sichtbare Blatt bestimmt keine der 
 strategic-title = Überprüfte Spielzüge: Einordnung der ausgewählten Momente
 strategic-limits = Gezählt werden nur die höchstens drei Momente, die eine Auswertung je Aufzeichnung ausgewählt hat. Das sind weder Häufigkeiten noch Fehlerquoten deines Spiels und kein Nachweis von Können oder Lerneffekt.
 strategic-empty = Noch keine ausgewertete Aufzeichnung in diesem Verlauf.
-strategic-reviews = Auswertungen { $reviews } (davon unvollständig { $partial }) · Momente { $moments }
+strategic-reviews = { $reviews ->
+    [one] 1 Auswertung
+   *[other] { $reviews } Auswertungen
+} (davon unvollständig { $partial }) · Momente { $moments }
 strategic-counts = Momente { $total } · Gut entschieden { $good } · schwächere Wahl { $bad } · weder noch { $neutral }
 strategic-sparse = Weniger als 20 Momente dieses Themas: noch kein Vergleich.
 strategic-earlier = Frühere 10 Momente dieses Themas
@@ -1989,6 +1986,57 @@ coach-card-null-shed = So wirst du meist die höhere Karte los und behältst die
 coach-card-null-partner = Meist gewinnt dann dein Partner diesen Stich und der Alleinspieler später einen Stich.
 coach-card-null-short = Der Alleinspieler kann höchstens { $count } Karte(n) dieser Farbe haben; meist muss er einen Stich nehmen.
 coach-card-null-under = Damit bleibst du unter der bereits liegenden { $higher } und nimmst diesen Stich meist nicht.
+null-defence-play = Spiel { $card }.
+null-defence-rank = { $rank ->
+    [0] die Sieben
+    [1] die Acht
+    [2] die Neun
+    [3] die Zehn
+    [4] den Buben
+    [5] die Dame
+    [6] den König
+   *[7] das Ass
+}
+null-defence-and = { $first } und { $last }
+null-defence-open = Er hat in { $suit } nur { $cards }.
+null-defence-open-none = Er hat { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } mehr.
+null-defence-word-certain = sicher
+null-defence-word-verylikely = sehr wahrscheinlich
+null-defence-word-rather = eher
+null-defence-forced = Du hast nur diese eine Karte.
+null-defence-equal = Egal welche: { $cards } liegen direkt nebeneinander.
+null-defence-stay-under = Er liegt mit { $other } vorn: Bleib darunter.
+null-defence-go-over = Darunter kann er nicht bleiben: Er muss darüber.
+null-defence-go-over-likely = Er hat { $word } in { $suit } nur höhere Karten und muss dann darüber.
+null-defence-dont-overtake = Lass { $other } deines Partners liegen, dann kommt er schwerer darunter.
+null-defence-continue = Dein Partner hat { $suit } angespielt: klein weiterspielen.
+null-defence-void = Deine letzte in { $suit }: Danach kannst du dort abwerfen.
+null-defence-clear-high = So wirst du die höhere los; { $keep } behältst du.
+null-defence-strip = Dafür muss er eine kleine in { $suit } hergeben.
+null-defence-strip-likely = Dafür gibt er { $word } eine kleine in { $suit } her.
+null-defence-shed-high = Die höchste geht weg, solange es nichts kostet.
+null-defence-keep-low = So behältst du { $keep }, um darunter zu bleiben.
+null-defence-keep-high = Dieser Stich geht nicht an ihn: { $keep } hebst du auf.
+null-defence-keep-high-likely = Dieser Stich geht { $word } nicht an ihn: { $keep } hebst du auf.
+null-defence-low = Deine kleinste in { $suit }: Darunter kommt er schwer.
+null-defence-declarer-void = Er hat { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } mehr: So wirst du die Karte los.
+null-defence-declarer-void-likely = Er hat { $word } { $suit ->
+        [Eichel] keine
+        [Schellen] keine
+       *[other] kein
+    } { $suit } mehr: So wirst du die Karte los.
+null-defence-holds = Richtig gespielt, ist es nicht mehr zu schlagen: dein bester Versuch.
+null-defence-holds-likely = Wohl nicht mehr zu schlagen: dein bester Versuch.
+null-defence-beating = Spielt ihr richtig, nimmt er noch einen Stich.
+null-defence-beating-likely = Spielt ihr richtig, nimmt er wohl noch einen Stich.
 coach-null-recommend = Spiel { $card }; das ist hier die beste Wahl.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
 coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
@@ -2186,7 +2234,10 @@ godot-entry-call = Ansage: { $player } ist dran.
 godot-entry-complete = Das Spiel ist vollständig eingegeben.
 godot-entry-passed-in = Alle haben gepasst – hier gibt es nichts auszuwerten.
 godot-entry-skat = Skat: { $cards }
-godot-entry-kept-superfluous = { $step } gibt es so nicht mehr. Streiche die Eingabe oder ändere die frühere; { $count } Eingaben ab hier bleiben gespeichert.
+godot-entry-kept-superfluous = { $step } gibt es so nicht mehr. Streiche die Eingabe oder ändere die frühere; { $count ->
+    [one] eine Eingabe ab hier bleibt gespeichert.
+   *[other] { $count } Eingaben ab hier bleiben gespeichert.
+}
 godot-entry-play-own = Stich { $trick }: Welche Karte hast du gespielt?
 godot-entry-call-own = Ansage: Du bist dran.
 godot-entry-bid-turn-own = Reizen: Du bist dran.
@@ -2206,8 +2257,14 @@ godot-entry-fix-call = Korrektur: Welches Gebot ist falsch?
 godot-entry-held = ja
 godot-entry-enter-sequence = Reizfolge eingeben
 godot-entry-step-card = Stich { $trick }: { $card }
-godot-entry-kept-waiting = { $count } spätere Eingaben sind gespeichert und kommen zurück, sobald sie passen.
-godot-entry-kept-broken = { $step } passt nicht mehr: { $reason } Gib ein, was wirklich war; { $count } Eingaben ab hier bleiben gespeichert.
+godot-entry-kept-waiting = { $count ->
+    [one] Eine spätere Eingabe ist gespeichert und kommt zurück, sobald sie passt.
+   *[other] { $count } spätere Eingaben sind gespeichert und kommen zurück, sobald sie passen.
+}
+godot-entry-kept-broken = { $step } passt nicht mehr: { $reason } Gib ein, was wirklich war; { $count ->
+    [one] eine Eingabe ab hier bleibt gespeichert.
+   *[other] { $count } Eingaben ab hier bleiben gespeichert.
+}
 godot-entry-remove-step = Diese Eingabe streichen
 godot-entry-drop-kept = Gespeicherte verwerfen ({ $count })
 godot-entry-reseated = Durch die Korrektur gehören spätere Karten jetzt anderen Spielern – bitte prüfe die Stiche.

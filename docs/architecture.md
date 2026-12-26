@@ -184,8 +184,9 @@ a series seed and never reruns the recorded actions. Opponents and the coach
 use the same shared code paths and permitted views as in a live game. From
 the live session it copies only coach/assistance settings and coach budget.
 
-RNG policy: the coach seed is stream 2 of the recorded series seed, as in the
-original series, so the same position is analysed with the same samples. The
+RNG policy: coach analyses are seeded from the permitted view alone
+(`REPLAY_COACH_SEED`), so the same position is analysed with the same samples;
+the on-request bidding advice uses stream 2 of the recorded series seed. The
 quiz uses practice stream 4, keeping opportunity IDs apart from the live
 series. Deal and opponent-seed streams are never advanced.
 
@@ -297,35 +298,28 @@ seeds and results as its closed twin (D-67, D-69).
 
 `ReplayCoach::request_review` starts the review of the opened recording;
 `review_status` reports `Unavailable(Incomplete)` for an in-progress file
-and `Unavailable(NoDecisions)` without a recorded human action. Covered are
-the recorded human decisions with more than one legal option ("eligible");
-forced decisions are counted and skipped, and every index stays the index
-into `ReplayCoach::decisions`. `review_job` hands out the next eligible
-decision without an outcome, in game order, at most one at a time:
-`ReplayReviewJob` holds only that decision's historical `PlayerView`, the
-recorded action, the coach budget and `decision_seed(REPLAY_COACH_SEED,
-view)`, and runs the same `advise`/`review` path as a historical single
-comment, so a substituted hidden deal with the same views gives the same
-review. `finish_review` accepts only the outstanding key (opened-recording
-source, review generation, decision, prefix, budget, seed).
+that was not entered and `Unavailable(NoDecisions)` without a recorded human
+action. Covered are the recorded human decisions with more than one legal
+option ("eligible"); forced decisions are counted and skipped, and every
+index stays the index into `ReplayCoach::decisions`. The review records each
+eligible decision in a fresh `CoachState`, the live coach's own queue, with
+its historical `PlayerView` and no other information. `review_job` hands out
+the next analysis in game order, at most one at a time: the queued review,
+then for bidding, Hand and declaration the pre-play comparison, exactly the
+jobs a played game runs. A substituted hidden deal with the same views gives
+the same review. `finish_review` accepts only the outstanding key
+(opened-recording source, review generation, decision, prefix, budget, seed).
 
-When every eligible decision has an outcome, the analysed reviews in game
-order go to the unchanged `skat_coach::moments` with the learner's focus.
-That is the live debriefing's D-58 policy: eligible is a decision with a
-choice and a supported lesson; rated `Good`/`Bad` only with a complete
-analysis (`Bad` needs a `Worse`/`Weak` judgement, i.e. beyond the noise
-margin of 2 combined standard errors and more than 1 Seeger-Fabian point,
-plus a loss of at least `MOMENT_POINTS` = 5 points in the seat's utility:
-Seeger-Fabian points, for a defender with half the declarer's lost game
-points, so Null, Schneider and Schwarz count through the score); provisional,
-screened or not evaluated choices are `Neutral` at most; at most one moment
-per concept, ranked focus, rated, mechanism, larger loss or avoided trap,
-game order, and shown in game order. No good/bad quota and no new threshold.
-`ReviewMoment` adds the decision index, the compared legal alternative and
-the decision's permitted `DecisionContext`; `ReviewSummary` counts recorded,
+`ReviewSummary::review` is the `PostGameReview` of the finished analyses (at
+most three items, costliest first, each with its drill `theme`),
+`kontra_reviews` the Kontra/Re lines. The same reviews in game order also go
+to the unchanged `skat_coach::moments` with the learner's focus (D-58); those
+`moments` feed only the learning history. The summary counts recorded,
 forced, eligible, analysed, provisional and unavailable decisions, its
 `ReviewEnd` (`Finished`, `Cancelled`, `TimeLimit`) and `exhaustive()`
-(every eligible decision analysed).
+(every eligible decision analysed). For an entered game, `club_record` gives
+the listed items to the series summary and the mistakes and pre-play
+positions to the drills.
 
 Outcomes are cached per decision for the opened recording and its current
 budget; a budget change resets review and cache, closing or reopening drops

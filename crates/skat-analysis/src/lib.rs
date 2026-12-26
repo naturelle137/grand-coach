@@ -18,6 +18,7 @@
 //! - the evidence contract for coach lessons ([`lesson`]) and the exact
 //!   card-play mechanisms they may cite ([`mechanism`]), and the exact
 //!   pre-play hand structure and game values ([`preplay`]),
+//! - the card and reason of a Null defender ([`null_defence`], #864),
 //! - an opt-in experimental two-stage card-play analysis and a paired
 //!   comparison with the single-stage reference ([`two_stage`], #104).
 //!
@@ -41,6 +42,7 @@ pub mod hybrid;
 mod knowledge;
 pub mod lesson;
 pub mod mechanism;
+pub mod null_defence;
 pub mod null_exposure;
 pub mod partner_takes;
 pub mod partner_trumpf;

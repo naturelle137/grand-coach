@@ -26,6 +26,7 @@ use skat_core::{Action, OmniscientView, PlayerView};
 use crate::post_game::{DETECTOR_GAP, HandFacts, PostGameItem, PostGameReview};
 
 use crate::context::DecisionContext;
+use crate::replay_coach::{REPLAY_COACH_SEED, review_budget};
 
 /// How much the coach says on its own (D-08).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -101,6 +102,19 @@ pub enum CoachEvent {
         /// The withdrawn action.
         action: Action,
     },
+}
+
+impl CoachResult {
+    /// Why this analysis has no outcome, if it has none.
+    pub(crate) fn is_pre_play(&self) -> bool {
+        self.pre_play.is_some()
+    }
+    pub(crate) fn failure(&self) -> Option<Unavailable> {
+        match &self.pre_play {
+            Some(pre) => pre.as_ref().err().copied(),
+            None => self.outcome.as_ref().err().copied(),
+        }
+    }
 }
 
 /// Identifies one human decision: game number and actions applied so far.
@@ -197,11 +211,8 @@ impl CoachJob {
         }
         // The deferred review of a discard never compares on fewer deals than
         // the live advice does by default, so both name the same choice.
-        let analysis_budget = if self.review && self.view.phase == skat_core::Phase::Druecken {
-            Budget {
-                samples: self.budget.samples.max(Budget::INTERACTIVE.samples),
-                ..self.budget
-            }
+        let analysis_budget = if self.review {
+            review_budget(&self.view, self.budget)
         } else {
             self.budget
         };
@@ -264,7 +275,19 @@ impl CoachJob {
         let kontra_debrief = self.played.and_then(|action| {
             skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
         });
-        let null_advice = explanation.as_ref().and_then(|e| {
+        let defends = self.view.declarer != Some(self.view.seat);
+        let defence = (!self.review && defends && explanation.is_some())
+            .then(|| {
+                skat_coach::null_defence(
+                    &self.view,
+                    self.all.as_deref(),
+                    analysis_budget,
+                    self.seed,
+                    cancel,
+                )
+            })
+            .flatten();
+        let null_advice = explanation.as_ref().filter(|_| !defends).and_then(|e| {
             let mut advice = skat_coach::null_advice(&self.view, e)?;
             if !self.review
                 && let Some(Action::Play(other)) = e.options.iter().rev().find_map(|option| {
@@ -292,6 +315,7 @@ impl CoachJob {
             }
             Some(advice)
         });
+        let null_advice = defence.or(null_advice);
         let outcome = match explanation {
             Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
             Some(e) => Ok(Box::new(e)),
@@ -560,6 +584,10 @@ pub struct LastMove {
     /// The reason for it, tied to the cards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<BetterWhy>,
+    /// The clearly located card that made the better card better: the
+    /// review's reading mistake, named right after the move (#834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<skat_coach::CardReading>,
 }
 
 /// Why the better choice of a [`LastMove`] is better (#812).
@@ -587,12 +615,18 @@ fn weaker(note: Option<Note>) -> bool {
 fn explain(last: &mut LastMove, r: &Reviewed) {
     last.better = None;
     last.why = None;
+    last.reading = None;
     if !weaker(last.note) {
         return;
     }
     let found = match r.context.action {
         Action::Play(_) => match r.card_debrief {
-            Some(CardDebrief::Better { card, reason, .. }) => {
+            Some(CardDebrief::Better {
+                card,
+                reason,
+                reading,
+            }) => {
+                last.reading = reading;
                 Some((Action::Play(card), BetterWhy::Card(reason)))
             }
             _ => None,
@@ -1022,6 +1056,7 @@ impl CoachState {
             lesson: None,
             better: None,
             why: None,
+            reading: None,
         };
         // A post-play card comparison needs the actual card, so even a
         // cached pre-play analysis cannot stand in for its review job.
@@ -1109,6 +1144,32 @@ impl CoachState {
         Some(out)
     }
 
+    /// The analyses still due for the decision at `actions`: its review and
+    /// its pre-play comparison (recording review, #850).
+    pub(crate) fn jobs_at(&self, actions: usize) -> Vec<CoachJob> {
+        let review = self.queue.iter().find(|q| q.key.actions == actions);
+        let review = review.map(|q| {
+            let mut job = self.job(q.key, (*q.view).clone(), None);
+            job.review = true;
+            job.played = Some(q.context.action);
+            job
+        });
+        let compared = self.pre_queue.iter().find(|q| q.key.actions == actions);
+        review
+            .into_iter()
+            .chain(compared.map(|q| self.compare_job(q)))
+            .collect()
+    }
+
+    fn compare_job(&self, q: &Queued) -> CoachJob {
+        let mut job = self.job(q.key, (*q.view).clone(), None);
+        job.review = true;
+        job.pre_play = true;
+        job.standing = q.standing;
+        job.played = Some(q.context.action);
+        job
+    }
+
     /// Number of own decisions still to analyse (crate tests only).
     #[cfg(test)]
     pub(crate) fn queue_len(&self) -> usize {
@@ -1158,13 +1219,7 @@ impl CoachState {
         if self.settings.level == CoachLevel::Off || !self.queue.is_empty() {
             return None;
         }
-        let q = self.pre_queue.first()?;
-        let mut job = self.job(q.key, (*q.view).clone(), None);
-        job.review = true;
-        job.pre_play = true;
-        job.standing = q.standing;
-        job.played = Some(q.context.action);
-        Some(job)
+        self.pre_queue.first().map(|q| self.compare_job(q))
     }
 
     /// Changing the ordering model invalidates only its priority cache. All
@@ -1300,10 +1355,15 @@ impl CoachState {
     /// decisions with a clear gap, each with the permitted view it was
     /// decided from. Empty while the coach is off or the review is incomplete.
     pub(crate) fn pre_moments(&self) -> Vec<crate::PreMoment> {
-        use crate::training::{discard_moment, kontra_moment_of_debrief, post_game_moment};
         if !self.post_game_ready() {
             return Vec::new();
         }
+        self.reviewed_pre_moments()
+    }
+
+    /// [`Self::pre_moments`] of what was compared so far (recording review).
+    pub(crate) fn reviewed_pre_moments(&self) -> Vec<crate::PreMoment> {
+        use crate::training::{discard_moment, kontra_moment_of_debrief, post_game_moment};
         let mut found = Vec::new();
         for item in self.post_game().items {
             let pre = self
@@ -1348,6 +1408,27 @@ impl CoachState {
     /// own decision of the finished game has been processed.
     pub(crate) fn post_game_ready(&self) -> bool {
         self.settings.level != CoachLevel::Off && self.queue.is_empty() && self.pre_queue.is_empty()
+    }
+
+    /// The Kontra and Re decisions of the game, in game order.
+    pub(crate) fn kontra_reviews(&self) -> Vec<KontraReview> {
+        let mut reviews: Vec<_> = self
+            .reviews
+            .iter()
+            .filter_map(|r| {
+                r.kontra_debrief.clone().map(|result| {
+                    (
+                        r.key.actions,
+                        KontraReview {
+                            context: (*r.context).clone(),
+                            result,
+                        },
+                    )
+                })
+            })
+            .collect();
+        reviews.sort_by_key(|(index, _)| *index);
+        reviews.into_iter().map(|(_, review)| review).collect()
     }
 
     /// The costliest clear gaps among the finished comparisons.
@@ -1423,6 +1504,7 @@ impl CoachState {
                             .map_or("discard-gap", |r| r.detector_id())
                             .to_owned(),
                         cost,
+                        theme: None,
                     });
                 }
             }
@@ -1465,6 +1547,7 @@ impl CoachState {
                             reading: None,
                             detector: "bidding-gap".to_owned(),
                             cost: chosen.gap,
+                            theme: None,
                         });
                     }
                 }
@@ -1497,6 +1580,7 @@ impl CoachState {
                 reading,
                 detector: reason.map_or(DETECTOR_GAP, |r| r.detector_id()).to_owned(),
                 cost: r.review.chosen.gap,
+                theme: None,
             });
         }
         self.add_pre_play(&mut clear, &mut analysed);
@@ -1537,6 +1621,7 @@ impl CoachState {
                         reading: None,
                         detector: detector(ctx.action, advice).to_owned(),
                         cost: *cost,
+                        theme: None,
                     });
                 }
                 (Comparison::Deferred, PrePlayAdvice::Bidding(advice)) => {
@@ -1580,10 +1665,12 @@ impl CoachState {
         view: PlayerView,
         all: Option<OmniscientView>,
     ) -> CoachJob {
-        let base = self.seed ^ u64::from(key.number).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         CoachJob {
             key,
-            seed: decision_seed(base, &view),
+            // From the permitted view alone, so live advice, the post-game
+            // review and the review of a recording or an entered game of the
+            // same decision agree (#850).
+            seed: decision_seed(REPLAY_COACH_SEED, &view),
             experimental: self.experimental && view.phase == skat_core::Phase::Spiel,
             view: Box::new(view),
             all: all.map(Box::new),
@@ -1643,23 +1730,7 @@ impl CoachState {
             kontra_available: false,
             kontra: KontraState::None,
             kontra_reviews: if on && game_over {
-                let mut reviews: Vec<_> = self
-                    .reviews
-                    .iter()
-                    .filter_map(|r| {
-                        r.kontra_debrief.clone().map(|result| {
-                            (
-                                r.key.actions,
-                                KontraReview {
-                                    context: (*r.context).clone(),
-                                    result,
-                                },
-                            )
-                        })
-                    })
-                    .collect();
-                reviews.sort_by_key(|(index, _)| *index);
-                reviews.into_iter().map(|(_, review)| review).collect()
+                self.kontra_reviews()
             } else {
                 Vec::new()
             },
