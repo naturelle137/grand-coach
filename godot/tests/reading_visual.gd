@@ -55,19 +55,25 @@ func run() -> void:
 			await process_frame
 			var advice: Label = table.get_node("%CoachAdvice")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
-			assert(advice.visible and advice.text.contains(table._card(4)) and advice.text.contains(table._card(15)) and advice.text.contains(table.texts.tr_key("coach-reading-because-kontra")), advice.text)
-			assert(not advice.text.contains("coach-") and not advice.text.contains("0.9") and not advice.text.contains("%"), advice.text)
+			assert(advice.visible and table.coach_answer(advice).contains(table._card(4)) and table.coach_answer(advice).contains(table._card(15)) and table.coach_answer(advice).contains(table.texts.tr_key("coach-reading-because-kontra")), table.coach_answer(advice))
+			assert(not table.coach_answer(advice).contains("coach-") and not table.coach_answer(advice).contains("0.9") and not table.coach_answer(advice).contains("%"), table.coach_answer(advice))
 			assert(advice.size.x <= column.size.x + 1.0 and advice.get_theme_font_size("font_size") >= 14)
 			await process_frame
 			await RenderingServer.frame_post_draw
-			if OS.has_environment("GODOT_READING_SCREENSHOTS"):
-				# The advice is paged three lines at a time: one picture per page.
-				var pages := ceili(float(advice.get_line_count()) / advice.max_lines_visible)
-				for page in range(pages):
-					advice.lines_skipped = page * advice.max_lines_visible
-					await process_frame
+			# The answer as the panel shows it, page by page where it pages.
+			var pager: HBoxContainer = table.get_node("%CoachAdvicePages")
+			var page := 1
+			while true:
+				assert(advice.get_visible_line_count() == advice.get_line_count(), "cut: " + table.coach_answer(advice))
+				if OS.has_environment("GODOT_READING_SCREENSHOTS"):
 					await RenderingServer.frame_post_draw
-					var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("reading-%s-%dx%d-page%d.png" % [lang, size.x, size.y, page + 1])
+					var path := OS.get_environment("GODOT_READING_SCREENSHOTS").path_join("reading-%s-%dx%d-page%d.png" % [lang, size.x, size.y, page])
 					assert(root.get_texture().get_image().save_png(path) == OK)
+				if not pager.visible or pager.get_node("Next").disabled:
+					break
+				pager.get_node("Next").pressed.emit()
+				page += 1
+				await process_frame
+				await process_frame
 	print("Card reading line: German and English")
 	quit(0)
