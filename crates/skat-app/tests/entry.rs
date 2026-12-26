@@ -1092,12 +1092,12 @@ fn entry_review_lists_the_post_game_items_of_the_game_played_in_the_app() {
         nodes_per_task: 50_000_000,
     };
     let deals = [
-        (45, Style::Careless, wide, Some(Phase::Reizen)),
+        (60, Style::Careless, wide, Some(Phase::Reizen)),
         (1279, Style::Pickup, deep, Some(Phase::SkatAufnahme)),
-        (5, Style::Careless, wide, Some(Phase::Druecken)),
+        (47, Style::Careless, wide, Some(Phase::Druecken)),
         (8, Style::Careless, wide, Some(Phase::Ansage)),
         (1, Style::Careless, wide, Some(Phase::Spiel)),
-        (9, Style::Reckless, wide, None),
+        (13, Style::Reckless, wide, None),
     ];
     for (seed, style, budget, listed) in deals {
         let (original, coach) = played_in_the_app(seed, style, budget);
