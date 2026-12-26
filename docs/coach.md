@@ -664,7 +664,9 @@ rated cards stay good moves. A review computes the finer result only where the
 played card is not the search's best (`refine_for_review`). A card is named
 better than the played one only if the search also rates it higher. Tests:
 `skat-coach` `tests/play_equals.rs`, `skat-app` `tests/advice_consistency.rs`
-(slow).
+(slow). Over deals from 12000 (`card_advice -- 12000 60`, 441 recommendations) 122
+weaker cards got an after-move hint and none named another card than the
+advice; in 29 of them the search's first card is not the advised one.
 
 1. **Finer result:** the own party's final Augen with every card seen,
    averaged over hidden distributions (`expected_augen`; the search's sample
