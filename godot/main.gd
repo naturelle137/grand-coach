@@ -288,6 +288,7 @@ func _ready() -> void:
 	$Replay/Content/Navigation/Practice.pressed.connect(_practice_replay)
 	%PracticeControls/Return.pressed.connect(_return_to_series)
 	%PracticeControls/HistoryButton.pressed.connect(_history)
+	$History.setup(self)
 
 	%RecordingFiles/SaveRecording.pressed.connect(_recording_consent)
 	%RecordingFiles/OpenRecording.pressed.connect(_recording_open_dialog)
@@ -749,80 +750,6 @@ func _theme_null(line: Dictionary) -> String:
 		if int(data["below"]) == 0:
 			key += "-only-higher"
 	return texts.tr_key(key, args)
-
-# The learning page lists each card-play theme with how many of the learner's
-# recent answers matched the coach's card, and a button to practise it again.
-func _theme_rows() -> void:
-	var box: VBoxContainer = $History/Body/ThemesScroll/Themes
-	for child in box.get_children():
-		box.remove_child(child)
-		child.queue_free()
-	var title := Label.new()
-	title.text = texts.tr_key("theme-group-cards")
-	box.add_child(title)
-	var recent: Array = JSON.parse_string(app.theme_recent())
-	for row in recent:
-		var line := HBoxContainer.new()
-		var label := Label.new()
-		label.name = "Theme_" + str(row["theme"])
-		var theme_name := ""
-		for theme in CARD_THEMES:
-			if str(row["theme"]) == _theme_wire(theme[0]):
-				theme_name = texts.tr_key(theme[1])
-				label.name = "Theme_" + str(theme[0])
-				var again := Button.new()
-				again.name = "Again_" + str(theme[0])
-				again.text = texts.tr_key("theme-again")
-				again.pressed.connect(_themes_again.bind(theme[0]))
-				line.add_child(label)
-				line.add_child(again)
-		if int(row["answered"]) == 0:
-			label.text = texts.tr_key("theme-recent-none", {"theme": theme_name})
-		else:
-			label.text = texts.tr_key("theme-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size = Vector2(560, 0)
-		_add_recent_marks(label, row)
-		box.add_child(line)
-	_pre_rows(box)
-
-func _add_recent_marks(label: Label, row: Dictionary) -> void:
-	if int(row["answered"]) == 0:
-		return
-	var marks: Array[String] = []
-	for matched in row["latest_first"]:
-		marks.append("✓" if matched else "✗")
-	label.text += "\n" + texts.tr_key("theme-recent-latest", {"marks": " ".join(marks)})
-
-# The learning page also counts the pre-play themes (#797).
-func _pre_rows(box: VBoxContainer) -> void:
-	var title := Label.new()
-	title.text = texts.tr_key("pre-group")
-	box.add_child(title)
-	for row in JSON.parse_string(app.pre_theme_recent())["recent"]:
-		for theme in PRE_THEMES:
-			if str(row["theme"]) != theme[2]:
-				continue
-			var line := HBoxContainer.new()
-			var label := Label.new()
-			label.name = "PreTheme_" + str(theme[0])
-			var theme_name := texts.tr_key(theme[1])
-			if int(row["answered"]) == 0:
-				label.text = texts.tr_key("pre-recent-none", {"theme": theme_name})
-			else:
-				label.text = texts.tr_key("pre-recent", {"theme": theme_name, "matched": int(row["matched"]), "answered": int(row["answered"])})
-			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			label.custom_minimum_size = Vector2(560, 0)
-			_add_recent_marks(label, row)
-			var again := Button.new()
-			again.name = "PreAgain_" + str(theme[0])
-			again.text = texts.tr_key("pre-again")
-			again.pressed.connect(_pre_again.bind(theme[0]))
-			line.add_child(label)
-			line.add_child(again)
-			box.add_child(line)
 
 func _pre_again(theme: String) -> void:
 	$History.hide()
@@ -1892,6 +1819,12 @@ func _return_to_series() -> void:
 	_show()
 
 func _history() -> void:
+	$History/Body/Scroll.visible = developer
+	$History/Body/Scroll/Summary.text = _developer_summary()
+	$History.open()
+
+# The counting-era tables are developer material (#798).
+func _developer_summary() -> String:
 	var summary: Dictionary = JSON.parse_string(app.learning_summary())
 	var lines: Array[String] = [texts.tr_key("learning-descriptive")]
 	var totals: Dictionary = summary["totals"]
@@ -1987,29 +1920,10 @@ func _history() -> void:
 		var kind_steps: Dictionary = summary[key[0]]
 		if kind_steps["responses"] > 0:
 			lines.append(texts.tr_key(key[1], {"responses": int(kind_steps["responses"]), "chosen": int(kind_steps["chosen"]), "matching": int(kind_steps["matching"]), "unaided": int(kind_steps["unaided_chosen"]), "unaided_matching": int(kind_steps["unaided_matching"]), "skipped": int(kind_steps["skipped"])}))
-	# The counting-era tables are developer material (#798); the learner's page
-	# is the per-theme list above.
-	var legacy: bool = developer
 	if summary["full"]:
 		lines.append(texts.tr_key("learning-full"))
 	lines.append(texts.tr_key("learning-legend"))
-	$History.title = texts.tr_key("learning-title")
-	_theme_rows()
-	$History/Body/Scroll.visible = legacy
-	$History/Body/Scroll/Summary.text = "\n".join(lines)
-	$History.popup_centered(Vector2i(1000, 640) if developer else Vector2i(800, 0))
-	_fit_history()
-
-# The theme rows take the height they need; in a small window or at a large UI
-# scale they scroll, so the dialog and its OK button stay on screen.
-func _fit_history() -> void:
-	await get_tree().process_frame
-	var scroll: ScrollContainer = $History/Body/ThemesScroll
-	var room := get_viewport_rect().size.y * (0.35 if developer else 1.0) - (0 if developer else 130)
-	scroll.custom_minimum_size.y = minf($History/Body/ThemesScroll/Themes.get_combined_minimum_size().y, room)
-	$History.reset_size()
-	$History.size.x = maxi($History.size.x, 1000 if developer else 800)
-	$History.move_to_center()
+	return "\n".join(lines)
 
 func _recording_consent() -> void:
 	$RecordingConsent.dialog_text = texts.tr_key("record-export-warning")

@@ -17,13 +17,13 @@ use serde::{Deserialize, Serialize};
 use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CardTheme,
     CoachResult, Command, ComparisonRow, EntryAction, EntryGame, EntryStep, FocusAnswer,
-    FocusCommand, GameRecording, LearningFileError, LearningHistory, MistakeSession, OpponentMove,
-    PlayerId, PracticeComparison, PreAnswer, PreSession, PreTheme, PriorExposure,
-    REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd,
-    RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult,
-    RetrievalEvent, SeriesLength, SeriesStore, Session, SessionConfig, Stored, ThemeSession,
-    TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic, ValidationEvidence,
-    ValidationResponse,
+    FocusCommand, GameLog, GameRecording, LearningFileError, LearningHistory, MistakeSession,
+    OpponentMove, PlayerId, PracticeComparison, PreAnswer, PreSession, PreTheme, PriorExposure,
+    Progress, REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT,
+    RecordingEnd, RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective,
+    ReplayReviewResult, RetrievalEvent, SeriesLength, SeriesStore, Session, SessionConfig, Stored,
+    ThemeSession, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
+    ValidationEvidence, ValidationResponse,
     practice_catalogue::{Observation, PracticeFamily, ValidationSet},
 };
 
@@ -269,6 +269,13 @@ struct Learning {
     lock: Option<File>,
     /// Another holder has the lock; nothing is saved.
     locked: bool,
+    /// The game log beside the history (#867).
+    log: GameLog,
+    /// The log file could not be read; it stays unchanged.
+    log_damaged: bool,
+    /// The data was deleted while a finished game was on the table: that
+    /// game is not written again.
+    forgotten: bool,
 }
 
 /// Tries to lock `<history>.lock` exclusively; returns the held lock and
@@ -353,6 +360,23 @@ impl Learning {
 }
 
 impl Learning {
+    fn log_path(path: &Path) -> PathBuf {
+        path.with_extension("games.json")
+    }
+
+    /// Adds a finished game, or its review, to the game log.
+    fn log_game(&mut self, game: skat_app::LoggedGame) {
+        if self.forgotten || !self.log.record(game) {
+            return;
+        }
+        if let Some(path) = self.target()
+            && !self.log_damaged
+        {
+            // A failed write keeps the in-memory log; the next game retries.
+            let _ = self.log.save_local(Self::log_path(path));
+        }
+    }
+
     /// Stores the live questions (and their observation responses) of the
     /// running series, starting its attempt when there is none.
     fn record_live(&mut self, observations: &[skat_app::LiveAbstichObservation]) {
@@ -432,6 +456,7 @@ impl Adapter {
         self.practice = None;
         self.replace_session(session);
         self.learning.attempt = None;
+        self.learning.forgotten = false;
         // A new series over the old one: the frontend asked before (#868).
         self.discard_series();
         Ok(())
@@ -475,6 +500,13 @@ impl Adapter {
         self.practice = None;
         self.replace_session(*session);
         self.learning.attempt = None;
+        // A finished game missing from the log was deleted (#867); continuing
+        // the series must not bring it back.
+        self.learning.forgotten = !self.learning.log_damaged
+            && self.session.logged_game(0).is_some_and(|game| {
+                let games = self.learning.log.games();
+                !games.iter().any(|g| g.recording == game.recording)
+            });
         Ok(serde_json::json!({"config": config, "seed": config.seed.to_string()}).to_string())
     }
 
@@ -539,8 +571,51 @@ impl Adapter {
                 learning.damaged = !matches!(error, LearningFileError::Missing);
             }
         }
+        match GameLog::open_local(Learning::log_path(&path)) {
+            Ok(log) => learning.log = log,
+            Err(error) => learning.log_damaged = !matches!(error, LearningFileError::Missing),
+        }
         learning.path = Some(path);
         self.learning = learning;
+    }
+
+    /// What "Mein Skat" shows about real games (#867), as JSON: the
+    /// `Progress` of the game log and whether its file is damaged.
+    pub fn progress_json(&self) -> String {
+        let progress = Progress::of(&self.learning.log, &self.learning.history);
+        serde_json::json!({"progress": progress, "damaged": self.learning.log_damaged}).to_string()
+    }
+
+    /// Deletes the game log and the learning history on this computer, damaged
+    /// files included. Recordings the player saved stay. Refused while another
+    /// instance holds the files.
+    pub fn forget_progress(&mut self) -> Result<(), AdapterError> {
+        if self.learning.locked {
+            return Err(AdapterError::LearningFile(LearningFileError::Io));
+        }
+        let mut history = LearningHistory::new();
+        // Earlier exposures are unknown now.
+        history.invalidate_exposure();
+        if let Some(path) = self.learning.path.as_deref() {
+            // A damaged history is removed, not replaced in place.
+            GameLog::delete_local(path)
+                .and_then(|()| GameLog::delete_local(Learning::log_path(path)))
+                .and_then(|()| history.save_local(path))
+                .map_err(AdapterError::LearningFile)?;
+        }
+        self.stop_training();
+        self.learning.history = history;
+        self.learning.log = GameLog::default();
+        self.learning.damaged = false;
+        self.learning.log_damaged = false;
+        self.learning.save_failed = false;
+        self.learning.attempt = None;
+        if let Some(practice) = &mut self.practice {
+            practice.live_attempt = None;
+        }
+        let live = self.practice.as_ref().map_or(&self.session, |p| &p.live);
+        self.learning.forgotten = live.logged_game(0).is_some();
+        Ok(())
     }
 
     /// Whether another instance holds the learning history, so this one does
@@ -976,7 +1051,7 @@ impl Adapter {
     /// Keeps the weak card moments the finished debrief reviews found
     /// (#743). Idempotent; ordinary games only, never same-deal practice.
     fn record_mistakes(&mut self) {
-        if self.practice.is_some() {
+        if self.practice.is_some() || self.learning.forgotten {
             return;
         }
         let mut changed = false;
@@ -1093,7 +1168,16 @@ impl Adapter {
             .map_or(AttemptKind::Series, |p| AttemptKind::Practice {
                 attempt: p.attempt,
             });
+        if events
+            .iter()
+            .any(|e| matches!(e, AppEvent::GameStarted { .. }))
+        {
+            self.learning.forgotten = false;
+        }
         self.learning.record(events, kind);
+        if let Some(game) = self.session.logged_game(unix_time()) {
+            self.learning.log_game(game);
+        }
         if events.contains(&AppEvent::LiveAbstich) && self.practice.is_none() {
             self.learning
                 .record_live(self.session.live_abstich_observations());
@@ -1288,25 +1372,36 @@ impl Adapter {
 
     /// Saves the entered game as a new local recording with the "entered"
     /// marker, never replacing a file.
-    pub fn entry_save(&self, path: &std::path::Path) -> Result<(), AdapterError> {
+    pub fn entry_save(&mut self, path: &std::path::Path) -> Result<(), AdapterError> {
+        let recording = self.entry_recording()?;
+        recording
+            .save_local_new(path)
+            .map_err(AdapterError::Recording)?;
+        self.log_entered(&recording);
+        Ok(())
+    }
+
+    fn entry_recording(&self) -> Result<GameRecording, AdapterError> {
         self.entry
             .as_ref()
             .ok_or(AdapterError::NoEntry)?
             .recording()
-            .map_err(AdapterError::Entry)?
-            .save_local_new(path)
-            .map_err(AdapterError::Recording)
+            .map_err(AdapterError::Entry)
+    }
+
+    /// Counts a completely entered club game, once per recording (#867).
+    fn log_entered(&mut self, recording: &GameRecording) {
+        if let Some(game) = skat_app::LoggedGame::of(recording, unix_time()) {
+            self.learning.forgotten = false;
+            self.learning.log_game(game);
+        }
     }
 
     /// Opens the entered game in the recording window for the review. Nothing
     /// is written to a file.
     pub fn entry_open_review(&mut self) -> Result<(), AdapterError> {
-        let recording = self
-            .entry
-            .as_ref()
-            .ok_or(AdapterError::NoEntry)?
-            .recording()
-            .map_err(AdapterError::Entry)?;
+        let recording = self.entry_recording()?;
+        self.log_entered(&recording);
         self.open_replay(recording)
     }
 
@@ -1727,6 +1822,9 @@ impl Adapter {
     /// Stores the labelled moments of the finished game's post-game review
     /// once (#735); the same game never adds a second entry.
     fn record_post_game(&mut self) {
+        if self.learning.forgotten {
+            return;
+        }
         if let Some(record) = self.session.post_game_record()
             && self.learning.history.record_post_game(&record) == Ok(true)
         {

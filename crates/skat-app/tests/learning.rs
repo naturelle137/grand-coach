@@ -538,3 +538,129 @@ fn training_events_carry_the_training_lesson_and_fixture_version() {
         }
     );
 }
+
+/// Plays the running game to its end with the first legal action (the human
+/// passes in the bidding unless `play` holds it) and finishes every review.
+fn finish_reviewed(s: &mut Session, play: bool) {
+    loop {
+        s.run_opponents();
+        let view = s.view();
+        let Some(&first) = view.legal_actions.first() else {
+            break;
+        };
+        let action = if !play && view.legal_actions.contains(&Action::Pass) {
+            Action::Pass
+        } else {
+            first
+        };
+        s.execute(Command::Act(action)).unwrap();
+    }
+    while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
+        s.finish_coach(job.run(None)).unwrap();
+    }
+}
+
+fn reviewing(seed: u64, config: SessionConfig) -> Session {
+    let mut s = Session::new(SessionConfig { seed, ..config });
+    s.set_coach_budget(Budget {
+        samples: 2,
+        nodes_per_task: 200_000,
+    });
+    s.execute(Command::SetCoach(CoachSettings {
+        level: CoachLevel::EveryMove,
+        warnings: false,
+        show_figures: true,
+        focus: None,
+    }))
+    .unwrap();
+    s
+}
+
+#[test]
+fn every_finished_game_is_logged_with_its_review() {
+    let mut s = reviewing(7, config(7));
+    assert_eq!(s.logged_game(5), None, "a running game is not logged");
+    let mut log = GameLog::default();
+    for n in 0..2 {
+        finish_reviewed(&mut s, false);
+        let game = s.logged_game(100 + n).expect("finished game");
+        let record = s.sheet().records[n as usize];
+        assert_eq!(game.date, 100 + n);
+        assert_eq!(game.series, 7);
+        assert!(!game.entered);
+        assert_eq!(game.points, record.points[0]);
+        assert_eq!(game.contract, record.contract);
+        assert_eq!(
+            game.role,
+            record.declarer.map(|d| if d == PlayerId::HUMAN {
+                MomentRole::Declarer
+            } else {
+                MomentRole::Defender
+            })
+        );
+        let review = game.review.as_ref().expect("complete review");
+        assert_eq!(review.detector_version, DETECTOR_VERSION);
+        // A game without a clear mistake counts too.
+        assert!(log.record(game.clone()));
+        assert!(!log.record(game));
+        s.execute(Command::NextGame).unwrap();
+    }
+    assert_eq!(log.games().len(), 2);
+}
+
+#[test]
+fn without_the_coach_a_game_counts_without_a_review() {
+    let mut s = reviewing(7, config(7));
+    s.execute(Command::SetCoach(CoachSettings {
+        level: CoachLevel::Off,
+        warnings: false,
+        show_figures: true,
+        focus: None,
+    }))
+    .unwrap();
+    finish_reviewed(&mut s, false);
+    assert_eq!(s.logged_game(1).expect("finished game").review, None);
+}
+
+#[test]
+fn practice_god_mode_and_open_display_are_not_logged() {
+    let mut live = reviewing(7, config(7));
+    finish_reviewed(&mut live, false);
+    let recording = live.export_current_recording_privileged().unwrap();
+    let mut practice = live.start_practice(&recording).unwrap();
+    finish_reviewed(&mut practice, false);
+    assert!(practice.finished_practice_privileged().is_some());
+    assert_eq!(practice.logged_game(1), None);
+
+    for hidden in [
+        SessionConfig {
+            opponents: Opponents::GodMode,
+            ..config(7)
+        },
+        SessionConfig {
+            display: TableDisplay::Open,
+            ..config(7)
+        },
+    ] {
+        let mut s = reviewing(7, hidden);
+        finish_reviewed(&mut s, false);
+        assert!(s.sheet().records.len() == 1);
+        assert_eq!(s.logged_game(1), None, "{hidden:?}");
+    }
+}
+
+/// A history written by version 1.2.0 (theme and Kontra drill answers and a
+/// post-game moment) opens with everything in it; the game log is a separate
+/// file and the history's format does not change.
+#[test]
+fn a_1_2_0_history_opens_unchanged() {
+    let bytes = include_str!("fixtures/learning-history-v1.2.0.json");
+    let history = LearningHistory::read_local(bytes.as_bytes()).unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(bytes).unwrap(),
+        serde_json::to_value(&history).unwrap()
+    );
+    let moment = &history.post_game_records()[0].moments[0];
+    assert_eq!(moment.detector, "feed-partner");
+    assert!(history.theme_recent().iter().any(|r| r.answered > 0));
+}

@@ -38,6 +38,7 @@ mod context;
 mod data_dir;
 mod entry;
 mod figures;
+mod game_log;
 mod guided;
 mod learning;
 mod learning_io;
@@ -110,6 +111,11 @@ pub use entry::{
 };
 pub use figures::{
     FAMILIAR_WEIGHT, FIGURES, Figure, FigureId, FigurePool, Gender, RARE_WEIGHT, SeriesCast,
+};
+pub use game_log::{
+    COMPARISON_GAMES, DETECTOR_KONTRA, DETECTOR_VERSION, Drill, GAME_LOG_FORMAT, GameLog, Headline,
+    LoggedGame, LoggedMistake, LoggedReview, MAX_GAME_LOG_BYTES, MAX_LOGGED_GAMES, Progress,
+    Results, ThemeProgress, Trend,
 };
 pub use learning::{
     AttemptId, AttemptKind, COMPARISON_WINDOW, CategoryCounts, ContextCount, LEARNING_FORMAT,

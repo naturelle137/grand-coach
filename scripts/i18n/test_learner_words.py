@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # Table functions that write drill, learning-page and series-summary texts.
 # A new one belongs here.
 DRILL_FUNCTIONS = {
-    "_themes_texts", "_themes_show", "_theme_reason", "_theme_null", "_theme_rows", "_add_recent_marks",
+    "_themes_texts", "_themes_show", "_theme_reason", "_theme_null", "_theme_rows",
+    "_add_recent_marks", "_fill_headline", "_results", "_mistakes",
     "_pre_rows", "_pre_texts", "_pre_answer", "_pre_reason", "_pre_show",
     "_mistakes_show", "_card_reason", "_series_mistakes_show", "_series_decisions_show",
 }
@@ -18,7 +19,9 @@ DRILL_FUNCTIONS = {
 
 def drill_keys():
     """Translation keys named in the table's drill functions."""
-    script = (ROOT / "godot/main.gd").read_text(encoding="utf-8")
+    script = "".join(
+        (ROOT / f"godot/{name}.gd").read_text(encoding="utf-8") for name in ("main", "progress")
+    )
     keys = {
         m.group(1)
         for line in (ROOT / "assets/i18n/de.ftl").read_text(encoding="utf-8").splitlines()
@@ -37,7 +40,7 @@ def drill_keys():
             elif literal in keys:
                 used.add(literal)
     missing = DRILL_FUNCTIONS - found
-    assert not missing, f"drill functions gone from main.gd: {sorted(missing)}"
+    assert not missing, f"drill functions gone from main.gd/progress.gd: {sorted(missing)}"
     return used
 
 

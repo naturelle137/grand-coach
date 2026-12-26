@@ -8,7 +8,7 @@ from pathlib import Path
 # debrief reasons they reuse), the learning page and the series summary.
 PREFIXES = ("theme-", "mistakes-", "pre-", "coach-card-", "coach-discard-",
             "series-mistake", "series-decision", "series-pattern-", "series-role-",
-            "godot-series-advice-")
+            "godot-series-advice-", "progress-")
 # Coach, post-game review, series summary and replay texts (#812): no analysis
 # vocabulary and no decimals. Settings and developer texts stay outside.
 COACH_PREFIXES = ("coach-", "replay-", "series-", "godot-series", "godot-bidding-advice-",

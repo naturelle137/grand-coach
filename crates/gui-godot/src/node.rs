@@ -751,8 +751,8 @@ impl SkatApp {
 
     /// Saves the entered game to a new local file.
     #[func]
-    fn entry_save(&self, path: GString) -> GString {
-        let Some(adapter) = &self.adapter else {
+    fn entry_save(&mut self, path: GString) -> GString {
+        let Some(adapter) = &mut self.adapter else {
             return GString::from(r#"{"error":"NoSession"}"#);
         };
         adapter
@@ -774,6 +774,28 @@ impl SkatApp {
         if let Some(adapter) = self.adapter.as_mut() {
             adapter.return_to_series();
         }
+    }
+
+    /// Progress from the logged games for "Mein Skat" (#867).
+    #[func]
+    fn progress(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .map(|a| GString::from(a.progress_json().as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Deletes the logged games and the learning history; empty on success.
+    #[func]
+    fn forget_progress(&mut self) -> GString {
+        let Some(adapter) = &mut self.adapter else {
+            return GString::from(r#"{"error":"NoSession"}"#);
+        };
+        adapter
+            .forget_progress()
+            .err()
+            .map(|e| error_text(&e))
+            .unwrap_or_default()
     }
 
     /// Descriptive learning summary without deal data.

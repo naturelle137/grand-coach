@@ -1741,6 +1741,22 @@ impl Session {
         )
     }
 
+    /// The finished game for the game log (#867), dated `date` (Unix
+    /// seconds); its mistakes are added once the post-game review is
+    /// complete. `None` while the game runs, in practice, in God Mode and
+    /// with the open display.
+    pub fn logged_game(&self, date: u64) -> Option<crate::LoggedGame> {
+        if self.is_practice() || self.game.current_seat().is_some() {
+            return None;
+        }
+        let recording = self.export_current_recording_privileged()?;
+        let mut game = crate::LoggedGame::of(&recording, date)?;
+        if self.coach.post_game_ready() {
+            game.review = Some(self.coach.logged_review());
+        }
+        Some(game)
+    }
+
     /// The recurring mistakes of this series (#745) from the labelled moments
     /// in `history`; empty in practice.
     pub fn series_mistakes(&self, history: &crate::LearningHistory) -> crate::SeriesMistakes {

@@ -1250,7 +1250,7 @@ counting or mechanism judgement.
   to be close. It shows no estimate, sample count, disclaimer or bot level.
 - **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
   rows tagged with the theme (`theme`, absent in the general own-mistake drill
-  and in older files). The learning page lists per theme
+  and in older files). "Mein Skat" lists per theme
   "x von y zuletzt richtig" over the last ten answers (skips excluded), the
   answers latest first as ✓/✗, and a "nochmal üben" button; counts only, no
   mastery claim. The counting-era tables show only with the developer option
@@ -1310,6 +1310,6 @@ registry family.
   call) and one reason from the pre-play advice, in the same words as the
   advice ("Probespiele", never estimates, sample counts or seeds).
 - **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
-  rows tagged `pre` (`MistakeAction::PreAnswer`). The learning page lists them
+  rows tagged `pre` (`MistakeAction::PreAnswer`). "Mein Skat" lists them
   like the card themes: "x von y zuletzt richtig", the answers latest first and
   a "nochmal üben" button.
