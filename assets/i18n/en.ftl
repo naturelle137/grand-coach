@@ -1631,7 +1631,7 @@ godot-live-range-choice-partner-largest = Partner: at most
 godot-live-range-amount = Number of Trumpf
 godot-live-response-range-other = Differs from the exact count over every fitting distribution
 godot-learning-trumpf-range = Live question about a Trumpf range before a lead ({ $kind }): { $presented } presented, { $answered } answered, { $correct } matching the analysis, { $other } differing, { $skipped } skipped. Counts only.
-coach-questions = Questions from the coach
+coach-questions = Coach questions
 godot-live-hand-value-start = Work out Spitzen and game value
 godot-live-hand-value-title = Live question at Reizen: Spitzen and game value
 godot-live-hand-value-intro = A deliberately chosen practice question about your own ten cards: you count the Spitzen and the game value yourself. For a bid limit, game and Hand, use “Bidding advice for my hand”.
@@ -1751,7 +1751,6 @@ coach-kontra-review-no = Not saying { $call } would clearly have been better her
 godot-bidding-advice-start = Bidding advice for my hand
 godot-bidding-advice-computing = Working out the advice from trial deals with a random Skat and random opposing cards …
 godot-bidding-advice-unavailable = The bidding advice could not be worked out. Ask again.
-godot-bidding-advice-title = Bidding advice for your ten cards
 godot-bidding-advice-headline = { $hand ->
     [yes] Bid up to { $limit } and play { $game } Hand.
    *[no] Bid up to { $limit } and play { $game }; pick up the Skat.
@@ -1799,7 +1798,6 @@ coach-post-game-pre-declaration-link = { $rank }. Show declaration in the record
 godot-declaration-advice-start = Declaration advice for my game
 godot-declaration-advice-computing = Working out the declaration from trial deals with random opposing cards …
 godot-declaration-advice-unavailable = The declaration advice could not be worked out. Ask again.
-godot-declaration-advice-title = Declaration advice for your ten cards
 godot-declaration-advice-headline = Declare { $game }.
 godot-declaration-advice-reason-grand = Grand: { $jacks } { $jacks ->
     [one] Bube

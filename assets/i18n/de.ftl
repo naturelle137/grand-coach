@@ -1765,7 +1765,6 @@ coach-kontra-review-no = Kein { $call } wäre hier klar besser gewesen. { $readi
 godot-bidding-advice-start = Reizempfehlung für meine Hand
 godot-bidding-advice-computing = Die Reizempfehlung wird aus Probespielen mit zufälligem Skat und zufälligen Gegnerkarten berechnet …
 godot-bidding-advice-unavailable = Die Reizempfehlung konnte nicht berechnet werden. Frage erneut an.
-godot-bidding-advice-title = Reizempfehlung für deine zehn Karten
 godot-bidding-advice-headline = { $hand ->
     [yes] Reize bis { $limit } und spiele { $game } Hand.
    *[no] Reize bis { $limit } und spiele { $game }; nimm den Skat auf.
@@ -1813,7 +1812,6 @@ coach-post-game-pre-declaration-link = { $rank }. Ansage in der Aufnahme zeigen
 godot-declaration-advice-start = Ansageempfehlung für mein Spiel
 godot-declaration-advice-computing = Die Ansage wird aus Probespielen mit zufälligen Gegnerkarten berechnet …
 godot-declaration-advice-unavailable = Die Ansageempfehlung konnte nicht berechnet werden. Frage erneut an.
-godot-declaration-advice-title = Ansageempfehlung für deine zehn Karten
 godot-declaration-advice-headline = Sage { $game } an.
 godot-declaration-advice-reason-grand = Grand: { $jacks } { $jacks ->
     [one] Bube

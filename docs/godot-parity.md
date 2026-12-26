@@ -147,8 +147,20 @@ trick and seat information visible. `check_in_viewport` asserts no
 horizontal or vertical centre scroll range at the supported sizes, whole opponent names and, at
 1152 × 648 and 100 %, one line per seat in German and English. The coach column (#734)
 keeps its message and buttons without a vertical scroll bar at every listed
-size except 960 × 640 above 100 %. Requested advice is shown in pages, with
-buttons to reach every line; the coach questions sit in a folded "Questions from the coach"
+size except 960 × 640 above 100 %; only the links and buttons under a finished
+game's review may lie below a small panel. Coach answers (#830,
+`godot/coach_pages.gd`) use the column's free height and are shown whole where
+they fit; the panel is 340–460 px wide from 1200 px window width. An answer that
+does not fit is paged at sentence ends only, its first page holding the
+recommendation and the reason; earlier answers come before the note on the last
+move, which also drops its counting lesson beside current advice. Each answer
+starts with what to do (marked blue), then why, then details. With the opt-in
+figures per option the hints page at any size. `interaction.gd`
+`check_coach_text` runs at every checked layout size; `check_coach_sizes` and
+the rendered run `GODOT_830_ONLY=1` under `xvfb-run` (part of
+`scripts/godot-headless.sh`, Linux) check 1600 × 1000, 1280 × 820 at 150 % and
+960 × 640 in German and English, and capture them with `GODOT_830_SHOTS=DIR`.
+The coach questions sit in a folded "Coach questions"
 group. The last trick, Augen and score sheet start folded in the side column,
 whose scroll range is checked too.
 The training introduction is one line (topic notes and the mistakes

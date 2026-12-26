@@ -33,7 +33,7 @@ func run() -> void:
 			table._show_coach_text(view)
 			table._debriefing_practice(coach["debriefing"])
 			var note: Label = table.get_node("%CoachNote")
-			var output: String = note.text if note.visible else ""
+			var output: String = table.coach_answer(note) if note.visible else ""
 			var review := PackedStringArray(output.split("\n"))
 			var post_game = coach.get("post_game")
 			var last = coach["last_move"]

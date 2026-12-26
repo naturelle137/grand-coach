@@ -68,25 +68,25 @@ func run() -> void:
 				assert(note.visible)
 				if variant == "weak":
 					# A weak hand still says why the other choice is better.
-					assert(note.text.contains(table.texts.tr_key("coach-why-weak-pickup")), note.text)
-					assert(note.text.contains(table.texts.tr_key("coach-why-announced-schwarz")), note.text)
+					assert(table.coach_answer(note).contains(table.texts.tr_key("coach-why-weak-pickup")), table.coach_answer(note))
+					assert(table.coach_answer(note).contains(table.texts.tr_key("coach-why-announced-schwarz")), table.coach_answer(note))
 				elif variant == "pre-play":
 					# Chosen and better bid limit, Hand decision and game, with the
 					# losers of the advice and the cost.
-					assert(note.text.contains("33") and note.text.contains("27") and note.text.contains(table._game_name({"Farbe": "Karo"})), note.text)
-					assert(note.text.contains(table._game_name("Grand")) and not note.text.contains("12.5"), note.text)
-					assert(note.text.contains(table._announcement_name(_pre_play_announcement(false), false)), note.text)
-					assert(note.text.contains(table._announcement_name(_pre_play_announcement(true), false)), note.text)
-					assert(note.text.contains(table._card_list([4, 5])), note.text)
+					assert(table.coach_answer(note).contains("33") and table.coach_answer(note).contains("27") and table.coach_answer(note).contains(table._game_name({"Farbe": "Karo"})), table.coach_answer(note))
+					assert(table.coach_answer(note).contains(table._game_name("Grand")) and not table.coach_answer(note).contains("12.5"), table.coach_answer(note))
+					assert(table.coach_answer(note).contains(table._announcement_name(_pre_play_announcement(false), false)), table.coach_answer(note))
+					assert(table.coach_answer(note).contains(table._announcement_name(_pre_play_announcement(true), false)), table.coach_answer(note))
+					assert(table.coach_answer(note).contains(table._card_list([4, 5])), table.coach_answer(note))
 				else:
-					assert(note.text.contains(table._card(0)) and note.text.contains(table._card(4)))
-					assert(note.text.contains(table.texts.tr_key("coach-card-draw")))
+					assert(table.coach_answer(note).contains(table._card(0)) and table.coach_answer(note).contains(table._card(4)))
+					assert(table.coach_answer(note).contains(table.texts.tr_key("coach-card-draw")))
 				var links: Node = table.get_node("%PostGameLinks")
 				assert(links.visible and links.get_child_count() == (2 if variant == "weak" else 3) and links.get_child(0).size.x <= column.size.x + 1.0)
 				assert(table.get_node("%PostGameDismiss").visible)
-				assert(not note.text.contains(table.texts.tr_key("coach-debriefing-none")))
+				assert(not table.coach_answer(note).contains(table.texts.tr_key("coach-debriefing-none")))
 				assert(note.size.x <= column.size.x + 1.0, "card review overflows coach column")
-				assert(not column.get_v_scroll_bar().visible, "coach column scrolls at %s %s %s" % [size, lang, variant])
+				assert(size.x < 1600 or not column.get_v_scroll_bar().visible, "coach column scrolls at %s %s %s" % [size, lang, variant])
 				assert(note.get_theme_font_size("font_size") >= 14, "card review font too small")
 				column.scroll_vertical = 0
 				await process_frame
@@ -148,26 +148,25 @@ func _declaration_note(table: Node) -> void:
 			var note: Label = table.get_node("%CoachNote")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
 			assert(note.visible)
-			assert(note.text.contains(table._label(last["better"], int(last["bid"]), last["hand_game"])), note.text)
-			assert(note.text.contains(table.texts.tr_key("coach-why-announced-ouvert")), note.text)
-			assert(not note.text.contains(table.texts.tr_key("coach-section-lesson-review")), note.text)
-			assert(not note.text.contains(table.texts.tr_key("coach-lesson-game-value-exception")), note.text)
+			assert(table.coach_answer(note).contains(table._label(last["better"], int(last["bid"]), last["hand_game"])), table.coach_answer(note))
+			assert(table.coach_answer(note).contains(table.texts.tr_key("coach-why-announced-ouvert")), table.coach_answer(note))
+			assert(not table.coach_answer(note).contains(table.texts.tr_key("coach-section-lesson-review")), table.coach_answer(note))
+			assert(not table.coach_answer(note).contains(table.texts.tr_key("coach-lesson-game-value-exception")), table.coach_answer(note))
 			assert(not column.get_v_scroll_bar().visible, "coach column scrolls at %s %s" % [size, lang])
 			await RenderingServer.frame_post_draw
 			if OS.has_environment("GODOT_DEBRIEF_SCREENSHOTS"):
 				var shot := OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("declaration-%s-%dx%d.png" % [lang, size.x, size.y])
 				assert(root.get_texture().get_image().save_png(shot) == OK)
-				# The note pages during the game: the rest of it, page by page.
+				# Where the note pages: the rest of it, page by page.
 				var next: Button = table.get_node("%CoachNotePages/Next")
 				var page := 1
-				while size.x == 1600 and next.is_visible_in_tree() and not next.disabled and page < 8:
+				while next.is_visible_in_tree() and not next.disabled and page < 8:
 					next.pressed.emit()
 					page += 1
 					await process_frame
 					await RenderingServer.frame_post_draw
 					shot = OS.get_environment("GODOT_DEBRIEF_SCREENSHOTS").path_join("declaration-%s-%dx%d-page%d.png" % [lang, size.x, size.y, page])
 					assert(root.get_texture().get_image().save_png(shot) == OK)
-				note.lines_skipped = 0
 	table.set_process(true)
 
 # The view with the judged announcement, or nothing for an unsuitable game.

@@ -52,15 +52,16 @@ func run() -> void:
 		await process_frame
 		var advice: Label = table.get_node("%CoachAdvice")
 		var column: ScrollContainer = table.get_node("%CoachColumn")
-		assert(advice.visible and not advice.text.contains("coach-") and not advice.text.contains("{"))
+		assert(advice.visible and not table.coach_answer(advice).contains("coach-") and not table.coach_answer(advice).contains("{"))
 		var count: Dictionary = view["coach"]["lead"]["Ready"]["Recommended"]["count"]
-		assert(advice.text.contains(str(int(count["own"]))), advice.text)
-		print(advice.text)
+		assert(table.coach_answer(advice).contains(str(int(count["own"]))), table.coach_answer(advice))
+		print(table.coach_answer(advice))
 		var pages: Control = table.get_node("%CoachAdvicePages")
 		var next: Button = pages.get_node("Next")
 		var page := 0
 		while true:
 			column.ensure_control_visible(advice)
+			assert(advice.get_visible_line_count() == advice.get_line_count(), "cut: " + advice.text)
 			await process_frame
 			await RenderingServer.frame_post_draw
 			if OS.has_environment("GODOT_COUNT_SCREENSHOTS"):
