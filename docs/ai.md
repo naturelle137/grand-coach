@@ -35,8 +35,13 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   the limit moves only with the bidding evidence.
 - **Bid limit**: the highest value of a game that promises at least the
   level's points (table above; the weaker level bids more boldly). A Null may
-  promise 55 points less (`preplan::NULL_GAMBLE`), or it was played in under
-  4 % of declarer games.
+  promise 40 points less (`preplan::NULL_GAMBLE`), or Strong plays too few.
+- **Choice of the Null margin** (130 tuning deals from index 30000, six
+  seatings each, against `strong-points`; margins paired on the same deals).
+  With 55 Strong's Null games won 26.5 % and lost 51 points each; 40 gained
+  1.93 ± 0.87 points per seat-game (standard error) over 55 with Null 5.7 %
+  and Hand 10.5 %. 25 and 10 gained a little more but left Null below the 5 %
+  tuning floor (3.6 % and 3.0 %). Hand and Grand thresholds are unchanged.
 - **Hand**: a suit or Grand game only if it wins in at least 75 % of the
   sampled distributions without the Skat (`preplan::STANDS`); it is chosen if
   it promises more than picking up, or wins in every distribution and is
@@ -56,14 +61,24 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   also decides Hand and announcement by the rules of thumb and keeps the
   declarer model of #809 at Kontra only; `strong-floor<p>` bids from `p`
   points.
-- **Contract mix** (ladder, validation deals 20000–20099, Kontra/Re on, 100
-  deals per pair; Strong, 284 declarer games): Null 6.7 %, Hand 14.1 %,
-  Ouvert 1.1 %, announced Schneider 0.0 %, Überreizt 0.0 %. Medium: Null
-  5.0 %, Hand 14.7 %; Easy: Null 9.2 %, Hand 16.8 %, Überreizt 0.6 %.
-- **Level order** (same run, points per seat-game [95 %]): Strong − Medium
-  +5.45 [+0.92, +9.98], Medium − Easy +13.35 [+7.94, +18.76].
-- **Strength** (ladder, 1,200 paired deals per baseline, `--first 10000`,
-  points per seat-game [95 %], before #809): Strong − `strong-points` +0.51
+- **Contract mix** with the margin of 40 (tuning deals from index 30000,
+  Kontra/Re on). Strong against `strong-points` (130 deals, 389 declarer
+  games): Null 5.7 %, Hand 10.5 %, Überreizt 0.0 %. Strong against Medium, the
+  pairing of the #804 pilot, scatters more: Null 2.7 % of 264 declarer games
+  (100 deals from 31000, whole games), 5.3 % of 457 (172 deals from 32024,
+  auctions only) and 1.8 % of 57 (24 deals from 32000, auctions only), 4.1 %
+  pooled, so the 4 % of #804 holds only narrowly there. Whole games from 31000:
+  Hand 15.2 %, Überreizt 0.4 % (one game); Medium Null 4.9 %, Hand 15.6 %;
+  Easy Null 4.9 %, Hand 17.8 %. The #804 pilot on validation deals
+  20000–20099 ran with the margin of 55
+  ([report](pr-artifacts/804-bidding/pilot-report.md)).
+- **Level order** (100 tuning deals from 31000, points per seat-game [95 %]):
+  Strong − Medium +5.63 [+1.10, +10.15], Medium − Easy +7.81 [+2.92, +12.71].
+- **Strength**: **measurement running** for the margin of 40 (unused deals
+  from index 12000, fixed before the start: 3,000 against `strong-points`,
+  1,200 against `strong-rules`). The last finished run, with the margin of 55
+  and before #809 (ladder, 1,200 paired deals per baseline, `--first 10000`,
+  points per seat-game [95 %]): Strong − `strong-points` +0.51
   [−1.16, +2.19], Strong − `strong-rules` +2.10 [+0.41, +3.80]. #804 asks for
   a lower bound of at least −1: **not met** against `strong-points`. Strong in
   this run (6,968 declarer games): Null 9.6 %, Hand 15.2 %, Überreizt 0.0 %.

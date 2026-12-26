@@ -26,9 +26,9 @@ use skat_core::{Action, GameType, Phase, PlayerView};
 pub const STANDS: f64 = 0.75;
 
 /// How many points less than any other game a Null bid may promise. Null hands
-/// are rare and often outbid; without this gamble the levels played Null in
-/// fewer than 4 % of declarer games (`docs/ai.md`).
-pub const NULL_GAMBLE: f64 = 55.0;
+/// are rare and often outbid; without this gamble Strong plays too few of them,
+/// with a larger one it loses them (`docs/ai.md`).
+pub const NULL_GAMBLE: f64 = 40.0;
 
 /// Most distributions of the hand evaluation in the auction and the Hand
 /// decision: it solves every game with and without the Skat, twice the work of
