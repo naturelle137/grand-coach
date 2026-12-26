@@ -1530,6 +1530,9 @@ impl Adapter {
         for mistake in &club.mistakes {
             changed |= history.record_mistake(mistake) == Ok(true);
         }
+        for moment in club.pre_moments {
+            changed |= history.record_pre_moment(&moment) == Ok(true);
+        }
         if changed && let Some(path) = self.learning.target() {
             let _ = self.learning.history.save_local(path);
         }

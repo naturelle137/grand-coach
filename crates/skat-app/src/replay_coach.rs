@@ -194,6 +194,7 @@ pub(crate) fn comment(
     seed: u64,
     cancel: Option<&Cancel>,
 ) -> Result<Box<ReplayComment>, Unavailable> {
+    let budget = review_budget(view, budget);
     let explanation = match all {
         Some(all) => advise_known(view, all, budget, cancel),
         None => advise(view, budget, seed, cancel),
@@ -217,6 +218,19 @@ pub(crate) fn comment(
             None => Err(Unavailable::Failed),
         },
         None => Err(Unavailable::Failed),
+    }
+}
+
+/// A reviewed discard is never compared on fewer deals than the live advice
+/// uses by default, so both name the same choice (#828).
+pub(crate) fn review_budget(view: &PlayerView, budget: Budget) -> Budget {
+    if view.phase == Phase::Druecken {
+        Budget {
+            samples: budget.samples.max(Budget::INTERACTIVE.samples),
+            ..budget
+        }
+    } else {
+        budget
     }
 }
 
