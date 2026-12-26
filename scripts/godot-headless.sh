@@ -22,6 +22,8 @@ work=$(mktemp -d)
 # Own user:// per run (no shared history lock) and no Godot outliving the script.
 export XDG_DATA_HOME=$work/data XDG_CONFIG_HOME=$work/config XDG_CACHE_HOME=$work/cache
 gdpid=
+# No flow but the one that tests it is offered an earlier flow's series (#868).
+export GRAND_COACH_SERIES=off
 # Own session per Godot call where setsid exists (Linux); Git Bash on Windows has none, so run without it.
 session=()
 if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]] && command -v setsid >/dev/null 2>&1; then

@@ -21,8 +21,9 @@ use skat_app::{
     PlayerId, PracticeComparison, PreAnswer, PreSession, PreTheme, PriorExposure,
     REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT, RecordingEnd,
     RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective, ReplayReviewResult,
-    RetrievalEvent, Session, SessionConfig, ThemeSession, TrainingCommand, TrainingFixture,
-    TrainingSession, TrainingTopic, ValidationEvidence, ValidationResponse,
+    RetrievalEvent, SeriesLength, SeriesStore, Session, SessionConfig, Stored, ThemeSession,
+    TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic, ValidationEvidence,
+    ValidationResponse,
     practice_catalogue::{Observation, PracticeFamily, ValidationSet},
 };
 
@@ -173,6 +174,11 @@ pub struct Adapter {
     entry: Option<EntryGame>,
     themes: Option<ThemeSession>,
     pre_themes: Option<PreSession>,
+    /// The file of the running series (#868).
+    series: Option<SeriesStore>,
+    /// The stored series offered at the start, until the player chooses.
+    /// Nothing is written and no opponent moves meanwhile.
+    offer: Option<Box<Session>>,
 }
 
 /// A focused counting training outside the game (D-71) and the learning
@@ -414,6 +420,8 @@ impl Adapter {
             entry: None,
             themes: None,
             pre_themes: None,
+            series: None,
+            offer: None,
         })
     }
 
@@ -424,7 +432,70 @@ impl Adapter {
         self.practice = None;
         self.replace_session(session);
         self.learning.attempt = None;
+        // A new series over the old one: the frontend asked before (#868).
+        self.discard_series();
         Ok(())
+    }
+
+    /// Keeps the running series in the file at `path` (#868). Returns
+    /// `{"offer": {"number", "games"}}` when it holds a series to continue,
+    /// `{"unreadable": true}` when it cannot be resumed, else `""`. While
+    /// another instance holds the learning history, nothing is read or
+    /// written. A second call for the same file changes nothing.
+    pub fn use_series_file(&mut self, path: PathBuf) -> String {
+        if self.learning.locked || self.series.as_ref().is_some_and(|s| s.path() == path) {
+            return String::new();
+        }
+        self.offer = None;
+        let (store, stored) = SeriesStore::open(path);
+        self.series = Some(store);
+        match stored {
+            Stored::Nothing => String::new(),
+            Stored::Unreadable => serde_json::json!({"unreadable": true}).to_string(),
+            Stored::Series(session) => {
+                let games = match session.config().series {
+                    SeriesLength::Fixed(games) => Some(games),
+                    SeriesLength::Free => None,
+                };
+                let offer = serde_json::json!({
+                    "offer": {"number": session.number(), "games": games}
+                });
+                self.offer = Some(session);
+                offer.to_string()
+            }
+        }
+    }
+
+    /// Continues the offered series and returns its settings, the seed as
+    /// text: `{"config": <SessionConfig>, "seed": "..."}`.
+    pub fn resume_series(&mut self) -> Result<String, AdapterError> {
+        let mut session = self.offer.take().ok_or(AdapterError::NoRecording)?;
+        session.offer_live_observation_step();
+        let config = session.config();
+        self.practice = None;
+        self.replace_session(*session);
+        self.learning.attempt = None;
+        Ok(serde_json::json!({"config": config, "seed": config.seed.to_string()}).to_string())
+    }
+
+    /// Forgets the stored series; the running one is stored from its next
+    /// action.
+    pub fn discard_series(&mut self) {
+        self.offer = None;
+        if let Some(store) = &mut self.series {
+            store.remove();
+        }
+    }
+
+    /// Stores the running series after a change. Practice leaves the file of
+    /// the series as it is.
+    fn save_series(&mut self) {
+        if self.practice.is_none()
+            && self.offer.is_none()
+            && let Some(store) = &mut self.series
+        {
+            store.save(&self.session);
+        }
     }
 
     fn replace_session(&mut self, session: Session) -> Session {
@@ -1070,6 +1141,7 @@ impl Adapter {
             serde_json::from_str(command_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
         let events = self.session.execute(command).map_err(AdapterError::App)?;
         self.record_learning(&events);
+        self.save_series();
         Ok(serde_json::to_string(&events).expect("plain data serialises"))
     }
 
@@ -1527,6 +1599,9 @@ impl Adapter {
         if self.in_flight {
             return false;
         }
+        if self.offer.is_some() {
+            return false;
+        }
         let Some(job) = self.session.opponent_job() else {
             return false;
         };
@@ -1555,6 +1630,7 @@ impl Adapter {
             Ok(events) => {
                 self.record_learning(&events);
                 self.record_post_game();
+                self.save_series();
                 Ok(Some(
                     serde_json::to_string(&events).expect("plain data serialises"),
                 ))
@@ -1636,6 +1712,8 @@ impl Adapter {
                 self.record_post_game();
                 if done.review {
                     self.record_mistakes();
+                } else {
+                    self.save_series();
                 }
                 Ok(Some(
                     serde_json::to_string(&events).expect("plain data serialises"),

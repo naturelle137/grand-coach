@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! The running series survives closing the app (#868, D-91).
+//! The running series survives closing the app (#868, D-86).
 //!
 //! The file holds the recordings (D-65) of the finished games and of the game
 //! in progress. Resuming replays their actions through a new [`Session`], so

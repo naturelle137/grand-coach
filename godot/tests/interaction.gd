@@ -10,9 +10,16 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(base)
 	OS.set_environment("GRAND_COACH_DATA", base)
 	OS.set_environment("GRAND_COACH_SEED", "1")
+	OS.set_environment("GRAND_COACH_SERIES", "off")
 	# Every other flow plays without the pause and the movement of a trick
 	# (#831); trick_flow() switches them on.
 	OS.set_environment("GRAND_COACH_INSTANT_TABLE", "1")
+	if OS.has_environment("GODOT_868_ONLY"):
+		for lang in ["de", "en"]:
+			await series_resume_flow(lang)
+		print("Running series: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_831_ONLY"):
 		for lang in ["de", "en"]:
 			await trick_flow(lang)
@@ -96,6 +103,7 @@ func run() -> void:
 		await trick_flow(lang)
 		await coach_panel_flow(lang)
 		await game_end_flow(lang)
+		await series_resume_flow(lang)
 	await accessibility_flow()
 	await keyboard_reachability_flow()
 	for lang in ["de", "en"]:
@@ -154,6 +162,160 @@ func run() -> void:
 		await play_series(lang)
 	print("Godot interaction: German and English bidding, cards, dialogues, next game and finished series")
 	quit(0)
+
+# "Serie fortsetzen" (#868): the table is closed and opened again, as at an app
+# restart. The stored series comes back at the same decision, with its own
+# settings; "Neue Serie", a finished series and a damaged file do not.
+func series_resume_flow(lang: String) -> void:
+	var base := "user://series-resume-" + lang
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base))
+	var file := base + "/running-series.json"
+	for name in DirAccess.get_files_at(base):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/" + name))
+	var table := series_table(base, lang, 1.0)
+	assert(table.get_node_or_null("SeriesOffer") == null and table.get_node_or_null("SeriesNotice") == null)
+	table.series_free = false
+	table.series_games = 3
+	table.kontra_re = true
+	table.open_display = true
+	table.levels = ["Easy", "Rookie"]
+	table._start_series()
+	# The first game is played to its end, the second up to an own card.
+	for game in 2:
+		var view: Dictionary = {}
+		for _step in 200:
+			view = JSON.parse_string(table.app.view())
+			if view["opponent_to_move"]:
+				table._act("AdvanceOpponent")
+			elif view["legal_actions"].is_empty() or (game == 1 and str(view["phase"]) == "Spiel" and int(view["tricks_played"]) >= 2):
+				break
+			else:
+				table._act({"Act": game_end_action(view, "won")})
+		assert(not table.failed, table.get_node("%Status").text)
+		if game == 0:
+			table._act("NextGame")
+	var before := series_state(table)
+	assert(before["game"] == 2 and before["sheet"].size() == 1 and not before["actions"].is_empty(), str(before))
+	await close_table(table)
+	var stored := FileAccess.get_file_as_string(file)
+	assert(stored != "", "nothing stored")
+
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		root.size = Vector2i(entry[0], entry[1])
+		table = series_table(base, lang, entry[2])
+		var offer: AcceptDialog = table.get_node_or_null("SeriesOffer")
+		assert(offer != null, "no offer after the restart")
+		var waiting := series_state(table)
+		for _frame in 20:
+			await process_frame
+		var where := "%s offer %s" % [lang, entry]
+		var screen := Rect2(Vector2.ZERO, Vector2(entry[0], entry[1]) / entry[2])
+		var bounds := Rect2(offer.position, offer.size)
+		assert(offer.visible and screen.encloses(bounds), "%s: dialog %s outside %s" % [where, bounds, screen])
+		var label := offer.get_label()
+		assert(label.text == table.texts.tr_key("godot-series-offer", {"number": 2, "games": 3}), label.text)
+		assert(label.get_line_count() == label.get_visible_line_count() and label.get_theme_font_size("font_size") * entry[2] >= 15, where)
+		var buttons: Array = offer.find_children("*", "Button", true, false)
+		var named: Array = buttons.filter(func(b): return b.is_visible_in_tree()).map(func(b): return b.text)
+		assert(named.has(table.texts.tr_key("godot-series-continue")) and named.has(table.texts.tr_key("godot-series-new")), str(named))
+		for button in buttons:
+			if button.is_visible_in_tree():
+				assert(Rect2(Vector2.ZERO, offer.size).encloses(button.get_global_rect()) and button.size.x >= button.get_minimum_size().x - 1, "%s: %s cut" % [where, button.text])
+		await series_shot("offer-%s-%dx%d-%d" % [lang, entry[0], entry[1], int(entry[2] * 100)])
+		# Nothing moves and nothing is written until the player has chosen.
+		assert(waiting["game"] == 1 and waiting["sheet"].is_empty())
+		assert(FileAccess.get_file_as_string(file) == stored and series_state(table) == waiting, where)
+		offer.confirmed.emit()
+		for _frame in 20:
+			await process_frame
+		var after := series_state(table)
+		assert(after == before, "%s: %s is not %s" % [where, after, before])
+		assert(table.series_games == 3 and table.kontra_re and table.open_display and table.levels == ["Easy", "Rookie"], where)
+		assert(table.get_node("%OpenDisplay").button_pressed and table.get_node("%KontraRe").button_pressed, where)
+		await series_shot("continued-%s-%dx%d-%d" % [lang, entry[0], entry[1], int(entry[2] * 100)])
+		# The finished game of the series still opens its review.
+		assert(table.app.open_series_recording(1, 0) == "", "no review of game 1")
+		table.app.replay_stop()
+		await close_table(table)
+		assert(FileAccess.get_file_as_string(file) == stored, where + ": continuing alone changes the file")
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+
+	# Closing the offer continues: nothing is lost by it.
+	table = series_table(base, lang, 1.0)
+	table.get_node("SeriesOffer").canceled.emit()
+	await process_frame
+	assert(series_state(table) == before)
+	await close_table(table)
+
+	# "Neue Serie" asks nothing further and does not offer the old one again.
+	table = series_table(base, lang, 1.0)
+	table.get_node("SeriesOffer").custom_action.emit(&"new")
+	await process_frame
+	assert(series_state(table)["sheet"].is_empty())
+	await close_table(table)
+	assert(not FileAccess.file_exists(file) or FileAccess.get_file_as_string(file) != stored)
+	table = series_table(base, lang, 1.0)
+	if table.get_node_or_null("SeriesOffer") != null:
+		table.get_node("SeriesOffer").confirmed.emit()
+		assert(series_state(table)["sheet"].is_empty(), "the old series is still stored")
+
+	# A finished series is not offered again.
+	table.series_games = 1
+	table._start_series()
+	for _step in 200:
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		if view["series_finished"]:
+			break
+		table._act("AdvanceOpponent" if view["opponent_to_move"] else {"Act": game_end_action(view, "won")})
+	assert(JSON.parse_string(table.app.view())["series_finished"])
+	await close_table(table)
+	table = series_table(base, lang, 1.0)
+	assert(table.get_node_or_null("SeriesOffer") == null and not FileAccess.file_exists(file))
+	await close_table(table)
+
+	# A damaged file is one sentence and a new series.
+	var damaged := FileAccess.open(file, FileAccess.WRITE)
+	damaged.store_string(stored.left(stored.length() / 2))
+	damaged.close()
+	table = series_table(base, lang, 1.0)
+	var notice: AcceptDialog = table.get_node_or_null("SeriesNotice")
+	assert(notice != null and notice.dialog_text == table.texts.tr_key("godot-series-unreadable"))
+	for _frame in 20:
+		await process_frame
+	await series_shot("unreadable-" + lang)
+	assert(not table.failed and series_state(table)["game"] == 1)
+	await close_table(table)
+
+func series_table(base: String, lang: String, scale: float) -> Control:
+	var settings := ConfigFile.new()
+	settings.set_value("display", "language", lang)
+	settings.set_value("display", "scale", scale)
+	settings.save(base + "/settings.cfg")
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = base + "/settings.cfg"
+	table.learning_path = base + "/history.json"
+	table.series_path = base + "/running-series.json"
+	root.add_child(table)
+	return table
+
+# Frees the table, which drops the session and finishes the pending write.
+func close_table(table: Control) -> void:
+	table.queue_free()
+	for _frame in 3:
+		await process_frame
+
+func series_state(table: Node) -> Dictionary:
+	var view: Dictionary = JSON.parse_string(table.app.view())
+	return {"game": int(view["game_number"]), "sheet": view["sheet"]["records"], "config": view["config"],
+		"players": view["players"], "hand": view["hand"], "trick": view["current_trick"],
+		"actions": view["legal_actions"] if view["game_number"] == 2 else []}
+
+func series_shot(name: String) -> void:
+	if not OS.has_environment("GODOT_868_SCREENSHOTS"):
+		return
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_868_SCREENSHOTS").path_join(name + ".png")) == OK)
 
 # Exercise suit interpolation through the actual coach, card and game paths.
 func deck_suit_flow() -> void:
