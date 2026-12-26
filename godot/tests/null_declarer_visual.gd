@@ -148,12 +148,16 @@ func _check_note(table: Node, view: Dictionary, card: int) -> void:
 	print("note ", last["note"], " better ", last.get("better"))
 	if last.get("better") != null:
 		assert(int(last["better"]["Play"]) == card, str(last))
+	# The running table would redraw over the noted view.
+	table.set_process(false)
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		table._show()
 		for entry in NULL_SIZES:
 			root.size = Vector2i(entry[0], entry[1])
 			root.content_scale_factor = entry[2]
+			for frame in 12:
+				await process_frame
 			table._show_coach_text(view)
 			for frame in 12:
 				await process_frame
@@ -167,3 +171,4 @@ func _check_note(table: Node, view: Dictionary, card: int) -> void:
 				var file := "note-%s-%dx%d-%d.png" % [lang, entry[0], entry[1], int(entry[2] * 100)]
 				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_864_SCREENSHOTS").path_join(file)) == OK)
 		root.content_scale_factor = 1.0
+	table.set_process(true)
