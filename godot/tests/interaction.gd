@@ -1290,6 +1290,21 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	table.set_process(true)
 	table._show()
 
+# Evidence for a column that leaves the window: what asks for the height, and
+# whether it settles over the next frames. The check itself keeps its rects.
+func _report_overflow(table: Node, context: String) -> void:
+	var felt: Container = table.get_node("%Table")
+	for frame in [0, 1, 4, 30]:
+		for wait in range(frame):
+			await process_frame
+		var inner: float = maxf(felt.size.x - 2.0 * felt.inset, 1.0)
+		print("OVERFLOW %s +%d: centre %s table %s min %s hand %s plate %s piles %s plan %s status %s top %s" % [context, frame,
+			table.get_node("%Centre").size, felt.size, felt.get_combined_minimum_size(), table.get_node("%HandArea").get_combined_minimum_size(),
+			felt._own_plate_height(inner), felt._pile_height(), felt._plan(inner), table.get_node("%CentreScroll").size, table.get_node("Layout/TopBar").size])
+		for child in table.get_node("%HandArea").find_children("*", "Container", true, false) + felt.get_children():
+			if child is Control and child.is_visible_in_tree():
+				print("  ", child.name, " size ", child.size, " min ", child.get_combined_minimum_size())
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -1301,6 +1316,8 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var centre: Rect2 = table.get_node("%Centre").get_global_rect()
 	var side: Rect2 = table.get_node("%SideColumn").get_global_rect()
 	var area: Control = table.get_node("%HandArea")
+	if table.size.x >= table.PHONE_WIDTH and not screen.encloses(centre):
+		await _report_overflow(table, context)
 	if table.size.x < table.PHONE_WIDTH:
 		# Phones: the coach and side sections lie under the table in one scrolled list.
 		var lower: Rect2 = table.get_node("Layout/Lower").get_global_rect()
