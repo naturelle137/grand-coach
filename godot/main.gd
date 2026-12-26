@@ -594,7 +594,8 @@ func _training_show() -> void:
 # Card-play theme drills (#776): a strong player's themes, each a short drill of
 # real card decisions with the coach's answer.
 const CARD_THEMES := [["draw-trumpf", "theme-draw-trumpf"], ["schmieren", "theme-schmieren"],
-	["play-through", "theme-play-through"], ["guard-ten", "theme-guard-ten"], ["count-points", "theme-count-points"]]
+	["play-through", "theme-play-through"], ["guard-ten", "theme-guard-ten"], ["count-points", "theme-count-points"],
+	["null-play", "theme-null-play"]]
 
 func _build_themes() -> void:
 	var fold := FoldableContainer.new()
@@ -671,13 +672,18 @@ func _themes_show() -> void:
 		lines.append(texts.tr_key("theme-own"))
 	lines.append(texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}))
 	lines.append(texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}))
-	for trick in pos["tricks"]:
-		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
-		lines.append(_card_list(trick["cards"]))
+	# The running trick comes before the history: it decides the answer and
+	# must be in view without scrolling.
 	var current: Dictionary = pos["current_trick"]
 	var played: Array = current["cards"].filter(func(card): return card != null)
 	lines.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
+	# Null Ouvert: the declarer's open hand.
+	if contract["ouvert"] and pos["declarer_cards"] != null and pos["seat"] != pos["declarer"]:
+		lines.append(texts.tr_key("theme-open-hand", {"cards": _focus_cards(int(pos["declarer_cards"]))}))
 	lines.append(texts.tr_key("training-hand") + ": " + _focus_cards(int(pos["hand"])))
+	for trick in pos["tricks"]:
+		lines.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
+		lines.append(_card_list(trick["cards"]))
 	if pos["own_skat"] == null:
 		lines.append(texts.tr_key("training-skat-unknown"))
 	else:
@@ -698,7 +704,7 @@ func _themes_show() -> void:
 		else:
 			lines.append(texts.tr_key("theme-other", {"given": _card(int(feedback["given"])), "better": better}))
 		lines.append(texts.tr_key("theme-deciding", {"cards": _card_list(feedback["deciding"])}))
-		lines.append(_theme_reason(feedback["reason"]))
+		lines.append(_theme_reason(feedback["reason"]) if feedback["null"] == null else _theme_null(feedback["null"]))
 		if feedback["played"] != null:
 			lines.append(texts.tr_key("theme-played", {"card": _card(int(feedback["played"]))}))
 	lines.append_array(tail)
@@ -706,7 +712,7 @@ func _themes_show() -> void:
 
 func _theme_wire(id: String) -> String:
 	return {"draw-trumpf": "DrawTrumpf", "schmieren": "Schmieren", "play-through": "PlayThrough",
-		"guard-ten": "GuardTen", "count-points": "CountPoints"}[id]
+		"guard-ten": "GuardTen", "count-points": "CountPoints", "null-play": "NullPlay"}[id]
 
 # One plain sentence for the reason of a drill position (same detectors as the
 # debrief, no research wording).
@@ -725,6 +731,23 @@ func _theme_reason(reason: Variant) -> String:
 	if reason.has("CountPoints"):
 		return texts.tr_key("theme-reason-count", {"target": int(reason["CountPoints"]["target"]), "needed": int(reason["CountPoints"]["needed"])})
 	return texts.tr_key("coach-card-reason-unknown")
+
+# The answer sentence of a Null drill position (#832).
+func _theme_null(line: Dictionary) -> String:
+	var kind: String = line.keys()[0]
+	var data: Dictionary = line[kind]
+	var args := {}
+	for key in data:
+		args[key] = _focus_cards(int(data[key])) if key == "below" else _card(int(data[key]))
+	var key: String = {"StayUnder": "theme-null-stay-under", "ShedHigh": "theme-null-shed-high",
+		"KeepGuard": "theme-null-keep-guard", "ThrowOff": "theme-null-throw-off", "Avoid": "theme-null-avoid",
+		"LeaveToPartner": "theme-null-leave-partner", "LeaveToDeclarer": "theme-null-leave-declarer",
+		"Lead": "theme-null-lead", "KeepLow": "theme-null-keep-low", "Force": "theme-null-force"}[kind]
+	if data.has("below"):
+		args["suit"] = _suit_name(int(data["card"]) / 8)
+		if int(data["below"]) == 0:
+			key += "-only-higher"
+	return texts.tr_key(key, args)
 
 # The learning page lists each card-play theme with how many of the learner's
 # recent answers matched the coach's card, and a button to practise it again.

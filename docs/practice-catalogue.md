@@ -1,7 +1,7 @@
 # Varied practice catalogue and focus sessions (#50)
 
 **Learner view (#776, [D-83](decisions.md)).**
-The training window lists five card-play themes under "Kartenspiel"
+The training window lists six card-play themes under "Kartenspiel"
 ([theme drills](#card-play-theme-drills-776)). The counting and mechanism
 families described below remain as developer material: their buttons appear
 only with the developer option; their cases, tests and the reserved validation
@@ -1207,6 +1207,7 @@ counting or mechanism judgement.
 | Durch den Alleinspieler spielen | `PlayThrough` | `lead-through` |
 | Zehn blank / Stopper halten | `GuardTen` | `guard-ten` |
 | Bis 61 und 90 zählen | `CountPoints` | `count-points` |
+| Null spielen | `NullPlay` | all seven `null-*` |
 
 - **Positions.** A drill has six positions. The learner's own stored moments
   of the theme's detector ids ([stored moments](#my-mistakes-drill-from-stored-card-moments-743),
@@ -1216,7 +1217,7 @@ counting or mechanism judgement.
   by `cargo run --release -p skat-app --example theme_table -- FROM TO` with
   the shared analysis, never by a separate evaluator: a seeded deal is played
   by the deterministic baseline; at every card decision of every seat
-  (Farbspiel, Grand) `advise` must complete with a clear best card (cards it
+  (Farbspiel, Grand, Null) `advise` must complete with a clear best card (cards it
   rates as good as that card are recorded as `close`), a weaker card must lose
   beyond the noise margin, and the paired continuations of the debrief
   (`sampled_divergences`, supported pattern) must give a reason of the theme.
@@ -1231,6 +1232,16 @@ counting or mechanism judgement.
   brings other positions and the same history the same drill. An ignored test
   re-derives every row with the analysis; the `theme_tables` example replaces
   stale ones ([theme tables](testing.md#theme-tables)).
+- **Null drill (#832).** The baseline opponent hardly ever plays Null, so
+  from deal seed 2,000,000 on the playout bids and announces it: a seat with
+  at most three cards at risk bids, picks up (every fourth deal plays Hand),
+  puts the cards at risk away and announces Null, Ouvert on even seeds. A row
+  needs at most two cards as good as the better one, and "Partner keeps the
+  trick" only where the weaker card would take it from them. The drill mixes
+  declarer and defender, Null and Null Ouvert. Scan new rows with
+  `theme_table 2000000 2000600 null-play`. The answer sentence (`NullLine`)
+  words the detector reason with the cards on the table and in the played
+  tricks: stay under, shed, throw away, continue the suit.
 - **Answer.** Every legal card is clickable; the drill never says which. The
   feedback names the better card, the deciding cards (the better card plus the
   cards the reason rests on: the top unseen card, the ten and its ace, the
