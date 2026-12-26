@@ -15,6 +15,9 @@
 //! replace the sampling behind [`evaluate`] without changing these types.
 //! Kontra and Re are not simulated.
 
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use skat_core::{
     Action, Announcement, Card, CardSet, Contract, GameType, KontraLevel, Phase, PlayerView, Seat,
     Spitzen, reizwerte, spitzen,
@@ -284,6 +287,46 @@ pub fn standing_and_losers(game: GameType, cards: CardSet) -> (CardSet, CardSet)
     (standing, losers)
 }
 
+/// The solved distributions of one request. Every bidding turn of a seat asks
+/// for the same ten cards, worlds and node budget; only the evidence weights
+/// differ, so the solves are kept (bounded, deterministic).
+type Solved = Arc<Vec<Result<Vec<Sampled>, Interrupted>>>;
+type CacheKey = (usize, u32, u64, Vec<World>);
+const CACHE_SIZE: usize = 64;
+static CACHE: Mutex<VecDeque<(CacheKey, Solved)>> = Mutex::new(VecDeque::new());
+
+fn solved(
+    view: &PlayerView,
+    worlds: &[World],
+    games: &[GameType],
+    nodes_per_task: u64,
+    cancel: Option<&Cancel>,
+) -> Solved {
+    let key = (
+        view.seat.index(),
+        view.hand.bits(),
+        nodes_per_task,
+        worlds.to_vec(),
+    );
+    let cache = || CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if !cancel.is_some_and(Cancel::is_cancelled)
+        && let Some((_, hit)) = cache().iter().find(|(k, _)| *k == key)
+    {
+        return hit.clone();
+    }
+    let results: Solved = Arc::new(run_parallel(worlds, |world| {
+        let mut meter = Meter::new(nodes_per_task, cancel.cloned());
+        sample_world(view, world, games, &mut meter)
+    }));
+    // A cancelled run is incomplete and must not answer a later request.
+    if !cancel.is_some_and(Cancel::is_cancelled) {
+        let mut cache = cache();
+        cache.truncate(CACHE_SIZE - 1);
+        cache.push_front((key, results.clone()));
+    }
+    results
+}
+
 /// One distribution's solved options: per game, per mode (pickup, Hand).
 struct Sampled {
     value: u16,
@@ -314,10 +357,7 @@ pub fn evaluate(
     let (worlds, _) = own_worlds(&hidden, samples, seed);
     let games = games();
     let seat = view.seat;
-    let results = run_parallel(&worlds, |world| {
-        let mut meter = Meter::new(budget.nodes_per_task, cancel.cloned());
-        sample_world(view, world, &games, &mut meter)
-    });
+    let results = solved(view, &worlds, &games, budget.nodes_per_task, cancel);
     let weights: Vec<f64> = worlds.iter().map(|w| evidence::weight(view, w)).collect();
     let finished: Vec<(f64, &Vec<Sampled>)> = results
         .iter()

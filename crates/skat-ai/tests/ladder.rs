@@ -16,6 +16,7 @@ use ladder_core::{Engine, Plan};
 fn plan(engines: &[&str], threads: usize) -> Plan {
     Plan {
         suite: "validation".into(),
+        first: 0,
         engines: engines
             .iter()
             .map(|e| {
@@ -175,4 +176,16 @@ fn only_pair_restricts_the_ladder() {
     assert_eq!(p.pairs().len(), 3);
     p.only_pairs = vec![("easyb".into(), "rookie".into())];
     assert_eq!(p.pairs(), vec![(0, 2)]);
+}
+
+#[test]
+fn a_later_first_deal_is_a_different_run() {
+    let engines = ["rookie", "easy=easy-rules"];
+    let base = plan(&engines, 1);
+    let mut later = plan(&engines, 1);
+    later.first = 5;
+    assert_ne!(base.fingerprint(), later.fingerprint());
+    let out = dir("first");
+    ladder_core::init_run(&base, &out).unwrap();
+    assert!(ladder_core::init_run(&later, &out).is_err());
 }

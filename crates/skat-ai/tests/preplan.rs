@@ -174,3 +174,62 @@ fn the_plan_never_announces_an_overbid_the_rules_would_not() {
         }
     }
 }
+
+fn bidding(floor: f64) -> Opponent {
+    Opponent {
+        profile: Profile {
+            plan: Some(CHEAP),
+            bidding: Some(floor),
+            ..Profile::RULES
+        },
+        seed: 11,
+    }
+}
+
+/// Plays `seed` up to card play with `players` and returns the game.
+fn pre_play(seed: u64, players: [Opponent; 3]) -> Game {
+    let mut game = Game::new(seed, RULES);
+    while let Some(seat) = game.current_seat() {
+        let view = game.view(seat);
+        if view.phase == Phase::Spiel {
+            break;
+        }
+        let d = players[seat.index()].decide(&view, None).unwrap();
+        assert!(view.legal_actions.contains(&d.action), "{seed}: {d:?}");
+        assert!(!d.fallback, "{seed}: {d:?}");
+        assert_eq!(players[seat.index()].decide(&view, None), Some(d));
+        game.apply(d.action).unwrap();
+    }
+    game
+}
+
+#[test]
+fn bidding_by_value_reaches_a_legal_contract_and_the_floor_limits_it() {
+    // Nobody can promise a thousand points: everybody passes.
+    let timid = pre_play(3, [bidding(1000.0); 3]);
+    assert_eq!(timid.phase(), Phase::Eingepasst);
+    // With any expectation allowed somebody declares.
+    let bold = pre_play(3, [bidding(-1000.0); 3]);
+    assert!(bold.contract().is_some());
+    assert!(bold.bid() >= 18);
+}
+
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn bidding_by_value_plays_null_and_hand_and_never_overbids() {
+    let (mut declared, mut null, mut hand) = (0, 0, 0);
+    for seed in 0..80 {
+        let game = pre_play(seed, [bidding(5.0); 3]);
+        let Some(contract) = game.contract() else {
+            continue;
+        };
+        declared += 1;
+        null += usize::from(contract.game == GameType::Null);
+        hand += usize::from(contract.hand);
+    }
+    assert!(declared > 40, "{declared}");
+    assert!(
+        null > 0 && hand > 0,
+        "null {null}, hand {hand} of {declared}"
+    );
+}

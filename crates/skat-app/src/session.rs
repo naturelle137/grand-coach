@@ -605,6 +605,9 @@ thread_local! {
     /// pickup and announcement by the rules of thumb (the levels before #777,
     /// `skat_ai::Profile::without_plan`); set per test thread.
     pub(crate) static RULES_PREPLAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for routes recorded while the levels still bid by the points
+    /// formula (before #804); they keep the hand evaluation of #777.
+    pub(crate) static POINTS_BIDDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The Classic opponent of `level`.
@@ -612,6 +615,12 @@ fn classic(level: Level, seed: u64) -> Opponent {
     #[cfg(test)]
     if RULES_PREPLAY.get() {
         return Opponent::rules_declaring(level, seed);
+    }
+    #[cfg(test)]
+    if POINTS_BIDDING.get() {
+        let mut opponent = Opponent::new(level, seed);
+        opponent.profile.bidding = None;
+        return opponent;
     }
     Opponent::new(level, seed)
 }

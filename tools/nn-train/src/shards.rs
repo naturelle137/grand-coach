@@ -75,12 +75,13 @@ fn teacher_table() -> String {
 }
 
 /// The profile as recorded in a manifest. A teacher without a hand
-/// evaluation (`plan: None`, #777) and the declarer model at Kontra only
-/// (#809) is written as before those fields existed, so datasets of earlier
-/// runs can still be resumed.
+/// evaluation (`plan: None`, #777), bidding by value (`bidding: None`, #804)
+/// and the declarer model at Kontra only (#809) is written as before those
+/// fields existed, so datasets of earlier runs can still be resumed.
 fn profile_detail(profile: &skat_ai::Profile) -> String {
     format!("{profile:?}")
         .replace("plan: None, ", "")
+        .replace("bidding: None, ", "")
         .replace(", declarer_model: Kontra", "")
 }
 

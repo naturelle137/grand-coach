@@ -5,7 +5,7 @@
 //! choice from the advice; a game of the advised choices lists none.
 
 use skat_analysis::declaration_plan::declare;
-use skat_analysis::hand_plan::evaluate;
+use skat_analysis::hand_plan::{PlanStatus, evaluate};
 use skat_app::coach_model::{Judgement, Status};
 use skat_app::{
     Action, Budget, CoachLevel, CoachSettings, Command, Level, Opponents, Phase, PreAnswer,
@@ -220,7 +220,12 @@ fn hand_decision(want_hand: bool) {
             continue;
         };
         let gap = rec.estimate.expected_score - own.expected_score;
-        if rec.hand != want_hand
+        // The better mode has to reach the bid the opponents drove up.
+        let bid = job.permitted_view().bid;
+        // A deal the node budget cannot finish gives the review no judgement.
+        if plan.status != PlanStatus::Complete
+            || rec.hand != want_hand
+            || rec.limit < bid
             || gap < 12.0
             || gap <= 3.0 * (rec.estimate.std_error.powi(2) + own.std_error.powi(2)).sqrt()
         {

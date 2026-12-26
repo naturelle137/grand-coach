@@ -26,6 +26,7 @@
 mod analysis;
 pub mod augen_target;
 pub mod baseline;
+pub mod bid_value;
 mod budget;
 pub mod counting;
 pub mod debrief;

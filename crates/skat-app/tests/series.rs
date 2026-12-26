@@ -740,17 +740,16 @@ fn trajectory_digest(seed: u64) -> u64 {
 }
 
 /// The named opponents (D-72) draw from their own stream: deals and
-/// opponent decisions are exactly those of the series before figures
-/// existed. The digests were first computed on main before the cast was added
-/// (c0edefc) with the same function, and recomputed when Medium's card play
-/// changed (#809, declarer model; with it off the earlier digests still
-/// match).
+/// opponent decisions do not change with them. The digests pin whole series
+/// of the current Easy and Medium opponents (recorded with the bidding by hand
+/// value, #804, and the declarer model, #809); a change means a decision
+/// changed.
 #[test]
 fn the_cast_changes_neither_cards_nor_opponent_decisions() {
     for (seed, digest) in [
-        (3, 0x2cad_9957_f3db_4c01),
-        (21, 0x7394_dc88_8d74_3e85),
-        (1134, 0xa9ea_b3cf_7b7b_0a1d),
+        (3, 0x320d_90af_81ae_51f2),
+        (21, 0x2e5a_679c_7eea_8e2b),
+        (1134, 0x75fe_8e2d_0abd_5ad6),
     ] {
         assert_eq!(trajectory_digest(seed), digest, "seed {seed}");
     }
