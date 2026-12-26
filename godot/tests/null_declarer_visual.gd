@@ -32,6 +32,7 @@ func null_declarer_flow() -> void:
 	assert(not view.is_empty(), "no seed reaches a Null of the learner")
 	print("seed ", table.seed_value)
 	var noted := false
+	var first := {}
 	for request in 4:
 		table._act("RequestAdvice")
 		var advice := {}
@@ -44,6 +45,8 @@ func null_declarer_flow() -> void:
 				break
 		assert(advice.get("declarer") is Dictionary, "no Null declarer advice: " + str(advice))
 		var card := int(advice["card"])
+		if first.is_empty():
+			first = view
 		await _check_null_advice(table, view, "own%d" % (request + 1), [card] if not table._null_equal(advice) else [])
 		# Once, play the highest other card and read the note.
 		var other := -1
@@ -60,7 +63,8 @@ func null_declarer_flow() -> void:
 		if view.is_empty():
 			break
 	table.set_process(false)
-	view = JSON.parse_string(table.app.view())
+	# A card turn: the advice stands alone, without the debriefing.
+	view = first
 	for case in [["long-highest-under", {"HighestUnder": {"over": 30}}, "Lost"],
 			["long-lead-safe", {"LeadSafe": {"suit": "Karo", "risky": "Herz"}}, "Lost"],
 			["long-throw-risk", {"ThrowRisk": {"suit": "Karo"}}, "Lost"],
@@ -84,7 +88,7 @@ func _declarer_turn(table: Node) -> Dictionary:
 		if view["opponent_to_move"]:
 			continue
 		var legal: Array = view["legal_actions"]
-		if view["phase"] == "Spiel" and view["contract"]["game"] == "Null" and int(view["declarer"]) == 0 and legal.size() > 1:
+		if view["phase"] == "Spiel" and str(view["contract"]["game"]) == "Null" and int(view["declarer"]) == 0 and legal.size() > 1:
 			return view
 		var chosen: Variant = null
 		if view["phase"] == "Reizen":

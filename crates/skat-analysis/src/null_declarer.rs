@@ -290,9 +290,15 @@ impl Table<'_> {
         }
     }
 
-    /// The card takes the trick whatever the others do.
+    /// The card takes the trick whatever the others do: no card still to be
+    /// played to it can go over.
     fn takes(&self, card: Card) -> bool {
-        self.view.current_trick.len() == 2 && !self.under(card)
+        let trick = self.view.current_trick;
+        let off_suit = trick.led().is_some_and(|l| l.suit() != card.suit());
+        if off_suit || self.under(card) {
+            return false;
+        }
+        trick.len() == 2 || !self.unseen.iter().any(|u| below(card, u))
     }
 
     fn why(&self, card: Card) -> Why {
