@@ -2113,7 +2113,7 @@ func progress_flow(lang: String) -> void:
 	# "Üben" starts the drill of the sentence.
 	page.get_node("Body/Practise").pressed.emit()
 	await process_frame
-	assert(not page.visible and table.get_node("TrainingWindow").visible)
+	assert(not page.visible and table.drill.visible and table.drill.kind == "theme")
 	assert(JSON.parse_string(table.app.theme_view())["theme"] == "DrawTrumpf")
 	table._training_close()
 	await process_frame
