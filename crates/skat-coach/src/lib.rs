@@ -918,6 +918,34 @@ pub struct NullAdvice {
     pub under: Option<Card>,
     /// A supported pattern from paired model continuations, if available.
     pub reason: Option<skat_analysis::debrief::Reason>,
+    /// A defender's card with its reason ([`skat_analysis::null_defence`]).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub defence: Option<skat_analysis::null_defence::Defence>,
+}
+
+/// The requested advice of a Null defender: every decision gets a card.
+/// With `all` (God Mode) it rests on the real deal.
+pub fn null_defence(
+    view: &PlayerView,
+    all: Option<&OmniscientView>,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Option<NullAdvice> {
+    use skat_analysis::null_defence::{advise, advise_known};
+    let defence = match all {
+        Some(all) => advise_known(view, World::from_omniscient(all), cancel),
+        None => advise(view, budget, seed, cancel),
+    }?;
+    Some(NullAdvice {
+        card: defence.card,
+        under: None,
+        reason: None,
+        defence: Some(defence),
+    })
 }
 
 /// Form requested advice only from a completed permitted-view comparison.
@@ -965,6 +993,7 @@ pub fn null_advice(view: &PlayerView, e: &Explanation) -> Option<NullAdvice> {
         card,
         under,
         reason: None,
+        defence: None,
     })
 }
 
