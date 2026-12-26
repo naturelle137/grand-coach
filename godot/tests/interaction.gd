@@ -1192,7 +1192,8 @@ func review_first_page_flow(lang: String) -> void:
 	root.add_child(table)
 	assert(table.texts.load_language(lang))
 	table.series_free = true
-	for seed in [2, 3, 4, 5]:
+	# Seeds follow the opponents' bidding (#804).
+	for seed in [4, 5, 6, 7]:
 		table.seed_value = seed
 		table._start_series()
 		var view: Dictionary = {}
