@@ -145,7 +145,9 @@ return a `series` entry), the text names the gap to first place or the lead, the
 games left, one reason sentence (the advised option wins less often but is the
 better bet for first place, or wins more often and keeps the lead; with equal
 rounded shares it says both win about as often and the points decide) and the
-first-place chance in words (gut / offen / gering), never as a number. Free
+first-place chance in words (gut / offen / gering), never as a number. In the
+bidding, passing is one more option (nobody's points change); it replaces a game
+only where it is clearly better for first place than the best one. Free
 series, practice attempts and positions where both rankings agree give the
 unchanged single-game advice. Tests: `crates/skat-coach/tests/series_advice.rs`,
 `cargo test -p skat-app series`.

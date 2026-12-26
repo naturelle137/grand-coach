@@ -178,6 +178,11 @@ pub(crate) fn bid(
             own: None,
             ..found
         },
+        // Bidding on where the standing says to pass puts the lead at stake.
+        _ if series.chosen.is_none() => Found {
+            reason: SeriesReason::Safety,
+            ..found
+        },
         _ => found,
     })
 }
@@ -262,22 +267,25 @@ mod tests {
         safe_limit: u16,
         risky_limit: u16,
     ) -> HandPlan {
-        // The single game pays up to the limit of its best option.
-        let (game, hand, limit, best) = if mean(&safe) >= mean(&risky) {
-            (GameType::Farbe(Suit::Kreuz), false, safe_limit, &safe)
-        } else {
-            (GameType::Grand, true, risky_limit, &risky)
-        };
+        // At every bid: the better of the two games that still reach it.
         let bids = skat_core::reizwerte()
             .into_iter()
-            .filter(|&bid| bid <= limit)
-            .map(|bid| BidOption {
-                bid,
-                game,
-                hand,
-                win_chance: win(best),
-                expected_score: mean(best),
-                std_error: 0.0,
+            .filter_map(|bid| {
+                [
+                    (GameType::Farbe(Suit::Kreuz), false, safe_limit, &safe),
+                    (GameType::Grand, true, risky_limit, &risky),
+                ]
+                .into_iter()
+                .filter(|&(_, _, limit, _)| bid <= limit)
+                .max_by(|a, b| mean(a.3).total_cmp(&mean(b.3)))
+                .map(|(game, hand, _, changes)| BidOption {
+                    bid,
+                    game,
+                    hand,
+                    win_chance: win(changes),
+                    expected_score: mean(changes),
+                    std_error: 0.0,
+                })
             })
             .collect();
         HandPlan {
@@ -428,13 +436,22 @@ mod tests {
 
     #[test]
     fn a_pass_is_never_too_risky_and_has_no_chance_as_played() {
-        // With the lead the safe game is the series choice (limit 24); the
-        // gamble the single game prefers never reaches a limit.
-        let (safe, risky) = ahead();
-        let plan = bidding_plan(safe, risky, 24, 0);
-        let s = standing([100, 0, 0], 0);
-        let found = bid(&s, &plan, 20, Action::Pass).expect("the safe game was there");
+        // Far behind, the gamble is worth nothing in the single game (pass),
+        // and only it can still win the series.
+        let safe = outcomes(&[(1.0, 40)]);
+        let risky = outcomes(&[(0.25, 150), (0.75, -60)]);
+        let plan = bidding_plan(safe, risky, 0, 40);
+        let s = standing([0, 100, 100], 0);
+        let found = bid(&s, &plan, 20, Action::Pass).expect("only the gamble was left");
         assert_eq!(found.reason, SeriesReason::Risk);
-        assert_eq!((found.own, found.better), (None, Chance::Good));
+        assert_eq!((found.own, found.better), (None, Chance::Open));
+    }
+
+    #[test]
+    fn passing_on_is_not_advised_where_the_safe_game_keeps_the_lead_too() {
+        let (safe, risky) = ahead();
+        let plan = bidding_plan(safe, risky, 24, 40);
+        let s = standing([100, 0, 0], 0);
+        assert_eq!(bid(&s, &plan, 20, Action::Pass), None);
     }
 }

@@ -210,7 +210,19 @@ pub fn series_bid(plan: &HandPlan, standing: &Standing) -> Option<SeriesBid> {
             .iter()
             .position(|(g, m)| (*g, m.hand) == (advised.game, advised.hand))?
     };
-    let (index, chances) = series_odds::pick(standing, &all, base);
+    let (mut index, chances) = series_odds::pick(standing, &all, base);
+    // Passing replaces a game only where it is clearly better than the best
+    // one: a lead that both keep does not end the bidding (#778).
+    if index == 0 && base != 0 {
+        let play = (2..all.len()).fold(1, |b, i| if chances[i] > chances[b] { i } else { b });
+        if chances[0] - chances[play] < series_odds::MIN_GAIN {
+            index = if chances[play] - chances[base] >= series_odds::MIN_GAIN {
+                play
+            } else {
+                base
+            };
+        }
+    }
     if index == base {
         return None;
     }
@@ -333,7 +345,11 @@ fn build(plan: &HandPlan, rec: &Recommendation, limit: u16, above: Option<Above>
                 hand,
                 win_percent: percent(m.win_chance),
             }),
-        counting_differs: plan.rule_disagrees(&rec),
+        counting_differs: if limit == 0 {
+            plan.rule.limit != 0
+        } else {
+            plan.rule_disagrees(&rec)
+        },
         partial: plan.status == PlanStatus::Partial,
         samples: rec.estimate.samples,
         series: None,

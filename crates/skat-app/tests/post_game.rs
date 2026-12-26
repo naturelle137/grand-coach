@@ -9,6 +9,7 @@ use skat_app::coach_model::{CardDebrief, Judgement, Likelihood, Status, card_deb
 use skat_app::{
     Action, Budget, Card, CoachLevel, CoachSettings, Command, Debriefing, LearningHistory, Level,
     Opponents, Phase, Rank, ReplayCoach, SeriesLength, Session, SessionConfig, Suit,
+    pre_theme_of_detector,
 };
 
 const LATE: Budget = Budget {
@@ -36,13 +37,24 @@ fn session(seed: u64) -> Session {
 
 /// Plays one game. With `inject`, a card decision with a clearly weak option
 /// takes it (and is returned with its gap); otherwise the model's best card.
-fn play(s: &mut Session, inject: bool) -> Vec<(usize, f64)> {
+/// `None`: the coach would have bid where this scripted player passes, which
+/// the review rightly lists, so the deal is no fixture for card mistakes.
+fn play(s: &mut Session, inject: bool) -> Option<Vec<(usize, f64)>> {
     let mut injected = Vec::new();
     loop {
         s.run_opponents();
         let view = s.view();
         if view.legal_actions.is_empty() {
             break;
+        }
+        if view.phase == Phase::Reizen && view.legal_actions.contains(&Action::Pass) {
+            let job = s.coach_job().expect("analysis due");
+            let result = job.run(None);
+            let e = result.explanation().cloned().unwrap();
+            s.finish_coach(result).unwrap();
+            if e.best().is_some_and(|o| o.action != Action::Pass) {
+                return None;
+            }
         }
         let mut action =
             if view.phase == Phase::Reizen && view.legal_actions.contains(&Action::Pass) {
@@ -85,7 +97,7 @@ fn play(s: &mut Session, inject: bool) -> Vec<(usize, f64)> {
     while let Some(job) = s.coach_job().or_else(|| s.coach_pre_play_job()) {
         s.finish_coach(job.run(None)).unwrap();
     }
-    injected
+    Some(injected)
 }
 
 #[test]
@@ -95,10 +107,9 @@ fn injected_mistakes_are_listed_costliest_first_with_links() {
     // At this budget only about one game in twenty offers a clearly weak card.
     for seed in 0..120 {
         let mut s = session(seed);
-        let injected = play(&mut s, true);
-        if injected.is_empty() {
+        let Some(injected) = play(&mut s, true).filter(|i| !i.is_empty()) else {
             continue;
-        }
+        };
         let review = s.view().coach.post_game.expect("complete review");
         assert!(matches!(
             s.view().coach.debriefing,
@@ -153,7 +164,10 @@ fn injected_mistakes_are_listed_costliest_first_with_links() {
 fn a_clean_game_lists_nothing() {
     for seed in 0..40 {
         let mut s = session(seed);
-        assert!(play(&mut s, false).is_empty());
+        let Some(injected) = play(&mut s, false) else {
+            continue;
+        };
+        assert!(injected.is_empty());
         let review = s.view().coach.post_game.expect("complete review");
         assert!(review.items.is_empty());
         assert_eq!(review.clear, 0);
@@ -271,7 +285,7 @@ fn a_clear_discard_is_ranked_and_links_to_its_recording_position() {
 #[test]
 #[ignore = "slow: CI only (docs/testing.md)"]
 fn a_clear_bid_is_ranked_and_links_to_its_recording_position() {
-    for seed in 19..20 {
+    for seed in 0..80 {
         let mut s = session(seed);
         s.set_coach_budget(Budget {
             samples: 64,
@@ -291,11 +305,7 @@ fn a_clear_bid_is_ranked_and_links_to_its_recording_position() {
         let Some(e) = result.explanation() else {
             continue;
         };
-        if e.status != Status::Complete
-            || e.basis.known
-            || e.basis.finished != e.basis.planned
-            || !(e.basis.enumerated || e.basis.effective_samples >= 20.0)
-        {
+        if e.status != Status::Complete || e.basis.known || e.basis.finished != e.basis.planned {
             continue;
         }
         let Some(weak) = e
@@ -342,7 +352,12 @@ fn a_clear_bid_is_ranked_and_links_to_its_recording_position() {
         assert_eq!(item.context.action, weak.action);
         assert_eq!(item.alternative, Some(best));
         assert!((item.cost - weak.gap).abs() < 1e-9);
-        assert_eq!(item.detector, "bidding-gap");
+        // A matching pre-play comparison names the mistake more precisely.
+        assert!(
+            item.detector == "bidding-gap" || pre_theme_of_detector(&item.detector).is_some(),
+            "{}",
+            item.detector
+        );
         let recording = s.export_current_recording_privileged().unwrap();
         assert_eq!(recording.actions[position], weak.action);
         assert!(

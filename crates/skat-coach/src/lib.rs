@@ -1456,14 +1456,13 @@ pub fn advise_known(
     budget: Budget,
     cancel: Option<&Cancel>,
 ) -> Option<Explanation> {
-    let mut analysis = analyze_known(
+    let analysis = analyze_known(
         view,
         World::from_omniscient(all),
         fact_budget(view, budget),
         cancel,
     )
     .ok()?;
-    value_bidding(view, &mut analysis, cancel)?;
     let mut explanation = explain(view, &analysis)?;
     if view.phase == Phase::Druecken {
         explanation.discard_advice = discard_advice(view, budget, decision_seed(0, view), cancel);
@@ -1473,8 +1472,8 @@ pub fn advise_known(
 
 /// Bidding is valued by the estimate of the bidding advice, not by the option
 /// evaluation, so advice, move rating and review agree (D-80): a bid or hold
-/// is worth playing the best game at that value, a pass is worth 0. The all
-/// seeing coach of God Mode uses it too.
+/// is worth playing the best game at that value, a pass is worth 0. The coach
+/// that sees all cards (God Mode, hindsight) keeps judging the real deal.
 fn value_bidding(
     view: &PlayerView,
     analysis: &mut Analysis,

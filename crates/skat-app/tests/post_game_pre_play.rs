@@ -73,7 +73,19 @@ fn position(s: &Session) -> usize {
         .len()
 }
 
-/// Bids and holds as the human until `phase` is reached (`None`: never).
+/// The hand's own limit reaches `action`: the review has nothing against it.
+fn carries(s: &mut Session, action: Action) -> bool {
+    let job = s.coach_job().expect("decision of the human");
+    let view = job.permitted_view();
+    let value = match action {
+        Action::Bid(value) => value,
+        _ => view.bid,
+    };
+    evaluate_bidding(view, None).is_ok_and(|plan| plan.bid_limit() >= value)
+}
+
+/// Bids and holds as the human, within the hand's limit, until `phase` is
+/// reached (`false`: never).
 fn reach(s: &mut Session, phase: Phase) -> bool {
     for _ in 0..40 {
         s.run_opponents();
@@ -83,6 +95,9 @@ fn reach(s: &mut Session, phase: Phase) -> bool {
         }
         match view.phase {
             Phase::Reizen if view.legal_actions.contains(&Action::Hold) => {
+                if !carries(s, Action::Hold) {
+                    return false;
+                }
                 s.execute(Command::Act(Action::Hold)).unwrap()
             }
             Phase::Reizen => {
@@ -94,6 +109,9 @@ fn reach(s: &mut Session, phase: Phase) -> bool {
                 else {
                     return false;
                 };
+                if !carries(s, bid) {
+                    return false;
+                }
                 s.execute(Command::Act(bid)).unwrap()
             }
             Phase::SkatAufnahme => s.execute(Command::Act(Action::TakeSkat)).unwrap(),
@@ -174,6 +192,15 @@ fn a_wrong_game_at_the_ansage_is_listed_with_the_better_game() {
         }) else {
             continue;
         };
+        // One game has to be clearly best, or the review's own sample may
+        // name a near equal one.
+        if plan.options.iter().any(|o| {
+            o.announcement.game != best.announcement.game
+                && best.expected_score - o.expected_score
+                    <= 12.0 + 3.0 * (best.std_error + o.std_error)
+        }) {
+            continue;
+        }
         let at = position(&s);
         let chosen = Action::Announce(worst.announcement);
         s.execute(Command::Act(chosen)).unwrap();
