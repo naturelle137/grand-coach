@@ -1819,8 +1819,7 @@ func _return_to_series() -> void:
 
 func _history() -> void:
 	$History/Body/Scroll.visible = developer
-	if developer:
-		$History/Body/Scroll/Summary.text = _developer_summary()
+	$History/Body/Scroll/Summary.text = _developer_summary()
 	$History.open()
 
 # The counting-era tables are developer material (#798).
