@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # Table functions that write drill, learning-page and series-summary texts.
 # A new one belongs here.
 DRILL_FUNCTIONS = {
-    "_themes_texts", "_themes_show", "_theme_reason", "_theme_rows", "_add_recent_marks",
-    "_fill_headline", "_results", "_mistakes",
+    "_themes_texts", "_themes_show", "_theme_reason", "_theme_null", "_theme_rows",
+    "_add_recent_marks", "_fill_headline", "_results", "_mistakes",
     "_pre_rows", "_pre_texts", "_pre_answer", "_pre_reason", "_pre_show",
     "_mistakes_show", "_card_reason", "_series_mistakes_show", "_series_decisions_show",
 }

@@ -207,7 +207,7 @@ pub use training::{
     CardTheme, DRILL_POSITIONS, FocusAction, FocusAnswer, FocusCommand, FocusEntry, FocusTask,
     FocusView, FreshEntry, FreshSource, MAX_STORED_MISTAKES, MAX_STORED_PRE, MistakeAction,
     MistakeEntry, MistakeError, MistakeFeedback, MistakeSession, MistakeView,
-    NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, ObservationCounts, ObservationEntry,
+    NULL_CANDIDATE_PERCENT, NULL_LOOK_LOW_CARDS, NullLine, ObservationCounts, ObservationEntry,
     ObservationResponse, ObservationView, PRE_DRILL_POSITIONS, PreAnswer, PreEntry, PreFeedback,
     PreMoment, PreReason, PreRecent, PreSession, PreTheme, PreThemeError, PreView, PriorExposure,
     RowSource, StaleRow, StoredMistake, TableEntry, TableRow, ThemeError, ThemeFeedback,

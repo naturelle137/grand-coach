@@ -73,6 +73,12 @@ func run() -> void:
 		print("Pre-play themes: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_832_ONLY"):
+		for lang in ["de", "en"]:
+			await themes_flow(lang)
+		print("Null drill and card-play themes: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_823_ONLY"):
 		for lang in ["de", "en"]:
 			await mistakes_flow(lang)
@@ -1331,21 +1337,34 @@ func themes_flow(lang: String) -> void:
 		var view: Dictionary = JSON.parse_string(table.app.theme_view())
 		var count := int(view["count"])
 		assert(count >= 5 and count <= 8 and window.get_node("Content/Error").text == "")
+		var roles := {}
 		for number in range(1, count + 1):
 			view = JSON.parse_string(table.app.theme_view())
 			assert(int(view["number"]) == number and view["feedback"] == null)
 			assert(text.text.contains(tr.tr_key("theme-question")))
 			assert(not text.text.contains(tr.tr_key("theme-deciding", {"cards": ""})))
+			var pos: Dictionary = view["position"]
+			assert(text.text.contains(tr.tr_key("training-table") + ": "))
+			if pos["contract"]["ouvert"] and pos["seat"] != pos["declarer"]:
+				assert(text.text.contains(tr.tr_key("theme-open-hand", {"cards": table._focus_cards(int(pos["declarer_cards"]))})))
 			for card in view["legal"]:
 				assert(extra.find_child("Card%d" % int(card), false, false) != null)
 			for word in forbidden:
 				assert(not text.text.contains(word), word)
-			var shot: bool = OS.has_environment("GODOT_THEMES_SCREENSHOTS") and theme[0] == "draw-trumpf" and number == 1
+			var role := "declarer" if view["position"]["seat"] == view["position"]["declarer"] else "defender"
+			# The Null drill (#832) is shot once per role, the others once.
+			var suffix := ""
+			var shot: bool = theme[0] == "draw-trumpf" and number == 1
+			if theme[0] == "null-play" and not roles.has(role):
+				suffix = "-null-" + role
+				shot = true
+			roles[role] = true
+			shot = shot and OS.has_environment("GODOT_THEMES_SCREENSHOTS")
 			if shot:
 				for _i in 4:
 					await process_frame
 				await RenderingServer.frame_post_draw
-				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("question-" + lang + ".png")) == OK)
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("question" + suffix + "-" + lang + ".png")) == OK)
 			var card: int = int(view["legal"][0])
 			extra.find_child("Card%d" % card, false, false).pressed.emit()
 			await process_frame
@@ -1353,7 +1372,10 @@ func themes_flow(lang: String) -> void:
 			var feedback: Dictionary = settled["feedback"]
 			assert(int(feedback["given"]) == card)
 			assert(text.text.contains(tr.tr_key("theme-deciding", {"cards": table._card_list(feedback["deciding"])})))
-			assert(text.text.contains(table._theme_reason(feedback["reason"])))
+			assert((feedback["null"] != null) == (theme[0] == "null-play"))
+			var sentence: String = table._theme_reason(feedback["reason"]) if feedback["null"] == null else table._theme_null(feedback["null"])
+			assert(text.text.contains(sentence))
+			assert(not sentence.contains("{") and sentence != tr.tr_key("coach-card-reason-unknown"), sentence)
 			assert(text.text.contains(table._card(int(feedback["better"]))))
 			for word in forbidden:
 				assert(not text.text.contains(word), word)
@@ -1362,9 +1384,11 @@ func themes_flow(lang: String) -> void:
 				for _i in 4:
 					await process_frame
 				await RenderingServer.frame_post_draw
-				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("feedback-" + lang + ".png")) == OK)
+				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_THEMES_SCREENSHOTS").path_join("feedback" + suffix + "-" + lang + ".png")) == OK)
 			extra.find_child("Next", false, false).pressed.emit()
 			await process_frame
+		if theme[0] == "null-play":
+			assert(count == 6 and roles.size() == 2, "both roles")
 		table._training_choose()
 		await process_frame
 	# Learning page: per theme the count of recent matching answers and a repeat.
@@ -1374,7 +1398,7 @@ func themes_flow(lang: String) -> void:
 	await process_frame
 	var rows: Node = table.get_node("History/Body/ThemesScroll/Themes")
 	var recent: Array = JSON.parse_string(table.app.theme_recent())
-	assert(recent.size() == 5)
+	assert(recent.size() == table.CARD_THEMES.size())
 	for row in recent:
 		assert(int(row["answered"]) >= 5)
 		var theme_name := ""
@@ -1566,6 +1590,21 @@ func progress_flow(lang: String) -> void:
 	for word in ["progress-better", "progress-worse", "progress-rarer", "progress-oftener", "progress-same"]:
 		for label in rows.find_children("*", "Label", true, false):
 			assert(not label.text.contains(tr.tr_key(word)), label.text)
+	table.queue_free()
+	await process_frame
+	# A mistake before the first card starts its pre-play drill.
+	var discards := progress_games(0, 9)
+	for game in discards:
+		if not game["entered"]:
+			game["review"]["mistakes"] = [{"detector": "discard-void", "role": "Declarer", "cost_tenths": 60}]
+	table = await progress_table(lang, discards)
+	table._history()
+	for _i in 4:
+		await process_frame
+	table.get_node("History/Body/Practise").pressed.emit()
+	await process_frame
+	assert(table.get_node("TrainingWindow").visible)
+	assert(JSON.parse_string(table.app.pre_theme_view())["theme"] == "Discard")
 	table.queue_free()
 	await process_frame
 
