@@ -275,7 +275,19 @@ impl CoachJob {
         let kontra_debrief = self.played.and_then(|action| {
             skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
         });
-        let null_advice = explanation.as_ref().and_then(|e| {
+        let defends = self.view.declarer != Some(self.view.seat);
+        let defence = (!self.review && defends && explanation.is_some())
+            .then(|| {
+                skat_coach::null_defence(
+                    &self.view,
+                    self.all.as_deref(),
+                    analysis_budget,
+                    self.seed,
+                    cancel,
+                )
+            })
+            .flatten();
+        let null_advice = explanation.as_ref().filter(|_| !defends).and_then(|e| {
             let mut advice = skat_coach::null_advice(&self.view, e)?;
             if !self.review
                 && let Some(Action::Play(other)) = e.options.iter().rev().find_map(|option| {
@@ -303,6 +315,7 @@ impl CoachJob {
             }
             Some(advice)
         });
+        let null_advice = defence.or(null_advice);
         let outcome = match explanation {
             Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
             Some(e) => Ok(Box::new(e)),
