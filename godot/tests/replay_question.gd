@@ -29,6 +29,7 @@ func run() -> void:
 	file.store_string(recording)
 	file.close()
 	for lang in ["de", "en"]:
+		OS.set_environment("GRAND_COACH_SERIES", "off")
 		var table = load("res://main.tscn").instantiate()
 		table.settings_path = "user://replay-question-settings.cfg"
 		table.learning_path = "user://replay-question-history.json"
