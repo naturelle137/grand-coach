@@ -104,7 +104,7 @@ fn forty_seeded_null_games_name_a_card_with_a_reason() {
     let mut games = 0;
     let (mut requests, mut named, mut missed, mut winnable, mut disputed) = (0, 0, 0, 0, 0);
     let mut kinds = std::collections::BTreeMap::<String, u32>::new();
-    let mut slowest = std::time::Duration::ZERO;
+    let mut times = Vec::new();
     let trace = std::env::var_os("GRAND_COACH_NULL_TRACE").is_some();
     for seed in 8_640_000.. {
         let Some((mut game, declarer, ouvert)) = null_game(seed) else {
@@ -119,7 +119,7 @@ fn forty_seeded_null_games_name_a_card_with_a_reason() {
                 let start = std::time::Instant::now();
                 let advice = skat_coach::null_defence(&view, None, BUDGET, seed, None)
                     .expect("advice at every defender decision");
-                slowest = slowest.max(start.elapsed());
+                times.push(start.elapsed());
                 let defence = advice.defence.unwrap();
                 assert!(view.legal_actions.contains(&Action::Play(advice.card)));
                 if view.legal_actions.len() > 1 {
@@ -163,9 +163,11 @@ fn forty_seeded_null_games_name_a_card_with_a_reason() {
             break;
         }
     }
+    times.sort();
+    let (median, slowest) = (times[times.len() / 2], times[times.len() - 1]);
     eprintln!(
         "games={games} requests={requests} named={named} winnable={winnable} missed={missed} \
-         disputed={disputed} slowest={slowest:?} {kinds:?}"
+         disputed={disputed} median={median:?} slowest={slowest:?} {kinds:?}"
     );
     assert!(named * 10 >= requests * 9);
     assert!(missed * 20 <= winnable.max(1));

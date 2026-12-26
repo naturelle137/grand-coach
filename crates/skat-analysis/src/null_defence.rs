@@ -321,7 +321,7 @@ fn judge(
             why: table.why(card),
         })
         .collect();
-    let best = choose(&scores)?;
+    let best = choose(&scores, view.current_trick.is_empty())?;
     let outlook = if scores.iter().all(|s| s.beaten <= 0.0) {
         Outlook::Holds
     } else if best.beaten >= 1.0 - 1e-9 {
@@ -351,7 +351,7 @@ fn judge(
 /// The best card: beaten most often, then most often trapped, then the best
 /// reason; finally the lowest card when leading or following and the highest
 /// when throwing off.
-fn choose(scores: &[Score]) -> Option<Score> {
+fn choose(scores: &[Score], leading: bool) -> Option<Score> {
     let top = scores.iter().map(|s| s.beaten).fold(0.0, f64::max);
     let tied: Vec<&Score> = scores.iter().filter(|s| s.beaten >= top - TIE).collect();
     let trap = tied.iter().map(|s| s.trap).fold(0.0, f64::max);
@@ -363,7 +363,13 @@ fn choose(scores: &[Score]) -> Option<Score> {
                 s.why,
                 Why::Void { .. } | Why::ClearHigh { .. } | Why::ShedHigh
             );
-            (s.why.rank(), if prefers_high { order } else { -order })
+            // A high lead lets the declarer drop a high card as well: it
+            // ranks behind the low leads.
+            let rank = match s.why {
+                Why::ClearHigh { .. } if leading => 9,
+                why => why.rank(),
+            };
+            (rank, if prefers_high { order } else { -order })
         })
         .copied()
 }
@@ -514,8 +520,11 @@ impl Table<'_> {
             }
         }
         let over = NULL.beats(card, best, led);
-        let declarer_played =
-            (0..trick.len()).any(|i| Seat::from_index(leader.index() + i) == self.declarer);
+        // The trick can no longer be the declarer's once a card under it, or
+        // none of the suit, is certain.
+        let declarer_played = (0..trick.len())
+            .any(|i| Seat::from_index(leader.index() + i) == self.declarer)
+            || self.share(|hand| (hand & led.suit().cards()).is_empty()) >= 1.0 - 1e-9;
         if !over && by == self.declarer {
             return Why::StayUnder { declarer: best };
         }
@@ -535,7 +544,7 @@ impl Table<'_> {
             return Why::Void { suit };
         }
         if declarer_played {
-            // The lowest card goes although the declarer is already under.
+            // The lowest card goes although the trick is past the declarer.
             return match self
                 .view
                 .hand

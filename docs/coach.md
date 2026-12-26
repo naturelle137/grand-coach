@@ -547,11 +547,13 @@ explicitly enabled, a further request reveals estimates for every option.
 This can disclose the model's preference (D-60). Outside the developer-only
 guided dialogue below, requested Null card advice and requested discard advice, earlier stages keep
 option-specific judgements for the review after the player acts. Automatic
-hints never expose these recommendations. For an explicit Null request, a
-complete permitted-view comparison with a clear best card, 20 effective
-worlds or exact enumeration can name the card. A supported paired pattern or
-a visible card can explain it; if no reason or reliable card is available,
-the coach says so. All legal cards remain playable.
+hints never expose these recommendations. A Null defender's request is
+answered by the [Null defence card](#null-defence-card-864). For an explicit
+request of the Null declarer, a complete permitted-view comparison with a
+clear best card, 20 effective worlds or exact enumeration can name the card.
+A supported paired pattern or a visible card can explain it; if no reason or
+reliable card is available, the coach says so. All legal cards remain
+playable.
 
 At the situation stage a supported lesson supplies its own question. Otherwise,
 the shared analysis may contrast two legal cards using the current public trick:
@@ -569,7 +571,8 @@ at least two legal cards, for the declarer and for a defender, **Recommend a
 card** (`Command::RequestLead`) asks the coach for a concrete card (D-81, the
 explicit exception to D-49). Nothing is shown unasked and the card is never
 played; every legal card stays clickable and `SkipAdvice` puts the answer away.
-The coach level must not be off. Null is not covered.
+The coach level must not be off. Null is not covered here: a defender has the
+[Null defence card](#null-defence-card-864).
 
 - **Card:** the best option of the ordinary shared analysis
   (`skat_coach::advise`, never the Easy rule). If no option was evaluated,
@@ -620,7 +623,7 @@ The coach level must not be off. Null is not covered.
   equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
   and an unranked suggestion is explicitly uncertain. The panel shows one block;
   no bot level or tie-break text.
-- **Scope:** Null and the staged hints are unchanged. At the declarer's
+- **Scope:** Null and the staged hints keep their own rules. At the declarer's
   Farbspiel opening lead `Command::StartGuided` is refused
   (`AppError::GuidedUnavailable`, `CoachView::opening_lead`) and the Godot
   window hides its button; elsewhere the guided dialogue coexists.
@@ -630,6 +633,33 @@ The coach level must not be off. Null is not covered.
   `skat-analysis` `tests/play_facts.rs`, `skat-app` `tests/lead.rs`, and
   `godot/tests/interaction.gd` (`lead_recommendation_flow`,
   `play_recommendation_flow`, German and English). No learner evidence.
+
+## Null defence card (#864)
+
+A defender in Null or Null Ouvert who asks for advice gets a card and a reason
+at every decision with a choice (`skat_analysis::null_defence`; God Mode uses
+the real deal). It replaces the lines of the staged advice; automatic hints
+never show it, and every legal card stays playable.
+
+- **Card:** ranked on up to 40 distributions of the seat's own information set
+  (conditioned on the declarer like the other card play): first how often the
+  Null is beaten double-dummy, among equal cards how often a declarer who sees
+  only the own hand can still be led into a trick, then the reason. A card that
+  lets a beatable Null through never wins the first step over one that does not.
+- **Reason:** states only what the cards show: the declarer has to go over,
+  stay under the declarer, leave the partner's card, carry on the partner's
+  suit, clear a high card, become void, keep a low card, and so on. Null Ouvert
+  names the declarer's open cards of the suit when three or fewer are left.
+  Hidden facts use the likelihood words of the card reading.
+- **Honesty:** neighbouring cards without a reason of their own are called
+  equal. A Null no examined distribution can beat is called so, with the best
+  practical try; "wohl" marks every sampled statement. No figures.
+- **Evidence:** `skat-analysis` `tests/null_defence.rs` (fixed deals),
+  `skat-coach` `tests/null_defence.rs` (slow: 40 seeded games of hands the
+  rules of thumb play as Null; at least 90 % name a card with a reason, at most
+  5 % of winnable decisions are missed on the real deal, the review disputes at
+  most 5 %) and `godot/tests/null_defence_visual.gd` (German and English at
+  1600 × 1000, 1280 × 820 at 150 % and 960 × 640). No learner evidence.
 
 ## Kontra and Re advice (#754)
 

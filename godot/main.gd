@@ -60,6 +60,10 @@ var validation_failed := false
 var validation_attempt: Variant = null
 # Lines per page of the advice labels (main.tscn) and of the note beside them.
 const ADVICE_PAGE_LINES := 3
+# A Null defender's card and reason belong on one page (#864).
+const NULL_DEFENCE_PAGE_LINES := 12
+# More open cards of a suit are no gap worth a sentence: they lie on the table.
+const OPEN_GAP_CARDS := 3
 # The note alone pages beyond this: a long card-play note would not fit.
 const NOTE_PAGE_LINES := 8
 const EXPOSURES := ["None", "Seen", "Unknown"]
@@ -4583,6 +4587,9 @@ func _show_coach_text(view: Dictionary) -> void:
 		or help.get_node("Kontra").visible
 	var lines := _lead_lines(view, lead)
 	lines.append_array(_advice_lines(view, coach["advice"]))
+	var advice = coach["advice"]
+	var defence: bool = advice is Dictionary and not advice.has("Unavailable") and _has_null_defence(advice.values()[0])
+	%CoachAdvice.max_lines_visible = NULL_DEFENCE_PAGE_LINES if defence else ADVICE_PAGE_LINES
 	lines.append_array(_kontra_lines(kontra))
 	_set_advice_text(%CoachAdvice, %CoachAdvicePages, "\n".join(lines))
 	%CoachAdvice.visible = not lines.is_empty()
@@ -5029,9 +5036,9 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	var hints: Dictionary = advice[state]
 	var lines: Array[String] = [texts.tr_key("coach-decision-" + str(hints["decision"]).to_lower()) + " · "
 		+ texts.tr_key("coach-role-" + str(hints["role"]).to_lower())]
-	if hints.get("null_advice") is Dictionary and hints["null_advice"].get("defence") is Dictionary:
-		lines.append_array(_null_defence_lines(hints["null_advice"]["defence"]))
-		return lines
+	if _has_null_defence(hints):
+		# The card and its reason only: the table already names role and turn.
+		return _null_defence_lines(hints["null_advice"]["defence"])
 	if hints.get("null_advice") is Dictionary:
 		var recommendation: Dictionary = hints["null_advice"]
 		lines.append(texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
@@ -5102,6 +5109,9 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
 
+func _has_null_defence(hints: Dictionary) -> bool:
+	return hints.get("null_advice") is Dictionary and hints["null_advice"].get("defence") is Dictionary
+
 func _null_equal(advice: Dictionary) -> bool:
 	var defence = advice.get("defence")
 	return defence is Dictionary and defence["why"] is Dictionary and defence["why"].has("Equal")
@@ -5126,7 +5136,7 @@ func _null_defence_lines(defence: Dictionary) -> Array[String]:
 			ranks.append(texts.tr_key("null-defence-rank", {"rank": int(card) % 8}))
 		if ranks.is_empty():
 			lines.append(texts.tr_key("null-defence-open-none", {"suit": suit}))
-		else:
+		elif ranks.size() <= OPEN_GAP_CARDS:
 			var last: String = ranks.pop_back()
 			var cards := last if ranks.is_empty() else texts.tr_key("null-defence-and", {"first": ", ".join(ranks), "last": last})
 			lines.append(texts.tr_key("null-defence-open", {"suit": suit, "cards": cards}))
