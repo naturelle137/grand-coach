@@ -653,17 +653,24 @@ The coach level must not be off. Null is not covered here: a defender has the
 ### Among equal cards (#862)
 
 `skat_analysis::equal_order` orders the cards the search rates as equal
-(`Best`/`Equivalent`); a card it rates clearly best is never replaced, and
-review and drills judge as before. The opponents do not use the ordering yet.
+(`Best`/`Equivalent`); a card it rates clearly best is never replaced. The
+opponents do not use the ordering yet.
+
+**One card everywhere (#881):** `coach::play::refine` makes the advised card
+the explanation's best option, so the requested advice, the after-move hint,
+the review texts and the theme drills read the same card; a Null defender's
+card (#864) leads the same way (`lead_with_null_defence`). The other equally
+rated cards stay good moves. A review computes the finer result only where the
+played card is not the search's best (`refine_for_review`). A card is named
+better than the played one only if the search also rates it higher. Tests:
+`skat-coach` `tests/play_equals.rs`, `skat-app` `tests/advice_consistency.rs`
+(slow).
 
 1. **Finer result:** the own party's final Augen with every card seen,
    averaged over hidden distributions (`expected_augen`; the search's sample
    count, twice in the third trick and four times from the fourth; in God
    Mode the known deal). Cards within `FINER_AUGEN` (1) of the best stay
-   equal.
-   The live coach job adds it
-   (`coach::play::refine`, `Explanation::finer`); reviews and drills do not
-   compute it.
+   equal (`Explanation::finer`).
 2. **Principles**, in this order (`Principle`): fewest Augen into a lost
    trick; a defender leads no Trumpf while a side card is equal; the Ass stays
    when the Zehn is as good; most Augen into the partner's sure trick; a short

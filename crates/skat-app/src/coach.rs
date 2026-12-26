@@ -18,8 +18,9 @@ use std::sync::{Arc, OnceLock};
 use serde::{Deserialize, Serialize};
 use skat_ai::{Budget, Cancel};
 use skat_coach::{
-    CardDebrief, Concept, Explanation, Hints, LessonContent, Moment, MoveReview, Note, Stage,
-    Status, Warning, advise, advise_known, card_debrief, decision_seed, hints_for, moments, review,
+    CardDebrief, Concept, Explanation, Hints, Judgement, LessonContent, Moment, MoveReview, Note,
+    Stage, Status, Warning, advise, advise_known, card_debrief, decision_seed, hints_for, moments,
+    review,
 };
 use skat_core::{Action, OmniscientView, PlayerView};
 
@@ -245,18 +246,29 @@ impl CoachJob {
             }
             None => advise(&self.view, analysis_budget, self.seed, cancel),
         };
-        // Only the live decision can be asked for a card (#862).
-        if !self.review
-            && let Some(e) = &mut explanation
-        {
-            skat_coach::play::refine(
-                &self.view,
-                e,
-                self.all.as_deref(),
-                analysis_budget,
-                self.seed,
-                cancel,
-            );
+        // The review of a played card names the card the advice named (#881).
+        let defends = self.view.declarer != Some(self.view.seat);
+        let mut defence = None;
+        if let Some(e) = &mut explanation {
+            let all = self.all.as_deref();
+            let (budget, seed) = (analysis_budget, self.seed);
+            match self.played {
+                None => {
+                    skat_coach::play::refine(&self.view, e, all, budget, seed, cancel);
+                }
+                Some(chosen) => skat_coach::play::refine_for_review(
+                    &self.view, e, chosen, all, budget, seed, cancel,
+                ),
+            }
+            let weaker = self.played.is_some_and(|chosen| {
+                e.option(chosen)
+                    .is_some_and(|o| o.judgement != Judgement::Best)
+            });
+            if defends && (!self.review || weaker) {
+                defence =
+                    skat_coach::lead_with_null_defence(&self.view, e, all, budget, seed, cancel)
+                        .filter(|_| !self.review);
+            }
         }
         let card_result = self.played.and_then(|action| {
             let explanation = explanation.as_ref()?;
@@ -288,18 +300,6 @@ impl CoachJob {
         let kontra_debrief = self.played.and_then(|action| {
             skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
         });
-        let defends = self.view.declarer != Some(self.view.seat);
-        let defence = (!self.review && defends && explanation.is_some())
-            .then(|| {
-                skat_coach::null_defence(
-                    &self.view,
-                    self.all.as_deref(),
-                    analysis_budget,
-                    self.seed,
-                    cancel,
-                )
-            })
-            .flatten();
         let null_advice = explanation.as_ref().filter(|_| !defends).and_then(|e| {
             let mut advice = skat_coach::null_advice(&self.view, e)?;
             if !self.review
@@ -1491,7 +1491,7 @@ impl CoachState {
                 if reliable && r.review.chosen.value.is_some() && r.review.best.is_some() {
                     analysed += 1;
                     let chosen = &r.review.chosen;
-                    if chosen.judgement == skat_coach::Judgement::Weak
+                    if chosen.judgement == Judgement::Weak
                         && chosen.gap >= skat_coach::WEAK_POINTS
                         && chosen.gap > chosen.margin
                         && let Some(best) = &r.review.best

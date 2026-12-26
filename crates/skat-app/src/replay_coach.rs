@@ -195,10 +195,20 @@ pub(crate) fn comment(
     cancel: Option<&Cancel>,
 ) -> Result<Box<ReplayComment>, Unavailable> {
     let budget = review_budget(view, budget);
-    let explanation = match all {
+    let mut explanation = match all {
         Some(all) => advise_known(view, all, budget, cancel),
         None => advise(view, budget, seed, cancel),
     };
+    // Names the card the advice names (#881).
+    if let Some(e) = &mut explanation {
+        skat_coach::play::refine_for_review(view, e, chosen, all, budget, seed, cancel);
+        let weaker = e
+            .option(chosen)
+            .is_some_and(|o| o.judgement != skat_coach::Judgement::Best);
+        if weaker && view.declarer != Some(view.seat) {
+            skat_coach::lead_with_null_defence(view, e, all, budget, seed, cancel);
+        }
+    }
     match explanation {
         Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
         Some(e) => match review(&e, chosen) {

@@ -955,6 +955,21 @@ pub fn null_defence(
     })
 }
 
+/// [`null_defence`] of the decision `explanation` explains, whose card
+/// becomes the best option (#881): advice and review name the same card.
+pub fn lead_with_null_defence(
+    view: &PlayerView,
+    explanation: &mut Explanation,
+    all: Option<&OmniscientView>,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Option<NullAdvice> {
+    let advice = null_defence(view, all, budget, seed, cancel)?;
+    explanation.lead_with(view, advice.card);
+    Some(advice)
+}
+
 /// Form requested advice only from a completed permitted-view comparison.
 pub fn null_advice(view: &PlayerView, e: &Explanation) -> Option<NullAdvice> {
     if view.contract?.game != GameType::Null
@@ -1074,6 +1089,8 @@ pub fn card_debrief(
         || chosen.gap < WEAK_POINTS
         || chosen.gap <= chosen.margin
         || chosen_card == best
+        // The advised card can rest on more than the search's ranking.
+        || e.best().is_some_and(|o| o.gap >= chosen.gap)
     {
         return Some(CardDebrief::Unclear);
     }
@@ -1332,6 +1349,46 @@ impl Explanation {
         self.options
             .first()
             .filter(|o| o.judgement == Judgement::Best)
+    }
+
+    /// Makes the advised `card` the best option, so that the after-move hint,
+    /// the review and the drills name the card the advice names (#881). The
+    /// former best keeps its judgement and stays a good move; `gap` and
+    /// `margin` stay as measured. What was compared with the former best is
+    /// compared with `card`.
+    pub(crate) fn lead_with(&mut self, view: &PlayerView, card: Card) {
+        let action = Action::Play(card);
+        let Some((former, former_estimate)) = self.best().map(|o| (o.action, o.estimate)) else {
+            return;
+        };
+        let Some(at) = self.options.iter().position(|o| o.action == action) else {
+            return;
+        };
+        let (Some(advised), Some(former_estimate)) = (self.options[at].estimate, former_estimate)
+        else {
+            return;
+        };
+        // At a Kontra turn the best option may be the Kontra choice itself,
+        // which no card replaces.
+        if former == action || !matches!(former, Action::Play(_)) {
+            return;
+        }
+        self.options[at].judgement = Judgement::Best;
+        self.options[..=at].rotate_right(1);
+        let role = self.role;
+        for o in &mut self.options {
+            let other = if o.action == action {
+                (former, former_estimate)
+            } else if o.compared_with == Some(former) {
+                (action, advised)
+            } else {
+                continue;
+            };
+            if let Some(estimate) = o.estimate {
+                o.compared_with = Some(other.0);
+                o.reasons = reasons(view, role, &estimate, &other.1);
+            }
+        }
     }
 
     /// The comparison of `action`.

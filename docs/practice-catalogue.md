@@ -1217,8 +1217,9 @@ counting or mechanism judgement.
   by `cargo run --release -p skat-app --example theme_table -- FROM TO` with
   the shared analysis, never by a separate evaluator: a seeded deal is played
   by the deterministic baseline; at every card decision of every seat
-  (Farbspiel, Grand, Null) `advise` must complete with a clear best card (cards it
-  rates as good as that card are recorded as `close`), a weaker card must lose
+  (Farbspiel, Grand, Null) `advise`, run with the live coach's seed and budget,
+  must complete with a clear best card, which is the card the requested advice
+  names (#881; cards rated as good as it are recorded as `close`), a weaker card must lose
   beyond the noise margin, and the paired continuations of the debrief
   (`sampled_divergences`, supported pattern) must give a reason of the theme.
   A clear best card whose plan in the requested recommendation
