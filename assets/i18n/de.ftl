@@ -1781,14 +1781,14 @@ godot-bidding-advice-headline = { $hand ->
 godot-bidding-advice-pass = Passe – { $reason }
 godot-bidding-pass-reason = { $kind ->
     [aceless] { $trumps } Trumpf in { $game } ohne Ass
-    [jackless] { $trumps } Trumpf in { $game } ohne Bube
+    [jackless] { $trumps } Trumpf in { $game } ohne Buben
     [few] nur { $trumps } Trumpf in { $game }
    *[losers] { $losers } Verlierer in { $game }
   }, das reicht nicht zum Spielen.
 godot-bidding-pass-series = dein Stand in der Serie spricht gegen das Spielen.
 godot-bidding-advice-cards = Du hast { $trumps } Trumpf, { $jacks ->
-    [0] kein Bube
-    [one] 1 Bube
+    [0] keinen Buben
+    [one] 1 Buben
    *[other] { $jacks } Buben
   } und { $aces ->
     [0] kein Ass
@@ -1799,8 +1799,8 @@ godot-bidding-advice-cards = Du hast { $trumps } Trumpf, { $jacks ->
    *[no] {""}
   }.
 godot-bidding-advice-cards-grand = Du hast { $jacks ->
-    [0] kein Bube
-    [one] 1 Bube
+    [0] keinen Buben
+    [one] 1 Buben
    *[other] { $jacks } Buben
   } und { $aces ->
     [0] kein Ass

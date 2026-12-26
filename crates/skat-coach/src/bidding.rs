@@ -9,7 +9,9 @@
 //! hands are sampled, never known, so the advice names no hidden card.
 
 use skat_analysis::hand_plan::{Candidate, HandPlan, PlanStatus, Recommendation};
+use skat_analysis::policy;
 use skat_analysis::series_odds::{self, Chance, Change};
+use skat_core::Action;
 use skat_core::{CardSet, GameType, Rank, Seat, Spitzen, Suit};
 
 use crate::series::{SeriesAdvice, SeriesReason, Standing, reason as series_reason};
@@ -170,6 +172,22 @@ pub fn advise_in_series(plan: &HandPlan, standing: Option<&Standing>) -> Option<
         single_win_percent: percent(single_win),
     });
     Some(advice)
+}
+
+/// `true` if the standing calls for another action than the single game at
+/// this position (`reached` is the bid so far). The single game's expected
+/// points then do not tell which action is better.
+pub fn standing_decides(
+    plan: &HandPlan,
+    standing: &Standing,
+    reached: u16,
+    legal: &[Action],
+) -> bool {
+    let (Some(single), Some(series)) = (advise(plan), series_bid(plan, standing)) else {
+        return false;
+    };
+    let series_limit = series.chosen.map_or(0, |r| r.limit);
+    policy::bid(single.limit, reached, legal) != policy::bid(series_limit, reached, legal)
 }
 
 /// Where the series standing changes the single game's bidding answer.

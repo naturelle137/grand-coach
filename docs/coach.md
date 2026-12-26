@@ -149,8 +149,12 @@ first-place chance in words (gut / offen / gering), never as a number. In the
 bidding, passing is one more option (nobody's points change); it replaces a game
 only where it is clearly better for first place than the best one. Free
 series, practice attempts and positions where both rankings agree give the
-unchanged single-game advice. Tests: `crates/skat-coach/tests/series_advice.rs`,
-`cargo test -p skat-app series`.
+unchanged single-game advice. Where the standing calls for another bidding
+action than the single game, the move rating stays open and the post-game
+review lists no bidding gap; the series check (#796) reports a clearly wrong
+choice. Tests: `crates/skat-coach/tests/series_advice.rs`,
+`cargo test -p skat-app series`, and with `--release -- --include-ignored`
+the slow `series_bidding` cases.
 
 ## Card-play theme drills (#776)
 

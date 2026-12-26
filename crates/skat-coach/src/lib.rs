@@ -1434,8 +1434,21 @@ pub fn advise(
     seed: u64,
     cancel: Option<&Cancel>,
 ) -> Option<Explanation> {
+    advise_in_series(view, budget, seed, None, cancel)
+}
+
+/// [`advise`] in a fixed-length series: where the standing calls for another
+/// bidding action than the single game, the bidding options are not rated, so
+/// neither answer is called a mistake by the single game's points (D-80).
+pub fn advise_in_series(
+    view: &PlayerView,
+    budget: Budget,
+    seed: u64,
+    standing: Option<&series::Standing>,
+    cancel: Option<&Cancel>,
+) -> Option<Explanation> {
     let mut analysis = analyze(view, fact_budget(view, budget), seed, cancel).ok()?;
-    value_bidding(view, &mut analysis, cancel)?;
+    value_bidding(view, &mut analysis, standing, cancel)?;
     let mut explanation = explain(view, &analysis)?;
     if view.phase == Phase::Druecken {
         explanation.discard_advice = discard_advice(view, budget, seed, cancel);
@@ -1503,9 +1516,11 @@ pub fn advise_known(
 /// evaluation, so advice, move rating and review agree (D-80): a bid or hold
 /// is worth playing the best game at that value, a pass is worth 0. The coach
 /// that sees all cards (God Mode, hindsight) keeps judging the real deal.
+/// Where the series standing decides, no bidding option gets a value.
 fn value_bidding(
     view: &PlayerView,
     analysis: &mut Analysis,
+    standing: Option<&series::Standing>,
     cancel: Option<&Cancel>,
 ) -> Option<()> {
     if view.phase != Phase::Reizen || view.declarer.is_some() {
@@ -1519,7 +1534,13 @@ fn value_bidding(
         }
         Err(_) => return None,
     };
+    let by_standing = standing
+        .is_some_and(|s| bidding::standing_decides(&plan, s, view.bid, &view.legal_actions));
     for option in &mut analysis.options {
+        if by_standing {
+            option.estimate = None;
+            continue;
+        }
         let bid = match option.action {
             Action::Bid(value) => Some(value),
             Action::Hold => Some(view.bid),

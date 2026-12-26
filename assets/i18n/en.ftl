@@ -1769,7 +1769,10 @@ godot-bidding-pass-reason = { $kind ->
     [aceless] { $trumps } Trumpf in { $game } without an Ace
     [jackless] { $trumps } Trumpf in { $game } without a Jack
     [few] only { $trumps } Trumpf in { $game }
-   *[losers] { $losers } losers in { $game }
+   *[losers] { $losers ->
+      [one] 1 loser
+     *[other] { $losers } losers
+    } in { $game }
   }: not enough to play.
 godot-bidding-pass-series = your standing in the series speaks against playing.
 godot-bidding-advice-cards = You have { $trumps } Trumpf, { $jacks ->

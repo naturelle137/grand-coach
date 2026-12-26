@@ -312,7 +312,10 @@ search budget and a seed from the own cards and seat. The advice, the drill
 "Reizen nach Blattwert", the coach's rating of a Bid, Hold or Pass and the
 post-game review all read it, so the same view gets the same answer whatever
 the caller's budget or seed. For the rating a Bid or Hold is worth the best
-option at that bid and a Pass 0; God Mode rates bidding the same way.
+option at that bid and a Pass 0. In a series where the standing calls for
+another action than the single game, the rating leaves the decision open and
+the series check (#796) reports a clearly wrong one. God Mode judges the real
+deal.
 
 Named values:
 
