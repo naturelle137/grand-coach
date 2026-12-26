@@ -163,7 +163,7 @@ func layout() -> void:
 	for pair in shown:
 		whole.append(_height(pair[0], full_text(pair[0]), width))
 		total += whole.back()
-	var all_fit := scrolls_all or total <= free
+	var all_fit := scrolls_all or shown.is_empty() or total <= free
 	var pager_height := 0.0
 	if not all_fit:
 		pager_height = shown[0][1].get_combined_minimum_size().y + separation
