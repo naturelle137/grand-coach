@@ -2311,6 +2311,8 @@ func _replay_review_show(ui: Node, review: Variant, single_busy: bool) -> void:
 			key = "replay-review-continue"
 			request.visible = not exhaustive
 			lines.append_array(_review_scope_lines(body, exhaustive))
+			if body.get("single_game", false):
+				lines.append(texts.tr_key("replay-review-single-game"))
 			var post_game: Dictionary = body["review"]
 			if post_game["items"].is_empty():
 				lines.append_array(_post_game_lines(post_game))
@@ -5463,7 +5465,9 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 		return texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(a["game"], a["facts"])})
 	else:
 		reason = _bidding_losers_line(a)
-	if not a["weak"]:
+	# The weak-hand sentence argues from the single game's average; where the
+	# series standing changes the advice it would speak against it (#886).
+	if not a["weak"] or a.get("series") != null:
 		return reason
 	var losers: Array = []
 	for i in range(32):
@@ -5633,12 +5637,26 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 			if int(a["limit"]) == 0:
 				key += "-none"
 		lines.append(texts.tr_key(key, params))
-		lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
+		# The standings are the reason where they change the advice (#886); the
+		# single-game reasons would argue from the average.
+		if a.get("series") != null:
+			lines.append_array(_series_advice_lines(a["series"], params["game"], int(a["win_percent"])))
+			# "The Skat brings little" is no argument where picking up wins
+			# clearly more often in a single game.
+			var other = a["other_mode_percent"]
+			if detector in ["hand-missed", "hand-unneeded"] \
+					and not (a["hand"] and other != null and int(other) - int(a["win_percent"]) >= 5):
+				lines.append(_advice_reason(advice, "Hand"))
+		else:
+			lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
 	else:
 		var a: Dictionary = advice["Declaration"]
 		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
 		params["best"] = _announcement_name(item["alternative"]["Announce"], a["hand"])
 		lines.append(texts.tr_key("coach-post-game-pre-" + detector, params))
+		# Why the standings call for it, as the advice says while playing.
+		if a.get("series") != null:
+			lines.append_array(_series_advice_lines(a["series"], params["best"], int(a["win_percent"])))
 		# The better game and why, without the value table of the advice.
 		lines.append(_advice_reason(advice, context["action"]))
 	return lines

@@ -110,3 +110,22 @@ decisions).
   hold past the series limit is worded as higher than the standing allows. A pass
   is always worded as too safe and names only the other choice's chance: no game
   was played as passed, and none is estimated for it.
+- **Post-game items (#886).** Hand or pickup and the declaration are reviewed
+  against the advice the player could ask for: in a series that advice samples
+  with a seed of the permitted view alone, so the review recomputes it exactly
+  and never lists the advised choice. Hand or pickup is advised while
+  bidding, so there it recomputes the advice of each own bidding decision of
+  the game: a mode advised at any of them counts as followed. Another choice is
+  listed where both the
+  advice's samples and the review's larger set find it at least `CLEAR_GAIN`
+  worse for first place, with the advised choice as the better one. The
+  single-game point gap counts only where the standings leave the advice
+  unchanged. A choice listed for the standings creates no single-game drill
+  position. The item gives the series reasons and then, as the live advice,
+  the card reason for the better choice. It leaves out what argues from the
+  single game's average against them: the weak-hand sentence, and "the Skat
+  brings little" where picking up wins clearly more often.
+- **Recordings.** A recording stores the public totals
+  (`RecordingContext::totals`) from the second game of a fixed-length series
+  on, so its review uses the same standing as the app. Older recordings of
+  later games have none; their review says that it judges the single game.
