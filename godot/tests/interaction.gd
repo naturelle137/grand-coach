@@ -1053,7 +1053,8 @@ func basis_lines_flow(lang: String) -> void:
 		if view["opponent_to_move"] or view["legal_actions"].is_empty():
 			continue
 		var phase := str(view["phase"])
-		if not asked.has(phase) and view["coach"]["help_available"]:
+		# "Hand or Skat" has its own question there (#860, pickup_advice_flow).
+		if not asked.has(phase) and phase != "SkatAufnahme" and view["coach"]["help_available"]:
 			table._show()
 			assert(ask.visible and ask.text == t.tr_key("button-coach-considerations"), phase)
 			ask.pressed.emit()
@@ -1095,7 +1096,7 @@ func basis_lines_flow(lang: String) -> void:
 		view = JSON.parse_string(table.app.view())
 		var wanted: Array = view["legal_actions"].filter(func(a): return not (a is String and a in ["Pass", "Hand"]))
 		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
-	for phase in ["Reizen", "SkatAufnahme", "Ansage", "Spiel"]:
+	for phase in ["Reizen", "Ansage", "Spiel"]:
 		assert(asked.has(phase), "%s: no advice with a basis at %s, got %s" % [lang, phase, asked.keys()])
 	table.queue_free()
 	await process_frame
@@ -5644,7 +5645,9 @@ func declaration_advice_flow(lang: String) -> void:
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(table.coach_answer(shown).begins_with(texts.tr_key("godot-declaration-advice-headline", {"game": ""}).get_slice(" ", 0)))
+		# A lost pickup's warning comes before the headline (#860).
+		var start: String = texts.tr_key("godot-declaration-advice-headline", {"game": ""}).get_slice(" ", 0)
+		assert(Array(table.coach_answer(shown).split("\n")).any(func(line): return line.begins_with(start)))
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-declaration-advice.cfg", "user://interaction-declaration-advice-history.json"]:

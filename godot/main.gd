@@ -2794,7 +2794,7 @@ func _ask_advice() -> void:
 	_act("RequestBiddingAdvice" if _asks_pickup(view) else "RequestAdvice")
 
 func _asks_pickup(view: Dictionary) -> bool:
-	return view["phase"] == "SkatAufnahme" and view["legal_actions"].has("Hand")
+	return view.get("phase") == "SkatAufnahme" and view.get("legal_actions", []).has("Hand")
 
 func _act(command: Variant) -> void:
 	var result := app.execute(JSON.stringify(_integers(command)))
