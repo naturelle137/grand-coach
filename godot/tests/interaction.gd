@@ -1202,6 +1202,7 @@ func review_first_page_flow(lang: String) -> void:
 	root.add_child(table)
 	assert(table.texts.load_language(lang))
 	table.series_free = true
+	check_shared_reading(table, lang)
 	# Seed 29 lists three decisions before the first trick: the overbid, Hand
 	# instead of picking up and the announcement (#884).
 	for seed in [2, 3, 4, 5, 29]:
@@ -1248,6 +1249,37 @@ func review_first_page_flow(lang: String) -> void:
 			await check_longest_review(table, view, lang)
 	table.queue_free()
 	await process_frame
+
+# Two card decisions that rest on one reading (#884): the later one still says
+# why, and keeps no sentence that leans on an omitted one. Real games rarely
+# have this, so the items are made up.
+func check_shared_reading(table: Node, lang: String) -> void:
+	var reading := {"card": 4, "place": {"Seat": "Middlehand"}, "likelihood": "Certain",
+		"cause": {"Void": {"seat": "Middlehand"}}}
+	var other: Dictionary = reading.duplicate()
+	other["card"] = 12
+	var item := func(trick: int, chosen: int, better: int, read: Dictionary) -> Dictionary:
+		var tricks: Array = []
+		tricks.resize(trick - 1)
+		return {"context": {"action": {"Play": chosen}, "bid": 18, "hand_game": false, "tricks": tricks,
+			"seats": ["Forehand", "Middlehand", "Rearhand"]}, "cost": 30.0, "better": better,
+			"reason": "Cut", "reading": read, "detector": "card-gap"}
+	# Item 2 shares item 1's reading; item 3 reads another card, same better card.
+	var items: Array = [item.call(2, 9, 1, reading), item.call(6, 17, 2, reading), item.call(8, 25, 1, other)]
+	var lines: Array = table._post_game_lines({"items": items, "analysed": 3})
+	var said := {}
+	for part in table.coach_pages.sentences("\n".join(lines)):
+		assert(not said.has(part[1]), "%s shared reading: said twice: %s" % [lang, part[1]])
+		said[part[1]] = true
+	var again: String = table.texts.tr_key("coach-reading-mistake-again",
+		{"card": table._card(4), "better": table._card(2), "chosen": table._card(17)})
+	# Title; item 1 and its paragraph; item 2 and the self-contained sentence.
+	assert(lines.size() == 7 and lines[4] == again, "%s shared reading: %s" % [lang, lines])
+	# Another reading keeps its location and what depends on it.
+	var third: Array = table.coach_pages.sentences(lines[6])
+	var full: Array = table.coach_pages.sentences(table._post_game_item_lines(3, items[2])[-1])
+	assert(third.size() == 2 and third[0][1] == full[0][1] and third[1][1] == full[-1][1],
+		"%s other reading: %s" % [lang, lines[6]])
 
 # A review lists one bidding step and no sentence twice (#884).
 func check_no_repeat(table: Node, post_game: Dictionary, context: String) -> void:
