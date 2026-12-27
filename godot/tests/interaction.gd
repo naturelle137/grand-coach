@@ -1500,11 +1500,57 @@ func check_layout_shrinks_back(table: Node, context: String) -> void:
 		await process_frame
 	assert(layout.get_global_rect().is_equal_approx(fitted), "%s: layout stays %s, was %s" % [context, layout.get_global_rect(), fitted])
 
+# The layout is refitted once a frame (main.gd `_fit_layout`): content that
+# changes later in a frame may leave the window until the next one. Waits that
+# out, and no longer: a later redraw would hide a stuck layout. One that stays
+# larger than the window still fails the caller.
+func await_settled_layout(table: Node, context: String) -> void:
+	var layout: Control = table.get_node("Layout")
+	for frame in range(3):
+		if layout.size.x <= table.size.x and layout.size.y <= table.size.y:
+			if frame > 0:
+				print("%s: layout settled after %d more frames" % [context, frame])
+			return
+		await process_frame
+
+# The same on the real path (#890): from 150 % the window passes another size on
+# its way to 960 × 640 at 125 %, all within one frame. Which passing size leaves
+# the larger layout behind depends on the content, so several are tried.
+func check_layout_after_passing_sizes(table: Node, context: String) -> void:
+	var layout: Control = table.get_node("Layout")
+	for passing in [Vector2i(640, 427), Vector2i(560, 400), Vector2i(390, 844)]:
+		root.size = Vector2i(1280, 820)
+		root.content_scale_factor = 1.5
+		for frame in range(4):
+			await process_frame
+		root.content_scale_factor = 1.0
+		root.size = passing
+		root.size = Vector2i(960, 640)
+		root.content_scale_factor = 1.25
+		# X11 may deliver the passing size late, over the final one: ask again
+		# and judge only a window that has held its size for four frames.
+		var held := 0
+		for frame in range(120):
+			if root.size != Vector2i(960, 640):
+				root.size = Vector2i(960, 640)
+			await process_frame
+			held = held + 1 if table.size.is_equal_approx(Vector2(768, 512)) else 0
+			if held == 4:
+				break
+		assert(held == 4, "%s: window stays %s after passing %s" % [context, table.size, passing])
+		await await_settled_layout(table, "%s after passing %s" % [context, passing])
+		assert(layout.size.y <= table.size.y, "%s: layout %s taller than the window %s after passing %s, needs %s" % [context, layout.size, table.size, passing, layout.get_combined_minimum_size()])
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	for frame in range(4):
+		await process_frame
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
 	for frame in range(4):
 		await process_frame
+	await await_settled_layout(table, "%s %s" % [context, entry])
 	var screen := Rect2(Vector2.ZERO, table.size)
 	assert(absf(table.size.x - entry[0] / entry[2]) < 2, context + str(table.size))
 	var coach: Rect2 = table.get_node("%CoachColumn").get_global_rect()
@@ -1524,7 +1570,8 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		assert(screen.encloses(coach) and screen.encloses(centre), context + str([coach, centre, screen]))
 	else:
 		assert(coach.end.x <= centre.position.x and centre.end.x <= side.position.x, context)
-		assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), context + str([coach, centre, side, screen]))
+		var layout: Control = table.get_node("Layout")
+		assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), "%s %s, layout %s needs %s" % [context, [coach, centre, side, screen], layout.size, layout.get_combined_minimum_size()])
 	# The own hand lies on the felt: part of the table at every size.
 	assert(area.get_parent() == table.get_node("%Table"), context)
 	check_table_geometry(table, context)
@@ -5479,6 +5526,7 @@ func declaration_advice_flow(lang: String) -> void:
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await check_layout_shrinks_back(table, "declaration %s" % lang)
+	await check_layout_after_passing_sizes(table, "declaration %s" % lang)
 	await scroll_to(shown)
 	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
@@ -5830,6 +5878,7 @@ func live_discard_flow(lang: String) -> void:
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-discard.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
+	await check_layout_after_passing_sizes(table, "discard %s" % lang)
 	await scroll_to(table.get_node("%CoachAdvice"))
 	if OS.has_environment("GODOT_DISCARD_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
