@@ -313,6 +313,8 @@ was clearly wrong for the standings; the series summary lists it as
 "Serienentscheidung" with a link to the decision (stored as
 `PostGameRecord::series`, see
 [series objective](series-objective.md#score-sheet-standing-and-series-decisions-796)).
+Hand or pickup and declaration items follow the standings too, also in the
+review of a saved recording (#886, same section).
 
 ### Bidding, Hand and declaration items (#760)
 
@@ -1031,8 +1033,10 @@ The player can choose one learning focus or skip an automatic hint.
 Automatic teaching requires an applicable lesson. After the game, up to
 three moments show the chosen move, the model's judgement and a supported
 lesson when available. Selection considers focus, relevance and variety.
-Details expose comparisons and assumptions. A fallback reports the model
-comparison without inventing a strategic explanation.
+Details expose comparisons; the basis of the estimate and the model
+assumptions, in advice and replay comments alike, show only with the developer
+option (#715). A fallback reports the model comparison without inventing a
+strategic explanation.
 
 ## Decision snapshots (D-59)
 

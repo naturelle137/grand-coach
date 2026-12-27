@@ -140,11 +140,22 @@ func run() -> void:
 		quit(0)
 		return
 
+	if OS.has_environment("GODOT_888_ONLY"):
+		for lang in ["de", "en"]:
+			await basis_lines_flow(lang)
+		# Analysis threads are cancelled, not joined: quitting at once can crash.
+		await create_timer(8.0).timeout
+		print("Basis lines: German and English")
+		quit(0)
+		return
+
 	localization()
 	await deck_suit_flow()
 	await settings_persistence()
 	await layout_flow()
 	await developer_text_flow()
+	for lang in ["de", "en"]:
+		await basis_lines_flow(lang)
 	for lang in ["de", "en"]:
 		await trick_flow(lang)
 		await coach_panel_flow(lang)
@@ -1001,6 +1012,87 @@ func developer_text_flow() -> void:
 		table.queue_free()
 		await process_frame
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+# #888: "Wie ist die Lage?" at Reizen, Skat, Ansage and card play names no basis
+# and no assumption while the developer option is off; with it on they appear.
+func basis_lines_flow(lang: String) -> void:
+	var path := "user://interaction-basis.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = path
+	table.learning_path = "user://interaction-basis-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var t = table.texts
+	table.seed_value = 4  # the learner can declare this deal
+	table._start_series()
+	var ask: Button = table.get_node("%CoachHelp/Ask")
+	var advice: Label = table.get_node("%CoachAdvice")
+	var box: CheckBox = table.get_node("%Developer")
+	var asked := {}
+	var deadline := Time.get_ticks_msec() + 300000
+	while not asked.has("Spiel") and Time.get_ticks_msec() < deadline:
+		await process_frame
+		assert(not table.failed, table.get_node("%Status").text)
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"] or view["legal_actions"].is_empty():
+			continue
+		var phase := str(view["phase"])
+		if not asked.has(phase) and view["coach"]["help_available"]:
+			table._show()
+			assert(ask.visible and ask.text == t.tr_key("button-coach-considerations"), phase)
+			ask.pressed.emit()
+			while not view["coach"]["advice"] is Dictionary and Time.get_ticks_msec() < deadline:
+				await process_frame
+				view = JSON.parse_string(table.app.view())
+			assert(view["coach"]["advice"] is Dictionary, "no advice at " + phase)
+			await process_frame
+			var hints: Dictionary = view["coach"]["advice"].values()[0]
+			# Discard and Null advice end before the basis block in any case.
+			if hints.has("basis") and hints.get("discard_advice") == null and hints.get("null_advice") == null:
+				asked[phase] = true
+				var lines: Array[String] = [t.tr_key("coach-section-basis")]
+				for key in ["known", "exact", "sampled"]:
+					lines.append(t.tr_key("coach-basis-" + key))
+				for key in ["uniform", "bidding", "declarer", "kontra", "double-dummy", "policy", "bid-limit", "known"]:
+					lines.append(t.tr_key("coach-assumption-" + key))
+				var learner: String = table.coach_answer(advice)
+				assert(learner != "" and not box.button_pressed)
+				for line in lines:
+					assert(not learner.contains(line), "%s %s: %s" % [lang, phase, line])
+				await basis_shot(lang, phase, "off")
+				box.button_pressed = true
+				for i in range(4):
+					await process_frame
+				var developer: String = table.coach_answer(advice)
+				assert(developer.begins_with(learner) and developer.contains(lines[0]), developer)
+				for assumption in hints["assumptions"]:
+					var key: String = {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}[assumption]
+					assert(developer.contains(t.tr_key("coach-assumption-" + key)), developer)
+				await basis_shot(lang, phase, "on")
+				box.button_pressed = false
+				for i in range(4):
+					await process_frame
+				assert(table.coach_answer(advice) == learner)
+		if asked.has("Spiel"):
+			break  # one more move would leave workers running at quit
+		# Bid and pick up the Skat so that the learner declares and plays.
+		view = JSON.parse_string(table.app.view())
+		var wanted: Array = view["legal_actions"].filter(func(a): return not (a is String and a in ["Pass", "Hand"]))
+		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
+	for phase in ["Reizen", "SkatAufnahme", "Ansage", "Spiel"]:
+		assert(asked.has(phase), "%s: no advice with a basis at %s, got %s" % [lang, phase, asked.keys()])
+	table.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func basis_shot(lang: String, phase: String, state: String) -> void:
+	if OS.has_environment("GODOT_888_SCREENSHOTS"):
+		root.size = Vector2i(1280, 800)
+		for i in range(6):
+			await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_888_SCREENSHOTS").path_join("%s-%s-%s.png" % [lang, phase.to_lower(), state])) == OK)
 
 func check_regions(table: Node) -> void:
 	# One coach panel (#755): every coach output is inside it.
@@ -5216,11 +5308,83 @@ func series_advice_flow(lang: String) -> void:
 				break
 			controls.get_node("Next").pressed.emit()
 			await process_frame
+	_series_review_lines_check(table, a)
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-series-advice.cfg", "user://interaction-series-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The review's Hand and declaration items say why the standings call for the
+# better choice, and a recording without the series score says that it judges
+# the single game (#886).
+func _series_review_lines_check(table, a: Dictionary) -> void:
+	var texts = table.texts
+	var series := {"gap": {"Behind": 140}, "games_left": 1, "chance": "Open", "reason": "Risk", "single_win_percent": 75}
+	var advice: Dictionary = a.duplicate(true)
+	advice["series"] = series
+	var item := {"actions": 3, "detector": "hand-missed", "cost": 15.0, "alternative": "Hand",
+		"context": {"action": "TakeSkat", "bid": 18, "hand_game": false}, "advice": {"Bidding": advice}}
+	var lines: Array[String] = table._post_game_item_lines(1, item)
+	var expected: Array[String] = table._series_advice_lines(series, table._game_name(a["game"]), int(a["win_percent"]))
+	assert(expected.size() == 3)
+	for line in expected:
+		assert(lines.has(line), str(lines))
+	# Then the card reason that supports the advised mode, once (#886).
+	advice["weak"] = false
+	for hand in [true, false]:
+		advice["hand"] = hand
+		advice["reason"] = "HandEnough" if hand else "PickupHelps"
+		advice["other_mode_percent"] = int(a["win_percent"])
+		item["detector"] = "hand-missed" if hand else "hand-unneeded"
+		lines = table._post_game_item_lines(1, item)
+		var card: String = table._bidding_reason(advice)
+		assert(lines.size() == 2 + expected.size() and lines[-1] == card and lines.count(card) == 1, str(lines))
+	# Picking up wins clearly more often: "the Skat brings little" would be
+	# false, so the standings stand alone.
+	advice["hand"] = true
+	advice["reason"] = "HandEnough"
+	advice["other_mode_percent"] = int(a["win_percent"]) + 20
+	item["detector"] = "hand-missed"
+	lines = table._post_game_item_lines(1, item)
+	assert(lines.size() == 1 + expected.size(), str(lines))
+	advice["series"] = null
+	for line in table._post_game_item_lines(1, item):
+		assert(not expected.has(line), line)
+	# A declaration item: the standings, then why the other game is better, as
+	# the advice says while playing.
+	var grand := {"game": "Grand", "schneider": false, "schwarz": false, "ouvert": false}
+	var clubs := {"game": {"Farbe": "Kreuz"}, "schneider": false, "schwarz": false, "ouvert": false}
+	var declared := {"announcement": grand, "hand": false, "series": series, "weak": false,
+		"win_percent": 60, "losers": 0, "reason": {"Grand": {"jacks": 2, "aces": 2}}}
+	var declaration := {"actions": 4, "detector": "declaration-game", "cost": 30.0, "alternative": {"Announce": grand},
+		"context": {"action": {"Announce": clubs}, "bid": 18, "hand_game": false}, "advice": {"Declaration": declared}}
+	var standings: Array[String] = table._series_advice_lines(series, table._announcement_name(grand, false), 60)
+	var card_reason: String = table._declaration_reason(declared)
+	for weak in [false, true]:
+		declared["weak"] = weak
+		var shown: Array[String] = table._post_game_item_lines(1, declaration)
+		var missing: String = table._no_game_reason(declared, declaration["context"]["action"])
+		assert(missing.is_empty() != weak)
+		var why: String = card_reason + ("" if missing.is_empty() else " " + missing)
+		# No "best on average" sentence against the series advice.
+		assert(shown.size() == 2 + standings.size() and shown[-1] == why, str(shown))
+		assert(shown.slice(1, -1) == standings, str(shown))
+	# A bolder announcement is named once.
+	declared["weak"] = false
+	declaration["context"]["action"] = {"Announce": {"game": "Grand", "schneider": true, "schwarz": false, "ouvert": false}}
+	var bolder: Array[String] = table._post_game_item_lines(1, declaration)
+	var over: String = table._overannounced_reason(declared, declaration["context"]["action"])
+	assert(not over.is_empty() and "\n".join(bolder).count(over) == 1 and bolder[-1].contains(card_reason), str(bolder))
+	var ui: Node = table.get_node("Replay/Content/CoachScroll/Coach")
+	var summary := {"end": "Finished", "analysed": 2, "eligible": 2, "unavailable": 0,
+		"review": {"items": [], "analysed": 2, "clear": 0}, "kontra_reviews": [], "single_game": true}
+	var note: String = texts.tr_key("replay-review-single-game")
+	table._replay_review_show(ui, {"Done": summary}, false)
+	assert(ui.get_node("ReviewText").text.contains(note), ui.get_node("ReviewText").text)
+	summary.erase("single_game")
+	table._replay_review_show(ui, {"Done": summary}, false)
+	assert(not ui.get_node("ReviewText").text.contains(note))
 
 # The Reizen question (#676): its own entry beside the Reizen dialogue, a game
 # selector, the three-part answer and the history line; nothing is bid.
@@ -5821,12 +5985,19 @@ func coach_text_flow(lang: String) -> void:
 	hints["figures"] = [{"action": {"Play": 0}, "estimate": {"win_chance": 0.5, "expected_score": 1.0, "score_std_error": 2.0, "expected_game_points": 3.0}}, {"action": {"Play": 9}, "estimate": null}]
 	hints["basis"] = {"known": false, "enumerated": false}
 	hints["assumptions"] = ["UniformHiddenCards"]
+	var basis_text := [t.tr_key("coach-section-basis"), t.tr_key("coach-basis-sampled"), t.tr_key("coach-assumption-uniform")]
+	var learner_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
+	for line in basis_text:
+		assert(not learner_text.contains(line), line)
+	table.developer = true
 	var figures_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
 	assert(figures_text.contains(t.tr_key("coach-section-figures")) and figures_text.contains("50 %"))
 	# Figures never reach the card reading line, also with the figures stage.
 	assert(figures_text.contains(table._card(4)) and not figures_text.contains("0.9") and not figures_text.contains("90 %"))
 	assert(figures_text.contains(t.tr_key("coach-judgement-not-evaluated")))
-	assert(figures_text.contains(t.tr_key("coach-basis-sampled")) and figures_text.contains(t.tr_key("coach-assumption-uniform")))
+	for line in basis_text:
+		assert(figures_text.contains(line), line)
+	table.developer = false
 	view["coach"]["settings"]["show_figures"] = false
 	assert(not "\n".join(table._advice_lines(view, {"Ready": hints})).contains("50 %"))
 	assert(not text.contains("coach-"), "untranslated key in " + text)
@@ -6541,7 +6712,13 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	var result: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
 	var result_review: Dictionary = result["status"]["Ready"]["review"]
 	assert(text.contains(tr.tr_key("coach-details")), text)
-	assert(text.contains(tr.tr_key("coach-section-basis")), text)
+	# The basis of the estimate shows only with the developer option (#888),
+	# also in the already open replay window.
+	assert(not table.developer and not text.contains(tr.tr_key("coach-section-basis")), text)
+	table.get_node("%Developer").button_pressed = true
+	assert(ui.get_node("Comment").text.contains(tr.tr_key("coach-section-basis")), ui.get_node("Comment").text)
+	table.get_node("%Developer").button_pressed = false
+	assert(ui.get_node("Comment").text == text)
 	if result_review["lesson"] is Dictionary and table.LESSON_QUESTIONS.has(result_review["lesson"].keys()[0]):
 		var evidence: Array[String] = table._replay_lesson_lines(result_review["lesson"], result["context"])
 		for line in evidence:
@@ -6584,8 +6761,11 @@ func check_replay_coach(table: Node, lang: String) -> void:
 	var quiet := "\n".join(table._replay_details(rated, null, result["context"]))
 	assert(not quiet.contains(metrics) and not quiet.contains("62 % / 50 %") and not quiet.contains("77"), quiet)
 	table.show_figures = true
+	assert(not "\n".join(table._replay_details(rated, null, result["context"])).contains("77"))
+	table.developer = true
 	var loud := "\n".join(table._replay_details(rated, null, result["context"]))
 	assert(loud.contains(metrics) and loud.contains("62 % / 50 %") and loud.contains(tr.tr_key("coach-basis-sampled-figures", {"finished": 77})), loud)
+	table.developer = false
 	table.show_figures = false
 	table.get_node("%ShowFigures").button_pressed = true
 	assert(table.show_figures)
