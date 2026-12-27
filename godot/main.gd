@@ -2923,6 +2923,7 @@ func _apply_setting() -> void:
 	_start_series()
 
 func _process(_delta: float) -> void:
+	_fit_layout()
 	if replay_active and app.replay_poll():
 		_replay_coach_show()
 	if failed or replay_active or training_active or %Entry.visible:
@@ -3916,6 +3917,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if %Settings.visible and event.is_action_pressed("ui_cancel"):
 		_settings_show(false)
 		get_viewport().set_input_as_handled()
+
+# A minimum height can rise and fall within one frame, for instance while a line
+# wraps during a resize. Godot then signals no change and the layout would keep
+# the larger size, its columns leaving the window (as #879 on the felt).
+func _fit_layout() -> void:
+	var layout: Control = $Layout
+	var room := (size - Vector2(16, 16)).max(layout.get_combined_minimum_size())
+	if absf(layout.size.x - room.x) > 0.5 or absf(layout.size.y - room.y) > 0.5:
+		layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 
 # Column widths follow the window; the table inside the centre column scales
 # its cards by the window height and by the width left for the felt. Below
@@ -4925,6 +4935,13 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 	var card := _card(int(r["card"]))
 	var leading: bool = view["current_trick"].is_empty()
 	_recommend(lines, texts.tr_key("coach-lead-title" if leading else "coach-play-title", {"card": card}))
+	# Where nothing depends on the card, one sentence says so (#862).
+	if str(r["confidence"]) == "Indifferent":
+		lines.append(texts.tr_key("coach-play-indifferent"))
+		if r["known"]:
+			lines.append(texts.tr_key("coach-lead-known"))
+		return lines
+	var reach: Dictionary = r["reach"] if r.get("reach") != null else {}
 	var plan = r["plan"]
 	var table = _card(int(r["table_card"])) if r.get("table_card") != null else ""
 	var suit_of := _suit_name(int(r["card"]) / 8)
@@ -4948,36 +4965,60 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-partner-sure"))
 	elif plan == "FeedPartner":
 		lines.append(texts.tr_key("coach-play-feed", {"card": card, "table": table}))
-		lines.append(texts.tr_key("coach-play-feed-sure" if r["sure"] else "coach-play-feed-open", {"table": table}))
+		var feed := "coach-play-feed-sure" if r["sure"] else "coach-play-feed-open"
+		if not r["sure"] and not reach.is_empty() and not reach["opponent"]:
+			feed = "coach-play-feed-certain"
+		lines.append(texts.tr_key(feed, {"table": table}))
 	elif plan == "TakeCheap":
 		lines.append(texts.tr_key("coach-play-take", {"card": card, "table": table}))
-		lines.append(texts.tr_key("coach-play-take-sure" if r["sure"] else "coach-play-take-open", {"card": card}))
+		var take := "coach-play-take-sure" if r["sure"] else "coach-play-take-open"
+		if not r["sure"] and not reach.is_empty() and not reach["opponent"]:
+			take = "coach-play-take-certain"
+		lines.append(texts.tr_key(take, {"card": card}))
 	elif plan == "GuardTen":
 		lines.append(texts.tr_key("coach-play-guard", {"card": card, "ten": _card(int(r["ten"])), "suit": suit_of, "cards": _card_list(r["suit_outside"])}))
 	elif plan == "GiveLow":
-		lines.append(texts.tr_key("coach-play-give-low", {"card": card, "table": table}))
+		var held: bool = not reach.is_empty() and reach["partner"]
+		lines.append(texts.tr_key("coach-play-give-low-held" if held else "coach-play-give-low", {"card": card, "table": table}))
 	elif plan == "KeepAugen":
 		lines.append(texts.tr_key("coach-play-keep-augen", {"card": card, "table": table}))
 	elif plan == "KeepCard":
-		lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
+		# A principle or the finer comparison is the better reason.
+		if r.get("principle") == null and not str(r["confidence"]) in ["Finer", "Unseparated"]:
+			lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
 	elif plan == "CashMaster":
 		var suit := suit_of
 		lines.append(texts.tr_key("coach-lead-plan-cash", {"card": card, "suit": suit}))
 		if not r["suit_outside"].is_empty():
 			lines.append(texts.tr_key("coach-lead-cash-outside", {"suit": suit, "cards": _card_list(r["suit_outside"])}))
-		if not r["missing_trumpf"].is_empty():
+		if not r["missing_trumpf"].is_empty() and (reach.is_empty() or reach["opponent"]):
 			lines.append(texts.tr_key("coach-lead-cash-trump", {"suit": suit}))
 	else:
 		lines.append(texts.tr_key("coach-lead-no-reason", {"card": card}))
+	# The count line says it already from the fourth trick on.
+	if r.get("count") == null and not reach.is_empty() and reach["partner"] and not reach["card"] and reach["opponent"]:
+		lines.append(texts.tr_key("coach-play-partner-only", {"card": card}))
+	var principle: Variant = r.get("principle")
+	# "Plan: schmieren" and "gives the fewest Augen" already name theirs.
+	if principle != null and not (principle == "MostIntoPartnerTrick" and plan == "FeedPartner") \
+			and not (principle == "FewestIntoLostTrick" and plan == "GiveLow"):
+		lines.append(texts.tr_key("coach-principle-" + PRINCIPLE_KEYS[principle]))
+	if r["trump_over_side"]:
+		lines.append(texts.tr_key("coach-play-trump-over-side", {"card": card}))
 	if r.get("count") != null:
 		lines.append_array(_count_lines(r["count"], card))
 	match str(r["confidence"]):
 		"Clear":
 			lines.append(texts.tr_key("coach-lead-clear", {"card": card}))
 		"Close":
-			var cards: Array = [r["card"]]
-			cards.append_array(r["equivalent"])
-			lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(cards)}))
+			if r["equivalent"].is_empty():
+				lines.append(texts.tr_key("coach-lead-estimate"))
+			else:
+				lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(r["equivalent"])}))
+		"Finer":
+			lines.append(texts.tr_key("coach-lead-finer", {"card": card}))
+		"Unseparated":
+			lines.append(texts.tr_key("coach-lead-unseparated", {"card": card}))
 		"Provisional":
 			lines.append(texts.tr_key("coach-lead-provisional"))
 		"Unranked":
@@ -4988,6 +5029,11 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 
 # Count line of a requested card recommendation (#769): Augen won, the
 # threshold that matters, Augen still out and what the card does to the count.
+const PRINCIPLE_KEYS := {
+	"FewestIntoLostTrick": "fewest-into-lost-trick", "KeepAce": "keep-ace",
+	"MostIntoPartnerTrick": "most-into-partner-trick", "NoTrumpLead": "no-trump-lead",
+	"ShortThroughDeclarer": "short-through-declarer", "LongToPartner": "long-to-partner",
+	"LowFromEquals": "low-from-equals"}
 const COUNT_GOAL_KEYS := {"Win": "win", "Schneider": "schneider", "SaveSchneider": "save",
 	"SchneiderFree": "free", "Done": "done"}
 func _count_lines(c: Dictionary, card: String) -> Array[String]:
@@ -5001,16 +5047,21 @@ func _count_lines(c: Dictionary, card: String) -> Array[String]:
 	count_line += " " + texts.tr_key("coach-count-out-cards" if not c["high_out"].is_empty() else "coach-count-out", out)
 	lines.append(count_line)
 	var effect = c["effect"]
+	# A certain trick that is not complete yet brings at least these Augen.
+	var open_trick := "" if c["trick"].size() == 3 else "-least"
 	var params := {"card": card, "who": who, "own": int(c["own"]), "target": int(c["target"]),
 		"goal": key, "trick": _card_list(c["trick"])}
 	if effect is String:
 		lines.append(texts.tr_key("coach-count-gives", params))
 	elif effect.has("Secures"):
 		params["after"] = int(effect["Secures"]["after"])
-		lines.append(texts.tr_key("coach-count-secures", params))
+		lines.append(texts.tr_key("coach-count-secures" + open_trick, params))
 	elif effect.has("Gains"):
 		params["after"] = int(effect["Gains"]["after"])
-		lines.append(texts.tr_key("coach-count-gains", params))
+		lines.append(texts.tr_key("coach-count-gains" + open_trick, params))
+	elif effect.has("PartnerOnly"):
+		params["if_won"] = int(effect["PartnerOnly"]["if_won"])
+		lines.append(texts.tr_key("coach-count-partner", params))
 	else:
 		var if_won := int(effect["Open"]["if_won"])
 		params["if_won"] = if_won
