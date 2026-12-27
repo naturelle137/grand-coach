@@ -2090,9 +2090,28 @@ null-defence-holds = Richtig gespielt, ist es nicht mehr zu schlagen: dein beste
 null-defence-holds-likely = Wohl nicht mehr zu schlagen: dein bester Versuch.
 null-defence-beating = Spielt ihr richtig, nimmt er noch einen Stich.
 null-defence-beating-likely = Spielt ihr richtig, nimmt er wohl noch einen Stich.
-coach-null-recommend = Spiel { $card }; das ist hier die beste Wahl.
+null-declarer-danger = Gefährlich ist { $suit }.
+null-declarer-takes-trick = Egal womit: Jede Karte nimmt diesen Stich, das Null ist verloren.
+null-declarer-highest-under = Deine höchste Karte, die noch unter { $other } bleibt.
+null-declarer-under = Damit bleibst du unter { $other }.
+null-declarer-over = Darunter bleibst du nicht: die kleinste, vielleicht geht noch jemand darüber.
+null-declarer-over-higher = Darunter bleibst du nicht: Vielleicht geht noch jemand darüber.
+null-declarer-throw-risk = Wirf die gefährliche Karte ab: In { $suit } fehlen dir kleine darunter.
+null-declarer-void = Deine letzte in { $suit }: Dort kann dich keiner mehr fangen.
+null-declarer-discard = Die kannst du jetzt gefahrlos abwerfen.
+null-declarer-lead-safe = { $suit } zuerst: Dort kannst du immer darunter bleiben.
+null-declarer-lead-safe-risky = { $suit } ist sicher: zuerst spielen, { $risky } hebst du auf.
+null-declarer-lead-under = { $count ->
+        [0] Darunter liegt nichts mehr: Wer { $suit } hat, muss darüber.
+        [1] Darunter liegt nur noch eine Karte in { $suit }.
+        [2] Darunter liegen nur noch zwei Karten in { $suit }.
+       *[other] Sicher ist kein Anspiel: Darunter liegen noch { $count } Karten in { $suit }.
+    }
+null-declarer-safe = Das Null kannst du nicht mehr verlieren.
+null-declarer-safe-likely = Wohl nicht mehr zu verlieren.
+null-declarer-lost = Gegen richtiges Spiel ist es verloren: dein bester Versuch.
+null-declarer-lost-likely = Wohl verloren: dein bester Versuch.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
-coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
 training-group-Hand = Blatt und Spielwert
 training-group-Trumpf = Trumpf
 training-group-Reading = Gegner lesen
