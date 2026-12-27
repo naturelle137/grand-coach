@@ -65,6 +65,8 @@ mod series;
 mod series_bidding_tests;
 mod series_context;
 mod series_decision;
+#[cfg(test)]
+mod series_review_tests;
 mod series_save;
 mod series_summary;
 mod session;

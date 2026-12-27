@@ -711,6 +711,7 @@ impl Session {
                     dealer: PlayerId(2),
                     opponent_seeds: ai_seeds,
                     goldfish: (config.opponents == Opponents::Goldfish).then_some(goldfish),
+                    totals: None,
                 },
                 game_seed,
                 rule_config(config),
@@ -1630,6 +1631,8 @@ impl Session {
                 dealer: self.dealer,
                 opponent_seeds: self.ai_seeds,
                 goldfish: self.goldfish(),
+                totals: matches!(self.config.series, SeriesLength::Fixed(_))
+                    .then(|| self.sheet.totals()),
             },
             self.game_seed,
             rule_config(self.config),

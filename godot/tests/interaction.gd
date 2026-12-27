@@ -5336,11 +5336,83 @@ func series_advice_flow(lang: String) -> void:
 				break
 			controls.get_node("Next").pressed.emit()
 			await process_frame
+	_series_review_lines_check(table, a)
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-series-advice.cfg", "user://interaction-series-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The review's Hand and declaration items say why the standings call for the
+# better choice, and a recording without the series score says that it judges
+# the single game (#886).
+func _series_review_lines_check(table, a: Dictionary) -> void:
+	var texts = table.texts
+	var series := {"gap": {"Behind": 140}, "games_left": 1, "chance": "Open", "reason": "Risk", "single_win_percent": 75}
+	var advice: Dictionary = a.duplicate(true)
+	advice["series"] = series
+	var item := {"actions": 3, "detector": "hand-missed", "cost": 15.0, "alternative": "Hand",
+		"context": {"action": "TakeSkat", "bid": 18, "hand_game": false}, "advice": {"Bidding": advice}}
+	var lines: Array[String] = table._post_game_item_lines(1, item)
+	var expected: Array[String] = table._series_advice_lines(series, table._game_name(a["game"]), int(a["win_percent"]))
+	assert(expected.size() == 3)
+	for line in expected:
+		assert(lines.has(line), str(lines))
+	# Then the card reason that supports the advised mode, once (#886).
+	advice["weak"] = false
+	for hand in [true, false]:
+		advice["hand"] = hand
+		advice["reason"] = "HandEnough" if hand else "PickupHelps"
+		advice["other_mode_percent"] = int(a["win_percent"])
+		item["detector"] = "hand-missed" if hand else "hand-unneeded"
+		lines = table._post_game_item_lines(1, item)
+		var card: String = table._bidding_reason(advice)
+		assert(lines.size() == 2 + expected.size() and lines[-1] == card and lines.count(card) == 1, str(lines))
+	# Picking up wins clearly more often: "the Skat brings little" would be
+	# false, so the standings stand alone.
+	advice["hand"] = true
+	advice["reason"] = "HandEnough"
+	advice["other_mode_percent"] = int(a["win_percent"]) + 20
+	item["detector"] = "hand-missed"
+	lines = table._post_game_item_lines(1, item)
+	assert(lines.size() == 1 + expected.size(), str(lines))
+	advice["series"] = null
+	for line in table._post_game_item_lines(1, item):
+		assert(not expected.has(line), line)
+	# A declaration item: the standings, then why the other game is better, as
+	# the advice says while playing.
+	var grand := {"game": "Grand", "schneider": false, "schwarz": false, "ouvert": false}
+	var clubs := {"game": {"Farbe": "Kreuz"}, "schneider": false, "schwarz": false, "ouvert": false}
+	var declared := {"announcement": grand, "hand": false, "series": series, "weak": false,
+		"win_percent": 60, "losers": 0, "reason": {"Grand": {"jacks": 2, "aces": 2}}}
+	var declaration := {"actions": 4, "detector": "declaration-game", "cost": 30.0, "alternative": {"Announce": grand},
+		"context": {"action": {"Announce": clubs}, "bid": 18, "hand_game": false}, "advice": {"Declaration": declared}}
+	var standings: Array[String] = table._series_advice_lines(series, table._announcement_name(grand, false), 60)
+	var card_reason: String = table._declaration_reason(declared)
+	for weak in [false, true]:
+		declared["weak"] = weak
+		var shown: Array[String] = table._post_game_item_lines(1, declaration)
+		var missing: String = table._no_game_reason(declared, declaration["context"]["action"])
+		assert(missing.is_empty() != weak)
+		var why: String = card_reason + ("" if missing.is_empty() else " " + missing)
+		# No "best on average" sentence against the series advice.
+		assert(shown.size() == 2 + standings.size() and shown[-1] == why, str(shown))
+		assert(shown.slice(1, -1) == standings, str(shown))
+	# A bolder announcement is named once.
+	declared["weak"] = false
+	declaration["context"]["action"] = {"Announce": {"game": "Grand", "schneider": true, "schwarz": false, "ouvert": false}}
+	var bolder: Array[String] = table._post_game_item_lines(1, declaration)
+	var over: String = table._overannounced_reason(declared, declaration["context"]["action"])
+	assert(not over.is_empty() and "\n".join(bolder).count(over) == 1 and bolder[-1].contains(card_reason), str(bolder))
+	var ui: Node = table.get_node("Replay/Content/CoachScroll/Coach")
+	var summary := {"end": "Finished", "analysed": 2, "eligible": 2, "unavailable": 0,
+		"review": {"items": [], "analysed": 2, "clear": 0}, "kontra_reviews": [], "single_game": true}
+	var note: String = texts.tr_key("replay-review-single-game")
+	table._replay_review_show(ui, {"Done": summary}, false)
+	assert(ui.get_node("ReviewText").text.contains(note), ui.get_node("ReviewText").text)
+	summary.erase("single_game")
+	table._replay_review_show(ui, {"Done": summary}, false)
+	assert(not ui.get_node("ReviewText").text.contains(note))
 
 # The Reizen question (#676): its own entry beside the Reizen dialogue, a game
 # selector, the three-part answer and the history line; nothing is bid.
