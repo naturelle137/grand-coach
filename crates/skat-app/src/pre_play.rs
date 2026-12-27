@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::coach_plan;
-use skat_analysis::hand_plan::{PlanStatus, evaluate};
+use skat_analysis::hand_plan::{PlanStatus, evaluate, evaluate_bidding};
 use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise};
 use skat_coach::declaration::{DeclarationAdvice, advise as advise_declaration};
@@ -138,7 +138,13 @@ pub(crate) fn compare(
             series,
         });
     }
-    let plan = evaluate(view, budget, seed, cancel).map_err(unavailable)?;
+    // The bidding is judged by the estimate the advice and the drill use.
+    let plan = if view.phase == Phase::Reizen {
+        evaluate_bidding(view, cancel)
+    } else {
+        evaluate(view, budget, seed, cancel)
+    }
+    .map_err(unavailable)?;
     let advice = advise(&plan).ok_or(Unavailable::Failed)?;
     let comparison = if view.phase == Phase::Reizen {
         if plan.status == PlanStatus::Complete {
@@ -233,6 +239,9 @@ mod tests {
             game: GameType::Farbe(Suit::Karo),
             hand: false,
             limit,
+            facts: Default::default(),
+            above: None,
+            single_passes: false,
             spitzen: None,
             trumpf: 5,
             standing: CardSet::EMPTY,

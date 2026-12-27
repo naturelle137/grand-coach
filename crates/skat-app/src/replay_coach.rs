@@ -578,6 +578,24 @@ impl ReplayCoach {
         )
     }
 
+    /// The series standing of the recorded game where the recording tells it:
+    /// the first game of a fixed-length series, which starts at 0:0:0. Later
+    /// games and entered games have none and are judged as single games.
+    pub(crate) fn standing(&self) -> Option<skat_analysis::series_odds::Standing> {
+        let context = &self.recording.context;
+        if self.recording.entered.is_some() || context.number != 1 {
+            return None;
+        }
+        crate::SeriesContext::new(
+            context.session.series,
+            &crate::ScoreSheet::default(),
+            context.dealer,
+            None,
+            false,
+        )?
+        .standing(crate::PlayerId::HUMAN)
+    }
+
     /// The permitted table before decision `index` (D-59 snapshot).
     pub(crate) fn context_of(&self, index: usize) -> DecisionContext {
         let d = self.decisions[index];
