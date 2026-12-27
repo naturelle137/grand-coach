@@ -200,15 +200,25 @@ pub(crate) fn comment(
         None => advise(view, budget, seed, cancel),
     };
     // Names the card the advice names (#881).
+    let mut ranking = None;
     if let Some(e) = &mut explanation {
         skat_coach::play::refine(view, e, all, budget, seed, cancel);
         if view.declarer != Some(view.seat) {
             skat_coach::lead_with_null_defence(view, e, all, budget, seed, cancel);
         }
+        ranking = skat_coach::null_declarer(view, all, seed, cancel);
+        if let Some(ranking) = &ranking {
+            skat_coach::lead_with_null_declarer(view, e, ranking);
+        }
     }
     match explanation {
         Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
-        Some(e) => match review(&e, chosen) {
+        Some(e) => match review(&e, chosen).map(|mut review| {
+            if let Some(ranking) = &ranking {
+                crate::coach::judge_null(&mut review, &e, ranking);
+            }
+            review
+        }) {
             Some(review) => Ok(Box::new(ReplayComment {
                 perspective: if all.is_some() {
                     ReplayPerspective::Hindsight
@@ -690,6 +700,33 @@ mod tests {
             hidden |= all.skat;
         }
         hidden
+    }
+
+    /// A replay comment on a Null declarer's card names the card of the
+    /// advice (#865, #881).
+    #[test]
+    #[ignore = "slow: CI only (docs/testing.md)"]
+    fn a_null_declarer_comment_names_the_advised_card() {
+        use crate::training::{CardTheme, theme_table};
+        let mut positions = 0;
+        for entry in theme_table()
+            .iter()
+            .filter(|e| e.theme == CardTheme::NullPlay)
+        {
+            let view = entry.open().unwrap().view;
+            if view.declarer != Some(view.seat) {
+                continue;
+            }
+            positions += 1;
+            let ranking = skat_coach::null_declarer(&view, None, entry.deal, None).unwrap();
+            let advised = Action::Play(ranking.advice.card);
+            for &chosen in view.legal_actions.iter().filter(|&&a| a != advised) {
+                let c = comment(&view, None, chosen, SMALL, entry.deal, None).unwrap();
+                let best = c.review.best.as_ref().map(|o| o.action);
+                assert_eq!(best, Some(advised), "deal {}, {chosen:?}", entry.deal);
+            }
+        }
+        assert!(positions >= 8, "{positions}");
     }
 
     #[test]
