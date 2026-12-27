@@ -570,6 +570,7 @@ coach-reading-because-druecken = { $player } hat gedrückt, und dabei bleiben Ka
 coach-reading-past-certain = { $card } saß sicher { $where }: { $because }
 coach-reading-past-very-likely = { $card } saß sehr wahrscheinlich { $where }: { $because }
 coach-reading-mistake = Lesefehler: { $line } Darum war { $better } besser. Läge die Karte woanders, hätte { $chosen } kaum weniger gebracht.
+coach-reading-mistake-again = Auch hier ein Lesefehler: Wo { $card } lag, machte { $better } besser als { $chosen }.
 coach-reading-note = Das war erkennbar: { $line }
 coach-judgement-best = am besten
 coach-judgement-equivalent = etwa gleich gut
