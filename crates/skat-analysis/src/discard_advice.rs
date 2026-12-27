@@ -120,6 +120,26 @@ impl DiscardReason {
             Self::NullHigher { .. } => "discard-null-higher",
         }
     }
+
+    /// Whether `chosen` lacks this property of a recommended pair, so that
+    /// it may be named as the learner's mistake. `hand` holds the cards
+    /// before the discard, `game` is the recommended one.
+    pub fn missed_by(&self, hand: CardSet, chosen: CardSet, game: GameType) -> bool {
+        match *self {
+            Self::ClearlyBetter { card } => !chosen.contains(card),
+            // "No suit cleared": voiding another suit is not this mistake.
+            Self::Void { .. } => !reasons(hand, chosen, game)
+                .unwrap_or_default()
+                .iter()
+                .any(|r| matches!(r, Self::Void { .. })),
+            Self::SecuredPoints { points } => chosen.augen() < points,
+            // Split: exactly one of the two goes to the Skat.
+            Self::GuardedTen { ten, guard } => chosen.contains(ten) != chosen.contains(guard),
+            Self::LooseTen { ten } => !chosen.contains(ten),
+            Self::KeptTrumps { .. } => !(chosen & game.trumps()).is_empty(),
+            Self::NullHigher { card, .. } => !chosen.contains(card),
+        }
+    }
 }
 
 /// A pair and declaration compared by sampled playouts.
