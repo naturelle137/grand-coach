@@ -1377,6 +1377,22 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	table.set_process(true)
 	table._show()
 
+# A minimum height that rises and falls within one frame is never signalled; the
+# layout must still return to the window. Forced here, as a wrapping line does
+# it by chance.
+func check_layout_shrinks_back(table: Node, context: String) -> void:
+	for frame in range(4):
+		await process_frame
+	var layout: Control = table.get_node("Layout")
+	var fitted := layout.get_global_rect()
+	layout.custom_minimum_size.y = fitted.size.y + 200
+	layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	assert(layout.size.y > fitted.size.y + 100, context + ": the layout did not grow")
+	layout.custom_minimum_size.y = 0
+	for frame in range(4):
+		await process_frame
+	assert(layout.get_global_rect().is_equal_approx(fitted), "%s: layout stays %s, was %s" % [context, layout.get_global_rect(), fitted])
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -3447,7 +3463,7 @@ func lead_recommendation_flow(lang: String) -> void:
 			assert(table.coach_answer(advice).contains(table._card_list(rec["own_trumpf"])))
 		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		assert(table.coach_answer(advice).contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
-			or table.coach_answer(advice).contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
+			or table.coach_answer(advice).contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] in ["Close", "Finer", "Unseparated", "Indifferent"])
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	check_highlight(table, [int(shown["Recommended"]["card"])], lang + " lead")
@@ -3497,7 +3513,7 @@ func count_lines_flow(lang: String) -> void:
 	defender["target"] = 60
 	assert(table._count_lines(defender, "x")[0].begins_with("Du und dein Partner" if german else "You and your partner"))
 	for goal in ["Win", "Schneider", "SaveSchneider", "SchneiderFree", "Done"]:
-		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}]:
+		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}, {"PartnerOnly": {"if_won": 70}}]:
 			for who in [true, false]:
 				var c := base.duplicate(true)
 				c["goal"] = goal
@@ -3510,7 +3526,26 @@ func count_lines_flow(lang: String) -> void:
 	var open := base.duplicate(true)
 	open["effect"] = {"Open": {"if_won": 64}}
 	var open_line: String = table._count_lines(open, "X")[1]
-	assert(open_line.contains("64") and open_line.contains("offen" if german else "open"), open_line)
+	assert(open_line.contains("64") and open_line.contains("nicht" if german else "not"), open_line)
+	var partner := base.duplicate(true)
+	partner["declarer"] = false
+	partner["effect"] = {"PartnerOnly": {"if_won": 64}}
+	var partner_line: String = table._count_lines(partner, "X")[1]
+	assert(partner_line.contains("Partner" if german else "partner") and partner_line.contains("64"), partner_line)
+	# Equal cards (#862): one sentence with the club habit, at most two named
+	# alternatives, a principle by name.
+	var rec := {"card": ace, "plan": "KeepCard", "kept_card": 6, "confidence": "Indifferent", "known": false}
+	var view := {"current_trick": []}
+	var equal_lines: Array = table._lead_lines(view, {"Ready": {"Recommended": rec}})
+	assert(equal_lines.size() == 2 and equal_lines[1] == table.texts.tr_key("coach-play-indifferent"), str(equal_lines))
+	rec.merge({"confidence": "Close", "equivalent": [6, 5], "sure": false, "count": null, "reach": {"card": false, "partner": true, "opponent": true},
+		"trump_over_side": false}, true)
+	for principle in table.PRINCIPLE_KEYS:
+		rec["principle"] = principle
+		var text := " ".join(table._lead_lines(view, {"Ready": {"Recommended": rec}}))
+		assert(text.contains(table.texts.tr_key("coach-principle-" + table.PRINCIPLE_KEYS[principle])), text)
+		assert(text.contains(table.texts.tr_key("coach-play-partner-only", {"card": table._card(ace)})), text)
+		assert(not text.contains("coach-") and not text.contains("{") and not text.contains("offen" if german else "open"), text)
 	# The debrief names the card that would have reached the missed threshold.
 	var reason: String = table._card_reason({"CountPoints": {"target": 61, "needed": 6}}, "Herz-Ass")
 	assert(reason.contains("Herz-Ass") and reason.contains("61") and reason.contains("6"), reason)
@@ -3580,6 +3615,7 @@ func play_recommendation_flow(lang: String) -> void:
 		fallback["plan"] = "KeepCard"
 		fallback["kept_card"] = kept
 		fallback["confidence"] = "Unranked"
+		fallback["principle"] = null
 		rendered = " ".join(table._lead_lines(view, {"Ready": {"Recommended": fallback}}))
 		assert(rendered.contains(table._card(int(rec["card"]))) and rendered.contains(table._card(int(kept))))
 		assert(rendered.contains(texts.tr_key("coach-play-unranked")))
@@ -4912,6 +4948,7 @@ func declaration_advice_flow(lang: String) -> void:
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
+	await check_layout_shrinks_back(table, "declaration %s" % lang)
 	await scroll_to(shown)
 	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
