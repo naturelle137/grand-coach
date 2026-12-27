@@ -124,7 +124,7 @@ fn advice_drill_rating_and_review_agree_on_100_seeded_hands() {
         };
         let recommended = policy::bid(limit, view.bid, &view.legal_actions);
         assert_eq!(recommended == Action::Pass, value > limit, "seed {seed}");
-        let reviewed = compare(&view, recommended, BUDGET, seed ^ 0x55, None, None).unwrap();
+        let reviewed = compare(&view, recommended, BUDGET, seed ^ 0x55, None, &[], None).unwrap();
         let PrePlayAdvice::Bidding(after) = &reviewed.advice else {
             panic!("seed {seed}: bidding advice");
         };

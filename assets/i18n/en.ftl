@@ -556,6 +556,7 @@ coach-reading-because-druecken = { $player } discarded, and that is how cards us
 coach-reading-past-certain = { $card } was certainly { $where }: { $because }
 coach-reading-past-very-likely = { $card } was very probably { $where }: { $because }
 coach-reading-mistake = Reading mistake: { $line } That is why { $better } was better. With the card elsewhere, { $chosen } would have cost little.
+coach-reading-mistake-again = Reading mistake here too: where the { $card } lay made { $better } better than { $chosen }.
 coach-reading-note = You could have seen it: { $line }
 coach-judgement-best = best
 coach-judgement-equivalent = about as good
@@ -760,6 +761,7 @@ replay-review-unavailable = { $count ->
 }
 replay-review-show = Show at the table
 replay-review-partial = { $analysed } of { $eligible } decisions checked.
+replay-review-single-game = This recording does not store the series score, so your decisions are judged as for a single game.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Think through this decision together
@@ -1812,7 +1814,10 @@ godot-bidding-advice-cards-grand = You have { $jacks ->
 godot-bidding-advice-cards-null = In Null neither Spitzen nor Trumpf count; what matters is whether you can play every suit low enough.
 godot-bidding-advice-losers = Losers: { $cards }.
 godot-bidding-advice-no-losers = You have no loser in the side suits.
-godot-bidding-advice-losers-null = Dangerous for you: { $cards }. They can force you to take a trick.
+godot-bidding-advice-losers-null = { $count ->
+    [one] Dangerous for you: { $cards }. That card can force you to take a trick.
+   *[other] Dangerous for you: { $cards }. They can force you to take a trick.
+  }
 godot-bidding-advice-no-losers-null = None of your cards forces you to take a trick in any suit.
 godot-bidding-advice-reason-hand-enough = Hand, because the Skat adds little here.
 godot-bidding-advice-reason-hand-better = Hand, because you bring it home more often than with the Skat.
@@ -2054,9 +2059,28 @@ null-defence-holds = Played correctly, it can no longer be beaten: your best try
 null-defence-holds-likely = Probably beyond beating: this is your best try.
 null-defence-beating = If you both play it right, the declarer has to take a trick.
 null-defence-beating-likely = If you both play it right, the declarer will likely take a trick.
-coach-null-recommend = Play { $card }; it is the best choice here.
+null-declarer-danger = { $suit } is your weak suit.
+null-declarer-takes-trick = It does not matter: every card takes this trick, the Null is lost.
+null-declarer-highest-under = Your highest card that still stays under the { $other }.
+null-declarer-under = This stays under the { $other }.
+null-declarer-over = You cannot stay under: play the lowest, someone may still go over.
+null-declarer-over-higher = You cannot stay under: someone may still go over.
+null-declarer-throw-risk = Throw off the risky card: in { $suit } you lack low ones below it.
+null-declarer-void = Your last in { $suit }: nobody can catch you there any more.
+null-declarer-discard = You can safely throw this off now.
+null-declarer-lead-safe = { $suit } first: you can always stay under there.
+null-declarer-lead-safe-risky = { $suit } is safe: play it first and keep { $risky } back.
+null-declarer-lead-under = { $count ->
+        [0] Nothing lies below it: whoever has { $suit } must go over.
+        [1] Only one { $suit } card below it is still out.
+        [2] Only two { $suit } cards below it are still out.
+       *[other] No lead is safe: { $count } { $suit } cards below it are still out.
+    }
+null-declarer-safe = You cannot lose this Null any more.
+null-declarer-safe-likely = You will probably not lose this Null any more.
+null-declarer-lost = Against correct play it is lost: your best try.
+null-declarer-lost-likely = Probably lost: this is your best try.
 coach-null-unclear = It is unclear which card is better here.
-coach-null-under = This stays under the { $card } already played; further cards can still change the trick.
 training-group-Hand = Hand and game value
 training-group-Trumpf = Trumpf
 training-group-Reading = Reading the opponents
@@ -2106,6 +2130,11 @@ theme-reason-save-ace = Keep your { $card } as a stopper: it wins you a trick la
 theme-recent = { $theme }: { $matched } of { $answered } recently right
 theme-recent-none = { $theme }: no answer yet
 theme-recent-latest = Latest first: { $marks }
+drill-verdict-right = Right.
+drill-verdict-close = Nearly level.
+drill-verdict-other = Not quite: you chose { $given }.
+drill-bid-up-to = Bid up to { $value }
+drill-limit-picker = Highest bid
 drill-end = End drill
 drill-other = Show the other card
 drill-older = Previous tricks
@@ -2130,20 +2159,13 @@ pre-hand-or-skat = Hand or pick up
 pre-discard = Discarding
 pre-null = Null: which game?
 pre-kontra = Kontra
-pre-banner = { $theme } – position { $number } of { $count }
 pre-own = This position comes from one of your games.
-pre-line-seat = You sit in { $seat }.
-pre-line-bid = The bidding stands at { $bid }.
-pre-line-won = You won the bidding at { $bid } and are the declarer.
-pre-line-skat-taken = You took the Skat and hold twelve cards.
 pre-question-bid-limit = How high do you bid with this hand? Choose your highest bid, or pass.
 pre-question-hand = Do you play Hand or pick up the Skat?
-pre-question-discard = Which two cards go into the Skat? Choose two cards below.
-pre-higher = Higher …
+pre-question-discard = Which two cards go into the Skat? Click them in your hand and confirm.
 pre-question-null = Which game do you play with this hand?
 pre-question-kontra = Do you say Kontra?
 pre-question-re = Do you answer with Re?
-pre-picked = Chosen so far: { $card }. Choose one more card.
 pre-pass = Pass
 pre-hand-yes = Hand
 pre-hand-no = Pick up the Skat
@@ -2152,20 +2174,9 @@ pre-kontra-no = No Kontra
 pre-re-yes = Re
 pre-re-no = No Re
 pre-correct = Right: { $better }.
-pre-close = { $given } is nearly as good. The coach answers { $better }.
 pre-other = The coach answers { $better }, not { $given }.
 pre-skipped = The coach answers { $better }.
 pre-played = In your game you chose { $answer }.
-pre-reason-limit = Bid up to { $limit }, then { $game }.
-pre-reason-hand = Play Hand: as Hand you win { $hand } % of the trial deals, with the Skat { $pickup } %.
-pre-reason-pickup = Pick up the Skat: with the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
-pre-reason-discard = After this discard you declare { $game }.
-pre-reason-game = { $game } wins { $win } % of the trial deals.
-pre-reason-game-other = For comparison: { $game } wins { $win } %.
-pre-reason-kontra-say = Say { $call }: with it you expect more points than without; the declarer wins { $percent } % of the trial deals.
-pre-reason-kontra-no = Do not say { $call }: without it you expect more points; the declarer wins { $percent } % of the trial deals.
-pre-call-kontra = Kontra
-pre-call-re = Re
 pre-recent = { $theme }: { $matched } of { $answered } recently right
 pre-recent-none = { $theme }: no answer yet
 pre-again = practise again

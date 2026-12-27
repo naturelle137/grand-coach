@@ -247,7 +247,10 @@ When a game is over, the coach is on and all queued reviews have finished,
 the debriefing shows the one to three own card, bidding or discard decisions
 with the largest sampled cost. Only clear gaps are candidates; they are
 ranked by expected loss in the seat's utility points (game points, a defender
-counts half), ties in game order. Each item names the chosen and better
+counts half), ties in game order. The bids, holds and pass of one auction are
+one decision: only the costliest is listed. No sentence appears twice in one
+review; a later item omits what an earlier one said, and a reading mistake that
+rests on an already named reading is said in one self-contained sentence (#884). Each item names the chosen and better
 action, how costly it was, a supported reason (or says that no single reason
 stands out) and a
 link that opens the finished game as a recording at that
@@ -289,6 +292,8 @@ was clearly wrong for the standings; the series summary lists it as
 "Serienentscheidung" with a link to the decision (stored as
 `PostGameRecord::series`, see
 [series objective](series-objective.md#score-sheet-standing-and-series-decisions-796)).
+Hand or pickup and declaration items follow the standings too, also in the
+review of a saved recording (#886, same section).
 
 ### Bidding, Hand and declaration items (#760)
 
@@ -569,12 +574,9 @@ explicitly enabled, a further request reveals estimates for every option.
 This can disclose the model's preference (D-60). Outside the developer-only
 guided dialogue below, requested Null card advice and requested discard advice, earlier stages keep
 option-specific judgements for the review after the player acts. Automatic
-hints never expose these recommendations. A Null defender's request is
-answered by the [Null defence card](#null-defence-card-864). For an explicit
-request of the Null declarer, a complete permitted-view comparison with a
-clear best card, 20 effective worlds or exact enumeration can name the card.
-A supported paired pattern or a visible card can explain it; if no reason or
-reliable card is available, the coach says so. All legal cards remain
+hints never expose these recommendations. A Null request is answered by the
+[Null defence card](#null-defence-card-864) or the
+[Null declarer card](#null-declarer-card-865). All legal cards remain
 playable.
 
 At the situation stage a supported lesson supplies its own question. Otherwise,
@@ -593,8 +595,9 @@ at least two legal cards, for the declarer and for a defender, **Recommend a
 card** (`Command::RequestLead`) asks the coach for a concrete card (D-81, the
 explicit exception to D-49). Nothing is shown unasked and the card is never
 played; every legal card stays clickable and `SkipAdvice` puts the answer away.
-The coach level must not be off. Null is not covered here: a defender has the
-[Null defence card](#null-defence-card-864).
+The coach level must not be off. Null is not covered here: see the
+[Null defence card](#null-defence-card-864) and the
+[Null declarer card](#null-declarer-card-865).
 
 - **Card:** the best option of the ordinary shared analysis
   (`skat_coach::advise`, never the Easy rule); among equally rated cards the
@@ -726,6 +729,33 @@ never show it, and every legal card stays playable.
   5 % of winnable decisions are missed on the real deal, the review disputes at
   most 5 %) and `godot/tests/null_defence_visual.gd` (German and English at
   1600 × 1000, 1280 × 820 at 150 % and 960 × 640). No learner evidence.
+
+## Null declarer card (#865)
+
+The declarer in Null or Null Ouvert who asks for advice gets a card and a
+reason at every decision with a choice (`skat_analysis::null_declarer`; God
+Mode uses the real deal). Automatic hints never show it.
+
+- **Card:** ranked on 40 distributions of the declarer's own information set:
+  first how often the Null survives double-dummy, among equal cards how often
+  it survives defenders who favour the usual cards but err (also the best
+  practical try of a lost Null), then the club player's rule.
+- **Reason:** read from the cards seen only: the highest card that stays
+  under, throw off the card of the suit with a gap below, void a suit, lead the
+  safe suit first, how few cards still lie below a lead. The suit with the
+  widest gap is named as dangerous.
+- **Honesty:** a trick that every legal card takes is called lost. "Cannot lose" is stated outright only when
+  proven by the cards seen or by every distribution, otherwise with "wohl".
+- **One card:** the note after the move and the review judge the played card on
+  the same ranking, so they name the advised card (with its reason) and never
+  call a card as good as it a mistake. A card is called worse only when it
+  takes the trick without need, saves the Null clearly less often, or does
+  clearly worse against erring defenders; smaller gaps are "uncertain".
+- **Evidence:** `skat-coach` `tests/null_declarer.rs` (slow: 40 seeded games;
+  at least 90 % of requests name a card with a reason, at most 5 % of saveable
+  decisions are lost on the real deal), `skat-app` `tests/null_declarer.rs`
+  (slow: advice, note and review name the same card) and
+  `godot/tests/null_declarer_visual.gd`. No learner evidence.
 
 ## Kontra and Re advice (#754)
 
@@ -982,8 +1012,10 @@ The player can choose one learning focus or skip an automatic hint.
 Automatic teaching requires an applicable lesson. After the game, up to
 three moments show the chosen move, the model's judgement and a supported
 lesson when available. Selection considers focus, relevance and variety.
-Details expose comparisons and assumptions. A fallback reports the model
-comparison without inventing a strategic explanation.
+Details expose comparisons; the basis of the estimate and the model
+assumptions, in advice and replay comments alike, show only with the developer
+option (#715). A fallback reports the model comparison without inventing a
+strategic explanation.
 
 ## Decision snapshots (D-59)
 

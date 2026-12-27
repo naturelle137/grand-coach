@@ -570,6 +570,7 @@ coach-reading-because-druecken = { $player } hat gedrückt, und dabei bleiben Ka
 coach-reading-past-certain = { $card } saß sicher { $where }: { $because }
 coach-reading-past-very-likely = { $card } saß sehr wahrscheinlich { $where }: { $because }
 coach-reading-mistake = Lesefehler: { $line } Darum war { $better } besser. Läge die Karte woanders, hätte { $chosen } kaum weniger gebracht.
+coach-reading-mistake-again = Auch hier ein Lesefehler: Wo { $card } lag, machte { $better } besser als { $chosen }.
 coach-reading-note = Das war erkennbar: { $line }
 coach-judgement-best = am besten
 coach-judgement-equivalent = etwa gleich gut
@@ -774,6 +775,7 @@ replay-review-unavailable = { $count ->
 }
 replay-review-show = Am Tisch zeigen
 replay-review-partial = { $analysed } von { $eligible } Entscheidungen geprüft.
+replay-review-single-game = Diese Aufnahme enthält den Stand der Serie nicht. Deine Entscheidungen werden deshalb wie im Einzelspiel beurteilt.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Entscheidung gemeinsam durchdenken
@@ -1823,7 +1825,10 @@ godot-bidding-advice-cards-grand = Du hast { $jacks ->
 godot-bidding-advice-cards-null = Im Null zählen weder Spitzen noch Trumpf; entscheidend ist, ob du jede Farbe tief genug abspielen kannst.
 godot-bidding-advice-losers = Verlierer: { $cards }.
 godot-bidding-advice-no-losers = Du hast keinen Verlierer in den Nebenfarben.
-godot-bidding-advice-losers-null = Gefährlich werden dir { $cards }: Sie können dich zu einem Stich zwingen.
+godot-bidding-advice-losers-null = { $count ->
+    [one] Gefährlich wird dir { $cards }: Die Karte kann dich zu einem Stich zwingen.
+   *[other] Gefährlich werden dir { $cards }: Sie können dich zu einem Stich zwingen.
+  }
 godot-bidding-advice-no-losers-null = Keine deiner Karten zwingt dich in allen Farben zu einem Stich.
 godot-bidding-advice-reason-hand-enough = Hand, denn der Skat bringt dir hier kaum etwas.
 godot-bidding-advice-reason-hand-better = Hand, denn so spielst du es eher nach Hause als mit Skat.
@@ -2077,9 +2082,28 @@ null-defence-holds = Richtig gespielt, ist es nicht mehr zu schlagen: dein beste
 null-defence-holds-likely = Wohl nicht mehr zu schlagen: dein bester Versuch.
 null-defence-beating = Spielt ihr richtig, nimmt er noch einen Stich.
 null-defence-beating-likely = Spielt ihr richtig, nimmt er wohl noch einen Stich.
-coach-null-recommend = Spiel { $card }; das ist hier die beste Wahl.
+null-declarer-danger = Gefährlich ist { $suit }.
+null-declarer-takes-trick = Egal womit: Jede Karte nimmt diesen Stich, das Null ist verloren.
+null-declarer-highest-under = Deine höchste Karte, die noch unter { $other } bleibt.
+null-declarer-under = Damit bleibst du unter { $other }.
+null-declarer-over = Darunter bleibst du nicht: die kleinste, vielleicht geht noch jemand darüber.
+null-declarer-over-higher = Darunter bleibst du nicht: Vielleicht geht noch jemand darüber.
+null-declarer-throw-risk = Wirf die gefährliche Karte ab: In { $suit } fehlen dir kleine darunter.
+null-declarer-void = Deine letzte in { $suit }: Dort kann dich keiner mehr fangen.
+null-declarer-discard = Die kannst du jetzt gefahrlos abwerfen.
+null-declarer-lead-safe = { $suit } zuerst: Dort kannst du immer darunter bleiben.
+null-declarer-lead-safe-risky = { $suit } ist sicher: zuerst spielen, { $risky } hebst du auf.
+null-declarer-lead-under = { $count ->
+        [0] Darunter liegt nichts mehr: Wer { $suit } hat, muss darüber.
+        [1] Darunter liegt nur noch eine Karte in { $suit }.
+        [2] Darunter liegen nur noch zwei Karten in { $suit }.
+       *[other] Sicher ist kein Anspiel: Darunter liegen noch { $count } Karten in { $suit }.
+    }
+null-declarer-safe = Das Null kannst du nicht mehr verlieren.
+null-declarer-safe-likely = Wohl nicht mehr zu verlieren.
+null-declarer-lost = Gegen richtiges Spiel ist es verloren: dein bester Versuch.
+null-declarer-lost-likely = Wohl verloren: dein bester Versuch.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
-coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
 training-group-Hand = Blatt und Spielwert
 training-group-Trumpf = Trumpf
 training-group-Reading = Gegner lesen
@@ -2129,6 +2153,11 @@ theme-reason-save-ace = Heb dein { $card } als Stopper auf: Es gewinnt dir spät
 theme-recent = { $theme }: { $matched } von { $answered } zuletzt richtig
 theme-recent-none = { $theme }: noch keine Antwort
 theme-recent-latest = Zuletzt, neueste zuerst: { $marks }
+drill-verdict-right = Richtig.
+drill-verdict-close = Fast gleichauf.
+drill-verdict-other = Nicht ganz: Du hast { $given } gewählt.
+drill-bid-up-to = Bis { $value } reizen
+drill-limit-picker = Höchstes Gebot
 drill-end = Beenden
 drill-other = Andere Karte zeigen
 drill-older = Bisherige Stiche
@@ -2153,20 +2182,13 @@ pre-hand-or-skat = Hand oder aufnehmen
 pre-discard = Drücken
 pre-null = Null: welches Spiel?
 pre-kontra = Kontra
-pre-banner = { $theme } – Stellung { $number } von { $count }
 pre-own = Diese Stellung stammt aus einer deiner Partien.
-pre-line-seat = Du sitzt in { $seat }.
-pre-line-bid = Gereizt steht es bei { $bid }.
-pre-line-won = Du hast das Reizen bei { $bid } gewonnen und bist Alleinspieler.
-pre-line-skat-taken = Du hast den Skat aufgenommen und hältst zwölf Karten.
 pre-question-bid-limit = Wie hoch reizt du mit diesem Blatt? Wähle dein höchstes Gebot oder passe.
 pre-question-hand = Spielst du Hand oder nimmst du den Skat auf?
-pre-question-discard = Welche zwei Karten kommen in den Skat? Wähle unten zwei Karten.
-pre-higher = Höher …
+pre-question-discard = Welche zwei Karten kommen in den Skat? Klick sie in deiner Hand an und bestätige.
 pre-question-null = Welches Spiel spielst du mit diesem Blatt?
 pre-question-kontra = Sagst du Kontra?
 pre-question-re = Antwortest du mit Re?
-pre-picked = Bisher gewählt: { $card }. Wähle noch eine Karte.
 pre-pass = Passen
 pre-hand-yes = Hand
 pre-hand-no = Skat aufnehmen
@@ -2175,20 +2197,9 @@ pre-kontra-no = Kein Kontra
 pre-re-yes = Re
 pre-re-no = Kein Re
 pre-correct = Richtig: { $better }.
-pre-close = { $given } liegt fast gleichauf. Der Coach antwortet { $better }.
 pre-other = Der Coach antwortet { $better }, nicht { $given }.
 pre-skipped = Der Coach antwortet { $better }.
 pre-played = In deiner Partie hast du { $answer } gewählt.
-pre-reason-limit = Bis { $limit }, dann { $game }.
-pre-reason-hand = Spiel Hand: Als Hand gewinnst du in { $hand } % der Probespiele, mit Skat in { $pickup } %.
-pre-reason-pickup = Nimm den Skat auf: Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
-pre-reason-discard = Nach diesem Drücken sagst du { $game } an.
-pre-reason-game = { $game } gewinnt in { $win } % der Probespiele.
-pre-reason-game-other = Zum Vergleich: { $game } gewinnt in { $win } %.
-pre-reason-kontra-say = Sag { $call }: Damit erwartest du mehr Punkte als ohne; der Alleinspieler gewinnt in { $percent } % der Probespiele.
-pre-reason-kontra-no = Sag kein { $call }: Ohne erwartest du mehr Punkte; der Alleinspieler gewinnt in { $percent } % der Probespiele.
-pre-call-kontra = Kontra
-pre-call-re = Re
 pre-recent = { $theme }: { $matched } von { $answered } zuletzt richtig
 pre-recent-none = { $theme }: noch keine Antwort
 pre-again = nochmal üben

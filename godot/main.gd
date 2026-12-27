@@ -49,8 +49,6 @@ var recording_save := false
 var entry_saving := false
 var training_active := false
 var drill: Control  # the card drills on the felt (#870), over the whole window
-var pre_active := false  # the shown drill is a pre-play theme drill (#797)
-var pre_pick := -1  # first card of a discard answer being chosen
 var focus_active := false
 # Reserved learner validation (#54), a deliberate catalogue session.
 var validation_chooser := false
@@ -62,6 +60,7 @@ var validation_attempt: Variant = null
 var coach_pages := preload("res://coach_pages.gd").new()
 # The lines of the shown answers that say what to do; they are marked.
 var recommendations: Array[String] = []
+const SUITS_NULL := ["Kreuz", "Pik", "Herz", "Karo"]
 # More open cards of a suit are no gap worth a sentence: they lie on the table.
 const OPEN_GAP_CARDS := 3
 const EXPOSURES := ["None", "Seen", "Unknown"]
@@ -356,7 +355,6 @@ func _ready() -> void:
 # seen from one seat. The running game waits unchanged.
 func _training_open() -> void:
 	focus_active = false
-	pre_active = false
 	validation_active = false
 	validation_open = false
 	validation_failed = false
@@ -369,7 +367,6 @@ func _training_open() -> void:
 func _training_choose() -> void:
 	app.stop_training()
 	focus_active = false
-	pre_active = false
 	validation_chooser = false
 	validation_active = false
 	validation_open = false
@@ -385,7 +382,6 @@ func _training_close() -> void:
 	validation_failed = false
 	validation_chooser = false
 	training_active = false
-	pre_active = false
 	app.stop_training()
 	drill.close()
 	$Layout.visible = true
@@ -409,7 +405,6 @@ func _training_error(result: String) -> bool:
 
 func _training_start(topic: String) -> void:
 	focus_active = false
-	pre_active = false
 	if not _training_error(app.start_training(JSON.stringify(topic), JSON.stringify("AnswerBeforeReveal"))):
 		_training_show()
 
@@ -458,7 +453,7 @@ func _training_show() -> void:
 	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
 	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
 	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
-	var choosing := not focus_active and not pre_active and app.training_view() == ""
+	var choosing := not focus_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
 	# The counting and mechanism quizzes of the guided-dialogue era are for
@@ -500,11 +495,7 @@ func _training_show() -> void:
 		_family_button(family).text = texts.tr_key(FOCUS_FAMILIES[family])
 	for fold in window.get_node("Content/Families").get_children():
 		fold.title = texts.tr_key("training-group-" + str(fold.name).substr(5))
-	window.get_node("Content/FocusControls").visible = focus_active or pre_active
-	if pre_active:
-		controls.visible = false
-		_pre_show()
-		return
+	window.get_node("Content/FocusControls").visible = focus_active
 	if validating:
 		window.get_node("Content/Controls").visible = false
 		window.get_node("Content/Scroll/Text").text = "\n".join([texts.tr_key("validation-title"), texts.tr_key("validation-intro"),
@@ -607,7 +598,6 @@ func _themes_start(theme: String) -> void:
 		$TrainingWindow/Content/Error.text = texts.tr_key("theme-none")
 		return
 	$TrainingWindow/Content/Error.text = ""
-	pre_active = false
 	focus_active = false
 	_drill_open("theme")
 
@@ -726,8 +716,11 @@ func _pre_rows(box: VBoxContainer) -> void:
 
 func _pre_again(theme: String) -> void:
 	$History.hide()
-	_training_open()
+	training_active = true
+	app.stop_training()
 	_pre_start(theme)
+	if not drill.visible:
+		_training_open()
 
 func _themes_again(theme: String) -> void:
 	$History.hide()
@@ -739,8 +732,6 @@ func _themes_again(theme: String) -> void:
 
 # Pre-play theme drills (#797): bid limit, Hand or pickup, Drücken, the game and
 # Kontra, each a short drill of real decisions with the coach's answer.
-# Bid values above this are offered in a drop-down, so the question fits.
-const PRE_BID_BUTTONS_UP_TO := 60
 const PRE_THEMES := [["bid-limit", "pre-bid-limit", "BidLimit"], ["hand-or-skat", "pre-hand-or-skat", "HandOrSkat"],
 	["discard", "pre-discard", "Discard"], ["null", "pre-null", "Null"], ["kontra", "pre-kontra", "Kontra"]]
 
@@ -780,29 +771,8 @@ func _pre_start(theme: String) -> void:
 		$TrainingWindow/Content/Error.text = texts.tr_key("pre-none")
 		return
 	$TrainingWindow/Content/Error.text = ""
-	pre_active = true
-	pre_pick = -1
 	focus_active = false
-	_training_show()
-
-func _pre_command(command: Variant) -> void:
-	pre_pick = -1
-	_training_error(app.pre_theme_command(JSON.stringify(command)))
-	_training_show()
-
-# A discard answer is two cards: the first press marks a card, the second sends.
-func _pre_pick_card(card: int, hand: int) -> void:
-	if pre_pick == card:
-		pre_pick = -1
-	elif pre_pick < 0:
-		pre_pick = card
-	else:
-		_pre_command({"Answer": {"Discard": (1 << pre_pick) | (1 << card)}})
-		return
-	_training_show()
-
-func _pre_higher(index: int, higher: OptionButton) -> void:
-	_pre_command({"Answer": {"Limit": higher.get_item_id(index)}})
+	_drill_open("pre")
 
 func _pre_theme_text(wire: String) -> String:
 	for theme in PRE_THEMES:
@@ -828,163 +798,84 @@ func _pre_answer(answer: Dictionary, pos: Dictionary) -> String:
 			return texts.tr_key(("pre-re-" if re else "pre-kontra-") + ("yes" if value else "no"))
 	return ""
 
-func _pre_reason(reason: Dictionary, pos: Dictionary) -> Array[String]:
+# The answer to a pre-play drill in at most three sentences, in the words of the
+# live advice: the verdict, what to do and the reason from the own cards.
+func _pre_lines(feedback: Dictionary, pos: Dictionary) -> Array[String]:
+	var better: Dictionary = feedback["better"]
+	var reason: Dictionary = feedback["reason"]
 	var kind: String = reason.keys()[0]
 	var d: Dictionary = reason[kind]
-	var lines: Array[String] = []
+	var cards: Dictionary = feedback["cards"]
+	var given: Variant = feedback["given"]
+	var out: Array[String] = []
+	if kind == "Kontra":
+		# The verdict names the call; the two sentences after it, why.
+		var args := {"better": _pre_answer(better, pos)}
+		if given == null:
+			out.append(texts.tr_key("pre-skipped", args))
+		else:
+			args["given"] = _pre_answer(given, pos)
+			out.append(texts.tr_key("pre-correct" if feedback["correct"] else "pre-other", args))
+	elif given != null:
+		if feedback["correct"]:
+			out.append(texts.tr_key("drill-verdict-right"))
+		elif feedback["close"]:
+			out.append(texts.tr_key("drill-verdict-close"))
+		else:
+			out.append(texts.tr_key("drill-verdict-other", {"given": _pre_answer(given, pos)}))
 	match kind:
 		"Limit":
 			if int(d["limit"]) == 0:
-				lines.append(texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(d["game"], d["facts"])}))
+				out.append(texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(d["game"], d["facts"])}))
 			else:
-				lines.append(texts.tr_key("pre-reason-limit", {"game": _game_name(d["game"]), "limit": int(d["limit"])}))
-				lines.append(_bid_reason(d["game"], d["facts"]))
+				out.append(texts.tr_key("godot-bidding-advice-headline", {"hand": "no", "limit": int(d["limit"]), "game": _game_name(d["game"])}))
+				_add_if_short(out, _bid_reason(d["game"], d["facts"]))
 		"Hand":
-			var hand_better: bool = int(d["hand_percent"]) >= int(d["pickup_percent"])
-			lines.append(texts.tr_key("pre-reason-hand" if hand_better else "pre-reason-pickup", {"hand": int(d["hand_percent"]), "pickup": int(d["pickup_percent"])}))
+			var key := "godot-bidding-advice-reason-pickup-helps"
+			if better["Hand"]:
+				key = "godot-bidding-advice-reason-hand-better" if int(d["hand_percent"]) >= int(d["pickup_percent"]) else "godot-bidding-advice-reason-hand-enough"
+			out.append(texts.tr_key(key))
+			_add_if_short(out, _bid_reason(d["game"], cards["facts"]))
 		"Discard":
-			lines.append(texts.tr_key("pre-reason-discard", {"game": _game_name(d["game"])}))
-			var shown := 2 if not d["reasons"].is_empty() and d["reasons"][0].has("ClearlyBetter") else 1
-			for r: Dictionary in d["reasons"].slice(0, shown):
-				var rk: String = r.keys()[0]
-				var data: Dictionary = r[rk]
-				match rk:
-					"ClearlyBetter":
-						lines.append(texts.tr_key("coach-discard-precious", {"card": _card(int(data["card"]))}))
-					"Void":
-						lines.append(texts.tr_key("coach-discard-void", {"suit": _suit_name(SUITS[data["suit"]])}))
-					"SecuredPoints":
-						lines.append(texts.tr_key("coach-discard-points", {"points": int(data["points"])}))
-					"GuardedTen":
-						lines.append(texts.tr_key("coach-discard-guard", {"ten": _card(int(data["ten"])), "guard": _card(int(data["guard"]))}))
-					"LooseTen":
-						lines.append(texts.tr_key("coach-discard-loose-ten", {"ten": _card(int(data["ten"]))}))
-					"KeptTrumps":
-						lines.append(texts.tr_key("coach-discard-trumps", {"count": int(data["count"])}))
-					"NullHigher":
-						lines.append(texts.tr_key("coach-discard-null", {"card": _card(int(data["card"])), "lower": _card(int(data["lower"]))}))
+			out.append(texts.tr_key("coach-discard-recommend", {"cards": _mask_cards(int(better["Discard"])), "game": _game_name(d["game"])}))
+			for line in _discard_reason_lines(d["reasons"]):
+				_add_if_short(out, line)
 		"Game":
-			lines.append(texts.tr_key("pre-reason-game", {"game": _game_name(d["game"]), "win": int(d["win_percent"])}))
-			if d["other"] != null:
-				lines.append(texts.tr_key("pre-reason-game-other", {"game": _game_name(d["other"][0]), "win": int(d["other"][1])}))
+			out.append(texts.tr_key("godot-declaration-advice-headline", {"game": _game_name(d["game"])}))
+			if str(d["game"]) == "Null":
+				var risk: Array = _mask_indices(int(cards["null_risk"]))
+				_add_if_short(out, texts.tr_key("godot-bidding-advice-no-losers-null") if risk.is_empty()
+					else texts.tr_key("godot-bidding-advice-losers-null", {"cards": _card_list(risk), "count": risk.size()}))
+			else:
+				_add_if_short(out, _bid_reason(d["game"], cards["facts"]))
 		"Kontra":
-			var call := texts.tr_key("pre-call-re" if d["declarer"] else "pre-call-kontra")
-			lines.append(texts.tr_key("pre-reason-kontra-say" if d["say"] else "pre-reason-kontra-no", {"call": call, "percent": int(d["declarer_percent"])}))
-	return lines
+			var kontra: Dictionary = cards["kontra"]
+			for entry in [["trumpf", "coach-kontra-cards-trumpf"], ["heavy", "coach-kontra-cards-heavy"],
+					["null", "coach-kontra-cards-null-risk" if d["declarer"] else "coach-kontra-cards-null-low"],
+					["strongest", "coach-kontra-cards-null-safe" if str(pos["contract"]["game"]) == "Null" else "coach-kontra-cards-strongest"]]:
+				if not kontra[entry[0]].is_empty():
+					_add_if_short(out, texts.tr_key(entry[1], {"cards": _card_list(kontra[entry[0]])}))
+					break
+			_add_if_short(out, _kontra_reading(d["declarer"], str(d["reading"]), int(d["declarer_percent"])))
+	if feedback["played"] != null:
+		_add_if_short(out, texts.tr_key("pre-played", {"answer": _pre_answer(feedback["played"], pos)}))
+	return out
 
-func _pre_show() -> void:
-	var view: Dictionary = JSON.parse_string(app.pre_theme_view())
-	var pos: Dictionary = view["position"]
-	var feedback = view["feedback"]
-	var settled: bool = feedback != null
-	var theme: String = str(view["theme"])
-	var hand := int(pos["hand"])
-	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(hand))
-	var extra := $TrainingWindow/Content/FocusControls
-	for child in extra.get_children():
-		extra.remove_child(child)
-		child.queue_free()
-	if not settled:
-		if theme == "Discard":
-			for i in 32:
-				if hand & (1 << i):
-					var button := Button.new()
-					button.name = "Card%d" % i
-					button.text = ("[%s]" if pre_pick == i else "%s") % _card(i)
-					button.pressed.connect(_pre_pick_card.bind(i, hand))
-					extra.add_child(button)
-		else:
-			var higher: OptionButton = null
-			for option in view["options"]:
-				if option.has("Limit") and int(option["Limit"]) > PRE_BID_BUTTONS_UP_TO:
-					if higher == null:
-						higher = OptionButton.new()
-						higher.name = "Higher"
-						higher.add_item(texts.tr_key("pre-higher"), 0)
-						higher.item_selected.connect(_pre_higher.bind(higher))
-						extra.add_child(higher)
-					higher.add_item(str(int(option["Limit"])), int(option["Limit"]))
-					continue
-				var button := Button.new()
-				var kind: String = option.keys()[0]
-				button.name = kind + str(option[kind] if not option[kind] is Dictionary else option[kind].get("Farbe", ""))
-				button.text = _pre_answer(option, pos)
-				var wire: Dictionary = option.duplicate()
-				if wire.has("Limit"):
-					wire["Limit"] = int(wire["Limit"])  # JSON numbers are floats in GDScript
-				button.pressed.connect(_pre_command.bind({"Answer": wire}))
-				extra.add_child(button)
-		var skip := Button.new()
-		skip.name = "Skip"
-		skip.text = texts.tr_key("quiz-skip")
-		skip.pressed.connect(_pre_command.bind("Skip"))
-		extra.add_child(skip)
-	else:
-		var next := Button.new()
-		next.name = "Next"
-		next.text = texts.tr_key("training-next")
-		next.pressed.connect(_pre_command.bind("Next"))
-		extra.add_child(next)
-	var lines: Array[String] = [texts.tr_key("pre-banner", {"theme": _pre_theme_text(theme), "number": int(view["number"]), "count": int(view["count"])})]
-	if view["own"]:
-		lines.append(texts.tr_key("pre-own"))
-	var seat := _seat_name(pos["seat"])
-	var tail: Array[String] = []
-	match theme:
-		"BidLimit":
-			tail.append(texts.tr_key("pre-line-seat", {"seat": seat}))
-			if int(pos["bid"]) > 0:
-				tail.append(texts.tr_key("pre-line-bid", {"bid": int(pos["bid"])}))
-		"HandOrSkat":
-			tail.append(texts.tr_key("pre-line-won", {"bid": int(pos["bid"])}))
-		"Discard":
-			tail.append(texts.tr_key("pre-line-won", {"bid": int(pos["bid"])}))
-			tail.append(texts.tr_key("pre-line-skat-taken"))
-		"Null":
-			tail.append(texts.tr_key("pre-line-seat", {"seat": seat}))
-			if pos["declarer"] != null:
-				tail.append(texts.tr_key("pre-line-won", {"bid": int(pos["bid"])}))
-		"Kontra":
-			var declarer := _seat_name(pos["declarer"])
-			var contract: Dictionary = pos["contract"]
-			var game := " · ".join(_contract_parts(contract["game"], contract["hand"], contract))
-			tail.append(texts.tr_key("training-contract", {"game": game, "bid": int(pos["bid"]), "declarer": declarer}))
-			tail.append(texts.tr_key("training-role-declarer" if pos["seat"] == pos["declarer"] else "training-role-defender", {"seat": seat, "declarer": declarer}))
-			for trick in pos["tricks"]:
-				tail.append(texts.tr_key("training-trick", {"number": pos["tricks"].find(trick) + 1, "leader": _seat_name(trick["leader"]), "winner": _seat_name(trick["winner"])}))
-				tail.append(_card_list(trick["cards"]))
-			var played: Array = pos["current_trick"]["cards"].filter(func(card): return card != null)
-			tail.append(texts.tr_key("training-table") + ": " + (_card_list(played) if not played.is_empty() else texts.tr_key("training-you-lead")))
-	tail.append(texts.tr_key("training-hand") + ": " + _focus_cards(hand))
-	if not settled:
-		var question: String = {"BidLimit": "pre-question-bid-limit", "HandOrSkat": "pre-question-hand", "Discard": "pre-question-discard", "Null": "pre-question-null"}.get(theme, "")
-		if theme == "Kontra":
-			question = "pre-question-re" if pos["seat"] == pos["declarer"] else "pre-question-kontra"
-		lines.append(texts.tr_key(question))
-		if pre_pick >= 0:
-			lines.append(texts.tr_key("pre-picked", {"card": _card(pre_pick)}))
-	else:
-		lines.append(texts.tr_key("training-result"))
-		var better := _pre_answer(feedback["better"], pos)
-		if feedback["given"] == null:
-			lines.append(texts.tr_key("pre-skipped", {"better": better}))
-		else:
-			var given := _pre_answer(feedback["given"], pos)
-			lines.append(texts.tr_key("pre-correct" if feedback["correct"] else ("pre-close" if feedback["close"] else "pre-other"), {"given": given, "better": better}))
-		if not feedback["deciding"].is_empty():
-			lines.append(texts.tr_key("theme-deciding", {"cards": _card_list(feedback["deciding"])}))
-		lines.append_array(_pre_reason(feedback["reason"], pos))
-		if feedback["played"] != null:
-			lines.append(texts.tr_key("pre-played", {"answer": _pre_answer(feedback["played"], pos)}))
-	lines.append_array(tail)
-	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+# A further sentence only while the answer stays within three. A list of cards
+# without a full stop is one too.
+func _add_if_short(out: Array[String], sentence: String) -> void:
+	var ends := RegEx.create_from_string("[.!?](\\s|$)")
+	var total := 0
+	for part in out + [sentence]:
+		total += ends.search_all(part).size() + int(not part.right(1) in [".", "!", "?"])
+	if total <= 3:
+		out.append(sentence)
 
 # "Meine Fehler" (#743): positions of the learner's own weaker card plays,
 # replayed from the exact stored permitted view.
 func _mistakes_start() -> void:
 	if _training_error(app.start_mistakes()):
 		return
-	pre_active = false
 	focus_active = false
 	_drill_open("mistakes")
 
@@ -1002,7 +893,6 @@ func table_in_front() -> bool:
 	return %Table.is_visible_in_tree() and not replay_active and not training_active and not %Entry.visible
 
 func _focus_start(family: String) -> void:
-	pre_active = false
 	if not _training_error(app.start_focus(JSON.stringify(family))):
 		focus_active = true
 		_training_show()
@@ -2273,19 +2163,21 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		if not section.is_empty():
 			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
 			lines.append_array(section)
-	lines.append(texts.tr_key("coach-section-basis"))
-	var basis: Dictionary = review["basis"]
-	if basis["known"]:
-		lines.append(texts.tr_key("replay-coach-basis-known"))
-	elif basis["enumerated"]:
-		lines.append(texts.tr_key("coach-basis-exact"))
-	elif show_figures:
-		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
-	else:
-		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
-	for assumption in review["assumptions"]:
-		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
+	# What the estimate rests on is developer material (#888).
+	if developer:
+		lines.append(texts.tr_key("coach-section-basis"))
+		var basis: Dictionary = review["basis"]
+		if basis["known"]:
+			lines.append(texts.tr_key("replay-coach-basis-known"))
+		elif basis["enumerated"]:
+			lines.append(texts.tr_key("coach-basis-exact"))
+		elif show_figures:
+			lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
+		else:
+			lines.append(texts.tr_key("coach-basis-sampled"))
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		for assumption in review["assumptions"]:
+			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
 
 func _replay_player(context: Dictionary, seat: String) -> String:
@@ -2419,6 +2311,8 @@ func _replay_review_show(ui: Node, review: Variant, single_busy: bool) -> void:
 			key = "replay-review-continue"
 			request.visible = not exhaustive
 			lines.append_array(_review_scope_lines(body, exhaustive))
+			if body.get("single_game", false):
+				lines.append(texts.tr_key("replay-review-single-game"))
 			var post_game: Dictionary = body["review"]
 			var kontra: Array = body["kontra_reviews"]
 			if post_game["items"].is_empty() and kontra.is_empty():
@@ -2512,8 +2406,9 @@ func _practise_drill(theme: String) -> void:
 		_pre_start(theme)
 	else:
 		_themes_start(theme)
-	$TrainingWindow.exclusive = true
-	$TrainingWindow.popup_centered.call_deferred()
+	if not drill.visible:
+		$TrainingWindow.exclusive = true
+		$TrainingWindow.popup_centered.call_deferred()
 
 func _replay_select(item: int) -> void:
 	app.replay_select(item - 1)
@@ -2765,6 +2660,8 @@ func _developer_changed(enabled: bool) -> void:
 	%Seed.visible = developer
 	%SeedError.hide()
 	_show()
+	if replay_active:
+		_replay_coach_show()
 
 # Series length and seed change the deals, so they start a new series after
 # confirmation like the other game settings.
@@ -3742,12 +3639,12 @@ func _show() -> void:
 		for action in view["legal_actions"]:
 			if action is Dictionary and action.has("Discard"):
 				discards[int(action["Discard"])] = action
-		_show_discard(discards)
+		_show_discard(discards, %Actions, %Hand, discard_selection, func(action): _act({"Act": action}))
 		var announcements: Array = []
 		for action in view["legal_actions"]:
 			if action is Dictionary and action.has("Announce"):
 				announcements.append(action)
-		_show_announcements(announcements, view["hand_game"])
+		_show_announcements(announcements, view["hand_game"], %Actions, func(action): _act({"Act": action}))
 		for action in view["legal_actions"]:
 			if action is Dictionary and (action.has("Discard") or action.has("Announce")):
 				continue
@@ -3948,14 +3845,7 @@ func _fit() -> void:
 	# At the smallest logical width the text alternatives for playing cards
 	# otherwise occupy several rows below the window. Their physical font is
 	# still at least 15 px at the offered 150% display scale.
-	for button in %Actions.get_children():
-		if button is Button:
-			if size.x < 700 and not phone:
-				button.add_theme_font_size_override("font_size", 10)
-			elif small and not phone:
-				button.add_theme_font_size_override("font_size", ceili(15.0 / get_window().content_scale_factor))
-			else:
-				button.remove_theme_font_size_override("font_size")
+	_fit_actions(%Actions)
 	%ContractHeader.add_theme_font_size_override("font_size", _header_font())
 	_place_result(tall, medium)
 	# Short windows: cards left after the game make room for the result.
@@ -3983,6 +3873,18 @@ func _fit() -> void:
 		else:
 			box.remove_theme_constant_override("separation")
 	_fit_centre()
+
+# The buttons under the hand, of the game or of a drill.
+func _fit_actions(box: Control) -> void:
+	var phone := size.x < PHONE_WIDTH
+	for button in box.get_children():
+		if button is Button:
+			if size.x < 700 and not phone:
+				button.add_theme_font_size_override("font_size", 10)
+			elif size.y < 600 and not phone:
+				button.add_theme_font_size_override("font_size", ceili(15.0 / get_window().content_scale_factor))
+			else:
+				button.remove_theme_font_size_override("font_size")
 
 # Wide windows give the coach the room to say a whole answer (#830).
 func _coach_width() -> float:
@@ -4449,76 +4351,72 @@ func _replay_trick(view: Dictionary) -> Array:
 	return played
 
 # Ansage: one picker over exactly the legal Announce actions of the view.
-func _show_announcements(announcements: Array, hand_game: Variant) -> void:
+func _show_announcements(announcements: Array, hand_game: Variant, box: Control, commit: Callable) -> void:
 	if announcements.is_empty():
 		return
 	var title := Label.new()
 	title.name = "AnnounceLabel"
 	title.text = texts.tr_key("label-announce")
-	%Actions.add_child(title)
+	box.add_child(title)
 	var picker := OptionButton.new()
 	picker.name = "AnnouncePicker"
 	picker.accessibility_name = texts.tr_key("label-announce")
 	for action in announcements:
 		picker.add_item(_label(action, 0, hand_game))
-	%Actions.add_child(picker)
+	box.add_child(picker)
 	var confirm := Button.new()
 	confirm.name = "ConfirmAnnounce"
 	confirm.text = texts.tr_key("button-announce")
-	confirm.pressed.connect(func(): _act({"Act": announcements[picker.selected]}))
-	%Actions.add_child(confirm)
+	confirm.pressed.connect(func(): commit.call(announcements[picker.selected]))
+	box.add_child(confirm)
 
 # Drücken: the player marks two hand cards and confirms; the resulting mask
 # must be one of the legal Discard actions of the view.
-func _show_discard(discards: Dictionary) -> void:
+func _show_discard(discards: Dictionary, box: Control, hand: Control, selection: Array[int], commit: Callable) -> void:
 	if discards.is_empty():
-		discard_selection.clear()
+		selection.clear()
 		return
-	for card in discard_selection.duplicate():
-		if %Hand.get_node_or_null("Card%d" % card) == null:
-			discard_selection.erase(card)
-	for node in %Hand.get_children():
+	for card in selection.duplicate():
+		if hand.get_node_or_null("Card%d" % card) == null:
+			selection.erase(card)
+	for node in hand.get_children():
 		if node.is_queued_for_deletion():
 			continue
 		node.disabled = false
 		node.toggle_mode = true
-		node.set_pressed_no_signal(discard_selection.has(node.name.trim_prefix("Card").to_int()))
+		node.set_pressed_no_signal(selection.has(node.name.trim_prefix("Card").to_int()))
 		node.modulate = Color(1, 1, 1, 0.55) if node.button_pressed else Color.WHITE
-		node.toggled.connect(_discard_toggled.bind(node.name.trim_prefix("Card").to_int(), discards))
-	var mask := _discard_mask()
+		node.toggled.connect(_discard_toggled.bind(node.name.trim_prefix("Card").to_int(), discards, box, hand, selection, commit))
 	var button := Button.new()
 	button.name = "ConfirmDiscard"
-	button.text = texts.tr_key("coach-action-discard", {"cards": ", ".join(discard_selection.map(_card))})
-	button.disabled = not discards.has(mask)
-	if not button.disabled:
-		button.pressed.connect(_act.bind({"Act": discards[mask]}))
-	%Actions.add_child(button)
+	box.add_child(button)
+	_discard_refresh(discards, box, hand, selection, commit)
 
-func _discard_mask() -> int:
+func _discard_mask(selection: Array[int] = discard_selection) -> int:
 	var mask := 0
-	for card in discard_selection:
+	for card in selection:
 		mask |= 1 << card
 	return mask
 
-func _discard_toggled(on: bool, card: int, discards: Dictionary) -> void:
-	discard_selection.erase(card)
+func _discard_toggled(on: bool, card: int, discards: Dictionary, box: Control, hand: Control, selection: Array[int], commit: Callable) -> void:
+	selection.erase(card)
 	if on:
-		discard_selection.append(card)
-	_discard_refresh(discards)
+		selection.append(card)
+	_discard_refresh(discards, box, hand, selection, commit)
 
-func _discard_refresh(discards: Dictionary) -> void:
-	for node in %Hand.get_children():
-		var pressed: bool = discard_selection.has(node.name.trim_prefix("Card").to_int())
+func _discard_refresh(discards: Dictionary, box: Control, hand: Control, selection: Array[int], commit: Callable) -> void:
+	for node in hand.get_children():
+		var pressed: bool = selection.has(node.name.trim_prefix("Card").to_int())
 		node.modulate = Color(1, 1, 1, 0.55) if pressed else Color.WHITE
-	for child in %Actions.get_children():
+	for child in box.get_children():
 		if child.name == "ConfirmDiscard" and not child.is_queued_for_deletion():
-			var mask := _discard_mask()
-			child.text = texts.tr_key("coach-action-discard", {"cards": ", ".join(discard_selection.map(_card))})
+			var mask := _discard_mask(selection)
+			child.text = texts.tr_key("coach-action-discard", {"cards": ", ".join(selection.map(_card))})
 			child.disabled = not discards.has(mask)
 			for c in child.pressed.get_connections():
 				child.pressed.disconnect(c["callable"])
 			if not child.disabled:
-				child.pressed.connect(_act.bind({"Act": discards[mask]}))
+				child.pressed.connect(commit.bind(discards[mask]))
 
 func _open_cards(open: Variant) -> String:
 	if not open is Dictionary:
@@ -4643,9 +4541,10 @@ func _show_coach_text(view: Dictionary) -> void:
 	lines.append_array(_kontra_lines(kontra))
 	lines.append_array(_advice_lines(view, coach["advice"]))
 	%CoachAdvice.visible = not lines.is_empty()
-	# A Null defender's card and reason belong on one page (#864).
+	# A Null card and its reason belong on one page (#864, #865).
 	var advice = coach["advice"]
-	var defence: bool = advice is Dictionary and not advice.has("Unavailable") and _has_null_defence(advice.values()[0])
+	var defence: bool = advice is Dictionary and not advice.has("Unavailable") \
+		and (_has_null_defence(advice.values()[0]) or _has_null_declarer(advice.values()[0]))
 	_set_advice_text(%CoachAdvice, "\n".join(lines), "\n".join(lines) if defence else "")
 	var bidding := _bidding_advice_lines(view)
 	%BiddingAdvice.visible = not bidding.is_empty()
@@ -4802,7 +4701,7 @@ func _bidding_losers_line(a: Dictionary) -> String:
 	var suffix := "-null" if str(a["game"]) == "Null" else ""
 	if losers.is_empty():
 		return texts.tr_key("godot-bidding-advice-no-losers" + suffix)
-	return texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers)})
+	return texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers), "count": losers.size()})
 
 # Hand or pickup, with one reason tied to the cards.
 func _bidding_reason(a: Dictionary) -> String:
@@ -4834,7 +4733,7 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	if losers.is_empty():
 		lines.append(texts.tr_key("godot-bidding-advice-no-losers" + suffix))
 	else:
-		lines.append(texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers)}))
+		lines.append(texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers), "count": losers.size()}))
 	lines.append(_declaration_value_line(a["value_low"], a["value_high"], a["bid"]))
 	if int(a["overbid_percent"]) > 0:
 		lines.append(texts.tr_key("godot-declaration-advice-overbid", {"percent": int(a["overbid_percent"]), "bid": int(a["bid"])}))
@@ -5170,18 +5069,8 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	if _has_null_defence(hints):
 		# The card and its reason only: the table already names role and turn.
 		return _null_defence_lines(hints["null_advice"]["defence"])
-	if hints.get("null_advice") is Dictionary:
-		var recommendation: Dictionary = hints["null_advice"]
-		_recommend(lines, texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
-		if recommendation.get("reason") != null:
-			lines.append(_card_reason(recommendation["reason"]))
-		elif recommendation["under"] != null:
-			lines.append(texts.tr_key("coach-null-under", {"card": _card(int(recommendation["under"]))}))
-		else:
-			lines.append(texts.tr_key("coach-card-reason-unknown"))
-		lines.append_array(_inferred_lines(view, hints))
-		lines.append(heading)
-		return lines
+	if _has_null_declarer(hints):
+		return _null_declarer_lines(hints["null_advice"]["declarer"])
 	if hints.get("discard_advice") is Dictionary:
 		var discard := _discard_advice_lines(hints["discard_advice"])
 		recommendations.append(discard[0])
@@ -5232,7 +5121,8 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-section-options"))
 			for option in situation["options"]:
 				lines.append("• " + _label(option, int(view["bid"]), view["hand_game"]))
-	if hints.has("basis"):
+	# What the estimate rests on is developer material (#888).
+	if developer and hints.has("basis"):
 		var basis: Dictionary = hints["basis"]
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
@@ -5245,9 +5135,63 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 func _has_null_defence(hints: Dictionary) -> bool:
 	return hints.get("null_advice") is Dictionary and hints["null_advice"].get("defence") is Dictionary
 
+func _has_null_declarer(hints: Dictionary) -> bool:
+	return hints.get("null_advice") is Dictionary and hints["null_advice"].get("declarer") is Dictionary
+
+# No card is marked where the advice says it does not matter.
 func _null_equal(advice: Dictionary) -> bool:
 	var defence = advice.get("defence")
-	return defence is Dictionary and defence["why"] is Dictionary and defence["why"].has("Equal")
+	var declarer = advice.get("declarer")
+	return (defence is Dictionary and defence["why"] is Dictionary and defence["why"].has("Equal")) \
+		or (declarer is Dictionary and str(declarer["why"]) == "TakesTrick")
+
+# The card of a Null declarer with its reason (#865): the dangerous suit if
+# the reason does not name it, the card, why it, and whether the Null can
+# still be lost.
+func _null_declarer_lines(advice: Dictionary) -> Array[String]:
+	var why = advice["why"]
+	var kind: String = why if why is String else why.keys()[0]
+	if kind in ["Forced", "TakesTrick"]:
+		var only: Array[String] = []
+		_recommend(only, _null_declarer_reason(advice))
+		return only
+	var lines: Array[String] = []
+	var named: bool = kind == "ThrowRisk" or (kind == "LeadSafe" and why[kind].get("risky") != null)
+	if advice.get("danger") != null and not named and str(advice["outlook"]) != "Safe":
+		lines.append(texts.tr_key("null-declarer-danger", {"suit": _suit_name(SUITS_NULL.find(str(advice["danger"])))}))
+	_recommend(lines, texts.tr_key("null-defence-play", {"card": _card(int(advice["card"]))}))
+	lines.append(_null_declarer_reason(advice))
+	var certain: bool = advice["certain"]
+	match str(advice["outlook"]):
+		"Safe":
+			lines.append(texts.tr_key("null-declarer-safe" if certain else "null-declarer-safe-likely"))
+		"Lost":
+			lines.append(texts.tr_key("null-declarer-lost" if certain else "null-declarer-lost-likely"))
+	return lines
+
+# The one sentence behind the declarer's card.
+func _null_declarer_reason(advice: Dictionary) -> String:
+	var why = advice["why"]
+	var kind: String = why if why is String else why.keys()[0]
+	var data: Dictionary = {} if why is String else why[kind]
+	if kind == "Forced":
+		return texts.tr_key("null-defence-forced")
+	var args := {}
+	if data.has("suit"):
+		args["suit"] = _suit_name(SUITS_NULL.find(str(data["suit"])))
+	if data.has("over"):
+		args["other"] = _card(int(data["over"]))
+	if data.has("below"):
+		args["count"] = int(data["below"])
+	var key := "null-declarer-" + kind.to_snake_case().replace("_", "-")
+	if kind == "Over" and not data["lowest"]:
+		key += "-higher"
+	if kind == "LeadSafe" and data.get("risky") != null:
+		args["risky"] = _suit_name(SUITS_NULL.find(str(data["risky"])))
+		key += "-risky"
+	if kind == "ShedHigh":
+		key = "null-defence-shed-high"
+	return texts.tr_key(key, args)
 
 # The card of a Null defender with its reason (#864): the declarer's open cards
 # first, then the card, why it, and whether the Null can still be beaten.
@@ -5298,7 +5242,16 @@ func _discard_advice_lines(advice: Dictionary) -> Array[String]:
 	var best: Dictionary = advice["best"]
 	var lines: Array[String] = [texts.tr_key("coach-discard-recommend", {"cards": _mask_cards(int(best["cards"])), "game": _discard_game(best)})]
 	var reasons: Array = best["reasons"]
-	# A trump, Bube or Ass in the Skat is said first why, then what it does.
+	lines.append_array(_discard_reason_lines(reasons))
+	if reasons.is_empty():
+		lines.append(texts.tr_key("coach-discard-no-reason"))
+	for other: Dictionary in advice["equal"]:
+		lines.append(texts.tr_key("coach-discard-close", {"cards": _mask_cards(int(other["cards"])), "game": _discard_game(other)}))
+	return lines
+
+# A trump, Bube or Ass in the Skat is said first why, then what it does.
+func _discard_reason_lines(reasons: Array) -> Array[String]:
+	var lines: Array[String] = []
 	var shown := 2 if not reasons.is_empty() and reasons[0].has("ClearlyBetter") else 1
 	for reason: Dictionary in reasons.slice(0, shown):
 		var kind: String = reason.keys()[0]
@@ -5318,10 +5271,6 @@ func _discard_advice_lines(advice: Dictionary) -> Array[String]:
 				lines.append(texts.tr_key("coach-discard-trumps", {"count": int(data["count"])}))
 			"NullHigher":
 				lines.append(texts.tr_key("coach-discard-null", {"card": _card(int(data["card"])), "lower": _card(int(data["lower"]))}))
-	if reasons.is_empty():
-		lines.append(texts.tr_key("coach-discard-no-reason"))
-	for other: Dictionary in advice["equal"]:
-		lines.append(texts.tr_key("coach-discard-close", {"cards": _mask_cards(int(other["cards"])), "game": _discard_game(other)}))
 	return lines
 
 func _discard_game(candidate: Dictionary) -> String:
@@ -5454,7 +5403,7 @@ func _note_line(last: Dictionary) -> String:
 	var reading = last.get("reading")
 	var reason := ""
 	# A reading that names the location replaces the "no single reason" line.
-	if reading == null or last["why"]["Card"] != null:
+	if reading == null or last["why"].get("Card") != null or last["why"].has("Null"):
 		reason = _better_reason(last)
 	line += " " + texts.tr_key("coach-note-better", {"best": _label(last["better"], int(last["bid"]), last["hand_game"]),
 		"reason": reason}).strip_edges()
@@ -5474,6 +5423,8 @@ func _better_reason(last: Dictionary) -> String:
 	match kind:
 		"Card":
 			return _card_reason(data) if data != null else texts.tr_key("coach-why-card-unknown", {"best": best})
+		"Null":
+			return _null_declarer_reason(data)
 		"Discard":
 			return _discard_reason(data, best)
 		"Advice":
@@ -5518,7 +5469,9 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 		return texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(a["game"], a["facts"])})
 	else:
 		reason = _bidding_losers_line(a)
-	if not a["weak"]:
+	# The weak-hand sentence argues from the single game's average; where the
+	# series standing changes the advice it would speak against it (#886).
+	if not a["weak"] or a.get("series") != null:
 		return reason
 	var losers: Array = []
 	for i in range(32):
@@ -5597,12 +5550,22 @@ func _post_game_lines(post_game: Variant, kontra: Array = []) -> Array[String]:
 			lines.append(texts.tr_key("coach-post-game-unavailable"))
 		return lines
 	lines.append(texts.tr_key("coach-post-game-title"))
+	# What one item has said, a later one does not repeat (#884).
+	var said := {}
 	for index in range(items.size()):
-		lines.append_array(_post_game_item_lines(index + 1, items[index]))
+		for line in _post_game_item_lines(index + 1, items[index], said):
+			var fresh := ""
+			for part in coach_pages.sentences(line):
+				if not said.has(part[1]):
+					said[part[1]] = true
+					fresh += part[1] if fresh.is_empty() else part[0] + part[1]
+			if not fresh.is_empty():
+				lines.append(fresh)
 	return lines
 
-# One listed decision: what was chosen, what is better and why.
-func _post_game_item_lines(rank: int, item: Dictionary) -> Array[String]:
+# One listed decision: what was chosen, what is better and why. `said` holds
+# the sentences of the items before it.
+func _post_game_item_lines(rank: int, item: Dictionary, said := {}) -> Array[String]:
 	var lines: Array[String] = []
 	var context: Dictionary = item["context"]
 	var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
@@ -5627,10 +5590,18 @@ func _post_game_item_lines(rank: int, item: Dictionary) -> Array[String]:
 		var seats: Array = []
 		for index in range(context["seats"].size()):
 			seats.append({"seat": context["seats"][index], "player": index})
-		mistake = texts.tr_key("coach-reading-mistake", {"line": _reading_line({"players": seats}, item["reading"], true),
-			"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))})
+		var cards := {"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))}
+		mistake = texts.tr_key("coach-reading-mistake",
+			cards.merged({"line": _reading_line({"players": seats}, item["reading"], true)}))
+		# The sentences after the location lean on it (#884): where an earlier
+		# item has named the same reading, say it in one that stands alone.
+		if said.has(coach_pages.sentences(mistake)[0][1]):
+			mistake = texts.tr_key("coach-reading-mistake-again",
+				cards.merged({"card": _card(int(item["reading"]["card"]))}))
 		if item["reason"] == null:
 			reason = ""
+	elif item.get("null") is Dictionary:
+		reason = _null_declarer_reason(item["null"])
 	elif item["reason"] == null:
 		reason = texts.tr_key("coach-why-card-unknown", {"best": _card(int(item["better"]))})
 	lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
@@ -5676,12 +5647,26 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 			if int(a["limit"]) == 0:
 				key += "-none"
 		lines.append(texts.tr_key(key, params))
-		lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
+		# The standings are the reason where they change the advice (#886); the
+		# single-game reasons would argue from the average.
+		if a.get("series") != null:
+			lines.append_array(_series_advice_lines(a["series"], params["game"], int(a["win_percent"])))
+			# "The Skat brings little" is no argument where picking up wins
+			# clearly more often in a single game.
+			var other = a["other_mode_percent"]
+			if detector in ["hand-missed", "hand-unneeded"] \
+					and not (a["hand"] and other != null and int(other) - int(a["win_percent"]) >= 5):
+				lines.append(_advice_reason(advice, "Hand"))
+		else:
+			lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
 	else:
 		var a: Dictionary = advice["Declaration"]
 		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
 		params["best"] = _announcement_name(item["alternative"]["Announce"], a["hand"])
 		lines.append(texts.tr_key("coach-post-game-pre-" + detector, params))
+		# Why the standings call for it, as the advice says while playing.
+		if a.get("series") != null:
+			lines.append_array(_series_advice_lines(a["series"], params["best"], int(a["win_percent"])))
 		# The better game and why, without the value table of the advice.
 		lines.append(_advice_reason(advice, context["action"]))
 	return lines
