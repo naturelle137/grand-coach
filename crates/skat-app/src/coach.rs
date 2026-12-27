@@ -17,10 +17,11 @@ use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use skat_ai::{Budget, Cancel};
+use skat_analysis::null_declarer::{Declarer, Judged, Ranking};
 use skat_coach::{
-    CardDebrief, Concept, Explanation, Hints, LessonContent, Moment, MoveReview, Note, Stage,
-    Status, Warning, advise_in_series, advise_known, card_debrief, decision_seed, hints_for,
-    moments, review,
+    CardDebrief, Concept, Explanation, Hints, Judgement, LessonContent, Moment, MoveReview, Note,
+    Stage, Status, Teaching, Warning, advise_in_series, advise_known, card_debrief, decision_seed,
+    hints_for, moments, review,
 };
 use skat_core::{Action, CardSet, OmniscientView, PlayerView};
 
@@ -200,6 +201,7 @@ impl CoachJob {
                 card_debrief: None,
                 kontra_debrief: None,
                 null_advice: None,
+                null_ranking: None,
                 null_decision: false,
                 pre_play: Some(crate::pre_play::compare(
                     &self.view,
@@ -227,6 +229,7 @@ impl CoachJob {
             card_debrief: None,
             kontra_debrief: None,
             null_advice: None,
+            null_ranking: None,
             null_decision: self
                 .view
                 .contract
@@ -298,6 +301,10 @@ impl CoachJob {
             skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
         });
         let defends = self.view.declarer != Some(self.view.seat);
+        let null_ranking = (!defends && explanation.is_some())
+            .then(|| skat_coach::null_declarer(&self.view, self.all.as_deref(), self.seed, cancel))
+            .flatten()
+            .map(Box::new);
         let defence = (!self.review && defends && explanation.is_some())
             .then(|| {
                 skat_coach::null_defence(
@@ -309,35 +316,20 @@ impl CoachJob {
                 )
             })
             .flatten();
-        let null_advice = explanation.as_ref().filter(|_| !defends).and_then(|e| {
-            let mut advice = skat_coach::null_advice(&self.view, e)?;
-            if !self.review
-                && let Some(Action::Play(other)) = e.options.iter().rev().find_map(|option| {
-                    matches!(
-                        card_debrief(e, option.action, None),
-                        Some(CardDebrief::Better { .. })
-                    )
-                    .then_some(option.action)
-                })
-            {
-                let budget = Budget {
-                    nodes_per_task: self.budget.nodes_per_task.min(200_000),
-                    ..self.budget
-                };
-                advice.reason = skat_analysis::debrief::sampled_divergences(
-                    &self.view,
-                    other,
-                    advice.card,
-                    budget,
-                    self.seed,
-                    cancel,
-                )
-                .ok()
-                .and_then(|p| p.supported_pattern());
-            }
-            Some(advice)
+        // A Null declarer's note and review come from the ranking behind the
+        // advice, so all three name the same card.
+        let card_result = match (&null_ranking, self.played) {
+            (Some(ranking), Some(action)) => skat_coach::null_declarer_debrief(ranking, action),
+            _ => card_result,
+        };
+        let null_advice = defence.or_else(|| {
+            let advice = null_ranking.as_ref()?.advice;
+            Some(skat_coach::NullAdvice {
+                card: advice.card,
+                defence: None,
+                declarer: Some(advice),
+            })
         });
-        let null_advice = defence.or(null_advice);
         let outcome = match explanation {
             Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
             Some(e) => Ok(Box::new(e)),
@@ -351,6 +343,7 @@ impl CoachJob {
             card_debrief: card_result,
             kontra_debrief,
             null_advice,
+            null_ranking,
             null_decision: self
                 .view
                 .contract
@@ -422,6 +415,9 @@ pub struct CoachResult {
     card_debrief: Option<CardDebrief>,
     kontra_debrief: Option<skat_coach::kontra::KontraDebrief>,
     null_advice: Option<skat_coach::NullAdvice>,
+    /// The ranking of a Null declarer's cards behind the advice, the
+    /// warning, the note and the review.
+    null_ranking: Option<Box<Ranking>>,
     null_decision: bool,
     /// The comparison of a pre-play decision (#760); only a pre-play job
     /// sets it.
@@ -478,6 +474,7 @@ impl CoachResult {
             card_debrief: None,
             kontra_debrief: None,
             null_advice: None,
+            null_ranking: None,
             null_decision: job
                 .view
                 .contract
@@ -625,12 +622,55 @@ pub enum BetterWhy {
     Kontra(Box<skat_coach::kontra::KontraDebrief>),
     /// Own cards, for a bid or an announcement without that advice.
     Hand(HandFacts),
+    /// The reason of a Null declarer's advised card.
+    Null(Box<Declarer>),
 }
 
 /// Whether `note` calls for a better choice.
 fn weaker(note: Option<Note>) -> bool {
     matches!(note, Some(Note::SomewhatWeaker | Note::ClearlyWeaker))
 }
+
+/// Whether `view` is a Null or Null Ouvert of the seat itself.
+fn null_declarer(view: &PlayerView) -> bool {
+    view.declarer == Some(view.seat)
+        && view
+            .contract
+            .is_some_and(|c| c.game == skat_core::GameType::Null)
+}
+
+/// The judgement of a Null declarer's card follows the ranking behind the
+/// advice, not the general comparison, whose lessons could name another card.
+fn judge_null(r: &mut MoveReview, e: &Explanation, ranking: &Ranking) {
+    let Action::Play(card) = r.chosen.action else {
+        return;
+    };
+    if r.forced {
+        return;
+    }
+    let Some(judged) = ranking.judge(card) else {
+        return;
+    };
+    (r.chosen.judgement, r.chosen.gap) = match judged {
+        Judged::Fine if card == ranking.advice.card => (Judgement::Best, 0.0),
+        Judged::Fine => (Judgement::Equivalent, 0.0),
+        Judged::Unclear => (Judgement::Screened, 0.0),
+        Judged::Worse(share) => (
+            Judgement::Weak,
+            (share * NULL_POINTS).max(skat_coach::WEAK_POINTS),
+        ),
+    };
+    r.chosen.margin = 0.0;
+    r.status = Status::Complete;
+    r.best = e.option(Action::Play(ranking.advice.card)).cloned();
+    r.trap = None;
+    r.taught.clear();
+    r.lesson = None;
+    r.teaching = Teaching::Fallback;
+}
+
+/// What a lost Null costs the declarer against a won one, in game points.
+const NULL_POINTS: f64 = 46.0;
 
 /// Gives a weaker note of `last` its better choice and reason from the
 /// review of that decision. Without a clear one the note says so instead.
@@ -647,9 +687,14 @@ fn explain(last: &mut LastMove, r: &Reviewed) {
                 card,
                 reason,
                 reading,
+                null,
             }) => {
                 last.reading = reading;
-                Some((Action::Play(card), BetterWhy::Card(reason)))
+                let why = match null {
+                    Some(null) => BetterWhy::Null(Box::new(null)),
+                    None => BetterWhy::Card(reason),
+                };
+                Some((Action::Play(card), why))
             }
             _ => None,
         },
@@ -1093,10 +1138,12 @@ impl CoachState {
                 }
                 // A weaker move is only judged with its better choice,
                 // which the review after the move finds.
-                last.note = Some(previous.note()).filter(|n| !weaker(Some(*n)));
-                last.lesson = previous
-                    .lesson_for(self.settings.focus)
-                    .map(|t| t.content.clone());
+                if !null_declarer(view) {
+                    last.note = Some(previous.note()).filter(|n| !weaker(Some(*n)));
+                    last.lesson = previous
+                        .lesson_for(self.settings.focus)
+                        .map(|t| t.content.clone());
+                }
             }
             self.queue.push(Queued {
                 priority: OnceLock::new(),
@@ -1115,7 +1162,7 @@ impl CoachState {
                     key,
                     &e,
                     context,
-                    None,
+                    (None, None),
                     skat_coach::kontra::debrief(view, &e, action),
                     skat_coach::kontra::is_requestable(view).then(|| Box::new(view.clone())),
                 ) {
@@ -1147,11 +1194,14 @@ impl CoachState {
         key: DecisionKey,
         e: &Explanation,
         context: Box<DecisionContext>,
-        card_debrief: Option<CardDebrief>,
+        (card_debrief, null): (Option<CardDebrief>, Option<&Ranking>),
         kontra_debrief: Option<skat_coach::kontra::KontraDebrief>,
         view: Option<Box<PlayerView>>,
     ) -> Option<(Note, Option<LessonContent>)> {
-        let r = review(e, context.action)?;
+        let mut r = review(e, context.action)?;
+        if let Some(ranking) = null {
+            judge_null(&mut r, e, ranking);
+        }
         let lesson = r.lesson_for(self.settings.focus).map(|t| t.content.clone());
         let out = (r.note(), lesson);
         self.reviews.push(Reviewed {
@@ -1334,7 +1384,7 @@ impl CoachState {
                     q.key,
                     e,
                     q.context,
-                    result.card_debrief,
+                    (result.card_debrief, result.null_ranking.as_deref()),
                     result.kontra_debrief.clone(),
                     Some(q.view),
                 )
@@ -1530,6 +1580,7 @@ impl CoachState {
                         advice: None,
                         reason: None,
                         reading: None,
+                        null: None,
                         // Name only what the learner's pair lacks. It was
                         // made from the hand with the Skat picked up.
                         detector: advice
@@ -1584,6 +1635,7 @@ impl CoachState {
                             advice: None,
                             reason: None,
                             reading: None,
+                            null: None,
                             detector: "bidding-gap".to_owned(),
                             cost: chosen.gap,
                             theme: None,
@@ -1602,6 +1654,7 @@ impl CoachState {
                 card,
                 reason,
                 reading,
+                null,
             }) = r.card_debrief
             else {
                 continue;
@@ -1617,6 +1670,7 @@ impl CoachState {
                 advice: None,
                 reason,
                 reading,
+                null,
                 detector: reason.map_or(DETECTOR_GAP, |r| r.detector_id()).to_owned(),
                 cost: r.review.chosen.gap,
                 theme: None,
@@ -1658,6 +1712,7 @@ impl CoachState {
                         advice: Some(advice.clone()),
                         reason: None,
                         reading: None,
+                        null: None,
                         detector: detector(ctx.action, advice).to_owned(),
                         cost: *cost,
                         theme: None,
@@ -1899,6 +1954,13 @@ impl CoachState {
     /// judges it weak and the human has not confirmed it already.
     pub(crate) fn warning(&self, key: DecisionKey, action: Action) -> Option<Warning> {
         if self.acknowledged.contains(&(key, action)) {
+            return None;
+        }
+        // Never a warning against a card as good as the Null advice.
+        if let Action::Play(card) = action
+            && let Some(ranking) = self.result(key).and_then(|r| r.null_ranking.as_deref())
+            && ranking.judge(card) == Some(Judged::Fine)
+        {
             return None;
         }
         self.explanation(key)?.warning(action)

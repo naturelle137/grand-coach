@@ -62,6 +62,7 @@ var validation_attempt: Variant = null
 var coach_pages := preload("res://coach_pages.gd").new()
 # The lines of the shown answers that say what to do; they are marked.
 var recommendations: Array[String] = []
+const SUITS_NULL := ["Kreuz", "Pik", "Herz", "Karo"]
 # More open cards of a suit are no gap worth a sentence: they lie on the table.
 const OPEN_GAP_CARDS := 3
 const EXPOSURES := ["None", "Seen", "Unknown"]
@@ -4556,9 +4557,10 @@ func _show_coach_text(view: Dictionary) -> void:
 	lines.append_array(_kontra_lines(kontra))
 	lines.append_array(_advice_lines(view, coach["advice"]))
 	%CoachAdvice.visible = not lines.is_empty()
-	# A Null defender's card and reason belong on one page (#864).
+	# A Null card and its reason belong on one page (#864, #865).
 	var advice = coach["advice"]
-	var defence: bool = advice is Dictionary and not advice.has("Unavailable") and _has_null_defence(advice.values()[0])
+	var defence: bool = advice is Dictionary and not advice.has("Unavailable") \
+		and (_has_null_defence(advice.values()[0]) or _has_null_declarer(advice.values()[0]))
 	_set_advice_text(%CoachAdvice, "\n".join(lines), "\n".join(lines) if defence else "")
 	var bidding := _bidding_advice_lines(view)
 	%BiddingAdvice.visible = not bidding.is_empty()
@@ -5080,18 +5082,8 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	if _has_null_defence(hints):
 		# The card and its reason only: the table already names role and turn.
 		return _null_defence_lines(hints["null_advice"]["defence"])
-	if hints.get("null_advice") is Dictionary:
-		var recommendation: Dictionary = hints["null_advice"]
-		_recommend(lines, texts.tr_key("coach-null-recommend", {"card": _card(int(recommendation["card"]))}))
-		if recommendation.get("reason") != null:
-			lines.append(_card_reason(recommendation["reason"]))
-		elif recommendation["under"] != null:
-			lines.append(texts.tr_key("coach-null-under", {"card": _card(int(recommendation["under"]))}))
-		else:
-			lines.append(texts.tr_key("coach-card-reason-unknown"))
-		lines.append_array(_inferred_lines(view, hints))
-		lines.append(heading)
-		return lines
+	if _has_null_declarer(hints):
+		return _null_declarer_lines(hints["null_advice"]["declarer"])
 	if hints.get("discard_advice") is Dictionary:
 		var discard := _discard_advice_lines(hints["discard_advice"])
 		recommendations.append(discard[0])
@@ -5155,9 +5147,63 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 func _has_null_defence(hints: Dictionary) -> bool:
 	return hints.get("null_advice") is Dictionary and hints["null_advice"].get("defence") is Dictionary
 
+func _has_null_declarer(hints: Dictionary) -> bool:
+	return hints.get("null_advice") is Dictionary and hints["null_advice"].get("declarer") is Dictionary
+
+# No card is marked where the advice says it does not matter.
 func _null_equal(advice: Dictionary) -> bool:
 	var defence = advice.get("defence")
-	return defence is Dictionary and defence["why"] is Dictionary and defence["why"].has("Equal")
+	var declarer = advice.get("declarer")
+	return (defence is Dictionary and defence["why"] is Dictionary and defence["why"].has("Equal")) \
+		or (declarer is Dictionary and str(declarer["why"]) == "TakesTrick")
+
+# The card of a Null declarer with its reason (#865): the dangerous suit if
+# the reason does not name it, the card, why it, and whether the Null can
+# still be lost.
+func _null_declarer_lines(advice: Dictionary) -> Array[String]:
+	var why = advice["why"]
+	var kind: String = why if why is String else why.keys()[0]
+	if kind in ["Forced", "TakesTrick"]:
+		var only: Array[String] = []
+		_recommend(only, _null_declarer_reason(advice))
+		return only
+	var lines: Array[String] = []
+	var named: bool = kind == "ThrowRisk" or (kind == "LeadSafe" and why[kind].get("risky") != null)
+	if advice.get("danger") != null and not named and str(advice["outlook"]) != "Safe":
+		lines.append(texts.tr_key("null-declarer-danger", {"suit": _suit_name(SUITS_NULL.find(str(advice["danger"])))}))
+	_recommend(lines, texts.tr_key("null-defence-play", {"card": _card(int(advice["card"]))}))
+	lines.append(_null_declarer_reason(advice))
+	var certain: bool = advice["certain"]
+	match str(advice["outlook"]):
+		"Safe":
+			lines.append(texts.tr_key("null-declarer-safe" if certain else "null-declarer-safe-likely"))
+		"Lost":
+			lines.append(texts.tr_key("null-declarer-lost" if certain else "null-declarer-lost-likely"))
+	return lines
+
+# The one sentence behind the declarer's card.
+func _null_declarer_reason(advice: Dictionary) -> String:
+	var why = advice["why"]
+	var kind: String = why if why is String else why.keys()[0]
+	var data: Dictionary = {} if why is String else why[kind]
+	if kind == "Forced":
+		return texts.tr_key("null-defence-forced")
+	var args := {}
+	if data.has("suit"):
+		args["suit"] = _suit_name(SUITS_NULL.find(str(data["suit"])))
+	if data.has("over"):
+		args["other"] = _card(int(data["over"]))
+	if data.has("below"):
+		args["count"] = int(data["below"])
+	var key := "null-declarer-" + kind.to_snake_case().replace("_", "-")
+	if kind == "Over" and not data["lowest"]:
+		key += "-higher"
+	if kind == "LeadSafe" and data.get("risky") != null:
+		args["risky"] = _suit_name(SUITS_NULL.find(str(data["risky"])))
+		key += "-risky"
+	if kind == "ShedHigh":
+		key = "null-defence-shed-high"
+	return texts.tr_key(key, args)
 
 # The card of a Null defender with its reason (#864): the declarer's open cards
 # first, then the card, why it, and whether the Null can still be beaten.
@@ -5364,7 +5410,7 @@ func _note_line(last: Dictionary) -> String:
 	var reading = last.get("reading")
 	var reason := ""
 	# A reading that names the location replaces the "no single reason" line.
-	if reading == null or last["why"]["Card"] != null:
+	if reading == null or last["why"].get("Card") != null or last["why"].has("Null"):
 		reason = _better_reason(last)
 	line += " " + texts.tr_key("coach-note-better", {"best": _label(last["better"], int(last["bid"]), last["hand_game"]),
 		"reason": reason}).strip_edges()
@@ -5384,6 +5430,8 @@ func _better_reason(last: Dictionary) -> String:
 	match kind:
 		"Card":
 			return _card_reason(data) if data != null else texts.tr_key("coach-why-card-unknown", {"best": best})
+		"Null":
+			return _null_declarer_reason(data)
 		"Discard":
 			return _discard_reason(data, best)
 		"Advice":
@@ -5539,6 +5587,8 @@ func _post_game_item_lines(rank: int, item: Dictionary) -> Array[String]:
 			"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))})
 		if item["reason"] == null:
 			reason = ""
+	elif item.get("null") is Dictionary:
+		reason = _null_declarer_reason(item["null"])
 	elif item["reason"] == null:
 		reason = texts.tr_key("coach-why-card-unknown", {"best": _card(int(item["better"]))})
 	lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
