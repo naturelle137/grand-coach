@@ -1329,10 +1329,11 @@ func check_layout_shrinks_back(table: Node, context: String) -> void:
 
 # The layout is refitted once a frame (main.gd `_fit_layout`): content that
 # changes later in a frame may leave the window until the next one. Waits that
-# out; a layout that stays larger than the window still fails the caller.
+# out, and no longer: a later redraw would hide a stuck layout. One that stays
+# larger than the window still fails the caller.
 func await_settled_layout(table: Node, context: String) -> void:
 	var layout: Control = table.get_node("Layout")
-	for frame in range(30):
+	for frame in range(3):
 		if layout.size.x <= table.size.x and layout.size.y <= table.size.y:
 			if frame > 0:
 				print("%s: layout settled after %d more frames" % [context, frame])
