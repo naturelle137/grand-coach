@@ -39,6 +39,7 @@
 use skat_core::{Action, Card, CardSet, CompletedTrick, GameType, Phase, PlayerView, Rank, Seat};
 
 use crate::TrickState;
+use crate::equal_order;
 use crate::knowledge::{Knowledge, TrumpfSets};
 use crate::partner_takes::{PartnerTakes, partner_takes};
 
@@ -103,10 +104,17 @@ pub enum CountEffect {
         /// Augen of the own party after the trick.
         after: u8,
     },
-    /// Last to play and the card cannot take the trick from the opponents.
+    /// Nobody of the own party can take the trick from the opponents.
     Gives,
-    /// Somebody plays after the card (or it leads): taking the trick gives at
-    /// least `if_won`; losing it leaves the count as it is.
+    /// The card cannot take the trick, but the partner still can.
+    PartnerOnly {
+        /// Augen of the own party if the partner takes the trick, counting
+        /// only the cards already on the table and the card itself.
+        if_won: u8,
+    },
+    /// Somebody plays after the card (or it leads) and it can still take the
+    /// trick: that gives at least `if_won`; losing it leaves the count as it
+    /// is.
     Open {
         /// Augen of the own party if the own party takes the trick, counting
         /// only the cards already on the table and the card itself.
@@ -430,22 +438,28 @@ fn count_facts(
     let trick: CardSet = on_table.iter().copied().chain([card]).collect();
     let trick_augen: u8 = on_table.iter().map(|c| c.augen()).sum::<u8>() + card.augen();
     let last = on_table.len() == 2;
+    let taken = |after: u8| {
+        if target > 0 && own < target && after >= target {
+            CountEffect::Secures { after }
+        } else {
+            CountEffect::Gains { after }
+        }
+    };
+    let if_won = own + trick_augen;
     let effect = if last {
         let takes = state.beaten_by(game, card);
         let wins = takes || state.best_seat.is_some_and(|s| Some(s) == partner);
         if wins {
-            let after = own + trick_augen;
-            if target > 0 && own < target && after >= target {
-                CountEffect::Secures { after }
-            } else {
-                CountEffect::Gains { after }
-            }
+            taken(if_won)
         } else {
             CountEffect::Gives
         }
     } else {
-        CountEffect::Open {
-            if_won: own + trick_augen,
+        match equal_order::reach(view, card) {
+            Some(r) if !r.opponent => taken(if_won),
+            Some(r) if r.lost() => CountEffect::Gives,
+            Some(r) if !r.card => CountEffect::PartnerOnly { if_won },
+            _ => CountEffect::Open { if_won },
         }
     };
     Some(CountFacts {
