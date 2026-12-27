@@ -1702,10 +1702,13 @@ coach-lead-plan-cash = Plan: cash { $card }. No { $suit } card outside your hand
 coach-lead-cash-outside = Still out in { $suit }: { $cards }.
 coach-lead-cash-trump = A player without { $suit } can still trump it.
 coach-lead-no-reason = The analysis rates { $card } best. From the visible cards I cannot give a reliable reason for it and do not invent one.
-coach-play-keep-card = Playing { $card } keeps { $kept } for a later trick. Whether it will help then is uncertain.
+coach-play-keep-card = Playing { $card } keeps { $kept } for later.
 coach-play-unranked = Uncertain: the analysis could not rank the cards. This suggestion rests on the visible cards.
 coach-lead-clear = This is an estimate over possible deals of the hidden cards, not a proof: { $card } scored better than every other card.
-coach-lead-close = This is an estimate, not a proof. About equally good: { $cards }.
+coach-lead-estimate = This is an estimate, not a proof.
+coach-lead-close = Just as good: { $cards }. This is an estimate, not a proof.
+coach-lead-finer = Among the best cards it hardly matters for winning or losing; by Augen { $card } is the best of them. This is an estimate, not a proof.
+coach-lead-unseparated = The estimate cannot safely separate the best cards for winning or losing; by Augen { $card } is the best of them. This is an estimate, not a proof.
 coach-lead-provisional = Provisional: the work budget did not cover every distribution. Take the card as a pointer, not a result.
 coach-lead-known = God Mode: the analysis knew every card. The reason cites only your own cards.
 coach-lead-undecided = The analysis cannot rank these cards reliably, so the coach names none.
@@ -1717,13 +1720,26 @@ coach-lead-top-unseen-short = Your partner can take over right after you with th
 coach-lead-fork = Do not lead into the fork: the { $ass } and the { $ten } have not been played yet, and the declarer plays directly behind you.
 coach-play-feed = Plan: feed the trick. Your partner leads with { $table }; { $card } adds the most Augen without overtaking them.
 coach-play-feed-sure = You play last: the trick is your partner's.
+coach-play-feed-certain = The trick is certain to be your partner's.
 coach-play-feed-open = Someone still plays after you; { $table } can still be overtaken.
 coach-play-take = Plan: take the trick with { $card }. It is the cheapest card that beats { $table }.
 coach-play-take-sure = You play last: the trick is yours.
+coach-play-take-certain = The trick is certain to be yours.
 coach-play-take-open = Someone still plays after you; { $card } can still be overtaken.
 coach-play-guard = Plan: keep { $ten } at home. The { $suit } Ass is still out (still out: { $cards }); { $card } does not risk the Zehn.
 coach-play-give-low = Plan: { $table } wins the trick. { $card } gives away the fewest Augen.
+coach-play-give-low-held = Plan: { $table } is ahead. { $card } adds the fewest Augen.
 coach-play-keep-augen = Plan: your partner leads with { $table }. { $card } gives no unnecessary Augen.
+coach-play-partner-only = With { $card } only your partner can still win the trick.
+coach-play-indifferent = It does not matter here; by habit, the smallest.
+coach-play-trump-over-side = Trumpf, although a defender usually leads a side suit: { $card } brings your side more Augen than any equally good side card.
+coach-principle-fewest-into-lost-trick = Principle: a lost trick gets as few Augen as possible.
+coach-principle-keep-ace = Principle: keep the Ass when the Zehn does the job as well.
+coach-principle-most-into-partner-trick = Principle: the most Augen go into your partner's certain trick.
+coach-principle-no-trump-lead = Principle: as a defender, do not lead Trumpf while a side card is as good.
+coach-principle-short-through-declarer = Principle: lead a short suit through the declarer.
+coach-principle-long-to-partner = Principle: lead a long suit to your partner.
+coach-principle-low-from-equals = Principle: from equal cards, the lowest.
 button-coach-kontra = Recommend Kontra
 button-coach-re = Recommend Re
 coach-kontra-title-say = Recommendation: say Kontra.
@@ -1752,30 +1768,59 @@ coach-kontra-review-say = Saying { $call } would clearly have been better here. 
 coach-kontra-review-no = Not saying { $call } would clearly have been better here. { $reading }
 
 godot-bidding-advice-start = Bidding advice for my hand
-godot-bidding-advice-computing = Working out the advice from trial deals with a random Skat and random opposing cards …
+godot-bidding-advice-computing = Working out the bidding advice …
 godot-bidding-advice-unavailable = The bidding advice could not be worked out. Ask again.
 godot-bidding-advice-headline = { $hand ->
-    [yes] Bid up to { $limit } and play { $game } Hand.
-   *[no] Bid up to { $limit } and play { $game }; pick up the Skat.
+    [yes] Bid up to { $limit }, then { $game } Hand.
+   *[no] Bid up to { $limit }, then { $game }.
   }
-godot-bidding-advice-cards = You have { $mit ->
-    [yes] with
-   *[no] without
-  } { $count } Spitzen and { $trumpf } Trumpf.
+godot-bidding-advice-pass = Pass – { $reason }
+godot-bidding-pass-reason = { $kind ->
+    [aceless] { $trumps } Trumpf in { $game } without an Ace
+    [jackless] { $trumps } Trumpf in { $game } without a Jack
+    [few] only { $trumps } Trumpf in { $game }
+   *[losers] { $losers ->
+      [one] 1 loser
+     *[other] { $losers } losers
+    } in { $game }
+  }: not enough to play.
+godot-bidding-pass-series = your standing in the series speaks against playing.
+godot-bidding-advice-cards = You have { $trumps } Trumpf, { $jacks ->
+    [0] no Jack
+    [one] 1 Jack
+   *[other] { $jacks } Jacks
+  } and { $aces ->
+    [0] no Ace
+    [one] 1 Ace
+   *[other] { $aces } Aces
+  }{ $leads ->
+    [yes] , and you lead
+   *[no] {""}
+  }.
+godot-bidding-advice-cards-grand = You have { $jacks ->
+    [0] no Jack
+    [one] 1 Jack
+   *[other] { $jacks } Jacks
+  } and { $aces ->
+    [0] no Ace
+    [one] 1 Ace
+   *[other] { $aces } Aces
+  }{ $leads ->
+    [yes] , and you lead
+   *[no] {""}
+  }.
 godot-bidding-advice-cards-null = In Null neither Spitzen nor Trumpf count; what matters is whether you can play every suit low enough.
 godot-bidding-advice-losers = Losers: { $cards }.
 godot-bidding-advice-no-losers = You have no loser in the side suits.
 godot-bidding-advice-losers-null = Dangerous for you: { $cards }. They can force you to take a trick.
 godot-bidding-advice-no-losers-null = None of your cards forces you to take a trick in any suit.
-godot-bidding-advice-reason-hand-enough = Hand, because the Skat adds little: in the trial deals you win Hand in { $hand } % and with the Skat in { $pickup } %.
-godot-bidding-advice-reason-hand-better = Hand, because Hand wins { $hand } % of the trial deals, with the Skat only { $pickup } %.
-godot-bidding-advice-reason-pickup-gap = Not Hand: the Skat often fills the gap in { $suit }. With the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
-godot-bidding-advice-reason-pickup-helps = Not Hand: with the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
-godot-bidding-advice-weak = The hand is weak: even this choice wins only { $win } % of the trial deals. Hold back and pass early.
-godot-bidding-advice-close = This is close: { $other } wins { $other_win } % of the trial deals, your suggestion { $win } %. The estimate does not separate them reliably.
-godot-bidding-advice-counting = Plain counting of Trumpf, Jacks and Aces sees this differently. The trial deals include the possible Skat and the opposing cards and count for more here.
-godot-bidding-advice-basis = The Skat is unknown. Basis: { $samples } trial distributions of the unknown cards, from your own cards and the bidding so far only.
-godot-bidding-advice-partial = Not every planned trial distribution finished; the figures are less certain.
+godot-bidding-advice-reason-hand-enough = Hand, because the Skat adds little here.
+godot-bidding-advice-reason-hand-better = Hand, because you bring it home more often than with the Skat.
+godot-bidding-advice-reason-pickup-gap = Pick up the Skat: it can fill the gap in { $suit }.
+godot-bidding-advice-reason-pickup-helps = Pick up the Skat: it helps this hand.
+godot-bidding-advice-close = Close: { $other } is nearly as good.
+godot-bidding-advice-above = That holds up to { $from }; above it only { $game } works.
+godot-bidding-advice-partial = The estimate did not quite finish, so it is less certain.
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = with the Skat
 
@@ -1790,7 +1835,7 @@ coach-post-game-bid-link = { $rank }. Show bidding in the recording
 coach-post-game-dismiss = Close review
 coach-post-game-link = { $rank }. Show in the recording (trick { $trick })
 coach-post-game-pre-bid-over-limit = { $rank }. You bid { $chosen }, but this hand carries { $game } only up to { $limit }. Better: stop at { $limit }. { $weight }
-coach-post-game-pre-bid-over-limit-none = { $rank }. You bid { $chosen }, but this hand carries no game safely. Better: pass. { $weight }
+coach-post-game-pre-bid-over-limit-none = { $rank }. You bid { $chosen }, but with this hand you pass. Better: pass. { $weight }
 coach-post-game-pre-bid-passed-playable = { $rank }. You passed, but this hand carries { $game } up to { $limit }. Better: keep bidding up to { $limit }. { $weight }
 coach-post-game-pre-hand-missed = { $rank }. You picked up the Skat. Better: play { $game } as Hand. { $weight }
 coach-post-game-pre-hand-unneeded = { $rank }. You played Hand. Better: pick up the Skat first, then play { $game }. { $weight }
@@ -1839,9 +1884,11 @@ godot-series-advice-level = Series: You are level, { $games } { $games ->
     [one] game
    *[other] games
   } left.
-godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }% of the trial games) but is your best chance of finishing first. The safe game is not enough.
-godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }% of the trial games), and with your standing that is the surest way to stay first.
-godot-series-advice-even = { $game }: It wins about as often as the choice that ignores the series (both { $win }% of the trial games). The points for winning and losing still make it your best chance of finishing first.
+godot-series-advice-risk = Go for { $game }: It wins less often ({ $win }% instead of { $single }%) but is your best chance of finishing first. The safe game is not enough.
+godot-series-advice-safety = { $game } is enough: It wins more often ({ $win }% instead of { $single }%), and with your standing that is the surest way to stay first.
+godot-series-advice-even = { $game }: It wins about as often as the choice that ignores the series (both { $win }%). The points for winning and losing still make it your best chance of finishing first.
+godot-series-advice-pass = In a single game you would bid; with your standing, passing is the surest way to finish first.
+godot-series-advice-bid = In a single game passing would be better, but your standing calls for the risk.
 godot-series-advice-chance = Your chance of finishing first: { $chance ->
     [good] good
     [open] open
@@ -2109,8 +2156,7 @@ pre-close = { $given } is nearly as good. The coach answers { $better }.
 pre-other = The coach answers { $better }, not { $given }.
 pre-skipped = The coach answers { $better }.
 pre-played = In your game you chose { $answer }.
-pre-reason-limit = { $game } is the best game of this hand: it wins { $win } % of the trial deals. Bid up to { $limit }.
-pre-reason-pass = Even the best game of this hand, { $game }, wins only { $win } % of the trial deals. Pass.
+pre-reason-limit = Bid up to { $limit }, then { $game }.
 pre-reason-hand = Play Hand: as Hand you win { $hand } % of the trial deals, with the Skat { $pickup } %.
 pre-reason-pickup = Pick up the Skat: with the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
 pre-reason-discard = After this discard you declare { $game }.
@@ -2158,16 +2204,23 @@ coach-count-secures = With { $card } you secure { $after } Augen (trick: { $tric
    *[save] Schneider is avoided (from { $target }).
 }
 coach-count-gains = With { $card } you take the trick ({ $trick }) and have { $after } Augen afterwards.
+coach-count-secures-least = With { $card } the trick is certain to stay with your side; you then have { $after } Augen or more: { $goal ->
+    [win] the { $target } are reached.
+    [schneider] Schneider ({ $target }) is reached.
+   *[save] you are out of Schneider (from { $target }).
+}
+coach-count-gains-least = With { $card } the trick is certain to stay with your side; you then have { $after } Augen or more.
 coach-count-gives = With { $card } the trick goes { $who ->
     [declarer] to the opponents
    *[defender] to the declarer
 }; it stays at { $own } Augen.
+coach-count-partner = Only your partner can still win the trick; then your side has at least { $if_won } Augen, otherwise it stays at { $own }.
 coach-count-open = If { $card } takes the trick, you stand at { $if_won } Augen or more, otherwise at { $own }. Someone still plays after you; this is not certain.
 coach-count-open-reach = If { $card } takes the trick, you stand at { $if_won } Augen or more and { $goal ->
     [win] reach the { $target }.
     [schneider] reach Schneider ({ $target }).
    *[save] reach the { $target }, so no Schneider.
-} Whether the trick stays with you is open.
+} The trick is not certain yet.
 coach-card-count-card = With { $card } you usually reach { $target } Augen; { $needed } were missing before the trick.
 
 # Club game entry (#794): messages of the entry steps

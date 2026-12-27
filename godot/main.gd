@@ -834,7 +834,11 @@ func _pre_reason(reason: Dictionary, pos: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	match kind:
 		"Limit":
-			lines.append(texts.tr_key("pre-reason-pass" if int(d["limit"]) == 0 else "pre-reason-limit", {"game": _game_name(d["game"]), "win": int(d["win_percent"]), "limit": int(d["limit"])}))
+			if int(d["limit"]) == 0:
+				lines.append(texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(d["game"], d["facts"])}))
+			else:
+				lines.append(texts.tr_key("pre-reason-limit", {"game": _game_name(d["game"]), "limit": int(d["limit"])}))
+				lines.append(_bid_reason(d["game"], d["facts"]))
 		"Hand":
 			var hand_better: bool = int(d["hand_percent"]) >= int(d["pickup_percent"])
 			lines.append(texts.tr_key("pre-reason-hand" if hand_better else "pre-reason-pickup", {"hand": int(d["hand_percent"]), "pickup": int(d["pickup_percent"])}))
@@ -2919,6 +2923,7 @@ func _apply_setting() -> void:
 	_start_series()
 
 func _process(_delta: float) -> void:
+	_fit_layout()
 	if replay_active and app.replay_poll():
 		_replay_coach_show()
 	if failed or replay_active or training_active or %Entry.visible:
@@ -3913,6 +3918,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		_settings_show(false)
 		get_viewport().set_input_as_handled()
 
+# A minimum height can rise and fall within one frame, for instance while a line
+# wraps during a resize. Godot then signals no change and the layout would keep
+# the larger size, its columns leaving the window (as #879 on the felt).
+func _fit_layout() -> void:
+	var layout: Control = $Layout
+	var room := (size - Vector2(16, 16)).max(layout.get_combined_minimum_size())
+	if absf(layout.size.x - room.x) > 0.5 or absf(layout.size.y - room.y) > 0.5:
+		layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+
 # Column widths follow the window; the table inside the centre column scales
 # its cards by the window height and by the width left for the felt. Below
 # PHONE_WIDTH the coach and side columns move under the table.
@@ -4703,34 +4717,72 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 		return _declaration_advice_lines(advice["Declaration"])
 	var a: Dictionary = advice["Ready"]
 	var is_null: bool = str(a["game"]) == "Null"
-	_recommend(lines, texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
-		"limit": int(a["limit"]), "game": _game_name(a["game"])}))
-	var game_name := _game_name(a["game"])
-	if a["hand"]:
-		game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
-	lines.append_array(_series_advice_lines(a["series"], game_name, int(a["win_percent"])))
-	lines.append(_bidding_reason(a))
-	var win := int(a["win_percent"])
-	if a["weak"]:
-		lines.append(texts.tr_key("godot-bidding-advice-weak", {"win": win}))
-	lines.append(_bidding_losers_line(a))
-	if is_null:
-		lines.append(texts.tr_key("godot-bidding-advice-cards-null"))
+	var limit := int(a["limit"])
+	var facts: Dictionary = a["facts"]
+	var series = a["series"]
+	# The decision comes first; a pass names its one reason in the same sentence.
+	if limit == 0:
+		_recommend(lines, texts.tr_key("godot-bidding-advice-pass", {"reason": texts.tr_key("godot-bidding-pass-series")
+			if series != null else _pass_reason(a["game"], facts)}))
 	else:
-		lines.append(texts.tr_key("godot-bidding-advice-cards", {"mit": "yes" if a["spitzen"]["mit"] else "no",
-			"count": int(a["spitzen"]["count"]), "trumpf": int(a["trumpf"])}))
+		_recommend(lines, texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+			"limit": limit, "game": _game_name(a["game"])}))
+	if series != null:
+		lines.append_array(_series_bidding_lines(a))
+	if limit == 0:
+		return lines
+	lines.append_array(_bidding_reason_lines(a))
+	if a["above"] is Dictionary:
+		var above: Dictionary = a["above"]
+		var above_name := _game_name(above["game"])
+		if above["hand"]:
+			above_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
+		lines.append(texts.tr_key("godot-bidding-advice-above", {"from": int(above["from"]), "game": above_name}))
+	lines.append(_bidding_reason(a))
 	if a["close"] is Dictionary:
 		var close: Dictionary = a["close"]
 		var other_name := _game_name(close["game"])
 		other_name += " " + texts.tr_key("godot-bidding-advice-mode-hand" if close["hand"] else "godot-bidding-advice-mode-pickup")
-		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": other_name,
-			"other_win": int(close["win_percent"]), "win": win}))
-	if a["counting_differs"]:
-		lines.append(texts.tr_key("godot-bidding-advice-counting"))
-	lines.append(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])}))
+		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": other_name}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-bidding-advice-partial"))
 	return lines
+
+# Why the series standing gives another answer than the single game (#778).
+func _series_bidding_lines(a: Dictionary) -> Array[String]:
+	var series: Dictionary = a["series"]
+	if int(a["limit"]) > 0 and not a["single_passes"]:
+		var game_name := _game_name(a["game"])
+		if a["hand"]:
+			game_name += " " + texts.tr_key("godot-bidding-advice-mode-hand")
+		return _series_advice_lines(series, game_name, int(a["win_percent"]))
+	var lines: Array[String] = [_series_gap_line(series),
+		texts.tr_key("godot-series-advice-pass" if int(a["limit"]) == 0 else "godot-series-advice-bid")]
+	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
+	return lines
+
+# The one reason of a pass, the own cards as a club player counts them.
+func _pass_reason(game: Variant, facts: Dictionary) -> String:
+	var kind := "losers"
+	if int(facts["aces"]) == 0:
+		kind = "aceless"
+	elif int(facts["jacks"]) == 0:
+		kind = "jackless"
+	elif int(facts["trumps"]) <= 4:
+		kind = "few"
+	return texts.tr_key("godot-bidding-pass-reason", {"kind": kind, "game": _game_name(game),
+		"trumps": int(facts["trumps"]), "losers": int(facts["losers"])})
+
+# The one reason behind a bid: Trumpf, Buben, Asse, the seat.
+func _bid_reason(game: Variant, facts: Dictionary) -> String:
+	if str(game) == "Null":
+		return texts.tr_key("godot-bidding-advice-cards-null")
+	var params := {"trumps": int(facts["trumps"]), "jacks": int(facts["jacks"]), "aces": int(facts["aces"]),
+		"leads": "yes" if facts["leads"] else "no"}
+	return texts.tr_key("godot-bidding-advice-cards-grand" if str(game) == "Grand" else "godot-bidding-advice-cards", params)
+
+func _bidding_reason_lines(a: Dictionary) -> Array[String]:
+	return [_bid_reason(a["game"], a["facts"]), _bidding_losers_line(a)]
 
 # The line that says what to do: an answer's first, marked in the panel.
 func _recommend(lines: Array[String], line: String) -> void:
@@ -4750,18 +4802,12 @@ func _bidding_losers_line(a: Dictionary) -> String:
 
 # Hand or pickup, with one reason tied to the cards.
 func _bidding_reason(a: Dictionary) -> String:
-	var win := int(a["win_percent"])
-	var other = a["other_mode_percent"]
-	var other_win: int = win if other == null else int(other)
-	var hand_win: int = win if a["hand"] else other_win
-	var pickup_win: int = other_win if a["hand"] else win
 	var reason = a["reason"]
 	if reason is Dictionary:
-		return texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]]),
-			"hand": hand_win, "pickup": pickup_win})
+		return texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]])})
 	return texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
 		"HandBetter": "godot-bidding-advice-reason-hand-better",
-		"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)], {"hand": hand_win, "pickup": pickup_win})
+		"PickupHelps": "godot-bidding-advice-reason-pickup-helps"}[str(reason)])
 
 # Declaration advice (#741): game, announcements, game value against the bid
 # and one reason, worded from the plain data of the permitted analysis. The
@@ -4812,20 +4858,22 @@ func _series_advice_lines(series: Variant, game: String, win: int) -> Array[Stri
 	var lines: Array[String] = []
 	if series == null:
 		return lines
-	var gap = series["gap"]
-	var games := int(series["games_left"])
-	if gap is Dictionary and gap.has("Behind"):
-		lines.append(texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": games}))
-	elif gap is Dictionary:
-		lines.append(texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games}))
-	else:
-		lines.append(texts.tr_key("godot-series-advice-level", {"games": games}))
+	lines.append(_series_gap_line(series))
 	var single := int(series["single_win_percent"])
 	# Equal shares never read as "less often" or "more often" (#824).
 	var reason := "even" if win == single else str(series["reason"]).to_lower()
 	lines.append(texts.tr_key("godot-series-advice-" + reason, {"game": game, "win": win, "single": single}))
 	lines.append(texts.tr_key("godot-series-advice-chance", {"chance": str(series["chance"]).to_lower()}))
 	return lines
+
+func _series_gap_line(series: Dictionary) -> String:
+	var gap = series["gap"]
+	var games := int(series["games_left"])
+	if gap is Dictionary and gap.has("Behind"):
+		return texts.tr_key("godot-series-advice-behind", {"gap": int(gap["Behind"]), "games": games})
+	if gap is Dictionary:
+		return texts.tr_key("godot-series-advice-ahead", {"gap": int(gap["Ahead"]), "games": games})
+	return texts.tr_key("godot-series-advice-level", {"games": games})
 
 func _declaration_value_line(low: Variant, high: Variant, bid: Variant) -> String:
 	if int(low) == int(high):
@@ -4887,6 +4935,13 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 	var card := _card(int(r["card"]))
 	var leading: bool = view["current_trick"].is_empty()
 	_recommend(lines, texts.tr_key("coach-lead-title" if leading else "coach-play-title", {"card": card}))
+	# Where nothing depends on the card, one sentence says so (#862).
+	if str(r["confidence"]) == "Indifferent":
+		lines.append(texts.tr_key("coach-play-indifferent"))
+		if r["known"]:
+			lines.append(texts.tr_key("coach-lead-known"))
+		return lines
+	var reach: Dictionary = r["reach"] if r.get("reach") != null else {}
 	var plan = r["plan"]
 	var table = _card(int(r["table_card"])) if r.get("table_card") != null else ""
 	var suit_of := _suit_name(int(r["card"]) / 8)
@@ -4910,36 +4965,60 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-lead-partner-sure"))
 	elif plan == "FeedPartner":
 		lines.append(texts.tr_key("coach-play-feed", {"card": card, "table": table}))
-		lines.append(texts.tr_key("coach-play-feed-sure" if r["sure"] else "coach-play-feed-open", {"table": table}))
+		var feed := "coach-play-feed-sure" if r["sure"] else "coach-play-feed-open"
+		if not r["sure"] and not reach.is_empty() and not reach["opponent"]:
+			feed = "coach-play-feed-certain"
+		lines.append(texts.tr_key(feed, {"table": table}))
 	elif plan == "TakeCheap":
 		lines.append(texts.tr_key("coach-play-take", {"card": card, "table": table}))
-		lines.append(texts.tr_key("coach-play-take-sure" if r["sure"] else "coach-play-take-open", {"card": card}))
+		var take := "coach-play-take-sure" if r["sure"] else "coach-play-take-open"
+		if not r["sure"] and not reach.is_empty() and not reach["opponent"]:
+			take = "coach-play-take-certain"
+		lines.append(texts.tr_key(take, {"card": card}))
 	elif plan == "GuardTen":
 		lines.append(texts.tr_key("coach-play-guard", {"card": card, "ten": _card(int(r["ten"])), "suit": suit_of, "cards": _card_list(r["suit_outside"])}))
 	elif plan == "GiveLow":
-		lines.append(texts.tr_key("coach-play-give-low", {"card": card, "table": table}))
+		var held: bool = not reach.is_empty() and reach["partner"]
+		lines.append(texts.tr_key("coach-play-give-low-held" if held else "coach-play-give-low", {"card": card, "table": table}))
 	elif plan == "KeepAugen":
 		lines.append(texts.tr_key("coach-play-keep-augen", {"card": card, "table": table}))
 	elif plan == "KeepCard":
-		lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
+		# A principle or the finer comparison is the better reason.
+		if r.get("principle") == null and not str(r["confidence"]) in ["Finer", "Unseparated"]:
+			lines.append(texts.tr_key("coach-play-keep-card", {"card": card, "kept": _card(int(r["kept_card"]))}))
 	elif plan == "CashMaster":
 		var suit := suit_of
 		lines.append(texts.tr_key("coach-lead-plan-cash", {"card": card, "suit": suit}))
 		if not r["suit_outside"].is_empty():
 			lines.append(texts.tr_key("coach-lead-cash-outside", {"suit": suit, "cards": _card_list(r["suit_outside"])}))
-		if not r["missing_trumpf"].is_empty():
+		if not r["missing_trumpf"].is_empty() and (reach.is_empty() or reach["opponent"]):
 			lines.append(texts.tr_key("coach-lead-cash-trump", {"suit": suit}))
 	else:
 		lines.append(texts.tr_key("coach-lead-no-reason", {"card": card}))
+	# The count line says it already from the fourth trick on.
+	if r.get("count") == null and not reach.is_empty() and reach["partner"] and not reach["card"] and reach["opponent"]:
+		lines.append(texts.tr_key("coach-play-partner-only", {"card": card}))
+	var principle: Variant = r.get("principle")
+	# "Plan: schmieren" and "gives the fewest Augen" already name theirs.
+	if principle != null and not (principle == "MostIntoPartnerTrick" and plan == "FeedPartner") \
+			and not (principle == "FewestIntoLostTrick" and plan == "GiveLow"):
+		lines.append(texts.tr_key("coach-principle-" + PRINCIPLE_KEYS[principle]))
+	if r["trump_over_side"]:
+		lines.append(texts.tr_key("coach-play-trump-over-side", {"card": card}))
 	if r.get("count") != null:
 		lines.append_array(_count_lines(r["count"], card))
 	match str(r["confidence"]):
 		"Clear":
 			lines.append(texts.tr_key("coach-lead-clear", {"card": card}))
 		"Close":
-			var cards: Array = [r["card"]]
-			cards.append_array(r["equivalent"])
-			lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(cards)}))
+			if r["equivalent"].is_empty():
+				lines.append(texts.tr_key("coach-lead-estimate"))
+			else:
+				lines.append(texts.tr_key("coach-lead-close", {"cards": _card_list(r["equivalent"])}))
+		"Finer":
+			lines.append(texts.tr_key("coach-lead-finer", {"card": card}))
+		"Unseparated":
+			lines.append(texts.tr_key("coach-lead-unseparated", {"card": card}))
 		"Provisional":
 			lines.append(texts.tr_key("coach-lead-provisional"))
 		"Unranked":
@@ -4950,6 +5029,11 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 
 # Count line of a requested card recommendation (#769): Augen won, the
 # threshold that matters, Augen still out and what the card does to the count.
+const PRINCIPLE_KEYS := {
+	"FewestIntoLostTrick": "fewest-into-lost-trick", "KeepAce": "keep-ace",
+	"MostIntoPartnerTrick": "most-into-partner-trick", "NoTrumpLead": "no-trump-lead",
+	"ShortThroughDeclarer": "short-through-declarer", "LongToPartner": "long-to-partner",
+	"LowFromEquals": "low-from-equals"}
 const COUNT_GOAL_KEYS := {"Win": "win", "Schneider": "schneider", "SaveSchneider": "save",
 	"SchneiderFree": "free", "Done": "done"}
 func _count_lines(c: Dictionary, card: String) -> Array[String]:
@@ -4963,16 +5047,21 @@ func _count_lines(c: Dictionary, card: String) -> Array[String]:
 	count_line += " " + texts.tr_key("coach-count-out-cards" if not c["high_out"].is_empty() else "coach-count-out", out)
 	lines.append(count_line)
 	var effect = c["effect"]
+	# A certain trick that is not complete yet brings at least these Augen.
+	var open_trick := "" if c["trick"].size() == 3 else "-least"
 	var params := {"card": card, "who": who, "own": int(c["own"]), "target": int(c["target"]),
 		"goal": key, "trick": _card_list(c["trick"])}
 	if effect is String:
 		lines.append(texts.tr_key("coach-count-gives", params))
 	elif effect.has("Secures"):
 		params["after"] = int(effect["Secures"]["after"])
-		lines.append(texts.tr_key("coach-count-secures", params))
+		lines.append(texts.tr_key("coach-count-secures" + open_trick, params))
 	elif effect.has("Gains"):
 		params["after"] = int(effect["Gains"]["after"])
-		lines.append(texts.tr_key("coach-count-gains", params))
+		lines.append(texts.tr_key("coach-count-gains" + open_trick, params))
+	elif effect.has("PartnerOnly"):
+		params["if_won"] = int(effect["PartnerOnly"]["if_won"])
+		lines.append(texts.tr_key("coach-count-partner", params))
 	else:
 		var if_won := int(effect["Open"]["if_won"])
 		params["if_won"] = if_won
@@ -5421,7 +5510,9 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 			reason = texts.tr_key("coach-why-weak-hand" if a["hand"] else "coach-why-weak-pickup")
 		else:
 			reason = _bidding_reason(a)
-	elif not a["weak"]:
+	elif int(a["limit"]) == 0:
+		return texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(a["game"], a["facts"])})
+	else:
 		reason = _bidding_losers_line(a)
 	if not a["weak"]:
 		return reason

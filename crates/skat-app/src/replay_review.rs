@@ -340,7 +340,7 @@ impl ReplayCoach {
                 &self.human_view(d.prefix),
                 None,
                 self.context_of(index),
-                None,
+                self.standing(),
             );
         }
         coach
