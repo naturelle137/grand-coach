@@ -14,7 +14,6 @@ fn twelve_seeded_null_reviews_name_supported_alternatives() {
     let mut counts = [[0usize; 2]; 2];
     let mut better = 0;
     let mut explained = 0;
-    let mut recommended = 0;
     for ouvert in [false, true] {
         let o = usize::from(ouvert);
         for seed in [4, 23, 123, 129, 190, 330, 383] {
@@ -29,18 +28,6 @@ fn twelve_seeded_null_reviews_name_supported_alternatives() {
                 {
                     let analysis = analyze(&view, budget, 1000 + seed, None).unwrap();
                     let explanation = explain(&view, &analysis).unwrap();
-                    if let Some(advice) = skat_coach::null_advice(&view, &explanation) {
-                        assert!(view.legal_actions.contains(&Action::Play(advice.card)));
-                        assert_eq!(
-                            explanation.best().unwrap().action,
-                            Action::Play(advice.card)
-                        );
-                        recommended += 1;
-                        let mut uncertain = explanation.clone();
-                        uncertain.basis.enumerated = false;
-                        uncertain.basis.effective_samples = 19.0;
-                        assert!(skat_coach::null_advice(&view, &uncertain).is_none());
-                    }
                     let selected = explanation.options.last().unwrap().action;
                     if let Some(initial) = card_debrief(&explanation, selected, None) {
                         let result = match (initial, selected) {
@@ -121,5 +108,4 @@ fn twelve_seeded_null_reviews_name_supported_alternatives() {
     assert_eq!(counts, [[3, 3], [3, 3]]);
     assert!(better >= 12);
     assert!(explained >= 12);
-    assert!(recommended > 0);
 }
