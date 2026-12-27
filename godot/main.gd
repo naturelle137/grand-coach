@@ -2919,6 +2919,7 @@ func _apply_setting() -> void:
 	_start_series()
 
 func _process(_delta: float) -> void:
+	_fit_layout()
 	if replay_active and app.replay_poll():
 		_replay_coach_show()
 	if failed or replay_active or training_active or %Entry.visible:
@@ -3912,6 +3913,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if %Settings.visible and event.is_action_pressed("ui_cancel"):
 		_settings_show(false)
 		get_viewport().set_input_as_handled()
+
+# A minimum height can rise and fall within one frame, for instance while a line
+# wraps during a resize. Godot then signals no change and the layout would keep
+# the larger size, its columns leaving the window (as #879 on the felt).
+func _fit_layout() -> void:
+	var layout: Control = $Layout
+	var room := (size - Vector2(16, 16)).max(layout.get_combined_minimum_size())
+	if absf(layout.size.x - room.x) > 0.5 or absf(layout.size.y - room.y) > 0.5:
+		layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 
 # Column widths follow the window; the table inside the centre column scales
 # its cards by the window height and by the width left for the felt. Below

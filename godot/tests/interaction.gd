@@ -1300,6 +1300,22 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	table.set_process(true)
 	table._show()
 
+# A minimum height that rises and falls within one frame is never signalled; the
+# layout must still return to the window. Forced here, as a wrapping line does
+# it by chance.
+func check_layout_shrinks_back(table: Node, context: String) -> void:
+	for frame in range(4):
+		await process_frame
+	var layout: Control = table.get_node("Layout")
+	var fitted := layout.get_global_rect()
+	layout.custom_minimum_size.y = fitted.size.y + 200
+	layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	assert(layout.size.y > fitted.size.y + 100, context + ": the layout did not grow")
+	layout.custom_minimum_size.y = 0
+	for frame in range(4):
+		await process_frame
+	assert(layout.get_global_rect().is_equal_approx(fitted), "%s: layout stays %s, was %s" % [context, layout.get_global_rect(), fitted])
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
@@ -4751,6 +4767,7 @@ func declaration_advice_flow(lang: String) -> void:
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
+	await check_layout_shrinks_back(table, "declaration %s" % lang)
 	await scroll_to(shown)
 	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
