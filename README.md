@@ -28,7 +28,7 @@ jedem normalen Tisch alle Hände und den Skat, während Gegner und Coach nur
 ihre üblichen Informationen nutzen. Der Coach nennt auf Wunsch Karte,
 Reizgrenze, Drücken oder Spiel samt Grund und blickt nach dem Spiel auf deine
 teuersten Entscheidungen zurück. Das Training hat elf Themen und „Meine
-Fehler“; Kartenübungen spielst du am Tisch. Auch Spiele vom echten Tisch
+Fehler“; alle Übungen spielst du am Tisch. Auch Spiele vom echten Tisch
 kannst du eingeben, korrigieren und auswerten lassen. Eine laufende Serie
 setzt du nach dem Schließen der App fort. Oberfläche und Kartenbilder sind
 umschaltbar.
@@ -118,7 +118,7 @@ cards. The open display shows every hand and the Skat at an ordinary table,
 while opponents and coach keep their usual information. On request the coach
 names the card, bid limit, discard or game with the reason, and after a game it
 reviews your costliest decisions. Training has eleven themes and your own
-mistakes; card drills are played at the table. You can also enter a game from a
+mistakes; every drill is played at the table. You can also enter a game from a
 real table, correct it and have it reviewed, and resume a running series after
 closing the app. Language and card faces are switchable.
 
