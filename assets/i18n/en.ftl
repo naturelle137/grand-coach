@@ -569,6 +569,7 @@ coach-reading-because-druecken = { $player } discarded, and that is how cards us
 coach-reading-past-certain = { $card } was certainly { $where }: { $because }
 coach-reading-past-very-likely = { $card } was very probably { $where }: { $because }
 coach-reading-mistake = Reading mistake: { $line } That is why { $better } was better. With the card elsewhere, { $chosen } would have cost little.
+coach-reading-mistake-again = Reading mistake here too: where the { $card } lay made { $better } better than { $chosen }.
 coach-reading-note = You could have seen it: { $line }
 coach-judgement-best = best
 coach-judgement-equivalent = about as good

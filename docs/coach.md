@@ -263,7 +263,10 @@ When a game is over, the coach is on and all queued reviews have finished,
 the debriefing shows the one to three own card, bidding or discard decisions
 with the largest sampled cost. Only clear gaps are candidates; they are
 ranked by expected loss in the seat's utility points (game points, a defender
-counts half), ties in game order. Each item names the chosen and better
+counts half), ties in game order. The bids, holds and pass of one auction are
+one decision: only the costliest is listed. No sentence appears twice in one
+review; a later item omits what an earlier one said, and a reading mistake that
+rests on an already named reading is said in one self-contained sentence (#884). Each item names the chosen and better
 action, how costly it was, a supported reason (or says that no single reason
 stands out) and a
 link that opens the finished game as a recording at that
