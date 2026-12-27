@@ -74,6 +74,7 @@ func run() -> void:
 						assert(missing.is_empty() or output.contains(missing), "%s: %s" % [lang, output])
 						reasoned["against"] += int(not missing.is_empty())
 					reasoned[kind] += 1
+			check_no_repeat(table, output, lang)
 			# Every listed decision once, each with a better choice.
 			var heads: Array[String] = []
 			for line in review:
@@ -93,6 +94,13 @@ func run() -> void:
 	print("Post-game trace: %d listed decisions and %d notes in German and English" % [listed, notes])
 	table.queue_free()
 	quit(0)
+
+# No sentence stands twice in one review (#884).
+func check_no_repeat(table: Node, output: String, lang: String) -> void:
+	var said := {}
+	for part in table.coach_pages.sentences(output):
+		assert(not said.has(part[1]), "%s: said twice '%s': %s" % [lang, part[1], output])
+		said[part[1]] = true
 
 # The reason for the better Hand or declaration choice, as the table words it.
 # The weak-hand sentence alone is no reason.

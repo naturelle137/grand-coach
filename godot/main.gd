@@ -2163,19 +2163,21 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		if not section.is_empty():
 			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
 			lines.append_array(section)
-	lines.append(texts.tr_key("coach-section-basis"))
-	var basis: Dictionary = review["basis"]
-	if basis["known"]:
-		lines.append(texts.tr_key("replay-coach-basis-known"))
-	elif basis["enumerated"]:
-		lines.append(texts.tr_key("coach-basis-exact"))
-	elif show_figures:
-		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
-	else:
-		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
-	for assumption in review["assumptions"]:
-		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
+	# What the estimate rests on is developer material (#888).
+	if developer:
+		lines.append(texts.tr_key("coach-section-basis"))
+		var basis: Dictionary = review["basis"]
+		if basis["known"]:
+			lines.append(texts.tr_key("replay-coach-basis-known"))
+		elif basis["enumerated"]:
+			lines.append(texts.tr_key("coach-basis-exact"))
+		elif show_figures:
+			lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
+		else:
+			lines.append(texts.tr_key("coach-basis-sampled"))
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		for assumption in review["assumptions"]:
+			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
 
 func _replay_player(context: Dictionary, seat: String) -> String:
@@ -2655,6 +2657,8 @@ func _developer_changed(enabled: bool) -> void:
 	%Seed.visible = developer
 	%SeedError.hide()
 	_show()
+	if replay_active:
+		_replay_coach_show()
 
 # Series length and seed change the deals, so they start a new series after
 # confirmation like the other game settings.
@@ -5111,7 +5115,8 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-section-options"))
 			for option in situation["options"]:
 				lines.append("• " + _label(option, int(view["bid"]), view["hand_game"]))
-	if hints.has("basis"):
+	# What the estimate rests on is developer material (#888).
+	if developer and hints.has("basis"):
 		var basis: Dictionary = hints["basis"]
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
@@ -5535,12 +5540,22 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-post-game-unavailable"))
 		return lines
 	lines.append(texts.tr_key("coach-post-game-title"))
+	# What one item has said, a later one does not repeat (#884).
+	var said := {}
 	for index in range(items.size()):
-		lines.append_array(_post_game_item_lines(index + 1, items[index]))
+		for line in _post_game_item_lines(index + 1, items[index], said):
+			var fresh := ""
+			for part in coach_pages.sentences(line):
+				if not said.has(part[1]):
+					said[part[1]] = true
+					fresh += part[1] if fresh.is_empty() else part[0] + part[1]
+			if not fresh.is_empty():
+				lines.append(fresh)
 	return lines
 
-# One listed decision: what was chosen, what is better and why.
-func _post_game_item_lines(rank: int, item: Dictionary) -> Array[String]:
+# One listed decision: what was chosen, what is better and why. `said` holds
+# the sentences of the items before it.
+func _post_game_item_lines(rank: int, item: Dictionary, said := {}) -> Array[String]:
 	var lines: Array[String] = []
 	var context: Dictionary = item["context"]
 	var chosen := _label(context["action"], int(context["bid"]), context["hand_game"])
@@ -5565,8 +5580,14 @@ func _post_game_item_lines(rank: int, item: Dictionary) -> Array[String]:
 		var seats: Array = []
 		for index in range(context["seats"].size()):
 			seats.append({"seat": context["seats"][index], "player": index})
-		mistake = texts.tr_key("coach-reading-mistake", {"line": _reading_line({"players": seats}, item["reading"], true),
-			"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))})
+		var cards := {"better": _card(int(item["better"])), "chosen": _card(int(context["action"]["Play"]))}
+		mistake = texts.tr_key("coach-reading-mistake",
+			cards.merged({"line": _reading_line({"players": seats}, item["reading"], true)}))
+		# The sentences after the location lean on it (#884): where an earlier
+		# item has named the same reading, say it in one that stands alone.
+		if said.has(coach_pages.sentences(mistake)[0][1]):
+			mistake = texts.tr_key("coach-reading-mistake-again",
+				cards.merged({"card": _card(int(item["reading"]["card"]))}))
 		if item["reason"] == null:
 			reason = ""
 	elif item.get("null") is Dictionary:
