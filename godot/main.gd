@@ -5577,9 +5577,12 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 			if int(a["limit"]) == 0:
 				key += "-none"
 		lines.append(texts.tr_key(key, params))
+		# The standings are the reason where they change the advice (#886); the
+		# single-game reasons would argue from the average.
 		if a.get("series") != null:
 			lines.append_array(_series_advice_lines(a["series"], params["game"], int(a["win_percent"])))
-		lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
+		else:
+			lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
 	else:
 		var a: Dictionary = advice["Declaration"]
 		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
@@ -5588,8 +5591,12 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 		# Why the standings call for it, as the advice says while playing.
 		if a.get("series") != null:
 			lines.append_array(_series_advice_lines(a["series"], params["best"], int(a["win_percent"])))
-		# The better game and why, without the value table of the advice.
-		lines.append(_advice_reason(advice, context["action"]))
+			var over := _overannounced_reason(a, context["action"])
+			if not over.is_empty():
+				lines.append(over)
+		else:
+			# The better game and why, without the value table of the advice.
+			lines.append(_advice_reason(advice, context["action"]))
 	return lines
 
 # How costly a mistake was, in words: the figure behind it is an estimate.

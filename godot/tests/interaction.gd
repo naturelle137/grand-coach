@@ -4850,6 +4850,8 @@ func _series_review_lines_check(table, a: Dictionary) -> void:
 	assert(expected.size() == 3)
 	for line in expected:
 		assert(lines.has(line), str(lines))
+	# The headline and the standings only: no reason from the single game.
+	assert(lines.size() == 1 + expected.size(), str(lines))
 	advice["series"] = null
 	for line in table._post_game_item_lines(1, item):
 		assert(not expected.has(line), line)
