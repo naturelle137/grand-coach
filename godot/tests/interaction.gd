@@ -137,6 +137,8 @@ func run() -> void:
 	if OS.has_environment("GODOT_888_ONLY"):
 		for lang in ["de", "en"]:
 			await basis_lines_flow(lang)
+		# Analysis threads are cancelled, not joined: quitting at once can crash.
+		await create_timer(8.0).timeout
 		print("Basis lines: German and English")
 		quit(0)
 		return
@@ -1065,6 +1067,8 @@ func basis_lines_flow(lang: String) -> void:
 				for i in range(4):
 					await process_frame
 				assert(table.coach_answer(advice) == learner)
+		if asked.has("Spiel"):
+			break  # one more move would leave workers running at quit
 		# Bid and pick up the Skat so that the learner declares and plays.
 		view = JSON.parse_string(table.app.view())
 		var wanted: Array = view["legal_actions"].filter(func(a): return not (a is String and a in ["Pass", "Hand"]))
