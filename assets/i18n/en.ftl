@@ -2055,9 +2055,28 @@ null-defence-holds = Played correctly, it can no longer be beaten: your best try
 null-defence-holds-likely = Probably beyond beating: this is your best try.
 null-defence-beating = If you both play it right, the declarer has to take a trick.
 null-defence-beating-likely = If you both play it right, the declarer will likely take a trick.
-coach-null-recommend = Play { $card }; it is the best choice here.
+null-declarer-danger = { $suit } is your weak suit.
+null-declarer-takes-trick = It does not matter: every card takes this trick, the Null is lost.
+null-declarer-highest-under = Your highest card that still stays under the { $other }.
+null-declarer-under = This stays under the { $other }.
+null-declarer-over = You cannot stay under: play the lowest, someone may still go over.
+null-declarer-over-higher = You cannot stay under: someone may still go over.
+null-declarer-throw-risk = Throw off the risky card: in { $suit } you lack low ones below it.
+null-declarer-void = Your last in { $suit }: nobody can catch you there any more.
+null-declarer-discard = You can safely throw this off now.
+null-declarer-lead-safe = { $suit } first: you can always stay under there.
+null-declarer-lead-safe-risky = { $suit } is safe: play it first and keep { $risky } back.
+null-declarer-lead-under = { $count ->
+        [0] Nothing lies below it: whoever has { $suit } must go over.
+        [1] Only one { $suit } card below it is still out.
+        [2] Only two { $suit } cards below it are still out.
+       *[other] No lead is safe: { $count } { $suit } cards below it are still out.
+    }
+null-declarer-safe = You cannot lose this Null any more.
+null-declarer-safe-likely = You will probably not lose this Null any more.
+null-declarer-lost = Against correct play it is lost: your best try.
+null-declarer-lost-likely = Probably lost: this is your best try.
 coach-null-unclear = It is unclear which card is better here.
-coach-null-under = This stays under the { $card } already played; further cards can still change the trick.
 training-group-Hand = Hand and game value
 training-group-Trumpf = Trumpf
 training-group-Reading = Reading the opponents
