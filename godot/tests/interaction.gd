@@ -38,6 +38,14 @@ func run() -> void:
 		print("Game end on the felt: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_890_PROBE"):
+		for round in range(int(OS.get_environment("GODOT_890_PROBE"))):
+			for lang in ["de", "en"]:
+				await declaration_advice_flow(lang)
+				await live_discard_flow(lang)
+			print("round ", round)
+		quit(0)
+		return
 	if OS.has_environment("GODOT_830_ONLY"):
 		# Every coach answer of the seeded flows, at the sizes of the
 		# acceptance; run under xvfb-run (scripts/godot-headless.sh does).
@@ -1333,6 +1341,13 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	for frame in range(4):
 		await process_frame
 	var screen := Rect2(Vector2.ZERO, table.size)
+	if table.get_node("Layout").size.y > table.size.y:
+		var layout: Control = table.get_node("Layout")
+		print("PROBE ", context, " layout ", layout.size, " min ", layout.get_combined_minimum_size(), " table ", table.size)
+		_probe_dump(layout, "")
+		for f in range(8):
+			await process_frame
+			print("PROBE frame ", f, " layout ", layout.size, " min ", layout.get_combined_minimum_size())
 	assert(absf(table.size.x - entry[0] / entry[2]) < 2, context + str(table.size))
 	var coach: Rect2 = table.get_node("%CoachColumn").get_global_rect()
 	var centre: Rect2 = table.get_node("%Centre").get_global_rect()
@@ -8386,3 +8401,11 @@ func capture_trick(table: Node, name: String) -> void:
 	var folder := OS.get_environment("GODOT_TRICK_SHOTS")
 	DirAccess.make_dir_recursive_absolute(folder)
 	assert(root.get_texture().get_image().save_png(folder.path_join(name + ".png")) == OK)
+
+func _probe_dump(node: Node, indent: String) -> void:
+	for child in node.get_children():
+		if child is Control and child.visible:
+			var min_h: float = child.get_combined_minimum_size().y
+			if min_h > 60:
+				print("PROBE ", indent, child.name, " min ", child.get_combined_minimum_size(), " size ", child.size)
+				_probe_dump(child, indent + "  ")
