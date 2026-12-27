@@ -66,7 +66,39 @@ them separately to remove personal data.
 
 ## Release evidence
 
-Recorded after publication for the tagged commit.
+Published from commit `3dabb9509cbe89fce00afb8247609a4a06713539`:
+[RC packages](https://github.com/naturelle137/grand-coach/actions/runs/52046456174) built and smoked both archives;
+[complete CI](https://github.com/naturelle137/grand-coach/actions/runs/52046452864) passed `complete` on Ubuntu and
+Windows, `native`, both screenshot jobs and `ci-ok`. Its `portable` job passed
+on the second attempt: the rendered coach panel check fails intermittently
+([#890](https://github.com/naturelle137/grand-coach/issues/890)).
+
+| Archive suffix | SHA-256 | Package smoke |
+|----------------|---------|---------------|
+| `x86_64-unknown-linux-gnu.tar.gz` | `cd4a08413dc1b557deaa1ebb73dd3fd48dd17510558e8e92a70374ef00ef2dea` | passed, also in the network-less container |
+| `x86_64-pc-windows-msvc.zip` | `40dbc6eabb01fd53b30c95890767ba11becf90f782616f82eda26e0bdfba1664` | passed with the program-scoped firewall block |
+
+- **Flow check** on the installed Linux archive (Fedora, Xvfb, software
+  rendering, German, a copy of the existing user data): a 3-game series with
+  advice requested in every phase, closed in the second game and resumed after
+  a restart; result on the felt, last trick and review; a club game entered,
+  one slip corrected and its review read; card, Null and pre-play drills, both
+  "Meine Fehler" drills and the learning page. The installed binary also
+  started headless on the host with the existing history, which stayed
+  byte-identical. Samples: [result](screenshots/release-1.3.0/result-de.png),
+  [resume](screenshots/release-1.3.0/series-offer-de.png),
+  [Null drill](screenshots/release-1.3.0/null-drill-de.png),
+  [club game review](screenshots/release-1.3.0/club-game-review-de.png),
+  [learning page](screenshots/release-1.3.0/learning-de.png).
+- **Layout check:** the layout flow of `godot/tests/interaction.gd` passed
+  rendered on the sources of the tagged commit (German and English, all three
+  card faces, every layout size). The packaged binary was captured in German at
+  the same sizes ([960 × 640](screenshots/release-1.3.0/layout-de-960x640.png)).
+  Windows was not rendered at these sizes and no long-name case was set up.
+- **Full Godot interaction run:** passed in CI; a local run under very high
+  load failed in one dialogue flow and is not counted.
+- Found and fixed before the tag: in the packaged app a card drill moved out of
+  the window after an answer. The launch smoke now checks it.
 
 ## Known limitations
 
@@ -74,8 +106,9 @@ Recorded after publication for the tagged commit.
   from certainty.
 - **Bidding advice rarely or never says "Passe"** and can name a limit for a
   weak hand ([#859](https://github.com/naturelle137/grand-coach/issues/859)).
-- **After overbidding you are not warned.** The coach names a game to
-  announce without saying that the bid can no longer be reached
+- **After overbidding, the discard advice can name a game that cannot reach
+  your bid.** The declaration advice under "Fragen an den Coach" does check
+  the bid; ask it before you announce
   ([#889](https://github.com/naturelle137/grand-coach/issues/889)).
 - **"Wie ist die Lage?" still lists its assumptions** about the hidden cards
   ([#888](https://github.com/naturelle137/grand-coach/issues/888)).
@@ -87,6 +120,8 @@ Recorded after publication for the tagged commit.
 - **In a fixed series the review of Hand and declaration ignores the standing**
   the advice used
   ([#886](https://github.com/naturelle137/grand-coach/issues/886)).
+- **A review can say "Kein klarer Fehler"** and name a clearly better Kontra
+  right after it ([#892](https://github.com/naturelle137/grand-coach/issues/892)).
 - **A review with three long items pages** even in a large window
   ([#884](https://github.com/naturelle137/grand-coach/issues/884)).
 - **Opponents are not expert players.** Classic bids by simple rules, so Null
@@ -125,8 +160,9 @@ Grand-Coach 1.3.0:
 - Ein Coach-Feld; die empfohlene Karte ist in der Hand markiert.
 - „Serie fortsetzen“ nach dem Schließen der App.
 
-Bekannte Grenzen: Die Reizempfehlung sagt kaum „Passe“; nach Überreizen warnt der
-Coach nicht; „Wie ist die Lage?“ zählt noch Annahmen auf; als Null-Alleinspieler
+Bekannte Grenzen: Die Reizempfehlung sagt kaum „Passe“; nach Überreizen kann der
+Drücken-Rat ein zu niedriges Spiel nennen (die Ansageempfehlung prüft den
+Reizwert); „Wie ist die Lage?“ zählt noch Annahmen auf; als Null-Alleinspieler
 nennt der Coach meist keine Karte; unter gleich guten Karten wählt er nicht
 immer die natürliche; lange Rückblicke werden geblättert; die Gegner spielen
 nicht wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann
