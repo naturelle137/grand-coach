@@ -946,6 +946,57 @@ pub struct PreFeedback {
     pub reason: PreReason,
     /// The learner's own answer of the original game (own moments only).
     pub played: Option<PreAnswer>,
+    /// What the live advice words speak about: the own cards.
+    pub cards: AnswerCards,
+}
+
+/// The own cards behind the sentences of an answer, read from the position's
+/// permitted view; nothing is sampled.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct AnswerCards {
+    /// Hand and game questions: the better answer's game as a club player
+    /// counts the hand. `losers` is not counted here.
+    pub facts: skat_coach::bidding::HandFacts,
+    /// A Null game: the cards that could be forced to take a trick.
+    pub null_risk: CardSet,
+    /// Kontra and Re: the own cards that decide the call.
+    pub kontra: kontra::KontraCards,
+}
+
+fn answer_cards(m: &PreMoment) -> AnswerCards {
+    let view = &m.view;
+    let game = match &m.reason {
+        PreReason::Hand { game, .. } | PreReason::Game { game, .. } => *game,
+        PreReason::Kontra { .. } => {
+            return AnswerCards {
+                kontra: kontra::cards_of(view),
+                ..AnswerCards::default()
+            };
+        }
+        PreReason::Limit { .. } | PreReason::Discard { .. } => return AnswerCards::default(),
+    };
+    let count = |rank| view.hand.iter().filter(|c| c.rank() == rank).count() as u8;
+    let order = game.trump_order();
+    let trumps = if game == GameType::Null {
+        0
+    } else {
+        order.into_iter().filter(|c| view.hand.contains(*c)).count() as u8
+    };
+    AnswerCards {
+        facts: skat_coach::bidding::HandFacts {
+            trumps,
+            jacks: count(Rank::Bube),
+            aces: count(Rank::Ass),
+            losers: 0,
+            leads: view.seat == Seat::Vorhand,
+        },
+        null_risk: if game == GameType::Null {
+            skat_analysis::hand::null_risk_cards(view.hand)
+        } else {
+            CardSet::EMPTY
+        },
+        kontra: kontra::KontraCards::default(),
+    }
 }
 
 /// The drill as the frontend sees it; no hint before the answer.
@@ -955,6 +1006,8 @@ pub struct PreView {
     pub theme: PreTheme,
     /// The position's permitted view.
     pub position: PlayerView,
+    /// The own cards in display order.
+    pub hand: Vec<Card>,
     /// The answers to choose from; none for a discard (choose two cards of
     /// the hand).
     pub options: Vec<PreAnswer>,
@@ -1118,6 +1171,7 @@ impl PreSession {
             deciding: m.deciding.clone(),
             reason: m.reason.clone(),
             played: if item.own { m.chosen } else { None },
+            cards: answer_cards(m),
         });
         Ok(())
     }
@@ -1160,6 +1214,10 @@ impl PreSession {
         PreView {
             theme: item.moment.theme,
             position: item.moment.view.clone(),
+            hand: crate::sort::sort_hand(
+                item.moment.view.hand,
+                item.moment.view.contract.map(|c| c.game),
+            ),
             options: item.moment.options(),
             number: self.index + 1,
             count: self.items.len(),

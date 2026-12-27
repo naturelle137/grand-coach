@@ -38,6 +38,12 @@ func run() -> void:
 		print("Game end on the felt: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_892_ONLY"):
+		for lang in ["de", "en"]:
+			await kontra_advice_flow(lang)
+		print("Kontra review without a no-mistake sentence: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_830_ONLY"):
 		# Every coach answer of the seeded flows, at the sizes of the
 		# acceptance; run under xvfb-run (scripts/godot-headless.sh does).
@@ -105,9 +111,10 @@ func run() -> void:
 		print("Club game entry: German and English")
 		quit(0)
 		return
-	if OS.has_environment("GODOT_797_ONLY"):
+	if OS.has_environment("GODOT_797_ONLY") or OS.has_environment("GODOT_871_ONLY"):
 		for lang in ["de", "en"]:
 			await pre_themes_flow(lang)
+			await pre_layout_flow(lang)
 		print("Pre-play themes: German and English")
 		quit(0)
 		return
@@ -131,6 +138,12 @@ func run() -> void:
 			await mistakes_flow(lang)
 			await learner_mistakes_flow(lang)
 		print("Own mistakes drill: German and English")
+		quit(0)
+		return
+	if OS.has_environment("GODOT_867_ONLY"):
+		for lang in ["de", "en"]:
+			await progress_flow(lang)
+		print("Mein Skat: German and English")
 		quit(0)
 		return
 	if OS.has_environment("GODOT_745_ONLY"):
@@ -172,6 +185,8 @@ func run() -> void:
 		await themes_flow(lang)
 		await drill_layout_flow(lang)
 		await pre_themes_flow(lang)
+		await progress_flow(lang)
+		await pre_layout_flow(lang)
 		await series_mistakes_flow(lang)
 		await entry_flow(lang)
 		await series_standing_flow(lang)
@@ -2003,7 +2018,8 @@ func check_drill_layout(table: Node, entry: Array, context: String) -> void:
 		await process_frame
 	var screen := Rect2(Vector2.ZERO, drill.size)
 	assert(absf(drill.size.x - entry[0] / entry[2]) < 2, context + str(drill.size))
-	assert(drill.find_children("*", "ScrollContainer", true, false).is_empty(), context)
+	# (A closed picker's own list is no part of the screen.)
+	assert(drill.find_children("*", "ScrollContainer", true, false).filter(func(n): return n.is_visible_in_tree()).is_empty(), context)
 	var felt: Rect2 = drill.get_node("%Table").get_global_rect().grow(1)
 	for node in drill.find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree() or node.modulate.a == 0.0:
@@ -2167,10 +2183,189 @@ func themes_flow(lang: String) -> void:
 	table.queue_free()
 	await process_frame
 
-# Pre-play theme drills (#797): the catalogue lists the five themes under
-# "Vor dem Spiel"; each drill asks the real decision (bid limit, Hand, two
-# discard cards, game, Kontra); feedback names the coach's answer, the
-# deciding cards and one reason; the learning page counts recent answers.
+# "Mein Skat" (#867) from a synthetic game log: the opening sentence and its
+# drill, the comparison of the last 20 games with the 20 before, the club line,
+# deletion, and no cut text or sideways scrolling at every required size.
+func progress_games(earlier: int, latest: int) -> Array:
+	var games: Array = []
+	for i in earlier + latest:
+		var early := i < earlier
+		var n := i if early else i - earlier
+		var role := "Declarer" if n % 5 < 2 else "Defender"
+		var won := (n % 7 == 0) if early else (n % 3 != 0)
+		var mistakes: Array = []
+		if early and n < 8:
+			mistakes.append({"detector": "feed-partner", "role": "Defender", "cost_tenths": 90})
+		if not early and n % 4 == 1:
+			mistakes.append({"detector": "save-trump", "role": "Defender", "cost_tenths": 210})
+		if n % 9 == 2:
+			mistakes.append({"detector": "discard-void", "role": "Declarer", "cost_tenths": 60})
+		games.append({"recording": i + 1, "date": 1766000000 + i * 600, "series": 1, "entered": false,
+			"role": role, "contract": null, "won": won, "points": 8 if early else 41,
+			"review": {"detector_version": 1, "judged": 9, "mistakes": mistakes}})
+	for i in 3:
+		games.append({"recording": 1000 + i, "date": 1766500000, "series": 0, "entered": true,
+			"role": "Declarer" if i < 2 else "Defender", "contract": null, "won": i != 1, "points": 0, "review": null})
+	return games
+
+func progress_table(lang: String, games: Array):
+	var path := "user://interaction-867-history.json"
+	for stale in [path, path.get_basename() + ".games.json"]:
+		DirAccess.remove_absolute(stale)
+	var file := FileAccess.open(path.get_basename() + ".games.json", FileAccess.WRITE)
+	file.store_string(JSON.stringify({"format": 1, "games": games}))
+	file.close()
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-867-settings.cfg"
+	table.learning_path = path
+	root.add_child(table)
+	await process_frame
+	table._language_changed(0 if lang == "de" else 1)
+	await process_frame
+	return table
+
+func progress_fits(table, context: String) -> void:
+	var page: Window = table.get_node("History")
+	var scroll: ScrollContainer = page.get_node("Body/ThemesScroll")
+	var rows: Control = scroll.get_node("Themes")
+	var headline: Label = page.get_node("Body/Headline")
+	var where := "%s: page %s %s in %s" % [context, page.position, page.size, table.size]
+	assert(page.position.x >= 0 and page.position.y >= page.get_theme_constant("title_height"), where)
+	assert(page.position.x + page.size.x <= table.size.x + 1 and page.position.y + page.size.y <= table.size.y + 1, where)
+	assert(rows.get_combined_minimum_size().x <= scroll.size.x + 1, where + " sideways %s > %s" % [rows.get_combined_minimum_size().x, scroll.size.x])
+	assert(headline.get_visible_line_count() == headline.get_line_count() and headline.size.x <= page.size.x, where + " headline cut")
+	for control in [headline, page.get_node("Body/Practise"), page.get_ok_button()]:
+		if control.visible:
+			var rect: Rect2 = control.get_global_rect()
+			assert(rect.position.x >= 0 and rect.end.x <= page.size.x + 1 and rect.end.y <= page.size.y + 1, where + " %s outside %s" % [control, rect])
+	assert(scroll.size.y >= 60, where + " list collapsed %s" % scroll.size)
+	for label in rows.find_children("*", "Label", true, false):
+		assert(label.size.y + 1 >= label.get_combined_minimum_size().y, where + " cut: " + label.text)
+		assert(label.get_global_rect().end.x <= page.size.x + 1, where + " wide: " + label.text)
+
+func progress_shot(table, name: String) -> void:
+	if not OS.has_environment("GODOT_867_SCREENSHOTS"):
+		return
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_867_SCREENSHOTS").path_join(name + ".png")) == OK)
+
+func progress_flow(lang: String) -> void:
+	var table = await progress_table(lang, progress_games(20, 20))
+	var tr = table.texts
+	var page: Window = table.get_node("History")
+	table.get_node("%PracticeControls/HistoryButton").pressed.emit()
+	for _i in 4:
+		await process_frame
+	assert(page.title == tr.tr_key("learning-title"))
+	var headline: Label = page.get_node("Body/Headline")
+	var sentence: String = tr.tr_key("progress-top-save-trump", {"who": tr.tr_key("progress-who-defender"), "count": 5, "games": 20})
+	assert(headline.text == sentence, headline.text)
+	assert(" 5" in sentence and "20" in sentence)
+	var rows: Node = page.get_node("Body/ThemesScroll/Themes")
+	var line := func(name: String) -> String: return rows.get_node(name).text
+	assert(line.call("Declarer").ends_with(tr.tr_key("progress-better")), str(line.call("Declarer")))
+	assert(line.call("Points") == "%s · %s – %s" % [tr.tr_key("progress-points", {"points": 41}), tr.tr_key("progress-before-points", {"points": 8}), tr.tr_key("progress-better")], str(line.call("Points")))
+	assert(not line.call("Share").contains(tr.tr_key("progress-better")) and not line.call("Share").contains(tr.tr_key("progress-same")))
+	assert(line.call("Club").contains("3"))
+	var mistakes: Array = rows.get_children().filter(func(c): return str(c.name).begins_with("Mistake")).map(func(c): return c.text)
+	assert(mistakes.any(func(t): return t.contains(tr.tr_key("series-pattern-feed-partner")) and t.ends_with(tr.tr_key("progress-rarer"))), str(mistakes))
+	assert(mistakes.any(func(t): return t.contains(tr.tr_key("series-pattern-discard-void")) and t.ends_with(tr.tr_key("progress-same"))), str(mistakes))
+	assert(rows.find_child("Again_schmieren", true, false) != null and rows.find_child("PreAgain_discard", true, false) != null)
+	for label in page.find_children("*", "Label", true, false):
+		assert(not label.is_visible_in_tree() or not label.text.contains("|"), label.text)
+	# The longest opening sentence, too, fits at every size.
+	var longest := sentence
+	for key in ["card-gap", "null-stay-under", "null-keep-guard", "null-shed-high", "null-partner", "null-lead-short", "null-avoid-trick", "null-force-trick", "draw-trump", "save-trump", "feed-partner", "guard-ten", "cut", "save-ace", "count-points", "lead-through", "short-way", "lead-into", "take-trick", "partner-trick", "spare-augen", "keep-card", "better-trick", "later-trick", "bidding-gap", "bid-over-limit", "bid-passed-playable", "hand-missed", "hand-unneeded", "declaration-game", "declaration-announcement", "discard-gap", "discard-void", "discard-secured-points", "discard-guarded-ten", "discard-loose-ten", "discard-kept-trumps", "discard-null-higher", "kontra-gap"]:
+		var other: String = tr.tr_key("progress-top-" + key, {"who": tr.tr_key("progress-who-declarer"), "count": 15, "games": 20})
+		if other.length() > longest.length():
+			longest = other
+	var original := [root.size, root.content_scale_factor]
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		page.hide()
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		for _i in 4:
+			await process_frame
+		table._history()
+		for _i in 6:
+			await process_frame
+		var context := "%s %dx%d@%d" % [lang, entry[0], entry[1], int(entry[2] * 100)]
+		progress_fits(table, context)
+		await progress_shot(table, "%s-%dx%d-%d" % [lang, entry[0], entry[1], int(entry[2] * 100)])
+		var scroll: ScrollContainer = page.get_node("Body/ThemesScroll")
+		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+		for _i in 3:
+			await process_frame
+		await progress_shot(table, "%s-%dx%d-%d-end" % [lang, entry[0], entry[1], int(entry[2] * 100)])
+		scroll.scroll_vertical = 0
+		headline.text = longest
+		page._fit()
+		for _i in 6:
+			await process_frame
+		progress_fits(table, context + " longest")
+	root.size = original[0]
+	root.content_scale_factor = original[1]
+	page.hide()
+	for _i in 4:
+		await process_frame
+	table._history()
+	for _i in 4:
+		await process_frame
+	# "Üben" starts the drill of the sentence.
+	page.get_node("Body/Practise").pressed.emit()
+	await process_frame
+	assert(not page.visible and table.drill.visible and table.drill.kind == "theme")
+	assert(JSON.parse_string(table.app.theme_view())["theme"] == "DrawTrumpf")
+	table._training_close()
+	await process_frame
+	# Deleting asks first and then empties the page and the disk.
+	table._history()
+	await process_frame
+	page._custom_action("delete")
+	await process_frame
+	assert(FileAccess.file_exists("user://interaction-867-history.games.json"))
+	page._confirm.confirmed.emit()
+	page._confirm.hide()
+	for _i in 4:
+		await process_frame
+	assert(not FileAccess.file_exists("user://interaction-867-history.games.json"))
+	assert(page.visible and headline.text == tr.tr_key("progress-empty"))
+	assert(not page.get_node("Body/Practise").visible)
+	table.queue_free()
+	await process_frame
+	# Under two full windows nothing is called better or worse.
+	table = await progress_table(lang, progress_games(5, 20))
+	tr = table.texts
+	table._history()
+	for _i in 4:
+		await process_frame
+	rows = table.get_node("History/Body/ThemesScroll/Themes")
+	assert(rows.get_node("TooFew").text == tr.tr_key("progress-too-few"))
+	for word in ["progress-better", "progress-worse", "progress-rarer", "progress-oftener", "progress-same"]:
+		for label in rows.find_children("*", "Label", true, false):
+			assert(not label.text.contains(tr.tr_key(word)), label.text)
+	table.queue_free()
+	await process_frame
+	# A mistake before the first card starts its pre-play drill.
+	var discards := progress_games(0, 9)
+	for game in discards:
+		if not game["entered"]:
+			game["review"]["mistakes"] = [{"detector": "discard-void", "role": "Declarer", "cost_tenths": 60}]
+	table = await progress_table(lang, discards)
+	table._history()
+	for _i in 4:
+		await process_frame
+	table.get_node("History/Body/Practise").pressed.emit()
+	await process_frame
+	assert(table.drill.visible and not table.get_node("TrainingWindow").visible and not table.get_node("History").visible)
+	assert(JSON.parse_string(table.app.pre_theme_view())["theme"] == "Discard")
+	table.queue_free()
+	await process_frame
+
+# Pre-play theme drills (#797) on the felt (#871): the catalogue lists the five
+# themes under "Vor dem Spiel"; each asks the real decision with the controls of
+# the game; the better choice is framed in place and the coach gives the reason
+# in at most three sentences; the learning page counts recent answers.
 func pre_themes_flow(lang: String) -> void:
 	var history := "user://interaction-pre-themes-" + lang + ".json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
@@ -2182,10 +2377,11 @@ func pre_themes_flow(lang: String) -> void:
 	assert(not table.developer)
 	assert(table.texts.load_language(lang))
 	table._show()
+	table.flow.instant = true
 	var tr = table.texts
 	var window: Node = table.get_node("TrainingWindow")
-	var text: Label = window.get_node("Content/Scroll/Text")
-	var extra: Node = window.get_node("Content/FocusControls")
+	var drill: Control = table.drill
+	var game_before := ""
 	table.get_node("%LearningButtons/Training").pressed.emit()
 	await process_frame
 	var group: Node = window.get_node("Content/Themes/PrePlay")
@@ -2193,97 +2389,62 @@ func pre_themes_flow(lang: String) -> void:
 	# "Meine Fehler" also offers the own pre-play moments (none yet).
 	var own: Button = window.get_node("Content/PreMistakesEntry")
 	assert(own.visible and own.disabled and own.text == tr.tr_key("pre-mistakes-entry", {"count": 0}))
-	var forbidden := ["Modell", "Mechanismus", "Stichprobe", "model", "mechanism", "sample", "seed", "Seed"]
 	for theme in table.PRE_THEMES:
 		var button: Button = group.find_child("Theme_" + theme[0], true, false)
 		assert(button != null and button.text == tr.tr_key(theme[1]))
 	for theme in table.PRE_THEMES:
+		game_before = table.app.view()
 		group.find_child("Theme_" + theme[0], true, false).pressed.emit()
 		await process_frame
+		assert(drill.visible and not window.visible and not table.get_node("Layout").visible)
 		var view: Dictionary = JSON.parse_string(table.app.pre_theme_view())
 		var count := int(view["count"])
 		assert(count >= 5 and count <= 8 and window.get_node("Content/Error").text == "")
 		for number in range(1, count + 1):
 			view = JSON.parse_string(table.app.pre_theme_view())
 			assert(int(view["number"]) == number and view["feedback"] == null and str(view["theme"]) == theme[2])
-			for word in forbidden:
-				assert(not text.text.contains(word), word)
-			var shot: bool = OS.has_environment("GODOT_PRE_THEMES_SCREENSHOTS") and number == 1
-			if shot:
-				for _i in 4:
-					await process_frame
-				await RenderingServer.frame_post_draw
-				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("question-" + theme[0] + "-" + lang + ".png")) == OK)
-			if theme[2] == "BidLimit":
-				assert(view["options"].any(func(o): return int(o["Limit"]) == 264))
-			# Every Reizwert is offered; the buttons stay inside the window and
-			# leave the position readable. Headless has no real window sizes.
-			if theme[2] == "BidLimit" and DisplayServer.get_name() != "headless":
-				for _i in 4:
-					await process_frame
-				var area := Rect2(Vector2.ZERO, Vector2(window.size))
-				for child in extra.get_children():
-					assert(area.encloses(child.get_global_rect()), "off screen: " + str(child.name))
-				assert(window.get_node("Content/Scroll").size.y >= 150, "position hidden: %d px" % window.get_node("Content/Scroll").size.y)
-			if theme[2] == "Discard":
-				# Two cards make the answer; the first one is only marked.
-				var cards: Array = table._mask_indices(int(view["position"]["hand"]))
-				extra.find_child("Card%d" % int(cards[0]), false, false).pressed.emit()
-				await process_frame
-				assert(JSON.parse_string(table.app.pre_theme_view())["feedback"] == null)
-				assert(text.text.contains(tr.tr_key("pre-picked", {"card": table._card(int(cards[0]))})))
-				extra.find_child("Card%d" % int(cards[1]), false, false).pressed.emit()
-			else:
-				var options: Array = view["options"]
-				var picked := 0
-				var first: Button = null
-				for child in extra.get_children():
-					if child is OptionButton:
-						# The higher bid values: item 0 is the label.
-						for item in range(1, child.item_count):
-							assert(child.get_item_id(item) == int(options[picked]["Limit"]))
-							picked += 1
-					elif child.name != "Skip":
-						assert(child.text == table._pre_answer(options[picked], view["position"]))
-						if first == null:
-							first = child
-						picked += 1
-				assert(picked == options.size())
-				first.pressed.emit()
+			assert(drill_text(drill, "%Heading") == tr.tr_key("theme-banner", {"theme": tr.tr_key(theme[1]), "number": number, "count": count}))
+			check_pre_table(table, view)
+			answer_pre(table, view, number - 1)
 			await process_frame
 			var settled: Dictionary = JSON.parse_string(table.app.pre_theme_view())
-			var feedback: Dictionary = settled["feedback"]
-			assert(feedback["given"] != null)
-			assert(text.text.contains(table._pre_answer(feedback["better"], settled["position"])))
-			for line in table._pre_reason(feedback["reason"], settled["position"]):
-				assert(text.text.contains(line))
-			if not feedback["deciding"].is_empty():
-				assert(text.text.contains(tr.tr_key("theme-deciding", {"cards": table._card_list(feedback["deciding"])})))
-			for word in forbidden:
-				assert(not text.text.contains(word), word)
-			assert(extra.find_child("Next", false, false) != null and extra.find_child("Skip", false, false) == null)
-			if shot:
-				for _i in 4:
-					await process_frame
-				await RenderingServer.frame_post_draw
-				assert(window.get_texture().get_image().save_png(OS.get_environment("GODOT_PRE_THEMES_SCREENSHOTS").path_join("feedback-" + theme[0] + "-" + lang + ".png")) == OK)
-			extra.find_child("Next", false, false).pressed.emit()
+			assert(settled["feedback"] != null and settled["feedback"]["given"] != null)
+			check_pre_answer(table, settled)
+			drill.get_node("%Next").pressed.emit()
 			await process_frame
-		table._training_choose()
+		# Compared before the game, in front again, takes its next turn.
+		drill.get_node("%End").pressed.emit()
+		assert(not drill.visible and table.get_node("Layout").visible and table.app.view() == game_before, "the game is untouched")
 		await process_frame
+		table.get_node("%LearningButtons/Training").pressed.emit()
+		await process_frame
+	# The whole ladder is in the picker; the highest value can be answered.
 	group.find_child("Theme_bid-limit", true, false).pressed.emit()
 	await process_frame
-	var higher: OptionButton = extra.get_node("Higher")
-	assert(higher.get_item_text(0) == tr.tr_key("pre-higher"))
-	higher.item_selected.emit(higher.get_item_index(264))
+	var picker: OptionButton = drill.get_node("%Actions/Limit")
+	picker.select(picker.get_item_index(264))
+	picker.item_selected.emit(picker.selected)
+	var confirm: Button = drill.get_node("%Actions/ConfirmLimit")
+	assert(confirm.text == tr.tr_key("drill-bid-up-to", {"value": 264}))
+	confirm.pressed.emit()
 	await process_frame
 	assert(int(JSON.parse_string(table.app.pre_theme_view())["feedback"]["given"]["Limit"]) == 264)
-	assert(text.text.contains("264"))
-	table._training_choose()
+	drill.get_node("%End").pressed.emit()
+	await process_frame
+	# Keyboard: the first control has the focus, Enter answers and goes on.
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	group.find_child("Theme_kontra", true, false).pressed.emit()
+	for _i in 3:
+		await process_frame
+	await press_enter()
+	assert(JSON.parse_string(table.app.pre_theme_view())["feedback"] != null, "Enter answers")
+	await press_enter()
+	var next: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+	assert(int(next["number"]) == 2 and next["feedback"] == null, "Enter goes on")
+	drill.get_node("%End").pressed.emit()
 	await process_frame
 	# Learning page: per theme the recent matching answers and a repeat.
-	table._training_close()
-	await process_frame
 	table._history()
 	await process_frame
 	var rows: Node = table.get_node("History/Body/ThemesScroll/Themes")
@@ -2325,10 +2486,234 @@ func pre_themes_flow(lang: String) -> void:
 	rows = table.get_node("History/Body/ThemesScroll/Themes")
 	rows.find_child("PreAgain_kontra", true, false).pressed.emit()
 	await process_frame
-	assert(window.visible and int(JSON.parse_string(table.app.pre_theme_view())["number"]) == 1)
-	assert(text.text.contains(tr.tr_key("pre-kontra")))
+	assert(drill.visible and not window.visible and drill.kind == "pre")
+	assert(int(JSON.parse_string(table.app.pre_theme_view())["number"]) == 1)
+	drill.get_node("%End").pressed.emit()
+	await process_frame
+	# "Drill" below a reviewed decision opens the felt, with no window over it.
+	for theme in ["kontra", "schmieren"]:
+		table._practise_drill(theme)
+		for _i in 3:
+			await process_frame
+		assert(drill.visible and not window.visible, theme)
+		drill.get_node("%End").pressed.emit()
+		await process_frame
 	table.queue_free()
 	await process_frame
+	await pre_mistakes_flow(lang)
+
+func press_enter() -> void:
+	for down in [true, false]:
+		var key := InputEventAction.new()
+		key.action = "ui_accept"
+		key.pressed = down
+		Input.parse_input_event(key)
+		for _i in 2:
+			await process_frame
+
+# The controls under the hand, as the game shows them.
+func pre_controls(drill: Control) -> Array:
+	return drill.get_node("%Actions").get_children().filter(func(n): return not n.is_queued_for_deletion())
+
+# The position on the felt: seats, the own fan (twelve cards for Drücken), the
+# controls of the game, the question and no answer yet.
+func check_pre_table(table: Node, view: Dictionary) -> void:
+	var drill: Control = table.drill
+	var tr = table.texts
+	var pos: Dictionary = view["position"]
+	var theme := str(view["theme"])
+	assert(drill.get_node("%SeatRows").get_child_count() == 3)
+	assert(drill_text(drill, "%ContractHeader") != "")
+	var seats := " ".join(drill.get_node("%SeatRows").find_children("Line", "Label", true, false).map(func(l): return l.text))
+	# As in the game, each seat shows its last call.
+	var last_calls := {}
+	for record in pos["bidding"]:
+		last_calls[record["seat"]] = record["call"]
+	for call in last_calls.values():
+		assert(seats.contains(table._call_text(call)), "a bid is missing at the seats: " + seats)
+	var hand: Array = drill.get_node("%Hand").get_children().filter(func(n): return not n.is_queued_for_deletion())
+	assert(hand.map(func(n): return int(n.name.trim_prefix("Card"))) == view["hand"].map(func(c): return int(c)))
+	assert(hand.size() == (12 if theme == "Discard" else 10) or theme == "Kontra")
+	for node in hand:
+		assert(node.disabled != (theme == "Discard"), "only Drücken picks cards")
+		assert(not node.has_meta("recommended"))
+	var names: Array = pre_controls(drill).map(func(n): return str(n.name))
+	var re: bool = pos["seat"] == pos["declarer"]
+	assert(names == {"BidLimit": ["Pass", "Limit", "ConfirmLimit"], "HandOrSkat": ["Hand", "TakeSkat"],
+		"Discard": ["ConfirmDiscard"], "Null": ["AnnounceLabel", "AnnouncePicker", "ConfirmAnnounce"],
+		"Kontra": (["Re", "KeinRe"] if re else ["Kontra", "KeinKontra"])}[theme], str(names))
+	var text := drill_text(drill, "%Text")
+	var question: String = {"BidLimit": "pre-question-bid-limit", "HandOrSkat": "pre-question-hand", "Discard": "pre-question-discard",
+		"Null": "pre-question-null", "Kontra": "pre-question-re" if re else "pre-question-kontra"}[theme]
+	assert(text.ends_with(tr.tr_key(question)), text)
+	for word in ["Modell", "Mechanismus", "Stichprobe", "model", "mechanism", "sample", "seed", "Seed"]:
+		assert(not text.contains(word), word)
+	assert(drill.get_node("%Next").disabled and drill.get_node("%Skip").visible and not drill.get_node("%Other").visible)
+
+# Answers with the controls; `turn` varies the choice from position to position.
+func answer_pre(table: Node, view: Dictionary, turn: int) -> void:
+	var drill: Control = table.drill
+	var actions: Node = drill.get_node("%Actions")
+	match str(view["theme"]):
+		"BidLimit":
+			if turn % 2 == 0:
+				actions.get_node("Pass").pressed.emit()
+			else:
+				actions.get_node("ConfirmLimit").pressed.emit()
+		"HandOrSkat":
+			actions.get_node("Hand" if turn % 2 == 0 else "TakeSkat").pressed.emit()
+		"Discard":
+			var cards: Array = view["hand"]
+			var confirm: Button = actions.get_node("ConfirmDiscard")
+			assert(confirm.disabled)
+			drill.get_node("%Hand").get_node("Card%d" % int(cards[0])).button_pressed = true
+			assert(confirm.disabled, "one card is no answer")
+			drill.get_node("%Hand").get_node("Card%d" % int(cards[1])).button_pressed = true
+			assert(not confirm.disabled and confirm.text.contains(table._card(int(cards[1]))))
+			assert(JSON.parse_string(table.app.pre_theme_view())["feedback"] == null)
+			confirm.pressed.emit()
+		"Null":
+			var picker: OptionButton = actions.get_node("AnnouncePicker")
+			assert(picker.item_count == view["options"].size())
+			picker.select(turn % picker.item_count)
+			actions.get_node("ConfirmAnnounce").pressed.emit()
+		"Kontra":
+			pre_controls(drill)[turn % 2].pressed.emit()
+
+# The answer: the better choice framed in place, the controls spent, and at most
+# three sentences in the words of the live advice.
+func check_pre_answer(table: Node, view: Dictionary) -> void:
+	var drill: Control = table.drill
+	var feedback: Dictionary = view["feedback"]
+	var theme := str(view["theme"])
+	var better: Dictionary = feedback["better"]
+	var text := drill_text(drill, "%Text")
+	assert(text == "\n".join(table._pre_lines(feedback, view["position"])), text)
+	assert(sentences(text) >= 2 and sentences(text) <= 3, "%d sentences: %s" % [sentences(text), text])
+	for word in ["Modell", "Mechanismus", "Stichprobe", "Probespiel", "model", "mechanism", "sample", "seed", "Seed"]:
+		assert(not text.contains(word), "%s: %s" % [word, text])
+	var framed: Array = pre_controls(drill).filter(func(n): return n.has_meta("recommended"))
+	var cards: Array = drill.get_node("%Hand").get_children().filter(func(n): return not n.is_queued_for_deletion())
+	for node in cards:
+		assert(node.disabled)
+	for node in pre_controls(drill):
+		if node is Button:
+			assert(node.disabled != framed.has(node) or node is OptionButton, "%s stays usable" % node.name)
+	if theme == "Discard":
+		var marked: int = 0
+		for node in cards:
+			if node.has_meta("recommended"):
+				marked |= 1 << int(node.name.trim_prefix("Card"))
+		assert(marked == int(better["Discard"]))
+	else:
+		assert(framed.size() == 1, theme)
+		var name := str(framed[0].name)
+		match theme:
+			"BidLimit":
+				assert(name == ("Pass" if int(better["Limit"]) == 0 else "ConfirmLimit"))
+				if int(better["Limit"]) > 0:
+					assert(framed[0].text == table.texts.tr_key("drill-bid-up-to", {"value": int(better["Limit"])}))
+			"HandOrSkat":
+				assert(name == ("Hand" if better["Hand"] else "TakeSkat"))
+			"Null":
+				var picker: OptionButton = drill.get_node("%Actions/AnnouncePicker")
+				assert(name == "ConfirmAnnounce" and picker.disabled)
+				assert(picker.get_item_text(picker.selected).contains(table._game_name(better["Game"])))
+			"Kontra":
+				assert(name == pre_controls(drill)[0 if better["Kontra"] else 1].name)
+	assert(not drill.get_node("%Next").disabled and not drill.get_node("%Skip").visible and not drill.get_node("%Other").visible)
+
+# The pre-play moments of "Meine Fehler" open on the felt too.
+func pre_mistakes_flow(lang: String) -> void:
+	var history := "user://interaction-pre-own-" + lang + ".json"
+	var file := FileAccess.open(history, FileAccess.WRITE)
+	file.store_string(FileAccess.get_file_as_string("res://tests/fixtures/own-pre-history.json"))
+	file.close()
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-pre-own-settings.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var drill: Control = table.drill
+	table.get_node("%LearningButtons/Training").pressed.emit()
+	await process_frame
+	var own: Button = table.get_node("TrainingWindow/Content/PreMistakesEntry")
+	assert(not own.disabled and own.text == table.texts.tr_key("pre-mistakes-entry", {"count": 5}))
+	own.pressed.emit()
+	await process_frame
+	assert(drill.visible and not table.get_node("TrainingWindow").visible)
+	var seen := []
+	for number in range(5):
+		var view: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+		assert(view["own"] and int(view["count"]) == 5)
+		seen.append(view["theme"])
+		assert(drill_text(drill, "%Text").begins_with(table.texts.tr_key("theme-own")))
+		check_pre_table(table, view)
+		drill.get_node("%Skip").pressed.emit()
+		await process_frame
+		var settled: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+		assert(settled["feedback"]["given"] == null)
+		var text := drill_text(drill, "%Text")
+		assert(sentences(text) <= 3, text)
+		drill.get_node("%Next").pressed.emit()
+		await process_frame
+	seen.sort()
+	assert(seen == ["BidLimit", "Discard", "HandOrSkat", "Kontra", "Null"], str(seen))
+	table.queue_free()
+	await process_frame
+
+# Question and answer of every pre-play theme at the three sizes of the issue,
+# in both languages: nothing cut, nothing outside, nothing scrolling.
+func pre_layout_flow(lang: String) -> void:
+	var history := "user://interaction-pre-layout-" + lang + ".json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(history))
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-pre-layout.cfg"
+	table.learning_path = history
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table._show()
+	var drill: Control = table.drill
+	var shots := OS.get_environment("GODOT_871_SCREENSHOTS")
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		table.get_window().content_scale_factor = entry[2]
+		for theme in table.PRE_THEMES:
+			table._pre_start(theme[0])
+			assert(drill.visible)
+			# Every position of the drill: the longest texts are among them.
+			var count := int(JSON.parse_string(table.app.pre_theme_view())["count"])
+			for number in range(count):
+				var name := "%s-%s-%dx%d-%d" % [lang, theme[0], entry[0], entry[1], int(entry[2] * 100)]
+				var view: Dictionary = JSON.parse_string(table.app.pre_theme_view())
+				await check_pre_layout(table, entry, "%s question %d" % [name, number + 1])
+				if shots != "" and number == 0:
+					await capture(root, shots.path_join(name + "-question.png"))
+				answer_pre(table, view, number)
+				await check_pre_layout(table, entry, "%s answer %d" % [name, number + 1])
+				if shots != "" and number == 0:
+					await capture(root, shots.path_join(name + "-answer.png"))
+				drill.get_node("%Next").pressed.emit()
+			drill.get_node("%End").pressed.emit()
+			await process_frame
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1152, 648)
+	table.get_window().content_scale_factor = 1.0
+	table.queue_free()
+	await process_frame
+
+func check_pre_layout(table: Node, entry: Array, context: String) -> void:
+	await check_drill_layout(table, entry, context)
+	var drill: Control = table.drill
+	var felt: Rect2 = drill.get_node("%Table").get_global_rect().grow(1)
+	var controls := pre_controls(drill)
+	for node in controls:
+		assert(felt.encloses(node.get_global_rect()), "%s: %s off the felt %s" % [context, node.name, node.get_global_rect()])
+		for card in drill.get_node("%Hand").get_children():
+			assert(card.is_queued_for_deletion() or not card.get_global_rect().grow(-1).intersects(node.get_global_rect()),
+				"%s: %s over %s" % [context, node.name, card.name])
 
 # The series summary of recurring mistakes (#745) from a synthetic summary of
 # a 12-game series (the aggregation itself is tested in skat-app) with the
@@ -3823,6 +4208,7 @@ func kontra_advice_flow(lang: String) -> void:
 	assert("\n".join(table._kontra_lines({"Ready": uncertain})).contains(texts.tr_key("coach-kontra-uncertain", {"call": table._kontra_call_name(a["call"])})))
 	var review := {"context": {"tricks": [], "action": "KeinKontra", "bid": 18, "hand_game": false},
 		"result": {"call": "Kontra", "better_say": true, "declarer": false, "declarer_percent": 31, "points_with": -36, "points_without": -18, "reason": "DeclarerLoses"}}
+	review["context"]["actions"] = 3
 	var lines: Array = table._kontra_review_lines([review])
 	assert(lines.size() == 1 and lines[0].contains("31") and not lines[0].contains("coach-"))
 	view["coach"]["kontra_reviews"] = [review]
@@ -3833,11 +4219,63 @@ func kontra_advice_flow(lang: String) -> void:
 		await scroll_to(table.get_node("%CoachNote"))
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("kontra-review-%s.png" % lang)) == OK)
+	await check_kontra_is_the_review(table, view, review, lang)
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-kontra.cfg", "user://interaction-kontra-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# A Kontra or Re line is a clear mistake (#892): neither the coach column nor
+# the recording window may also say there was none or nothing to judge. The
+# review without card items is synthetic, on the real table.
+func check_kontra_is_the_review(table: Node, view: Dictionary, review: Dictionary, lang: String) -> void:
+	var texts = table.texts
+	var title: String = texts.tr_key("coach-post-game-title")
+	var line: String = table._kontra_review_lines([review])[0]
+	var note: Label = table.get_node("%CoachNote")
+	view["coach"]["last_move"] = null
+	for analysed in [8, 0]:
+		var empty: String = texts.tr_key("coach-post-game-none" if analysed > 0 else "coach-post-game-unavailable")
+		var post_game := {"items": [], "analysed": analysed, "clear": 0}
+		view["coach"]["post_game"] = post_game
+		view["coach"]["kontra_reviews"] = [review]
+		table.post_game_dismissed = false
+		table._show_coach_text(view)
+		var text: String = table.coach_answer(note)
+		assert(not text.contains(empty) and text.contains(title + "\n" + line), text)
+		# The first page names the mistake.
+		assert(note.text.contains(line), note.text)
+		if OS.has_environment("GODOT_892_SCREENSHOTS") and analysed > 0:
+			for size in [Vector2i(1600, 1000), Vector2i(960, 640)]:
+				root.size = size
+				for frame in range(3):
+					await process_frame
+				# Resizing redraws the live view: put the review back.
+				table._show_coach_text(view)
+				await process_frame
+				await RenderingServer.frame_post_draw
+				assert(note.is_visible_in_tree() and table.coach_answer(note).contains(line))
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_892_SCREENSHOTS").path_join("review-%s-%dx%d.png" % [lang, size.x, size.y])) == OK)
+		# Closing the review closes all of it.
+		table.post_game_dismissed = true
+		table._show_coach_text(view)
+		assert(not table.coach_answer(note).contains(line) and not table.coach_answer(note).contains(title))
+		table.post_game_dismissed = false
+		# Without a Kontra line the sentence stays.
+		view["coach"]["kontra_reviews"] = []
+		table._show_coach_text(view)
+		assert(table.coach_answer(note).contains(empty))
+
+		var ui: Node = table.get_node("Replay/Content/CoachScroll/Coach")
+		var done := {"analysed": 1, "eligible": 1, "unavailable": 0, "end": "Complete", "review": post_game, "kontra_reviews": [review]}
+		table._replay_review_show(ui, {"Done": done}, false)
+		assert(ui.get_node("ReviewTitle").text == title)
+		assert(not ui.get_node("ReviewText").text.contains(empty), ui.get_node("ReviewText").text)
+		assert(ui.get_node("Moments").find_child("Kontra1", false, false).text == line)
+		done["kontra_reviews"] = []
+		table._replay_review_show(ui, {"Done": done}, false)
+		assert(ui.get_node("ReviewText").text.contains(empty))
 
 # The permitted view without the coach panel, which an open question withholds.
 func played_state(table: Node) -> Dictionary:
