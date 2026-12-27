@@ -958,6 +958,36 @@ fn the_null_defence_card_agrees_with_the_null_drill() {
     assert!(disputed.is_empty(), "{disputed:?}");
 }
 
+/// The coach's card for a Null declarer (#865) and the drill speak alike: in
+/// each declarer position of the Null table the drill's better card is the
+/// coach's card or judged as good.
+#[test]
+fn the_null_declarer_card_agrees_with_the_null_drill() {
+    use skat_analysis::null_declarer::{Judged, advise};
+    let (mut positions, mut disputed) = (0, Vec::new());
+    for entry in theme_table()
+        .iter()
+        .filter(|e| e.theme == CardTheme::NullPlay)
+    {
+        let position = entry.open().unwrap();
+        let view = &position.view;
+        if view.declarer != Some(view.seat) {
+            continue;
+        }
+        positions += 1;
+        let ranking = advise(view, entry.deal, None).unwrap();
+        let card = ranking.advice.card;
+        let agrees = card == entry.better
+            || entry.close.contains(&card)
+            || ranking.judge(entry.better) == Some(Judged::Fine);
+        if !agrees {
+            disputed.push((entry.deal, card, entry.better, ranking.advice.why));
+        }
+    }
+    assert!(positions >= 8, "{positions}");
+    assert!(disputed.is_empty(), "{disputed:?}");
+}
+
 /// The finished trick after `card` (#870): the cards on the table stay, the
 /// learner's card follows, the rest are unseen cards of the other seats that
 /// follow the rules as far as the view can tell, marked as examples.
