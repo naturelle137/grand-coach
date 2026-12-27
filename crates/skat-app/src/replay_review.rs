@@ -21,6 +21,7 @@ use skat_ai::{Budget, Cancel};
 use skat_coach::{ComparedOption, Concept, Moment, MoveReview, moments, review};
 use skat_core::PlayerView;
 
+use crate::PlayerId;
 use crate::coach::{
     CoachJob, CoachLevel, CoachResult, CoachState, DecisionKey, KontraReview, Unavailable,
 };
@@ -540,7 +541,13 @@ impl ReplayCoach {
                 .count() as u32,
             unavailable: choices().filter(|&(i, _)| failed(i)).count() as u32,
             focus: r.focus,
-            review: coach.post_game(),
+            review: coach.post_game_of(
+                match &self.recording.end {
+                    RecordingEnd::Finished(result) => Some(result),
+                    _ => None,
+                },
+                PlayerId::HUMAN.seat(self.recording.context.dealer),
+            ),
             kontra_reviews: coach.kontra_reviews(),
             moments,
         }))

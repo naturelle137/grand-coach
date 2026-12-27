@@ -151,6 +151,20 @@ series, practice attempts and positions where both rankings agree give the
 unchanged single-game advice. Tests: `crates/skat-coach/tests/series_advice.rs`,
 `cargo test -p skat-app series`.
 
+## Overbid declarer (#889)
+
+After a pickup the Spitzen are known. If the advised game's value without
+Schneider or Schwarz stays below the bid, discard and declaration advice say
+that first: what would still reach it, the first higher-valued legal game and
+what the overbid loss counts (`declaration_plan::shortfall`). A Hand game has
+unseen Spitzen; there a likely overbid (at least half of the trial deals) is
+said first.
+
+The post-game and recording review of a game lost as überreizt name the own
+bidding step: the first above the limit of that decision's advice, otherwise
+the step that committed, said as justified before the Skat. It is stated from
+the result and is not a ranked mistake, so it enters no learning history.
+
 ## Card-play theme drills (#776)
 
 The training offers six themes (draw Trumpf or not, Schmieren, lead through

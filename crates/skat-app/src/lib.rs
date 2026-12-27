@@ -127,8 +127,8 @@ pub use neural::{
     pre_play_model_available,
 };
 pub use post_game::{
-    DETECTOR_GAP, HandFacts, MAX_POST_GAME_ITEMS, MomentRole, PostGameItem, PostGameMoment,
-    PostGameRecord, PostGameReview,
+    BidStep, DETECTOR_GAP, HandFacts, MAX_POST_GAME_ITEMS, MomentRole, OverbidReview, PostGameItem,
+    PostGameMoment, PostGameRecord, PostGameReview,
 };
 pub use practice_comparison::{ComparisonRow, PracticeComparison};
 pub use pre_play::{
