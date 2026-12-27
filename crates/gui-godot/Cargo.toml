@@ -23,6 +23,8 @@ godot = { version = "=0.5.5", default-features = false, features = ["api-4-4"] }
 # Reference values for adapter tests only; the adapter itself uses skat-app.
 skat-analysis.workspace = true
 skat-core.workspace = true
+# The tests compare a parsed wire float with the computed one, bit for bit.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 # gdext's entry point needs one `unsafe impl`; everything else stays safe.
 [lints.rust]

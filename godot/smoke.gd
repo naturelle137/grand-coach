@@ -32,12 +32,28 @@ func _ready() -> void:
 		if table._portrait(str(key)) == null:
 			return _fail("missing portrait " + str(key))
 	table._show()
+	if not await _drill_stays():
+		return _fail("the card drill leaves the window after a tall layout")
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--capture="):
 			await _capture(argument.trim_prefix("--capture="))
 			return
 	if OS.get_environment("GRAND_COACH_SMOKE_SCENARIO") == "training":
 		_training()
+
+# The export can differ from the scene source in how a control grows; a card
+# drill must be back in the window after a moment of too tall content.
+func _drill_stays() -> bool:
+	var drill: Control = table.drill
+	var layout: Control = drill.get_node("Layout")
+	drill.visible = true
+	for height in [0, 3000, 0]:
+		layout.custom_minimum_size.y = height
+		for _frame in range(5):
+			await get_tree().process_frame
+	var stayed := layout.position.is_equal_approx(Vector2(8, 8))
+	drill.visible = false
+	return stayed
 
 # Package lifecycle scenario: one counting training whose events reach the
 # shared learning history (the migration check of scripts/package.py).

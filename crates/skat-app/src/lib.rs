@@ -33,6 +33,8 @@
 //! ```
 
 mod bidding_advice;
+#[cfg(test)]
+mod bidding_agreement_tests;
 mod coach;
 mod context;
 mod data_dir;
@@ -59,6 +61,8 @@ mod recording_io;
 mod replay_coach;
 mod replay_review;
 mod series;
+#[cfg(test)]
+mod series_bidding_tests;
 mod series_context;
 mod series_decision;
 mod series_save;

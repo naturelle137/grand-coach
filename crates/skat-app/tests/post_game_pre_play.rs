@@ -5,7 +5,7 @@
 //! choice from the advice; a game of the advised choices lists none.
 
 use skat_analysis::declaration_plan::declare;
-use skat_analysis::hand_plan::evaluate;
+use skat_analysis::hand_plan::{evaluate, evaluate_bidding};
 use skat_app::coach_model::{Judgement, Status};
 use skat_app::{
     Action, Budget, CoachLevel, CoachSettings, Command, Level, Opponents, Phase, PreAnswer,
@@ -73,7 +73,19 @@ fn position(s: &Session) -> usize {
         .len()
 }
 
-/// Bids and holds as the human until `phase` is reached (`None`: never).
+/// The hand's own limit reaches `action`: the review has nothing against it.
+fn carries(s: &mut Session, action: Action) -> bool {
+    let job = s.coach_job().expect("decision of the human");
+    let view = job.permitted_view();
+    let value = match action {
+        Action::Bid(value) => value,
+        _ => view.bid,
+    };
+    evaluate_bidding(view, None).is_ok_and(|plan| plan.bid_limit() >= value)
+}
+
+/// Bids and holds as the human, within the hand's limit, until `phase` is
+/// reached (`false`: never).
 fn reach(s: &mut Session, phase: Phase) -> bool {
     for _ in 0..40 {
         s.run_opponents();
@@ -83,6 +95,9 @@ fn reach(s: &mut Session, phase: Phase) -> bool {
         }
         match view.phase {
             Phase::Reizen if view.legal_actions.contains(&Action::Hold) => {
+                if !carries(s, Action::Hold) {
+                    return false;
+                }
                 s.execute(Command::Act(Action::Hold)).unwrap()
             }
             Phase::Reizen => {
@@ -94,6 +109,9 @@ fn reach(s: &mut Session, phase: Phase) -> bool {
                 else {
                     return false;
                 };
+                if !carries(s, bid) {
+                    return false;
+                }
                 s.execute(Command::Act(bid)).unwrap()
             }
             Phase::SkatAufnahme => s.execute(Command::Act(Action::TakeSkat)).unwrap(),
@@ -174,6 +192,15 @@ fn a_wrong_game_at_the_ansage_is_listed_with_the_better_game() {
         }) else {
             continue;
         };
+        // One game has to be clearly best, or the review's own sample may
+        // name a near equal one.
+        if plan.options.iter().any(|o| {
+            o.announcement.game != best.announcement.game
+                && best.expected_score - o.expected_score
+                    <= 12.0 + 3.0 * (best.std_error + o.std_error)
+        }) {
+            continue;
+        }
         let at = position(&s);
         let chosen = Action::Announce(worst.announcement);
         s.execute(Command::Act(chosen)).unwrap();
@@ -279,13 +306,7 @@ fn an_unneeded_hand_is_listed_with_the_better_decision() {
 /// A bid against the hand's limit: `over` holds above it, otherwise passes
 /// where the hand carries the next bid.
 fn bid_decision(over: bool) {
-    // Seeds whose human has to hold a bid above the hand's limit after a few
-    // rounds at least four above the limit (found by a scan of seeds 0..1200).
-    let seeds: Vec<u64> = if over {
-        vec![1050, 602, 454, 300, 750, 904, 753, 304]
-    } else {
-        (0..80).collect()
-    };
+    let seeds = 0..80u64;
     for seed in seeds {
         let mut s = session(seed);
         s.set_coach_budget(Budget {
@@ -301,10 +322,11 @@ fn bid_decision(over: bool) {
             }
             let job = s.coach_job().expect("decision of the human");
             let pv = job.permitted_view();
-            let Ok(plan) = evaluate(pv, ORACLE, 7, None) else {
+            // The review's own estimate: the one the advice gives (#859).
+            let Ok(plan) = evaluate_bidding(pv, None) else {
                 break;
             };
-            let limit = plan.recommendation().unwrap().limit;
+            let limit = plan.bid_limit();
             let hold = view.legal_actions.contains(&Action::Hold);
             if over && hold && pv.bid >= limit + 4 {
                 found = Some((Action::Hold, limit, pv.bid, job));
@@ -332,11 +354,7 @@ fn bid_decision(over: bool) {
         let Some(e) = result.explanation() else {
             continue;
         };
-        if e.status != Status::Complete
-            || e.basis.known
-            || e.basis.finished != e.basis.planned
-            || !(e.basis.enumerated || e.basis.effective_samples >= 20.0)
-        {
+        if e.status != Status::Complete || e.basis.known || e.basis.finished != e.basis.planned {
             continue;
         }
         let Some(own) = e

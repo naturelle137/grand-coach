@@ -64,6 +64,16 @@ func run() -> void:
 		print("Table layout: German and English at every layout size")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_859_ONLY"):
+		for lang in ["de", "en"]:
+			await bidding_advice_flow(lang)
+			await weak_hand_flow(lang)
+			await series_advice_flow(lang)
+			await declaration_advice_flow(lang)
+			await pre_themes_flow(lang)
+		print("Bidding decision: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_741_ONLY"):
 		for lang in ["de", "en"]:
 			await declaration_advice_flow(lang)
@@ -178,6 +188,7 @@ func run() -> void:
 		await trumpf_standing_flow(lang)
 		await hand_value_flow(lang)
 		await bidding_advice_flow(lang)
+		await weak_hand_flow(lang)
 		await live_discard_flow(lang)
 		await declaration_advice_flow(lang)
 		await series_advice_flow(lang)
@@ -1306,6 +1317,22 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	assert(note.text == text and not pages.visible, context + " note stays paged after the window grew")
 	table.set_process(true)
 	table._show()
+
+# A minimum height that rises and falls within one frame is never signalled; the
+# layout must still return to the window. Forced here, as a wrapping line does
+# it by chance.
+func check_layout_shrinks_back(table: Node, context: String) -> void:
+	for frame in range(4):
+		await process_frame
+	var layout: Control = table.get_node("Layout")
+	var fitted := layout.get_global_rect()
+	layout.custom_minimum_size.y = fitted.size.y + 200
+	layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	assert(layout.size.y > fitted.size.y + 100, context + ": the layout did not grow")
+	layout.custom_minimum_size.y = 0
+	for frame in range(4):
+		await process_frame
+	assert(layout.get_global_rect().is_equal_approx(fitted), "%s: layout stays %s, was %s" % [context, layout.get_global_rect(), fitted])
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
@@ -3556,7 +3583,7 @@ func lead_recommendation_flow(lang: String) -> void:
 			assert(table.coach_answer(advice).contains(table._card_list(rec["own_trumpf"])))
 		assert(rec["plan"] != null, "recommendation needs a card-tied reason")
 		assert(table.coach_answer(advice).contains(texts.tr_key("coach-lead-clear", {"card": table._card(int(rec["card"]))})) \
-			or table.coach_answer(advice).contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] == "Close")
+			or table.coach_answer(advice).contains(texts.tr_key("coach-lead-provisional")) or rec["confidence"] in ["Close", "Finer", "Unseparated", "Indifferent"])
 	# Nothing was played; every legal card stays available.
 	assert(view["hand"] == hand_before and view["legal_actions"].size() >= 2)
 	check_highlight(table, [int(shown["Recommended"]["card"])], lang + " lead")
@@ -3606,7 +3633,7 @@ func count_lines_flow(lang: String) -> void:
 	defender["target"] = 60
 	assert(table._count_lines(defender, "x")[0].begins_with("Du und dein Partner" if german else "You and your partner"))
 	for goal in ["Win", "Schneider", "SaveSchneider", "SchneiderFree", "Done"]:
-		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}]:
+		for effect in [{"Secures": {"after": 70}}, {"Gains": {"after": 70}}, "Gives", {"Open": {"if_won": 70}}, {"Open": {"if_won": 55}}, {"PartnerOnly": {"if_won": 70}}]:
 			for who in [true, false]:
 				var c := base.duplicate(true)
 				c["goal"] = goal
@@ -3619,7 +3646,26 @@ func count_lines_flow(lang: String) -> void:
 	var open := base.duplicate(true)
 	open["effect"] = {"Open": {"if_won": 64}}
 	var open_line: String = table._count_lines(open, "X")[1]
-	assert(open_line.contains("64") and open_line.contains("offen" if german else "open"), open_line)
+	assert(open_line.contains("64") and open_line.contains("nicht" if german else "not"), open_line)
+	var partner := base.duplicate(true)
+	partner["declarer"] = false
+	partner["effect"] = {"PartnerOnly": {"if_won": 64}}
+	var partner_line: String = table._count_lines(partner, "X")[1]
+	assert(partner_line.contains("Partner" if german else "partner") and partner_line.contains("64"), partner_line)
+	# Equal cards (#862): one sentence with the club habit, at most two named
+	# alternatives, a principle by name.
+	var rec := {"card": ace, "plan": "KeepCard", "kept_card": 6, "confidence": "Indifferent", "known": false}
+	var view := {"current_trick": []}
+	var equal_lines: Array = table._lead_lines(view, {"Ready": {"Recommended": rec}})
+	assert(equal_lines.size() == 2 and equal_lines[1] == table.texts.tr_key("coach-play-indifferent"), str(equal_lines))
+	rec.merge({"confidence": "Close", "equivalent": [6, 5], "sure": false, "count": null, "reach": {"card": false, "partner": true, "opponent": true},
+		"trump_over_side": false}, true)
+	for principle in table.PRINCIPLE_KEYS:
+		rec["principle"] = principle
+		var text := " ".join(table._lead_lines(view, {"Ready": {"Recommended": rec}}))
+		assert(text.contains(table.texts.tr_key("coach-principle-" + table.PRINCIPLE_KEYS[principle])), text)
+		assert(text.contains(table.texts.tr_key("coach-play-partner-only", {"card": table._card(ace)})), text)
+		assert(not text.contains("coach-") and not text.contains("{") and not text.contains("offen" if german else "open"), text)
 	# The debrief names the card that would have reached the missed threshold.
 	var reason: String = table._card_reason({"CountPoints": {"target": 61, "needed": 6}}, "Herz-Ass")
 	assert(reason.contains("Herz-Ass") and reason.contains("61") and reason.contains("6"), reason)
@@ -3689,6 +3735,7 @@ func play_recommendation_flow(lang: String) -> void:
 		fallback["plan"] = "KeepCard"
 		fallback["kept_card"] = kept
 		fallback["confidence"] = "Unranked"
+		fallback["principle"] = null
 		rendered = " ".join(table._lead_lines(view, {"Ready": {"Recommended": fallback}}))
 		assert(rendered.contains(table._card(int(rec["card"]))) and rendered.contains(table._card(int(kept))))
 		assert(rendered.contains(texts.tr_key("coach-play-unranked")))
@@ -4811,16 +4858,18 @@ func bidding_advice_flow(lang: String) -> void:
 	var a: Dictionary = advice["Ready"]
 	assert(shown.visible)
 	var text: String = table.coach_answer(shown)
-	assert(text.contains(texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
-		"limit": int(a["limit"]), "game": table._game_name(a["game"])})))
+	# The first sentence is the decision: the limit, or pass with its reason.
+	assert(text.split("\n")[0] == _bidding_decision(table, a), text)
 	var held: Array = []
 	for i in range(32):
 		if int(a["losers"]) & (1 << i):
 			held.append(i)
 	var own: Array = view["hand"].map(func(c): return int(c))
 	for card in held:
-		assert(own.has(card) and text.contains(table._card(card)))
-	assert(text.contains(texts.tr_key("godot-bidding-advice-basis", {"samples": int(a["samples"])})))
+		assert(own.has(card) and (int(a["limit"]) == 0 or text.contains(table._card(card))))
+	# Club language: no sample counts and no trial games.
+	for banned in (["Probe", "Stichprobe", "%"] if lang == "de" else ["trial", "sample", "%"]):
+		assert(not text.contains(banned), text)
 	# No bot level, bot rule or hidden card in the learner text.
 	for banned in ["Easy", "Medium", "Strong", "Mephisto", "Rookie", "Classic"]:
 		assert(not text.contains(banned), banned)
@@ -4830,7 +4879,9 @@ func bidding_advice_flow(lang: String) -> void:
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(table.coach_answer(shown).begins_with(texts.tr_key("godot-bidding-advice-headline", {"hand": "no", "limit": 0, "game": ""}).get_slice(" ", 0)))
+		view = JSON.parse_string(table.app.view())
+		assert(table.coach_answer(shown).split("\n")[0] == _bidding_decision(table, view["bidding_advice"]["Ready"]), shown.text)
+	await bidding_decision_texts(table, view, lang)
 	if OS.has_environment("GODOT_SCREENSHOT_DIALOGUE"):
 		table.get_node("TrainingWindow").hide()
 		var scroll: Node = shown
@@ -4846,6 +4897,106 @@ func bidding_advice_flow(lang: String) -> void:
 	for file in ["user://interaction-bidding-advice.cfg", "user://interaction-bidding-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# A real weak hand: asked at the table, the coach's first word is "Passe" (#859).
+func weak_hand_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-weak-hand.cfg"
+	table.learning_path = "user://interaction-weak-hand-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var passed := false
+	for seed_value in range(2, 12):
+		table.seed_value = seed_value
+		table._start_series()
+		var view: Dictionary = {}
+		var deadline := Time.get_ticks_msec() + 60000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			view = JSON.parse_string(table.app.view())
+			if not view["opponent_to_move"]:
+				break
+		if view["phase"] != "Reizen" or view["legal_actions"].is_empty():
+			continue
+		table._show()
+		table.get_node("%DialogueEntry").get_node("BidAdvice").pressed.emit()
+		deadline = Time.get_ticks_msec() + 120000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			view = JSON.parse_string(table.app.view())
+			if view.get("bidding_advice") is Dictionary:
+				break
+		var a: Dictionary = view["bidding_advice"]["Ready"]
+		if int(a["limit"]) != 0:
+			continue
+		passed = true
+		table._show()
+		var shown: Label = table.get_node("%BiddingAdvice")
+		assert(table.coach_answer(shown) == _bidding_decision(table, a), shown.text)
+		for entry_size in LAYOUT_SIZES:
+			await check_in_viewport(table, view, entry_size, "weak hand %s %s" % [lang, entry_size])
+			await check_short_answer(table, shown, "weak %s %s" % [lang, entry_size])
+			if OS.has_environment("GODOT_859_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_859_SCREENSHOTS").path_join(
+					"weak-hand-%s-%dx%d-%d.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)])) == OK)
+		break
+	assert(passed, "no weak opening hand among the seeds")
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-weak-hand.cfg", "user://interaction-weak-hand-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# "Passe" and its reason (#859) are one page at every size.
+func check_short_answer(table: Node, label: Label, context: String) -> void:
+	for frame in range(4):
+		await process_frame
+	check_coach_text(table, context)
+	assert(label.text == table.coach_answer(label), "%s: paged %s" % [context, label.text])
+
+func _bidding_decision(table, a: Dictionary) -> String:
+	if int(a["limit"]) == 0:
+		return table.texts.tr_key("godot-bidding-advice-pass", {"reason": table._pass_reason(a["game"], a["facts"])})
+	return table.texts.tr_key("godot-bidding-advice-headline", {"hand": "yes" if a["hand"] else "no",
+		"limit": int(a["limit"]), "game": table._game_name(a["game"])})
+
+# Both answers (#859), "Passe" with its reason and "Bis 24, dann ...", fit at
+# every size without cut text or sideways scrolling.
+func bidding_decision_texts(table, view: Dictionary, lang: String) -> void:
+	table.set_process(false)
+	var shown: Label = table.get_node("%BiddingAdvice")
+	var ready: Dictionary = view["bidding_advice"]["Ready"]
+	for limit in [0, 24]:
+		var a: Dictionary = ready.duplicate(true)
+		a["limit"] = limit
+		# The real hand's own counts, so text and cards agree on screen.
+		a["above"] = null
+		var synthetic: Dictionary = view.duplicate(true)
+		synthetic["bidding_advice"] = {"Ready": a}
+		var lines: Array[String] = table._bidding_advice_lines(synthetic)
+		assert(lines[0] == _bidding_decision(table, a))
+		assert((limit > 0) == (lines.size() > 1), str(lines))
+		table._set_advice_text(shown, "\n".join(lines))
+		shown.visible = true
+		for entry_size in LAYOUT_SIZES:
+			await check_in_viewport(table, view, entry_size, "bidding decision %d %s %s" % [limit, lang, entry_size])
+			table._set_advice_text(shown, "\n".join(lines))
+			shown.visible = true
+			var context := "decision %d %s %s" % [limit, lang, entry_size]
+			if limit == 0:
+				await check_short_answer(table, shown, context)
+			else:
+				for frame in range(4):
+					await process_frame
+				check_coach_text(table, context)
+			if limit > 0 and OS.has_environment("GODOT_859_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+				await scroll_to(shown)
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_859_SCREENSHOTS").path_join(
+					"bid-%s-%dx%d-%d.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)])) == OK)
+	table.set_process(true)
+	table._show()
 
 # Declaration advice at the Ansage (#741): the same button as the bidding
 # advice, asked after pickup and discard; nothing is announced.
@@ -4917,6 +5068,7 @@ func declaration_advice_flow(lang: String) -> void:
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
+	await check_layout_shrinks_back(table, "declaration %s" % lang)
 	await scroll_to(shown)
 	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
@@ -4983,6 +5135,18 @@ func series_advice_flow(lang: String) -> void:
 			"godot-series-advice-behind", {"gap": 200, "games": 1}, "godot-series-advice-even", "low"],
 	]
 	var shown: Label = table.get_node("%BiddingAdvice")
+	# The series reasons speak about a bid; a pass has its own lines.
+	a["limit"] = maxi(int(a["limit"]), 18)
+	a["single_passes"] = false
+	for c in [[true, 0, "godot-series-advice-pass"], [false, 24, "godot-series-advice-bid"]]:
+		a["series"] = {"gap": "Level", "games_left": 1, "chance": "Good", "reason": "Safety", "single_win_percent": 40}
+		var single: int = a["limit"]
+		a["limit"] = c[1]
+		a["single_passes"] = not c[0]
+		var text := "\n".join(table._bidding_advice_lines(view))
+		assert(text.contains(texts.tr_key(c[2])), text)
+		a["limit"] = single
+		a["single_passes"] = false
 	for c in cases:
 		a["series"] = c[0]
 		var lines: Array[String] = table._bidding_advice_lines(view)
