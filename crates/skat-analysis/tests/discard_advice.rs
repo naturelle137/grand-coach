@@ -200,6 +200,48 @@ fn the_ansage_names_the_game_of_the_discard_advice_or_calls_it_close() {
     }
 }
 
+/// A logged mistake names only what the learner's pair lacks: a pair that
+/// also voids a suit or puts away as many Augen is not accused of that.
+#[test]
+fn only_what_the_chosen_pair_lacks_is_missed() {
+    use Rank::{Ass, Bube, Dame, Sieben, Zehn};
+    use Suit::{Herz, Karo, Kreuz, Pik};
+    let hand = set(&[
+        (Kreuz, Dame),
+        (Karo, Zehn),
+        (Pik, Ass),
+        (Herz, Zehn),
+        (Herz, Ass),
+        (Pik, Sieben),
+        (Karo, Bube),
+    ]);
+    let recommended = set(&[(Kreuz, Dame), (Karo, Zehn)]);
+    let facts = reasons(hand, recommended, GameType::Grand).unwrap();
+    let missed = |chosen: CardSet| -> Vec<&str> {
+        facts
+            .iter()
+            .filter(|f| f.missed_by(hand, chosen, GameType::Grand))
+            .map(DiscardReason::detector_id)
+            .collect()
+    };
+    // Also voids a suit and puts away more Augen.
+    let void = missed(set(&[(Pik, Ass), (Karo, Zehn)]));
+    assert!(!void.contains(&"discard-void"), "{void:?}");
+    assert!(!void.contains(&"discard-secured-points"), "{void:?}");
+    // No suit void, fewer Augen.
+    let neither = missed(set(&[(Pik, Sieben), (Herz, Ass)]));
+    assert!(neither.contains(&"discard-void"), "{neither:?}");
+    assert!(neither.contains(&"discard-secured-points"), "{neither:?}");
+    assert!(neither.contains(&"discard-guarded-ten"), "{neither:?}");
+    assert!(missed(set(&[(Pik, Sieben), (Kreuz, Dame)])).contains(&"discard-secured-points"));
+    // Both of ten and Ass away is no split; a discarded Bube is a lost trump.
+    let both = missed(set(&[(Herz, Zehn), (Herz, Ass)]));
+    assert!(!both.contains(&"discard-guarded-ten"), "{both:?}");
+    assert!(!both.contains(&"discard-kept-trumps"));
+    assert!(missed(set(&[(Karo, Bube), (Pik, Sieben)])).contains(&"discard-kept-trumps"));
+    assert!(missed(recommended).is_empty());
+}
+
 #[test]
 fn detectors_describe_only_effects_of_the_pair() {
     use Rank::{Ass, Bube, Koenig, Sieben, Zehn};
