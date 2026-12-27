@@ -201,11 +201,8 @@ pub(crate) fn comment(
     };
     // Names the card the advice names (#881).
     if let Some(e) = &mut explanation {
-        skat_coach::play::refine_for_review(view, e, chosen, all, budget, seed, cancel);
-        let weaker = e
-            .option(chosen)
-            .is_some_and(|o| o.judgement != skat_coach::Judgement::Best);
-        if weaker && view.declarer != Some(view.seat) {
+        skat_coach::play::refine(view, e, all, budget, seed, cancel);
+        if view.declarer != Some(view.seat) {
             skat_coach::lead_with_null_defence(view, e, all, budget, seed, cancel);
         }
     }

@@ -660,9 +660,9 @@ opponents do not use the ordering yet.
 the explanation's best option, so the requested advice, the after-move hint,
 the review texts and the theme drills read the same card; a Null defender's
 card (#864) leads the same way (`lead_with_null_defence`). The other equally
-rated cards stay good moves. A review computes the finer result only where the
-played card is not the search's best (`refine_for_review`). A card is named
-better than the played one only if the search also rates it higher. Tests:
+rated cards stay good moves. Live jobs and reviews run the same steps, so a
+late live result and a fresh review agree. A card is named better than the
+played one only if the search also rates it higher. Tests:
 `skat-coach` `tests/play_equals.rs`, `skat-app` `tests/advice_consistency.rs`
 (slow). Over deals from 12000 (`card_advice -- 12000 60`, 441 recommendations) 122
 weaker cards got an after-move hint and none named another card than the

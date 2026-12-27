@@ -438,25 +438,6 @@ pub fn refine(
     }
 }
 
-/// [`refine`] for the review of `chosen`: the finer comparison is only paid
-/// for where another card can be named.
-pub fn refine_for_review(
-    view: &PlayerView,
-    explanation: &mut Explanation,
-    chosen: Action,
-    all: Option<&OmniscientView>,
-    budget: Budget,
-    seed: u64,
-    cancel: Option<&Cancel>,
-) {
-    if explanation
-        .option(chosen)
-        .is_some_and(|o| o.judgement != Judgement::Best)
-    {
-        refine(view, explanation, all, budget, seed, cancel);
-    }
-}
-
 fn compare_finer(
     view: &PlayerView,
     explanation: &mut Explanation,

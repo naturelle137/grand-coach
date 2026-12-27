@@ -246,28 +246,23 @@ impl CoachJob {
             }
             None => advise(&self.view, analysis_budget, self.seed, cancel),
         };
-        // The review of a played card names the card the advice named (#881).
+        // Live advice and the review of a played card settle the same card
+        // (#881).
         let defends = self.view.declarer != Some(self.view.seat);
         let mut defence = None;
         if let Some(e) = &mut explanation {
             let all = self.all.as_deref();
-            let (budget, seed) = (analysis_budget, self.seed);
-            match self.played {
-                None => {
-                    skat_coach::play::refine(&self.view, e, all, budget, seed, cancel);
-                }
-                Some(chosen) => skat_coach::play::refine_for_review(
-                    &self.view, e, chosen, all, budget, seed, cancel,
-                ),
-            }
-            let weaker = self.played.is_some_and(|chosen| {
-                e.option(chosen)
-                    .is_some_and(|o| o.judgement != Judgement::Best)
-            });
-            if defends && (!self.review || weaker) {
-                defence =
-                    skat_coach::lead_with_null_defence(&self.view, e, all, budget, seed, cancel)
-                        .filter(|_| !self.review);
+            skat_coach::play::refine(&self.view, e, all, analysis_budget, self.seed, cancel);
+            if defends {
+                defence = skat_coach::lead_with_null_defence(
+                    &self.view,
+                    e,
+                    all,
+                    analysis_budget,
+                    self.seed,
+                    cancel,
+                )
+                .filter(|_| !self.review);
             }
         }
         let card_result = self.played.and_then(|action| {

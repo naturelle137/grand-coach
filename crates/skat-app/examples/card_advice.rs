@@ -10,9 +10,7 @@ use std::io::Write;
 use skat_ai::{Level, Opponent};
 use skat_analysis::equal_order::{expected_augen, reach};
 use skat_analysis::{Budget, TrickState};
-use skat_coach::play::{
-    PlayAdvice, PlayConfidence, PlayPlan, recommend, refine, refine_for_review,
-};
+use skat_coach::play::{PlayAdvice, PlayConfidence, PlayPlan, recommend, refine};
 use skat_coach::{CardDebrief, Judgement, advise, card_debrief, decision_seed};
 use skat_core::{Action, Card, Deal, Game, GameType, Phase, RuleConfig, Seat};
 
@@ -83,19 +81,7 @@ fn main() {
                     {
                         continue;
                     }
-                    let mut review = plain.clone();
-                    refine_for_review(
-                        &view,
-                        &mut review,
-                        action,
-                        None,
-                        Budget::INTERACTIVE,
-                        decision_seed(1, &view),
-                        None,
-                    );
-                    if let Some(CardDebrief::Better { card, .. }) =
-                        card_debrief(&review, action, None)
-                    {
+                    if let Some(CardDebrief::Better { card, .. }) = card_debrief(&e, action, None) {
                         after[0] += 1;
                         after[1] += u32::from(card != r.card);
                         after[2] +=
