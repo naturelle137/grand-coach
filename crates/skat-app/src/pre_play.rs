@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::{DeclarationPlan, coach_plan};
-use skat_analysis::hand_plan::{HandPlan, PlanStatus, evaluate};
+use skat_analysis::hand_plan::{HandPlan, PlanStatus, evaluate, evaluate_bidding};
 use skat_analysis::series_odds::Standing;
 use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise, advise_in_series};
@@ -225,7 +225,13 @@ pub(crate) fn compare(
             series,
         });
     }
-    let plan = evaluate(view, budget, seed, cancel).map_err(unavailable)?;
+    // The bidding is judged by the estimate the advice and the drill use.
+    let plan = if view.phase == Phase::Reizen {
+        evaluate_bidding(view, cancel)
+    } else {
+        evaluate(view, budget, seed, cancel)
+    }
+    .map_err(unavailable)?;
     let (comparison, advice, series) = if view.phase == Phase::Reizen {
         let advice = advise(&plan).ok_or(Unavailable::Failed)?;
         let complete = plan.status == PlanStatus::Complete;
@@ -249,26 +255,39 @@ pub(crate) fn compare(
             Some(standing) => {
                 // Hand or pickup is advised while bidding: the decisions
                 // there, the latest first. A mode advised at any of them was
-                // followed; otherwise the item shows the latest.
+                // followed; the item shows the latest advice naming a game.
                 let told_at = |asked: &PlayerView| {
-                    let told = evaluate(asked, told_budget, series_seed(asked), cancel)
-                        .map_err(unavailable)?;
+                    // The estimate the live bidding advice uses.
+                    let told = if asked.phase == Phase::Reizen {
+                        evaluate_bidding(asked, cancel)
+                    } else {
+                        evaluate(asked, told_budget, series_seed(asked), cancel)
+                    }
+                    .map_err(unavailable)?;
                     let advice =
                         advise_in_series(&told, Some(standing)).ok_or(Unavailable::Failed)?;
                     Ok::<_, Unavailable>((told, advice))
                 };
                 // Without a recorded bidding decision: the hand as it lies.
-                let (told, advice) = told_at(bidding.last().unwrap_or(view))?;
-                let mut followed = advice.hand == chose_hand;
+                let mut shown = told_at(bidding.last().unwrap_or(view))?;
+                let mut followed = shown.1.hand == chose_hand;
                 for asked in bidding.iter().rev().skip(1) {
-                    if followed {
+                    if followed && shown.1.limit > 0 {
                         break;
                     }
-                    followed = told_at(asked)?.1.hand == chose_hand;
+                    let earlier = told_at(asked)?;
+                    followed |= earlier.1.hand == chose_hand;
+                    if shown.1.limit == 0 && earlier.1.limit > 0 {
+                        shown = earlier;
+                    }
                 }
+                let (told, advice) = shown;
+                // Passing or another game in the same mode leaves Hand or
+                // pickup as the single game has it.
+                let differs = advise(&told).is_some_and(|single| single.hand != advice.hand);
                 let (comparison, series) = in_series(
                     followed,
-                    advice.series.is_some(),
+                    differs,
                     hand_gap(&plan, chose_hand, Some(advice.hand)),
                     crate::series_decision::hand(standing, &plan, chose_hand),
                     crate::series_decision::hand(standing, &told, chose_hand),
@@ -345,6 +364,9 @@ mod tests {
             game: GameType::Farbe(Suit::Karo),
             hand: false,
             limit,
+            facts: Default::default(),
+            above: None,
+            single_passes: false,
             spitzen: None,
             trumpf: 5,
             standing: CardSet::EMPTY,

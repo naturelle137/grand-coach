@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::coach_plan;
-use skat_analysis::hand_plan::{PlanError, evaluate};
+use skat_analysis::hand_plan::{PlanError, evaluate_bidding};
 use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise_in_series};
 use skat_coach::declaration::{DeclarationAdvice, advise_in_series as advise_declaration};
@@ -18,16 +18,17 @@ use skat_core::{Phase, PlayerView};
 
 use crate::coach::{DecisionKey, Unavailable};
 
-/// Distributions the advice samples (a full Reizen analysis uses the
-/// coach budget; here every distribution solves twelve games).
+/// Distributions the declaration advice samples at most. The bidding advice
+/// has its own fixed estimate ([`evaluate_bidding`]).
 pub const BIDDING_SAMPLES: u32 = 16;
 
 /// Seed stream of the advice in a fixed-length series.
 const SERIES_STREAM: u64 = 0x7365_7269_6573_6164;
 
-/// Seed of the Hand and declaration advice in a fixed-length series. It
-/// depends on the permitted view alone, so the post-game review and the
-/// review of a recording recompute exactly what the player was told.
+/// Seed of the declaration advice in a fixed-length series. It depends on the
+/// permitted view alone, so the post-game review and the review of a recording
+/// recompute exactly what the player was told ([`evaluate_bidding`] does the
+/// same for the bidding advice).
 pub(crate) fn series_seed(view: &PlayerView) -> u64 {
     skat_coach::decision_seed(SERIES_STREAM, view)
 }
@@ -91,7 +92,7 @@ impl BiddingAdviceJob {
                 Err(e) => Err(unavailable(&e)),
             }
         } else {
-            match evaluate(&self.view, self.budget, self.seed, cancel) {
+            match evaluate_bidding(&self.view, cancel) {
                 Ok(plan) => advise_in_series(&plan, self.standing.as_ref())
                     .map(|a| Advice::Bidding(Box::new(a)))
                     .ok_or(Unavailable::Failed),

@@ -885,17 +885,19 @@ impl Session {
         {
             return g
                 .permitted_estimate_input()
-                .map(|(key, view)| self.coach.job(key, view, None));
+                .map(|(key, view)| self.coach.job(key, view, None, None));
         }
         if let Some(key) = self.human_decision()
             && self.coach.wanted(key)
             && self.coach.result(key).is_none()
         {
             let seat = PlayerId::HUMAN.seat(self.dealer);
-            return Some(
-                self.coach
-                    .job(key, self.game.view(seat), self.coach_known_deal()),
-            );
+            return Some(self.coach.job(
+                key,
+                self.game.view(seat),
+                self.coach_known_deal(),
+                self.human_standing(),
+            ));
         }
         self.coach.review_job()
     }
@@ -908,14 +910,12 @@ impl Session {
         let key = self.human_decision().filter(|&k| self.bidding.due(k))?;
         let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
         let seed = skat_coach::decision_seed(self.coach.seed ^ BIDDING_STREAM, &view);
-        let standing = crate::SeriesContext::from_session(self)
-            .and_then(|context| context.standing(PlayerId::HUMAN));
         Some(BiddingAdviceJob::new(
             key,
             view,
             self.coach.budget,
             seed,
-            standing,
+            self.human_standing(),
         ))
     }
 
@@ -938,6 +938,13 @@ impl Session {
     #[cfg(test)]
     pub(crate) fn coach_position(&self) -> usize {
         self.actions
+    }
+
+    /// The public series standing seen by the learner; `None` outside a
+    /// running fixed-length series.
+    fn human_standing(&self) -> Option<skat_analysis::series_odds::Standing> {
+        crate::SeriesContext::from_session(self)
+            .and_then(|context| context.standing(PlayerId::HUMAN))
     }
 
     /// Takes a finished bidding-advice analysis; stale results are rejected.
@@ -1069,8 +1076,7 @@ impl Session {
         self.game.validate(action).map_err(AppError::Rule)?;
         let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
         let context = DecisionContext::new(key, self.dealer, &view, action);
-        let standing = crate::SeriesContext::from_session(self)
-            .and_then(|context| context.standing(PlayerId::HUMAN));
+        let standing = self.human_standing();
         self.coach
             .record(key, &view, self.coach_known_deal(), context, standing);
         self.apply(action)
