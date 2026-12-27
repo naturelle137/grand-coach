@@ -2233,6 +2233,7 @@ func _replay_review_show(ui: Node, review: Variant, single_busy: bool) -> void:
 				lines.append_array(_post_game_lines(post_game))
 			else:
 				title.text = texts.tr_key("coach-post-game-title")
+				_review_overbid(box, post_game)
 				_review_items(box, post_game["items"])
 			_review_kontra(box, kontra)
 	request.text = texts.tr_key(key)
@@ -2278,6 +2279,15 @@ func _review_items(box: Node, items: Array) -> void:
 		var item: Dictionary = items[index]
 		_review_label(box, "Item%d" % (index + 1), _post_game_item_lines(index + 1, item))
 		_review_buttons(box, "ItemButtons%d" % (index + 1), int(item["actions"]), item.get("theme"))
+
+func _review_overbid(box: Node, post_game: Dictionary) -> void:
+	var lines := _overbid_lines(post_game)
+	if lines.is_empty():
+		return
+	_review_label(box, "Overbid", lines)
+	var step = _overbid_step(post_game)
+	if step is Dictionary and not post_game["items"].any(func(i): return int(i["actions"]) == int(step["actions"])):
+		_review_buttons(box, "OverbidButtons", int(step["actions"]), null)
 
 func _review_kontra(box: Node, reviews: Array) -> void:
 	var lines := _kontra_review_lines(reviews)
@@ -4497,6 +4507,7 @@ func _show_coach_text(view: Dictionary) -> void:
 	if coach.get("discard_review") is Dictionary and post_game is Dictionary \
 			and not post_game["items"].any(func(i): return i.get("discard") is Dictionary):
 		note_lines.append(texts.tr_key("coach-discard-review"))
+		note_lines.append_array(_shortfall_lines(coach["discard_review"].get("shortfall")))
 		note_lines.append_array(_discard_advice_lines(coach["discard_review"]).slice(0, 2))
 	%CoachNote.visible = not note_lines.is_empty()
 	_set_advice_text(%CoachNote, "\n".join(note_lines), review_lead)
@@ -4509,6 +4520,9 @@ func _set_advice_text(label: Label, value: String, lead := "") -> void:
 		if recommendations.has(line):
 			marked = line
 			break
+	# What precedes the recommendation is a warning: both stay together.
+	if lead.is_empty() and not marked.is_empty() and not value.begins_with(marked):
+		lead = value.substr(0, value.find(marked) + marked.length())
 	coach_pages.set_text(label, value, marked, lead)
 
 func coach_answer(label: Label) -> String:
@@ -4634,6 +4648,12 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	var announcement: Dictionary = a["announcement"]
 	var game = announcement["game"]
 	var is_null: bool = str(game) == "Null"
+	var shortfall = a.get("shortfall")
+	lines.append_array(_shortfall_lines(shortfall))
+	# A Hand game has no known shortfall: a likely overbid is said first.
+	var likely_over := int(a["overbid_percent"]) >= 50 and shortfall == null
+	if likely_over:
+		lines.append(texts.tr_key("godot-declaration-advice-overbid", {"percent": int(a["overbid_percent"]), "bid": int(a["bid"])}))
 	_recommend(lines, texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
 	lines.append_array(_series_advice_lines(a["series"], _announcement_name(announcement, a["hand"]), int(a["win_percent"])))
 	lines.append(_declaration_reason(a))
@@ -4649,7 +4669,9 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	else:
 		lines.append(texts.tr_key("godot-bidding-advice-losers" + suffix, {"cards": _card_list(losers), "count": losers.size()}))
 	lines.append(_declaration_value_line(a["value_low"], a["value_high"], a["bid"]))
-	if int(a["overbid_percent"]) > 0:
+	if shortfall != null or likely_over:
+		pass  # Said first.
+	elif int(a["overbid_percent"]) > 0:
 		lines.append(texts.tr_key("godot-declaration-advice-overbid", {"percent": int(a["overbid_percent"]), "bid": int(a["bid"])}))
 	else:
 		lines.append(texts.tr_key("godot-declaration-advice-no-overbid"))
@@ -4666,6 +4688,24 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 			"high": int(other["value_high"]), "win": int(other["win_percent"])}))
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-declaration-advice-partial"))
+	return lines
+
+# The named game is worth less than the bid (#889): said before the advice,
+# with what would still reach it and what the loss counts.
+func _shortfall_lines(shortfall: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if not shortfall is Dictionary:
+		return lines
+	var needs := str(shortfall["needs"]).to_lower()
+	var game := _game_name(shortfall["game"])
+	lines.append(texts.tr_key("coach-shortfall-" + needs, {"game": game, "value": int(shortfall["value"]),
+		"bid": int(shortfall["bid"])}))
+	var higher = shortfall["higher"]
+	if higher != null:
+		lines.append(texts.tr_key("coach-shortfall-higher", {"game": _announcement_name(higher[0], false),
+			"value": int(higher[1])}))
+	lines.append(texts.tr_key("coach-shortfall-best" if needs == "schneider" else "coach-shortfall-least",
+		{"game": game, "lost": int(shortfall["lost"])}))
 	return lines
 
 # Series standing behind advice that differs from the single game (#778): the
@@ -4988,6 +5028,7 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 	if hints.get("discard_advice") is Dictionary:
 		var discard := _discard_advice_lines(hints["discard_advice"])
 		recommendations.append(discard[0])
+		lines.append_array(_shortfall_lines(hints["discard_advice"].get("shortfall")))
 		lines.append_array(discard)
 		lines.append(heading)
 		return lines
@@ -5457,7 +5498,10 @@ func _post_game_lines(post_game: Variant, kontra: Array = []) -> Array[String]:
 	if not post_game is Dictionary:
 		return lines
 	var items: Array = post_game["items"]
+	lines.append_array(_overbid_lines(post_game))
 	if items.is_empty() and kontra.is_empty():
+		if not lines.is_empty():
+			return lines
 		if int(post_game["analysed"]) > 0:
 			lines.append(texts.tr_key("coach-post-game-none"))
 		else:
@@ -5475,6 +5519,39 @@ func _post_game_lines(post_game: Variant, kontra: Array = []) -> Array[String]:
 					fresh += part[1] if fresh.is_empty() else part[0] + part[1]
 			if not fresh.is_empty():
 				lines.append(fresh)
+	return lines
+
+# The bidding step the overbid block names itself: none when a listed decision
+# already names a bid above the limit, so it is said once and with one figure.
+func _overbid_step(post_game: Variant) -> Variant:
+	if not post_game is Dictionary or not post_game.get("overbid") is Dictionary \
+			or post_game["items"].any(func(i): return str(i.get("detector", "")) == "bid-over-limit"):
+		return null
+	return post_game["overbid"]["step"]
+
+# A game lost as überreizt (#889): what it was worth and the own bidding step
+# that committed to more, said before the listed decisions.
+func _overbid_lines(post_game: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var overbid = post_game.get("overbid")
+	if not overbid is Dictionary:
+		return lines
+	lines.append(texts.tr_key("coach-overbid-title", {"bid": int(overbid["bid"]),
+		"game": _game_name(overbid["game"]), "value": int(overbid["value"])}))
+	var step = _overbid_step(post_game)
+	if step == null:
+		return lines
+	var params := {"step": int(step["value"]), "limit": int(step["limit"]), "game": _game_name(step["game"])}
+	var key := "coach-overbid-over"
+	if int(step["limit"]) == 0:
+		key += "-none"
+	elif int(step["value"]) <= int(step["limit"]):
+		# Another listed decision after the bidding explains the loss: the Skat
+		# is not blamed then.
+		var chose: bool = post_game["items"].any(func(i):
+			return i.get("discard") is Dictionary or str(i.get("detector", "")) in ["declaration-game", "declaration-announcement"])
+		key = "coach-overbid-risk" + ("-chose" if chose else "-hand" if overbid["hand"] else "")
+	lines.append(texts.tr_key(key, params))
 	return lines
 
 # One listed decision: what was chosen, what is better and why. `said` holds
@@ -5530,16 +5607,23 @@ func _post_game_item_lines(rank: int, item: Dictionary, said := {}) -> Array[Str
 func _review_lead(post_game: Variant, kontra: Array) -> String:
 	if not post_game is Dictionary:
 		return ""
+	var overbid := _overbid_lines(post_game)
+	# With the step named, or nothing else listed, the overbid block is the lead.
+	if _overbid_step(post_game) != null \
+			or (post_game["items"].is_empty() and not overbid.is_empty()):
+		return "\n".join(overbid)
 	if post_game["items"].is_empty():
 		if kontra.is_empty():
 			return ""
 		return "\n".join(_post_game_lines(post_game, kontra) + _kontra_review_lines(kontra.slice(0, 1)))
 	var first: Dictionary = post_game.duplicate()
 	first["items"] = [post_game["items"][0]]
+	# The overbid lines come from the whole list, the first item alone.
+	first.erase("overbid")
 	var lines := _post_game_lines(first)
 	if first["items"][0].get("advice") is Dictionary:
 		lines[-1] = coach_pages.sentences(lines[-1])[0][1]
-	return "\n".join(lines)
+	return "\n".join(overbid + lines)
 
 # A clear bidding, Hand or declaration gap (#760): the chosen and the better
 # bid limit, Hand decision or announcement, then the reason and the losers
@@ -5643,7 +5727,13 @@ func _card_reason(reason: Variant, better: String = "") -> String:
 func _post_game_links(post_game: Variant) -> void:
 	var box := %PostGameLinks
 	var items: Array = post_game["items"] if post_game is Dictionary else []
+	var step = _overbid_step(post_game)
+	# A listed decision at the same step already links there.
+	if step is Dictionary and items.any(func(i): return int(i["actions"]) == int(step["actions"])):
+		step = null
 	var key := texts.language
+	if step is Dictionary:
+		key += "|overbid%d" % int(step["actions"])
 	for item in items:
 		key += "|%d" % int(item["actions"])
 	if box.has_meta("key") and box.get_meta("key") == key:
@@ -5652,6 +5742,13 @@ func _post_game_links(post_game: Variant) -> void:
 	for child in box.get_children():
 		box.remove_child(child)
 		child.queue_free()
+	if step is Dictionary:
+		var bid_link := Button.new()
+		bid_link.name = "PostGameLinkOverbid"
+		bid_link.text = texts.tr_key("coach-overbid-link")
+		bid_link.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bid_link.pressed.connect(_post_game_open.bind(int(step["actions"])))
+		box.add_child(bid_link)
 	var rank := 0
 	for item in items:
 		rank += 1

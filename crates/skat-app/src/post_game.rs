@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use skat_analysis::debrief::Reason;
 use skat_analysis::discard_advice::DiscardCandidate;
-use skat_core::{Action, Card, GameType, Rank, Suit};
+use skat_core::{Action, Card, GameResult, GameType, Rank, Seat, Suit};
 
 use crate::context::DecisionContext;
 
@@ -133,6 +133,63 @@ impl HandFacts {
     }
 }
 
+/// A game lost as überreizt (ISkO 5.4) and the own bidding step behind it
+/// (#889). Stated from the result, so it is not a ranked gap: a bid that was
+/// sound before the Skat is named without counting as a mistake.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OverbidReview {
+    /// The bid the game had to reach.
+    pub bid: u16,
+    /// The game played.
+    pub game: GameType,
+    /// What it was worth.
+    pub value: u16,
+    /// Played without picking up the Skat.
+    pub hand: bool,
+    /// The bidding step, if an own one was compared: the first above the
+    /// hand's limit, otherwise the last.
+    pub step: Option<BidStep>,
+}
+
+/// One own bidding step and what the hand carried then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BidStep {
+    /// Actions applied before it: its position in the recording.
+    pub actions: usize,
+    /// The bid value the step committed to.
+    pub value: u16,
+    /// Highest bid the hand carried (0: none).
+    pub limit: u16,
+    /// The game that limit is for.
+    pub game: GameType,
+}
+
+impl OverbidReview {
+    /// The review of `result` if the player at `seat` lost as überreizt, with
+    /// the step chosen from `steps`, the own bidding steps in game order.
+    pub(crate) fn of(
+        result: &GameResult,
+        seat: Seat,
+        steps: impl Iterator<Item = BidStep>,
+    ) -> Option<OverbidReview> {
+        let outcome = &result.outcome;
+        if !result.ueberreizt || outcome.declarer != seat {
+            return None;
+        }
+        let mut last = None;
+        let over = steps
+            .inspect(|&s| last = Some(s))
+            .find(|s| s.value > s.limit);
+        Some(OverbidReview {
+            bid: outcome.bid,
+            game: outcome.contract.game,
+            value: result.game_value,
+            hand: outcome.contract.hand,
+            step: over.or(last),
+        })
+    }
+}
+
 /// The review of one finished game.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PostGameReview {
@@ -143,6 +200,9 @@ pub struct PostGameReview {
     pub analysed: u32,
     /// Compared decisions with a clear gap (listed or not).
     pub clear: u32,
+    /// Set when the player lost the game as überreizt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overbid: Option<OverbidReview>,
 }
 
 impl PostGameReview {
@@ -167,6 +227,7 @@ impl PostGameReview {
             items: clear,
             analysed,
             clear: count,
+            overbid: None,
         }
     }
 }
@@ -400,5 +461,63 @@ mod tests {
         let mut back: crate::LearningHistory = serde_json::from_str(&json).unwrap();
         back.validate().unwrap();
         assert_eq!(back.post_game_records(), history.post_game_records());
+    }
+}
+
+#[cfg(test)]
+mod overbid_tests {
+    use super::*;
+    use skat_core::{Announcement, Contract, GameOutcome, KontraLevel, Spitzen, settle};
+
+    fn result(bid: u16) -> GameResult {
+        settle(&GameOutcome {
+            declarer: Seat::Vorhand,
+            contract: Contract::new(Announcement::plain(GameType::Farbe(Suit::Herz)), false),
+            bid,
+            spitzen: Some(Spitzen {
+                mit: true,
+                count: 1,
+            }),
+            declarer_augen: 70,
+            declarer_tricks: 6,
+            tricks_played: 10,
+            kontra: KontraLevel::None,
+        })
+    }
+
+    fn step(actions: usize, value: u16, limit: u16) -> BidStep {
+        BidStep {
+            actions,
+            value,
+            limit,
+            game: GameType::Grand,
+        }
+    }
+
+    fn named(steps: &[BidStep]) -> Option<BidStep> {
+        OverbidReview::of(&result(36), Seat::Vorhand, steps.iter().copied())
+            .expect("overbid")
+            .step
+    }
+
+    #[test]
+    fn the_first_step_above_the_limit_is_named_else_the_committing_one() {
+        let over = [step(1, 18, 27), step(3, 30, 27), step(5, 36, 27)];
+        assert_eq!(named(&over), Some(over[1]));
+        let within = [step(1, 18, 48), step(3, 36, 48)];
+        assert_eq!(named(&within), Some(within[1]));
+        assert_eq!(named(&[]), None);
+    }
+
+    #[test]
+    fn only_the_players_own_overbid_loss_is_reviewed() {
+        let review =
+            |bid, seat| OverbidReview::of(&result(bid), seat, std::iter::empty::<BidStep>());
+        assert_eq!(
+            review(36, Seat::Vorhand).map(|o| (o.bid, o.value, o.hand)),
+            Some((36, 20, false))
+        );
+        assert_eq!(review(36, Seat::Mittelhand), None);
+        assert_eq!(review(20, Seat::Vorhand), None);
     }
 }
