@@ -1327,6 +1327,18 @@ func check_layout_shrinks_back(table: Node, context: String) -> void:
 		await process_frame
 	assert(layout.get_global_rect().is_equal_approx(fitted), "%s: layout stays %s, was %s" % [context, layout.get_global_rect(), fitted])
 
+# The layout is refitted once a frame (main.gd `_fit_layout`): content that
+# changes later in a frame may leave the window until the next one. Waits that
+# out; a layout that stays larger than the window still fails the caller.
+func await_settled_layout(table: Node, context: String) -> void:
+	var layout: Control = table.get_node("Layout")
+	for frame in range(30):
+		if layout.size.x <= table.size.x and layout.size.y <= table.size.y:
+			if frame > 0:
+				print("%s: layout settled after %d more frames" % [context, frame])
+			return
+		await process_frame
+
 # The same on the real path (#890): from 150 % the window passes another size on
 # its way to 960 × 640 at 125 %, all within one frame. Which passing size leaves
 # the larger layout behind depends on the content, so several are tried.
@@ -1352,6 +1364,7 @@ func check_layout_after_passing_sizes(table: Node, context: String) -> void:
 			if held == 4:
 				break
 		assert(held == 4, "%s: window stays %s after passing %s" % [context, table.size, passing])
+		await await_settled_layout(table, "%s after passing %s" % [context, passing])
 		assert(layout.size.y <= table.size.y, "%s: layout %s taller than the window %s after passing %s, needs %s" % [context, layout.size, table.size, passing, layout.get_combined_minimum_size()])
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
@@ -1363,6 +1376,7 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	root.content_scale_factor = entry[2]
 	for frame in range(4):
 		await process_frame
+	await await_settled_layout(table, "%s %s" % [context, entry])
 	var screen := Rect2(Vector2.ZERO, table.size)
 	assert(absf(table.size.x - entry[0] / entry[2]) < 2, context + str(table.size))
 	var coach: Rect2 = table.get_node("%CoachColumn").get_global_rect()
