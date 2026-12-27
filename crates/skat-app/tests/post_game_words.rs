@@ -21,7 +21,9 @@ const BUDGET: Budget = Budget {
 fn session(seed: u64) -> Session {
     let mut s = Session::new(SessionConfig {
         seed,
-        series: SeriesLength::Fixed(1),
+        // Single games: a series judges by the standings (#886), worded by
+        // the series interaction flow.
+        series: SeriesLength::Free,
         opponents: Opponents::Levels([Level::Easy; 2]),
         ..SessionConfig::default()
     });
