@@ -23,9 +23,12 @@ use skat_coach::{
     Stage, Status, Teaching, Warning, advise_in_series, advise_known, card_debrief, decision_seed,
     hints_for, moments, review,
 };
-use skat_core::{Action, CardSet, OmniscientView, PlayerView};
+use skat_core::{Action, CardSet, GameResult, OmniscientView, Phase, PlayerView, Seat};
 
-use crate::post_game::{DETECTOR_GAP, HandFacts, PostGameItem, PostGameReview};
+use crate::PrePlayAdvice;
+use crate::post_game::{
+    BidStep, DETECTOR_GAP, HandFacts, OverbidReview, PostGameItem, PostGameReview,
+};
 
 use crate::context::DecisionContext;
 use crate::replay_coach::{REPLAY_COACH_SEED, review_budget};
@@ -1768,6 +1771,36 @@ impl CoachState {
         (clear, analysed)
     }
 
+    /// [`Self::post_game`] of a game that ended with `result`, the player
+    /// sitting at `seat`: an overbid loss names the bidding step (#889).
+    pub(crate) fn post_game_of(&self, result: Option<&GameResult>, seat: Seat) -> PostGameReview {
+        let mut review = self.post_game();
+        let mut steps: Vec<BidStep> = self
+            .pre_reviews
+            .iter()
+            .filter_map(|r| {
+                let PrePlayAdvice::Bidding(advice) = &r.pre.advice else {
+                    return None;
+                };
+                let value = match (r.context.phase, r.context.action) {
+                    (Phase::Reizen, Action::Bid(value)) => value,
+                    (Phase::Reizen, Action::Hold) => r.context.bid,
+                    _ => return None,
+                };
+                Some(BidStep {
+                    actions: r.key.actions,
+                    value,
+                    limit: advice.limit,
+                    game: advice.game,
+                })
+            })
+            .collect();
+        steps.sort_by_key(|s| s.actions);
+        review.overbid =
+            result.and_then(|result| OverbidReview::of(result, seat, steps.into_iter()));
+        review
+    }
+
     /// The own decisions clearly wrong for the series standings (#796).
     pub(crate) fn series_decisions(&self) -> Vec<crate::SeriesDecision> {
         let mut found: Vec<_> = self
@@ -1944,7 +1977,8 @@ impl CoachState {
             } else {
                 Vec::new()
             },
-            post_game: (on && game_over && self.post_game_ready()).then(|| self.post_game()),
+            post_game: (on && game_over && self.post_game_ready())
+                .then(|| self.post_game_of(player.result.as_ref(), player.seat)),
         };
         let Some(key) = key else {
             return view;

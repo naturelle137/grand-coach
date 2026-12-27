@@ -83,10 +83,11 @@ final estimate does not carry the luck that selected them.
 - **Review and drill** call a chosen pair a mistake only if it costs at least
   the threshold (debrief 5, post-game review and drill 10 points) *and* more
   than its own noise margin.
-- **Same game at the Ansage.** After a pickup the declaration advice uses the
-  same playouts for the announcements (`declaration_plan::coach_plan`), and
-  names another game as close by the same rule. Hand games are still solved
-  double-dummy.
+- **Same game at the Ansage.** After a pickup one comparison names the game
+  for the laid-away pair, at the discard and at the Ansage, on deals that
+  depend only on the cards and the bid (#889); it lists another game as close
+  by the same rule. A series standing may still move the declaration advice
+  and says so. Hand games are still solved double-dummy.
 
 The playout is a model, not a proof: its defenders follow rules of thumb, so
 suit games and Grand are rated as against them, and open-handed Null is
@@ -155,6 +156,21 @@ review lists no bidding gap; the series check (#796) reports a clearly wrong
 choice. Tests: `crates/skat-coach/tests/series_advice.rs`,
 `cargo test -p skat-app series`, and with `--release -- --include-ignored`
 the slow `series_bidding` cases.
+
+## Overbid declarer (#889)
+
+After a pickup the Spitzen are known. If the advised game's value without
+Schneider or Schwarz stays below the bid, discard and declaration advice say
+that first: what would still reach it, the first higher-valued legal game and
+what the overbid loss counts (`declaration_plan::shortfall`). A Hand game has
+unseen Spitzen; there a likely overbid (at least half of the trial deals) is
+said first.
+
+The post-game and recording review of a game lost as überreizt name the own
+bidding step: the first above the limit of that decision's advice, otherwise
+the step that committed, said as justified before the Skat. Where a listed
+review item already names a bid above the limit, that item names the decision. It is stated from
+the result and is not a ranked mistake, so it enters no learning history.
 
 ## Card-play theme drills (#776)
 
