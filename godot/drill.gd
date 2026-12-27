@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: EUPL-1.2
 extends Control
 
-# A card drill played on the felt (#870): the position of a card-play theme or
-# of an own mistake lies on the table, the learner plays a card from the own
-# hand, the trick is played to its end and the coach answers beside it. The
-# table is the game's own (a copy of its nodes, filled and laid out by the same
-# functions of main.gd); the position and the trick's end come from skat-app.
+# A drill played on the felt (#870, #871): the position of a theme or of an own
+# mistake lies on the table. In a card drill the learner plays a card from the
+# own hand and the trick is played to its end; before the first card (Reizen,
+# Hand, Drücken, Ansage, Kontra) the learner answers with the controls of the
+# game. The coach answers beside the table. The table is the game's own (a copy
+# of its nodes, filled and laid out by the same functions of main.gd); the
+# position and the trick's end come from skat-app.
 
 const STEP := 0.7     # seconds between two cards of the trick
 const BETWEEN := 2.0  # between the own line and the better one
@@ -13,12 +15,13 @@ const SEATS := ["Vorhand", "Mittelhand", "Hinterhand"]
 
 var host: Control  # main.gd
 var flow := preload("res://trick_flow.gd").new()
-var kind := ""     # "theme" or "mistakes"
+var kind := ""     # "theme", "mistakes" or "pre" (before the first card)
 var data: Dictionary = {}
 var lines: Array = []  # the lines being shown: [{"line", "card", "label"}]
 var at_line := 0
 var shown := 0         # cards of the line added to the trick
 var wait := 0.0
+var discard: Array[int] = []  # the cards marked for the Skat
 
 func setup(main: Control) -> void:
 	host = main
@@ -85,11 +88,23 @@ func refresh() -> void:
 	_show()
 
 func _view_json() -> String:
-	return host.app.theme_view() if kind == "theme" else host.app.mistake_view()
+	match kind:
+		"pre":
+			return host.app.pre_theme_view()
+		"theme":
+			return host.app.theme_view()
+	return host.app.mistake_view()
 
 func _command(command: Variant) -> void:
 	var json := JSON.stringify(host._integers(command))
-	var result: String = host.app.theme_command(json) if kind == "theme" else host.app.mistake_command(json)
+	var result: String
+	match kind:
+		"pre":
+			result = host.app.pre_theme_command(json)
+		"theme":
+			result = host.app.theme_command(json)
+		_:
+			result = host.app.mistake_command(json)
 	if result != "":
 		%Text.text = host.texts.tr_key("focus-unavailable")
 		return
@@ -98,7 +113,7 @@ func _command(command: Variant) -> void:
 		return
 	data = JSON.parse_string(_view_json())
 	var feedback: Dictionary = data["feedback"]
-	var continuation: Variant = feedback["continuation"]
+	var continuation: Variant = feedback.get("continuation")
 	lines = []
 	if continuation is Dictionary:
 		var own: bool = continuation["own"] is Dictionary
@@ -124,10 +139,11 @@ func _load() -> void:
 	lines = []
 	at_line = 0
 	shown = 0
+	discard.clear()
 	%Older.button_pressed = false
 	flow.forget()
 	_show()
-	_focus_card.call_deferred()
+	_focus_first.call_deferred()
 
 # Starts the lines from the position as it was.
 func _play() -> void:
@@ -213,7 +229,12 @@ func _table_view() -> Dictionary:
 		var cards := int(pos["hand_sizes"][SEATS.find(seat)])
 		if current.any(func(e): return e["player"] == player) and not _lying().any(func(e): return e["player"] == player):
 			cards -= 1
-		players.append({"player": player, "cards": cards, "tricks": won, "last_call": null,
+		var call: Variant = null
+		if kind == "pre":
+			for record in pos["bidding"]:
+				if str(record["seat"]) == seat:
+					call = record["call"]
+		players.append({"player": player, "cards": cards, "tricks": won, "last_call": call,
 			"position": host.texts.tr_key("seat-" + seat.to_lower())})
 	var open: Variant = null
 	if pos["declarer_cards"] != null and declarer != 0:
@@ -221,7 +242,9 @@ func _table_view() -> Dictionary:
 		open = host._mask_indices(int(pos["declarer_cards"])).filter(func(c): return not played.has(c))
 	return {"config": {"drill": [kind, int(data["number"])]}, "game_number": 0, "practice": false,
 		"players": players, "declarer": declarer, "declarer_cards": open, "open_cards": null,
-		"contract": pos["contract"], "bid": int(pos["bid"]), "bidding": [], "phase": "Spiel",
+		"contract": pos["contract"], "bid": int(pos["bid"]), "phase": pos["phase"] if kind == "pre" else "Spiel",
+		"bidding": pos["bidding"].map(func(r): return [_player_of(r["seat"]), r["call"]]) if kind == "pre" else [],
+		"acting": null if pos["current_seat"] == null else _player_of(pos["current_seat"]),
 		"tricks_played": tricks.size(), "current_trick": current, "last_trick": last}
 
 func _show() -> void:
@@ -233,6 +256,7 @@ func _show() -> void:
 	var table_view: Dictionary = flow.shown(view)
 	var settled: bool = data["feedback"] != null
 	_bar(settled)
+	host._clear(%Actions)
 	host._show_cast(self)
 	host._show_seats(table_view, self)
 	host._show_header(table_view, %ContractHeader)
@@ -245,6 +269,8 @@ func _show() -> void:
 		host._name_trick_cards(%Trick)
 	host._show_piles(table_view, self)
 	_show_skat(table_view)
+	if kind == "pre":
+		_show_controls()
 	%Status.text = _status(view)
 	%Status.visible = %Status.text != ""
 	%Status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -252,17 +278,20 @@ func _show() -> void:
 	%CoachTitle.text = tr.tr_key("coach-panel-title")
 	%Text.text = "\n".join(_coach_lines())
 	var feedback: Variant = data["feedback"]
-	%Other.visible = settled and feedback["continuation"] is Dictionary and feedback["continuation"]["own"] is Dictionary
+	%Other.visible = settled and feedback.get("continuation") is Dictionary and feedback["continuation"]["own"] is Dictionary
 	%Other.text = tr.tr_key("drill-other")
 	%Older.text = tr.tr_key("drill-older")
 	%Older.disabled = data["position"]["tricks"].is_empty()
+	%Older.visible = kind != "pre" or not %Older.disabled
 	_older()
 	_fit()
 	flow.launch()
 
 func _bar(settled: bool) -> void:
 	var tr = host.texts
-	if kind == "theme":
+	if kind == "pre":
+		%Heading.text = tr.tr_key("theme-banner", {"theme": host._pre_theme_text(str(data["theme"])), "number": int(data["number"]), "count": int(data["count"])})
+	elif kind == "theme":
 		var theme_name := ""
 		for theme in host.CARD_THEMES:
 			if str(data["theme"]) == host._theme_wire(theme[0]):
@@ -278,36 +307,156 @@ func _bar(settled: bool) -> void:
 
 # The own hand: before the answer the legal cards are played by click or key;
 # after it the better card stands out; the own other card on the felt is dimmed.
+# Before the first card it is only shown, except for the two cards of Drücken.
 func _show_hand(view: Dictionary) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	var focused := str(focus.name) if focus != null and focus.get_parent() == %Hand else ""
 	host._clear(%Hand)
 	var settled: bool = data["feedback"] != null
+	var pre := kind == "pre"
 	for card in data["hand"]:
 		var node: TextureButton = host._card_node(int(card), host._card(int(card)))
-		node.disabled = settled or flow.held()
+		node.disabled = pre or settled or flow.held()
 		node.add_child(host._card_shadow())
-		if not settled:
+		if not pre and not settled:
 			node.pressed.connect(_answer.bind(int(card)))
 		%Hand.add_child(node)
-	var actions := []
-	if not settled:
-		for card in data["legal"]:
-			actions.append({"Play": int(card)})
-	host._mark_legal({"legal_actions": actions, "opponent_to_move": false}, false, %Hand)
-	for node in %Hand.get_children():
-		if node.is_queued_for_deletion():
-			continue
-		var card := int(node.name.trim_prefix("Card"))
+	if not pre:
+		var actions := []
 		if not settled:
-			node.disabled = node.disabled or node.get_meta("legal", "") == "illegal"
-		elif card != int(data["feedback"]["better"]) and view["current_trick"].any(func(e): return e["card"] == card):
-			node.modulate = Color(1, 1, 1, 0.4)
-	if settled:
-		var better: Array[int] = [int(data["feedback"]["better"])]
+			for card in data["legal"]:
+				actions.append({"Play": int(card)})
+		host._mark_legal({"legal_actions": actions, "opponent_to_move": false}, false, %Hand)
+		for node in %Hand.get_children():
+			if node.is_queued_for_deletion():
+				continue
+			var card := int(node.name.trim_prefix("Card"))
+			if not settled:
+				node.disabled = node.disabled or node.get_meta("legal", "") == "illegal"
+			elif card != int(data["feedback"]["better"]) and view["current_trick"].any(func(e): return e["card"] == card):
+				node.modulate = Color(1, 1, 1, 0.4)
+		if settled:
+			var better: Array[int] = [int(data["feedback"]["better"])]
+			host._mark_recommended(better, %Hand)
+	elif settled and str(data["theme"]) == "Discard":
+		# The two better cards are framed; the own other choice is dimmed.
+		var better: Array[int] = []
+		better.assign(host._mask_indices(int(data["feedback"]["better"]["Discard"])))
+		var given: Variant = data["feedback"]["given"]
+		if given != null:
+			for node in %Hand.get_children():
+				var card := int(node.name.trim_prefix("Card"))
+				if not node.is_queued_for_deletion() and not better.has(card) and int(given["Discard"]) & (1 << card):
+					node.modulate = Color(1, 1, 1, 0.4)
 		host._mark_recommended(better, %Hand)
 	if focused != "":
 		_focus_card.call_deferred(focused)
+
+# The controls of the game under the hand. After the answer they stay, without
+# effect, with the better choice framed.
+func _show_controls() -> void:
+	var settled: bool = data["feedback"] != null
+	var pos: Dictionary = data["position"]
+	var better: Variant = data["feedback"]["better"] if settled else null
+	var chosen: Control = null
+	match str(data["theme"]):
+		"BidLimit":
+			var values: Array = data["options"].map(func(o): return int(o["Limit"])).filter(func(v): return v > 0)
+			var pass_button := _control("Pass", host.texts.tr_key("button-pass"), _send.bind({"Limit": 0}))
+			var picker := OptionButton.new()
+			picker.name = "Limit"
+			picker.accessibility_name = host.texts.tr_key("drill-limit-picker")
+			for value in values:
+				picker.add_item(str(value), value)
+			if settled and int(better["Limit"]) > 0:
+				picker.select(picker.get_item_index(int(better["Limit"])))
+			%Actions.add_child(picker)
+			var confirm := _control("ConfirmLimit", "", func(): _send({"Limit": picker.get_selected_id()}))
+			var word := func(_item := 0): confirm.text = host.texts.tr_key("drill-bid-up-to", {"value": picker.get_selected_id()})
+			word.call()
+			picker.item_selected.connect(word)
+			picker.disabled = settled
+			if settled:
+				chosen = pass_button if int(better["Limit"]) == 0 else confirm
+		"HandOrSkat":
+			var hand := _control("Hand", host._label("Hand", 0, null), _send.bind({"Hand": true}))
+			var take := _control("TakeSkat", host._label("TakeSkat", 0, null), _send.bind({"Hand": false}))
+			if settled:
+				chosen = hand if better["Hand"] else take
+		"Discard":
+			if settled:
+				chosen = _control("ConfirmDiscard", host.texts.tr_key("coach-action-discard",
+					{"cards": host._mask_cards(int(better["Discard"]))}), Callable())
+			else:
+				var pairs := {}
+				var cards: Array = data["hand"].map(func(c): return int(c))
+				for i in range(cards.size()):
+					for j in range(i + 1, cards.size()):
+						var mask: int = (1 << cards[i]) | (1 << cards[j])
+						pairs[mask] = mask
+				host._show_discard(pairs, %Actions, %Hand, discard, func(mask): _send({"Discard": mask}))
+		"Null":
+			var games: Array = data["options"].map(func(o): return o["Game"])
+			host._show_announcements(games.map(func(g): return {"Announce": {"game": g, "schneider": false, "schwarz": false, "ouvert": false}}),
+				pos["hand_game"], %Actions, func(action): _send({"Game": action["Announce"]["game"]}))
+			if settled:
+				var picker: OptionButton = %Actions.get_node("AnnouncePicker")
+				picker.select(games.find(better["Game"]))
+				picker.disabled = true
+				chosen = %Actions.get_node("ConfirmAnnounce")
+		"Kontra":
+			var re: bool = pos["seat"] == pos["declarer"]
+			var buttons := []
+			for entry in [["Re" if re else "Kontra", true], ["KeinRe" if re else "KeinKontra", false]]:
+				buttons.append(_control(entry[0], host._label(entry[0], int(pos["bid"]), null), _send.bind({"Kontra": entry[1]})))
+			if settled:
+				chosen = buttons[0 if better["Kontra"] else 1]
+	if settled:
+		for node in %Actions.get_children():
+			if node is Button and not node is OptionButton and not node.is_queued_for_deletion():
+				node.disabled = node != chosen
+				for connection in node.pressed.get_connections():
+					node.pressed.disconnect(connection["callable"])
+		if chosen != null:
+			_frame(chosen)
+
+func _control(node_name: String, text: String, pressed: Callable) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	if pressed.is_valid():
+		button.pressed.connect(pressed)
+	%Actions.add_child(button)
+	return button
+
+# The better choice among the controls, framed like the better card.
+func _frame(button: Button) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.15, 0.15)
+	style.border_color = host.RECOMMEND_COLOR
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(5)
+	for state in ["normal", "disabled", "hover", "pressed"]:
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_color_override("font_disabled_color", Color(0.97, 0.95, 0.88))
+	button.set_meta("recommended", true)
+	button.accessibility_name = "%s, %s" % [button.text, host.texts.tr_key("card-recommended")]
+
+# The answer of a drill before the first card; JSON numbers stay whole.
+func _send(answer: Dictionary) -> void:
+	if data["feedback"] == null:
+		_command({"Answer": answer})
+
+# Keyboard play starts at the first control of the question, at Drücken at the
+# first card.
+func _focus_first() -> void:
+	if kind == "pre" and str(data["theme"]) != "Discard":
+		for node in %Actions.get_children():
+			if node is Button and not node.is_queued_for_deletion() and not node.disabled:
+				node.grab_focus()
+				return
+	_focus_card()
 
 # The hand is rebuilt with every step: the card is looked up when focus moves.
 # Without a name the first card that can be played gets it.
@@ -341,7 +490,7 @@ func _status(view: Dictionary) -> String:
 		var last: Dictionary = view["last_trick"]
 		return tr.tr_key("godot-trick-last-shown", {"who": "you" if int(last["winner"]) == 0 else "other", "player": host._player(int(last["winner"]))})
 	if lines.is_empty():
-		return tr.tr_key("training-you-lead") if view["current_trick"].is_empty() else ""
+		return tr.tr_key("training-you-lead") if view["current_trick"].is_empty() and view["phase"] == "Spiel" else ""
 	var entry: Dictionary = lines[at_line]
 	var line: Dictionary = entry["line"]
 	var parts: Array[String] = [tr.tr_key(entry["label"], {"card": host._card(entry["card"])})]
@@ -362,7 +511,9 @@ func _coach_lines() -> Array[String]:
 	if feedback == null:
 		if data.get("own", false):
 			out.append(tr.tr_key("theme-own"))
-		out.append(tr.tr_key("theme-question"))
+		out.append(tr.tr_key(_question()))
+	elif kind == "pre":
+		out = host._pre_lines(feedback, data["position"])
 	elif kind == "theme":
 		var better: String = host._card(int(feedback["better"]))
 		var args := {"better": better}
@@ -373,9 +524,9 @@ func _coach_lines() -> Array[String]:
 		out.append(tr.tr_key(key, args))
 		out.append(host._theme_reason(feedback["reason"]) if feedback["null"] == null else host._theme_null(feedback["null"]))
 		if feedback["played"] != null:
-			_add_if_short(out, tr.tr_key("theme-played", {"card": host._card(int(feedback["played"]))}))
+			host._add_if_short(out, tr.tr_key("theme-played", {"card": host._card(int(feedback["played"]))}))
 		else:
-			_add_if_short(out, tr.tr_key("theme-deciding", {"cards": host._card_list(feedback["deciding"])}))
+			host._add_if_short(out, tr.tr_key("theme-deciding", {"cards": host._card_list(feedback["deciding"])}))
 	else:
 		if feedback["given"] == null:
 			out.append(tr.tr_key("theme-skipped", {"better": host._card(int(feedback["better"]))}))
@@ -383,15 +534,18 @@ func _coach_lines() -> Array[String]:
 			out.append(tr.tr_key("mistakes-correct" if feedback["correct"] else "mistakes-other",
 				{"given": host._card(int(feedback["given"])), "better": host._card(int(feedback["better"]))}))
 		out.append(host._card_reason(feedback["reason"]))
-		_add_if_short(out, tr.tr_key("theme-played", {"card": host._card(int(feedback["chosen"]))}))
+		host._add_if_short(out, tr.tr_key("theme-played", {"card": host._card(int(feedback["chosen"]))}))
 		out.append_array(host._dev_lines(["mistakes-limits"]))
 	return out
 
-# The third sentence only where verdict and reason leave room for it.
-func _add_if_short(out: Array[String], sentence: String) -> void:
-	var ends := RegEx.create_from_string("[.!?](\\s|$)")
-	if ends.search_all(" ".join(out)).size() < 3:
-		out.append(sentence)
+# The question of the position.
+func _question() -> String:
+	if kind != "pre":
+		return "theme-question"
+	var theme := str(data["theme"])
+	if theme == "Kontra":
+		return "pre-question-re" if data["position"]["seat"] == data["position"]["declarer"] else "pre-question-kontra"
+	return {"BidLimit": "pre-question-bid-limit", "HandOrSkat": "pre-question-hand", "Discard": "pre-question-discard", "Null": "pre-question-null"}[theme]
 
 # Older tricks stay hidden until asked for: who led them and who took them.
 func _older() -> void:
@@ -439,6 +593,7 @@ func _fit() -> void:
 	%ContractHeader.add_theme_font_size_override("font_size", host._header_font())
 	for label in [%Text, %Status]:
 		label.add_theme_font_size_override("font_size", host._info_font())
+	host._fit_actions(%Actions)
 	host._fit_table(self, host.size.x - 16.0 - coach_width - 4.0)
 	# The declarer's open hand is part of the position, however small the window.
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
