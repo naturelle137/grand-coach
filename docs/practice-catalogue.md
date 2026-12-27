@@ -2,8 +2,9 @@
 
 **Learner view (#776, [D-83](decisions.md)).**
 The training window lists six card-play themes under "Kartenspiel"
-([theme drills](#card-play-theme-drills-776)); a chosen drill is played
-[on the felt](#card-drills-on-the-felt-870). The counting and mechanism
+([theme drills](#card-play-theme-drills-776)) and five themes before the first
+card under "Vor dem Spiel" ([pre-play drills](#pre-play-theme-drills-797)); a
+chosen drill is played [on the felt](#drills-on-the-felt-870-871). The counting and mechanism
 families described below remain as developer material: their buttons appear
 only with the developer option; their cases, tests and the reserved validation
 kit are unchanged.
@@ -1194,13 +1195,15 @@ own games. It lives in `training/mistakes.rs` beside the catalogue sessions.
 The Godot interaction test loads `godot/tests/fixtures/own-mistakes-history.json`
 (three moments; a Rust test keeps it equal to the generated history).
 
-## Card drills on the felt (#870)
+## Drills on the felt (#870, #871)
 
-The card-play themes and "Meine Fehler" are played on the table
+All themes and both "Meine Fehler" entries are played on the table
 (`godot/drill.gd`), not read in the training window. The scene copies the
 game's table nodes and fills and lays them out with the game's own functions:
 felt, seats with names, positions and roles, contract line, the current trick
-and the own fan. The game waits hidden and unchanged.
+and the own fan. The game waits hidden and unchanged. The following is the
+card drill; [the pre-play drills](#pre-play-theme-drills-797) answer with the
+controls of the game.
 
 - **Question.** The learner clicks a legal card or picks it with the keyboard.
   The last trick opens from its pile as in the game; "Bisherige Stiche" shows
@@ -1324,14 +1327,19 @@ registry family.
 - **Kontra rows.** The table keeps seven positions per role and answer. After
   a change to the shared analysis, run `theme_tables`: it keeps each replaced
   row's role and answer; the ignored table test catches stale answers.
-- **Answer.** The drill never hints. The bid limit is chosen from every bid
-  value (up to 60 as buttons, higher ones in a drop-down; a neighbouring value
-  is "close"); Hand and Kontra are two buttons; the
-  game is one of the six games; a discard is two cards of the twelve (the first
-  press marks, the second sends). The feedback names the better answer, the
-  deciding cards (losers, standing cards, the pair, the cards that decide the
-  call) and one reason from the pre-play advice, in the same words as the
-  advice (never sample counts or seeds; the bid limit speaks of the own cards).
+- **Table.** Seats with their last call, contract line, the own fan (twelve
+  cards for Drücken) and the own Skat where it is known. The controls under the
+  hand are the game's: "Passe", a picker of every bid value and "Bis … reizen";
+  "Hand spielen" or "Skat aufnehmen"; two cards marked in the hand and
+  confirmed; the announcement picker (the six games); "Kontra"/"Re" or not.
+  Keyboard focus starts at the first control.
+- **Answer.** The drill never hints. Afterwards the controls stay without
+  effect and the better choice is framed: the limit, Hand or the Skat, the two
+  cards, the game, the call. The coach says at most three sentences in the
+  words of the live advice: a verdict, what to do and one reason from the own
+  cards (`PreFeedback::cards`, read from the permitted view without sampling;
+  never sample counts or seeds). A neighbouring bid value is "close". For an
+  own moment the answer given in that game is added when a sentence is left.
 - **Responses.** Each presentation is a `Training` attempt with `MistakeEntry`
   rows tagged `pre` (`MistakeAction::PreAnswer`). The learning page lists them
   like the card themes: "x von y zuletzt richtig", the answers latest first and

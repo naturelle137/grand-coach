@@ -1025,3 +1025,43 @@ fn an_answered_drill_plays_the_trick_to_its_end() {
     }
     assert!(examples > 0, "some cards are unknown to the learner");
 }
+
+/// What the felt shows and the answer words speak about (#871): the own hand in
+/// display order and, after the answer, facts read from the own cards.
+#[test]
+fn an_answer_carries_the_own_cards_behind_its_sentences() {
+    for theme in PreTheme::ALL {
+        let mut history = LearningHistory::new();
+        let mut session = PreSession::start(&mut history, theme, 1).unwrap();
+        for _ in 0..session.view().count {
+            let asked = session.view();
+            let hand = asked.position.hand;
+            assert_eq!(asked.hand.len(), hand.len());
+            assert!(asked.hand.iter().all(|c| hand.contains(*c)));
+            session.skip(&mut history).unwrap();
+            let feedback = session.view().feedback.unwrap();
+            let cards = feedback.cards;
+            let aces = hand.iter().filter(|c| c.rank() == skat_core::Rank::Ass);
+            match &feedback.reason {
+                PreReason::Hand { game, .. } | PreReason::Game { game, .. } => {
+                    assert_eq!(usize::from(cards.facts.aces), aces.count());
+                    let trumps = hand
+                        .iter()
+                        .filter(|c| game.trump_order().into_iter().any(|t| t == *c));
+                    assert_eq!(usize::from(cards.facts.trumps), trumps.count());
+                    assert!(cards.null_risk.iter().all(|c| hand.contains(c)));
+                }
+                PreReason::Kontra { .. } => {
+                    let k = cards.kontra;
+                    let named = [k.trumpf, k.heavy, k.null, k.strongest].concat();
+                    assert!(!named.is_empty());
+                    assert!(named.iter().all(|c| hand.contains(*c)));
+                }
+                PreReason::Limit { .. } | PreReason::Discard { .. } => {
+                    assert_eq!(cards, Default::default());
+                }
+            }
+            session.next(&mut history).unwrap();
+        }
+    }
+}
