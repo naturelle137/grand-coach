@@ -38,14 +38,6 @@ func run() -> void:
 		print("Game end on the felt: German and English")
 		quit(0)
 		return
-	if OS.has_environment("GODOT_890_PROBE"):
-		for round in range(int(OS.get_environment("GODOT_890_PROBE"))):
-			for lang in ["de", "en"]:
-				await declaration_advice_flow(lang)
-				await live_discard_flow(lang)
-			print("round ", round)
-		quit(0)
-		return
 	if OS.has_environment("GODOT_830_ONLY"):
 		# Every coach answer of the seeded flows, at the sizes of the
 		# acceptance; run under xvfb-run (scripts/godot-headless.sh does).
@@ -1335,19 +1327,34 @@ func check_layout_shrinks_back(table: Node, context: String) -> void:
 		await process_frame
 	assert(layout.get_global_rect().is_equal_approx(fitted), "%s: layout stays %s, was %s" % [context, layout.get_global_rect(), fitted])
 
+# The same on the real path (#890): from 150 % the window passes another size on
+# its way to 960 × 640 at 125 %, all within one frame. Which passing size leaves
+# the larger layout behind depends on the content, so several are tried.
+func check_layout_after_passing_sizes(table: Node, context: String) -> void:
+	var layout: Control = table.get_node("Layout")
+	for passing in [Vector2i(640, 427), Vector2i(560, 400), Vector2i(390, 844)]:
+		root.size = Vector2i(1280, 820)
+		root.content_scale_factor = 1.5
+		for frame in range(4):
+			await process_frame
+		root.content_scale_factor = 1.0
+		root.size = passing
+		root.size = Vector2i(960, 640)
+		root.content_scale_factor = 1.25
+		for frame in range(4):
+			await process_frame
+		assert(layout.size.y <= table.size.y, "%s: layout %s taller than the window %s after passing %s, needs %s" % [context, layout.size, table.size, passing, layout.get_combined_minimum_size()])
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	for frame in range(4):
+		await process_frame
+
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
 	for frame in range(4):
 		await process_frame
 	var screen := Rect2(Vector2.ZERO, table.size)
-	if table.get_node("Layout").size.y > table.size.y:
-		var layout: Control = table.get_node("Layout")
-		print("PROBE ", context, " layout ", layout.size, " min ", layout.get_combined_minimum_size(), " table ", table.size)
-		_probe_dump(layout, "")
-		for f in range(8):
-			await process_frame
-			print("PROBE frame ", f, " layout ", layout.size, " min ", layout.get_combined_minimum_size())
 	assert(absf(table.size.x - entry[0] / entry[2]) < 2, context + str(table.size))
 	var coach: Rect2 = table.get_node("%CoachColumn").get_global_rect()
 	var centre: Rect2 = table.get_node("%Centre").get_global_rect()
@@ -1366,7 +1373,8 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		assert(screen.encloses(coach) and screen.encloses(centre), context + str([coach, centre, screen]))
 	else:
 		assert(coach.end.x <= centre.position.x and centre.end.x <= side.position.x, context)
-		assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), context + str([coach, centre, side, screen]))
+		var layout: Control = table.get_node("Layout")
+		assert(screen.encloses(coach) and screen.encloses(centre) and screen.encloses(side), "%s %s, layout %s needs %s" % [context, [coach, centre, side, screen], layout.size, layout.get_combined_minimum_size()])
 	# The own hand lies on the felt: part of the table at every size.
 	assert(area.get_parent() == table.get_node("%Table"), context)
 	check_table_geometry(table, context)
@@ -4898,6 +4906,7 @@ func declaration_advice_flow(lang: String) -> void:
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await check_layout_shrinks_back(table, "declaration %s" % lang)
+	await check_layout_after_passing_sizes(table, "declaration %s" % lang)
 	await scroll_to(shown)
 	if OS.has_environment("GODOT_DECLARATION_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
@@ -5177,6 +5186,7 @@ func live_discard_flow(lang: String) -> void:
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-discard.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
+	await check_layout_after_passing_sizes(table, "discard %s" % lang)
 	await scroll_to(table.get_node("%CoachAdvice"))
 	if OS.has_environment("GODOT_DISCARD_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw
@@ -8401,12 +8411,3 @@ func capture_trick(table: Node, name: String) -> void:
 	var folder := OS.get_environment("GODOT_TRICK_SHOTS")
 	DirAccess.make_dir_recursive_absolute(folder)
 	assert(root.get_texture().get_image().save_png(folder.path_join(name + ".png")) == OK)
-
-func _probe_dump(node: Node, indent: String) -> void:
-	for child in node.get_children():
-		if child is Control and child.visible:
-			var cached: Vector2 = child.get_combined_minimum_size()
-			var fresh: Vector2 = child.get_minimum_size()
-			if cached.y > 20:
-				print("PROBE ", indent, child.name, " cached ", cached, " fresh ", fresh, " custom ", child.custom_minimum_size, " rect ", child.get_rect(), " ", str(child.text).left(40) if "text" in child else "")
-				_probe_dump(child, indent + "  ")
