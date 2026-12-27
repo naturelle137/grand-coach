@@ -252,3 +252,29 @@ fn every_logged_mistake_has_a_progress_sentence() {
         }
     }
 }
+
+/// The detector fires for a side-suit ten without its ace, also with a side
+/// card, so "Mein Skat" and the series summary must not call it blank (#867).
+#[test]
+fn a_kept_ten_without_its_ace_is_not_called_blank() {
+    for (language, wanted) in [
+        ("de.ftl", "Zehn ohne Ass"),
+        ("en.ftl", "ten without its ace"),
+    ] {
+        let text = fs::read_to_string(root().join("assets/i18n").join(language)).unwrap();
+        for id in [
+            "progress-top-discard-loose-ten",
+            "series-pattern-discard-loose-ten",
+        ] {
+            let line = text
+                .lines()
+                .find(|line| line.starts_with(&format!("{id} = ")))
+                .unwrap_or_else(|| panic!("{language}: {id} missing"));
+            assert!(line.contains(wanted), "{language}: {line}");
+            let lower = line.to_lowercase();
+            for blank in ["blank", "bare ten"] {
+                assert!(!lower.contains(blank), "{language}: {line}");
+            }
+        }
+    }
+}
