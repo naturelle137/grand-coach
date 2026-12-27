@@ -811,6 +811,7 @@ impl EntryGame {
                 dealer: PlayerId(((number + 1) % 3) as u8),
                 opponent_seeds: [0, 0],
                 goldfish: None,
+                totals: None,
             },
             seed: 0,
             rules: RuleConfig {
