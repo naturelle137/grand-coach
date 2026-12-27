@@ -2188,19 +2188,21 @@ func _replay_details(review: Dictionary, alternative: Variant, context: Dictiona
 		if not section.is_empty():
 			lines.append(texts.tr_key("coach-section-facts" if type == "Known" else "coach-section-inferred"))
 			lines.append_array(section)
-	lines.append(texts.tr_key("coach-section-basis"))
-	var basis: Dictionary = review["basis"]
-	if basis["known"]:
-		lines.append(texts.tr_key("replay-coach-basis-known"))
-	elif basis["enumerated"]:
-		lines.append(texts.tr_key("coach-basis-exact"))
-	elif show_figures:
-		lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
-	else:
-		lines.append(texts.tr_key("coach-basis-sampled"))
-	var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
-	for assumption in review["assumptions"]:
-		lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
+	# What the estimate rests on is developer material (#888).
+	if developer:
+		lines.append(texts.tr_key("coach-section-basis"))
+		var basis: Dictionary = review["basis"]
+		if basis["known"]:
+			lines.append(texts.tr_key("replay-coach-basis-known"))
+		elif basis["enumerated"]:
+			lines.append(texts.tr_key("coach-basis-exact"))
+		elif show_figures:
+			lines.append(texts.tr_key("coach-basis-sampled-figures", {"finished": int(basis["finished"])}))
+		else:
+			lines.append(texts.tr_key("coach-basis-sampled"))
+		var assumptions := {"UniformHiddenCards": "uniform", "BiddingEvidence": "bidding", "DeclarerModel": "declarer", "KontraModel": "kontra", "DoubleDummyPlay": "double-dummy", "ContinuationPolicy": "policy", "BidAsLimit": "bid-limit", "KnownDeal": "known"}
+		for assumption in review["assumptions"]:
+			lines.append("• " + texts.tr_key("coach-assumption-" + assumptions[assumption]))
 	return lines
 
 func _replay_player(context: Dictionary, seat: String) -> String:
@@ -2679,6 +2681,8 @@ func _developer_changed(enabled: bool) -> void:
 	%Seed.visible = developer
 	%SeedError.hide()
 	_show()
+	if replay_active:
+		_replay_coach_show()
 
 # Series length and seed change the deals, so they start a new series after
 # confirmation like the other game settings.
@@ -5134,7 +5138,8 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 			lines.append(texts.tr_key("coach-section-options"))
 			for option in situation["options"]:
 				lines.append("• " + _label(option, int(view["bid"]), view["hand_game"]))
-	if hints.has("basis"):
+	# What the estimate rests on is developer material (#888).
+	if developer and hints.has("basis"):
 		var basis: Dictionary = hints["basis"]
 		lines.append(texts.tr_key("coach-section-basis"))
 		var basis_key := "coach-basis-known" if basis["known"] else ("coach-basis-exact" if basis["enumerated"] else "coach-basis-sampled")
