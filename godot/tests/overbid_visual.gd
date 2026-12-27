@@ -122,6 +122,8 @@ func flow(lang: String) -> void:
 		var rank: int = post_game["items"].find(listed[0]) + 1
 		wanted.append(table._post_game_item_lines(rank, listed[0])[0])
 		assert(links.get_node_or_null("PostGameLinkOverbid") == null)
+	# The last trick stays on the felt for a moment: shoot the finished table.
+	await create_timer(5.0).timeout
 	await check("review", lang, "%CoachNote", wanted)
 	assert(not table.coach_answer(table.get_node("%CoachNote")).contains(table.texts.tr_key("coach-post-game-none")))
 	var button: Button = links.get_node_or_null("PostGameLinkOverbid")
