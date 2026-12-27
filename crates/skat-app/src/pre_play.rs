@@ -157,10 +157,10 @@ fn in_series(
     told: Option<Found>,
 ) -> (Comparison, Option<Found>) {
     let (single, gap) = single;
-    if followed {
-        (Comparison::Fine, None)
-    } else if single == Comparison::Unclear {
+    if single == Comparison::Unclear {
         (Comparison::Unclear, None)
+    } else if followed {
+        (Comparison::Fine, None)
     } else if review.is_some() && told.is_some() {
         // Listed like a clear card mistake even where the points barely
         // differ: what is lost is the place in the series.
@@ -211,6 +211,11 @@ pub(crate) fn compare(
                     crate::series_decision::declaration(standing, &plan, chosen),
                     crate::series_decision::declaration(standing, &told, chosen),
                 );
+                // Where the standings change nothing, the item reads like
+                // that of a single game.
+                let advice = advise_declaration(&plan, view.hand)
+                    .filter(|a| advice.series.is_none() && a.announcement == advice.announcement)
+                    .unwrap_or(advice);
                 (comparison, advice, series)
             }
         };
@@ -268,6 +273,9 @@ pub(crate) fn compare(
                     crate::series_decision::hand(standing, &plan, chose_hand),
                     crate::series_decision::hand(standing, &told, chose_hand),
                 );
+                let advice = advise(&plan)
+                    .filter(|a| advice.series.is_none() && a.hand == advice.hand)
+                    .unwrap_or(advice);
                 (comparison, advice, series)
             }
         }
