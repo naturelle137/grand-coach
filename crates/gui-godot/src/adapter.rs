@@ -109,9 +109,7 @@ impl Workers {
         }
         self.0.push(thread::spawn(work));
     }
-}
 
-impl Workers {
     fn running(&self) -> usize {
         self.0.iter().filter(|w| !w.is_finished()).count()
     }
