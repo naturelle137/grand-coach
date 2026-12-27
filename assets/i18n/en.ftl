@@ -1844,6 +1844,44 @@ coach-post-game-pre-declaration-game = { $rank }. You declared { $chosen }. With
 coach-post-game-pre-declaration-announcement = { $rank }. You declared { $chosen }. Better: { $best }, because Schneider, Schwarz and Ouvert change the stake. { $weight }
 coach-post-game-pre-hand-link = { $rank }. Show Hand decision in the recording
 coach-post-game-pre-declaration-link = { $rank }. Show declaration in the recording
+godot-pickup-advice-start = Hand or Skat?
+godot-pickup-advice-computing = Working out: play Hand or pick up the Skat …
+godot-pickup-advice-unavailable = Hand or Skat could not be worked out. Ask again.
+godot-pickup-advice-take = Pick up the Skat: { $reason }
+godot-pickup-advice-hand = Play Hand: { $game }, { $reason }
+godot-pickup-reason-gap = { $suit } is still open.
+godot-pickup-reason-helps = { $kind ->
+    [null] you can then discard two dangerous cards.
+   *[trump] with { $trumps } Trumpf it can still strengthen your game.
+  }
+godot-pickup-reason-hand-enough = { $kind ->
+    [null] the Skat hardly makes these cards any safer.
+   *[trump] with { $trumps } Trumpf and { $aces ->
+        [0] no Ass
+        [one] 1 Ass
+       *[other] { $aces } Asse
+    } the Skat adds little.
+  }
+godot-pickup-reason-hand-better = { $kind ->
+    [null] you win more often this way than with the Skat.
+   *[trump] with { $trumps } Trumpf and { $aces ->
+        [0] no Ass
+        [one] 1 Ass
+       *[other] { $aces } Asse
+    } you win more often this way than with the Skat.
+  }
+godot-pickup-reason-hand-short = as Hand your game does not surely reach your bid of { $bid }.
+godot-pickup-reason-pickup-short = with the Skat your game does not surely reach your bid of { $bid }.
+godot-pickup-advice-overbid = Careful: no way of playing surely reaches your bid of { $bid }.
+godot-pickup-advice-bid-risk = Careful: not every Skat takes you to your bid of { $bid }.
+godot-pickup-advice-lost = You will probably lose, Hand or with the Skat. The best chance:
+godot-pickup-advice-hopeless = You will hardly win this game, Hand or with the Skat. This loses the least:
+coach-lost-every = The Skat did not help: you will probably lose whatever you play.
+coach-lost-named = The Skat did not help enough: you will probably lose.
+coach-lost-best-chance = Your best chance is this:
+coach-lost-cheapest = You will hardly win. This loses the least:
+coach-lost-hope = Only { $choice } would have a real chance ({ $win } % of the trial deals), but it costs more on average.
+coach-lost-choice = discarding { $cards } with { $game }
 godot-declaration-advice-start = Declaration advice for my game
 godot-declaration-advice-computing = Working out the declaration from trial deals with random opposing cards …
 godot-declaration-advice-unavailable = The declaration advice could not be worked out. Ask again.

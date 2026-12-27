@@ -40,6 +40,9 @@ pub const LIMIT_SHARE: f64 = 0.8;
 pub const CLOSE_MARGIN: f64 = 5.0;
 /// Below this win chance the best option is still a weak game (D-80).
 pub const WEAK_WIN_CHANCE: f64 = 0.5;
+/// A game that wins at least this often still has a real chance; below it
+/// the advice names the cheapest loss (#860).
+pub const REAL_CHANCE: f64 = 0.2;
 /// Distributions of the bidding estimate ([`evaluate_bidding`]).
 pub const BID_SAMPLES: u32 = 16;
 /// Search nodes per distribution of the bidding estimate: enough to finish,
@@ -186,6 +189,51 @@ pub struct HandPlan {
     pub rule: RuleChoice,
     /// The best option at every standard bid, lowest first.
     pub bids: Vec<BidOption>,
+    /// At the Hand-or-pickup decision: every option settled against the bid
+    /// reached (#860), candidate order, pickup before Hand. Empty while
+    /// bidding.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub reached: Vec<ReachedOption>,
+}
+
+/// One game and mode settled against the bid the declarer holds.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ReachedOption {
+    /// The game.
+    pub game: GameType,
+    /// Play Hand (otherwise pick up the Skat).
+    pub hand: bool,
+    /// Probability of winning.
+    pub win_chance: f64,
+    /// Expected Seeger-Fabian points.
+    pub expected_score: f64,
+    /// Standard error of `expected_score`.
+    pub std_error: f64,
+    /// Share of the distributions in which the value stays below the bid.
+    pub overbid_chance: f64,
+    /// Points of every finished distribution, for the series ranking.
+    pub changes: Vec<Change>,
+}
+
+impl ReachedOption {
+    /// The value reaches the bid as surely as a bid limit demands
+    /// ([`LIMIT_SHARE`]).
+    pub fn reaches_bid(&self) -> bool {
+        self.overbid_chance <= 1.0 - LIMIT_SHARE + 1e-9
+    }
+
+    /// The option may be advised at its bid. A Hand game is fixed with the
+    /// advice and must reach the bid surely; after a pickup the game is still
+    /// open, so it must only reach it more often than not (its points already
+    /// count the overbid Skats as lost).
+    pub fn advisable(&self) -> bool {
+        if self.hand {
+            self.reaches_bid()
+        } else {
+            self.overbid_chance < 0.5
+        }
+    }
 }
 
 /// The best option of a [`HandPlan`].
@@ -476,8 +524,14 @@ pub fn evaluate(
         .collect();
     let (rule_game, rule_limit) = policy::choose_game(view.hand);
     let bids = bid_options(seat, &games, &finished);
+    let reached = if skat_decision {
+        reached_options(seat, view.bid, &games, &finished)
+    } else {
+        Vec::new()
+    };
     Ok(HandPlan {
         bids,
+        reached,
         seat,
         status: if finished.len() == worlds.len() {
             PlanStatus::Complete
@@ -537,6 +591,49 @@ fn bid_options(
                         a
                     }
                 })
+        })
+        .collect()
+}
+
+/// Every game and mode settled against `bid`.
+fn reached_options(
+    seat: Seat,
+    bid: u16,
+    games: &[GameType],
+    finished: &[(f64, &Vec<Sampled>)],
+) -> Vec<ReachedOption> {
+    let total: f64 = finished.iter().map(|(w, _)| w).sum();
+    let squares: f64 = finished.iter().map(|(w, _)| w * w).sum();
+    (0..games.len() * 2)
+        .map(|option| {
+            let (mut score, mut square, mut won, mut over) = (0.0, 0.0, 0.0, 0.0);
+            let changes: Vec<Change> = finished
+                .iter()
+                .map(|&(w, s)| {
+                    let s = &s[option];
+                    let result = s.dd.settle(seat, &Stakes { bid, ..s.stakes });
+                    let points = f64::from(result.seeger_fabian()[seat.index()]);
+                    score += w * points;
+                    square += w * points * points;
+                    won += w * f64::from(u8::from(result.won));
+                    over += w * f64::from(u8::from(s.value < bid));
+                    Change {
+                        weight: w,
+                        points: result.seeger_fabian(),
+                    }
+                })
+                .collect();
+            let score = score / total;
+            let variance = (square / total - score * score).max(0.0);
+            ReachedOption {
+                game: games[option / 2],
+                hand: option % 2 == 1,
+                win_chance: won / total,
+                expected_score: score,
+                std_error: (variance * squares).sqrt() / total,
+                overbid_chance: over / total,
+                changes,
+            }
         })
         .collect()
 }

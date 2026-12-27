@@ -1450,7 +1450,12 @@ impl Session {
             }
             Command::RequestBiddingAdvice => {
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
-                if self.game.phase() != skat_core::Phase::Reizen {
+                // While bidding and at "Hand or pickup" (#860).
+                let phase = self.game.phase();
+                if !matches!(
+                    phase,
+                    skat_core::Phase::Reizen | skat_core::Phase::SkatAufnahme
+                ) {
                     return Err(AppError::NotBidding);
                 }
                 self.bidding.request(key);

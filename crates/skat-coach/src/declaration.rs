@@ -10,7 +10,7 @@
 
 use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan};
 use skat_analysis::discard_advice::equally_good;
-use skat_analysis::hand_plan::{PlanStatus, WEAK_WIN_CHANCE, standing_and_losers};
+use skat_analysis::hand_plan::{PlanStatus, REAL_CHANCE, WEAK_WIN_CHANCE, standing_and_losers};
 use skat_analysis::series_odds::{self, Chance, Change};
 use skat_core::{Announcement, Card, CardSet, GameType, Rank, Seat, Spitzen};
 
@@ -108,6 +108,26 @@ pub struct DeclarationAdvice {
     /// expected points. `None` in a free series, in practice and when both
     /// agree.
     pub series: Option<SeriesAdvice>,
+    /// Set when the pickup did not help: the advised game is probably lost
+    /// (#860). `None` for a Hand game.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub lost: Option<LostGame>,
+}
+
+/// What is left when the game after a pickup is probably lost (#860).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LostGame {
+    /// Every announcement is probably lost.
+    pub every: bool,
+    /// The advised game still wins at least as often as [`REAL_CHANCE`].
+    pub real_chance: bool,
+    /// Another announcement with a real chance where the advised one has
+    /// none, and its win chance in percent.
+    pub hope: Option<(Announcement, u8)>,
 }
 
 fn percent(chance: f64) -> u8 {
@@ -201,7 +221,25 @@ fn build(
         partial: plan.status == PlanStatus::Partial,
         samples: best.samples,
         series,
+        lost: lost(plan, best),
     }
+}
+
+fn lost(plan: &DeclarationPlan, best: &DeclarationOption) -> Option<LostGame> {
+    if plan.hand_game || best.win_chance >= WEAK_WIN_CHANCE {
+        return None;
+    }
+    let real_chance = best.win_chance >= REAL_CHANCE;
+    Some(LostGame {
+        every: plan.options.iter().all(|o| o.win_chance < WEAK_WIN_CHANCE),
+        real_chance,
+        hope: plan
+            .options
+            .iter()
+            .filter(|o| !real_chance && o.win_chance >= REAL_CHANCE)
+            .max_by(|a, b| a.win_chance.total_cmp(&b.win_chance))
+            .map(|o| (o.announcement, percent(o.win_chance))),
+    })
 }
 
 /// The best option of a game other than `game`.

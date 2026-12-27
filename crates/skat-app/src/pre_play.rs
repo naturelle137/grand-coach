@@ -10,9 +10,9 @@
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::coach_plan;
-use skat_analysis::hand_plan::{PlanStatus, evaluate, evaluate_bidding};
+use skat_analysis::hand_plan::{PlanStatus, evaluate_bidding};
 use skat_analysis::{Budget, Cancel};
-use skat_coach::bidding::{BiddingAdvice, advise};
+use skat_coach::bidding::{BiddingAdvice, advise, advise_pickup};
 use skat_coach::declaration::{DeclarationAdvice, advise as advise_declaration};
 use skat_coach::{MARGIN_SE, WEAK_POINTS};
 use skat_core::{Action, Phase, PlayerView};
@@ -138,35 +138,41 @@ pub(crate) fn compare(
             series,
         });
     }
-    // The bidding is judged by the estimate the advice and the drill use.
-    let plan = if view.phase == Phase::Reizen {
-        evaluate_bidding(view, cancel)
-    } else {
-        evaluate(view, budget, seed, cancel)
-    }
-    .map_err(unavailable)?;
-    let advice = advise(&plan).ok_or(Unavailable::Failed)?;
-    let comparison = if view.phase == Phase::Reizen {
-        if plan.status == PlanStatus::Complete {
+    // Bidding and pickup are judged by the estimate the advice and the drill
+    // use.
+    let plan = evaluate_bidding(view, cancel).map_err(unavailable)?;
+    let (advice, comparison) = if view.phase == Phase::Reizen {
+        let comparison = if plan.status == PlanStatus::Complete {
             Comparison::Deferred
         } else {
             Comparison::Unclear
-        }
+        };
+        (advise(&plan).ok_or(Unavailable::Failed)?, comparison)
     } else {
+        let advice = advise_pickup(&plan, view.bid, None).ok_or(Unavailable::Failed)?;
         let chosen_hand = action == Action::Hand;
-        match (plan.recommendation(), plan.best_in_mode(chosen_hand)) {
-            (Some(rec), Some((_, own))) if plan.status == PlanStatus::Complete => {
-                let cost = rec.estimate.expected_score - own.expected_score;
-                if rec.hand != chosen_hand
-                    && clear(cost, margin(rec.estimate.std_error, own.std_error))
-                {
+        // The best of the chosen way, one that reaches the bid if there is one.
+        let own = plan
+            .reached
+            .iter()
+            .filter(|o| o.hand == chosen_hand)
+            .max_by(|a, b| a.expected_score.total_cmp(&b.expected_score));
+        let best = plan
+            .reached
+            .iter()
+            .find(|o| o.game == advice.game && o.hand == advice.hand);
+        let comparison = match (best, own) {
+            (Some(best), Some(own)) if plan.status == PlanStatus::Complete => {
+                let cost = best.expected_score - own.expected_score;
+                if best.hand != chosen_hand && clear(cost, margin(best.std_error, own.std_error)) {
                     Comparison::Clear(cost)
                 } else {
                     Comparison::Fine
                 }
             }
             _ => Comparison::Unclear,
-        }
+        };
+        (advice, comparison)
     };
     let series = standing
         .filter(|_| plan.status == PlanStatus::Complete)
@@ -255,6 +261,7 @@ mod tests {
             partial: false,
             samples: 32,
             series: None,
+            pickup: None,
         }
     }
 

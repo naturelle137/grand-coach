@@ -117,25 +117,25 @@ pub(crate) fn declaration(
     )
 }
 
-/// Hand or pickup: the best option of the chosen mode against the best one.
+/// Hand or pickup: the best option of the chosen mode against the best one,
+/// settled against the bid reached like the advice at that decision (#860).
 pub(crate) fn hand(standing: &Standing, plan: &HandPlan, chose_hand: bool) -> Option<Found> {
-    let ranked = plan.ranked();
-    let options: Vec<&[Change]> = ranked
-        .iter()
-        .map(|(game, m)| plan.candidate(*game).map_or(&[][..], |c| c.changes(m.hand)))
-        .collect();
+    let options: Vec<&[Change]> = plan.reached.iter().map(|o| o.changes.as_slice()).collect();
+    if options.is_empty() {
+        return None;
+    }
     let chances = first_place_chances(standing, &options);
     let best = argmax(&chances);
-    let own = (0..ranked.len())
-        .filter(|&i| ranked[i].1.hand == chose_hand)
+    let own = (0..plan.reached.len())
+        .filter(|&i| plan.reached[i].hand == chose_hand)
         .max_by(|&a, &b| chances[a].total_cmp(&chances[b]))?;
     Found::new(
         SeriesDecisionKind::Hand,
         standing,
         chances[own],
         chances[best],
-        ranked[own].1.win_chance,
-        ranked[best].1.win_chance,
+        plan.reached[own].win_chance,
+        plan.reached[best].win_chance,
     )
 }
 
@@ -196,7 +196,7 @@ mod tests {
     use super::*;
     use skat_analysis::declaration_plan::DeclarationOption;
     use skat_analysis::hand_plan::{
-        BidOption, Candidate, HandPlan, ModeEstimate, PlanStatus, RuleChoice,
+        BidOption, Candidate, HandPlan, ModeEstimate, PlanStatus, ReachedOption, RuleChoice,
     };
     use skat_analysis::preplay::Range;
     use skat_core::{Announcement, CardSet, GameType, Seat, Suit};
@@ -288,7 +288,23 @@ mod tests {
                 })
             })
             .collect();
+        let reached = [
+            (GameType::Farbe(Suit::Kreuz), false, &safe),
+            (GameType::Grand, true, &risky),
+        ]
+        .into_iter()
+        .map(|(game, hand, changes)| ReachedOption {
+            game,
+            hand,
+            win_chance: win(changes),
+            expected_score: mean(changes),
+            std_error: 0.0,
+            overbid_chance: 0.0,
+            changes: changes.clone(),
+        })
+        .collect();
         HandPlan {
+            reached,
             bids,
             seat: Seat::Vorhand,
             status: PlanStatus::Complete,

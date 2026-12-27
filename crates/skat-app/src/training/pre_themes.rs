@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use skat_ai::BaselineOpponent;
 use skat_analysis::Budget;
 use skat_analysis::discard_advice::DiscardReason;
-use skat_analysis::hand_plan::{PlanStatus, evaluate, evaluate_bidding};
+use skat_analysis::hand_plan::{PlanStatus, evaluate_bidding};
 use skat_coach::kontra::{self, KontraConfidence, KontraReason};
 use skat_coach::{MARGIN_SE, WEAK_POINTS, advise};
 use skat_core::{
@@ -756,19 +756,26 @@ pub(crate) fn moments_of(
                 && view.declarer == Some(view.seat)
                 && view.hand.len() == 10 =>
         {
-            let Ok(plan) = evaluate(view, BUDGET, seed, None) else {
+            let Ok(plan) = evaluate_bidding(view, None) else {
                 return found;
             };
             if plan.status != PlanStatus::Complete {
                 return found;
             }
-            if let Some(rec) = plan.recommendation()
-                && let Some((_, own)) = plan.best_in_mode(!rec.hand)
+            if let Some(advice) = skat_coach::bidding::advise_pickup(&plan, view.bid, None)
+                && let Some(rec) = plan
+                    .reached
+                    .iter()
+                    .find(|o| o.game == advice.game && o.hand == advice.hand)
+                && let Some(own) = plan
+                    .reached
+                    .iter()
+                    .filter(|o| o.hand != advice.hand)
+                    .max_by(|a, b| a.expected_score.total_cmp(&b.expected_score))
                 && clear(
-                    rec.estimate.expected_score - own.expected_score,
-                    margin(rec.estimate.std_error, own.std_error),
+                    rec.expected_score - own.expected_score,
+                    margin(rec.std_error, own.std_error),
                 )
-                && let Some(advice) = skat_coach::bidding::advise(&plan)
             {
                 found.extend(hand_moment(view, &advice, None));
             }
