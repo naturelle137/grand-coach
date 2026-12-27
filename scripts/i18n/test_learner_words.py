@@ -10,16 +10,20 @@ ROOT = Path(__file__).resolve().parents[2]
 # Table functions that write drill, learning-page and series-summary texts.
 # A new one belongs here.
 DRILL_FUNCTIONS = {
-    "_themes_texts", "_theme_reason", "_theme_null", "_theme_rows", "_add_recent_marks",
-    "_pre_rows", "_pre_texts", "_pre_answer", "_pre_lines", "_discard_reason_lines",
+    "_themes_texts", "_theme_reason", "_theme_null",
+    "_pre_texts", "_pre_answer", "_pre_lines", "_discard_reason_lines",
     "_card_reason", "_series_mistakes_show", "_series_decisions_show",
+}
+# The same for the learning page.
+PAGE_FUNCTIONS = {
+    "_fill_headline", "_results", "_mistakes", "_theme_rows", "_add_recent_marks", "_pre_rows",
 }
 # The same for the drill scene on the felt.
 SCENE_FUNCTIONS = {"_bar", "_status", "_coach_lines", "_question", "_show", "_show_controls", "_older", "_show_skat"}
 
 
 def drill_keys():
-    """Translation keys named in the table's and the drill scene's drill functions."""
+    """Translation keys named in the drill and learning-page functions."""
     keys = {
         m.group(1)
         for line in (ROOT / "assets/i18n/de.ftl").read_text(encoding="utf-8").splitlines()
@@ -27,6 +31,7 @@ def drill_keys():
     }
     used = set()
     for name, functions, constants in (("main", DRILL_FUNCTIONS, {"CARD_THEMES", "PRE_THEMES"}),
+                                       ("progress", PAGE_FUNCTIONS, set()),
                                        ("drill", SCENE_FUNCTIONS, set())):
         script = (ROOT / f"godot/{name}.gd").read_text(encoding="utf-8")
         found = set()
