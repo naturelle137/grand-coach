@@ -1341,8 +1341,17 @@ func check_layout_after_passing_sizes(table: Node, context: String) -> void:
 		root.size = passing
 		root.size = Vector2i(960, 640)
 		root.content_scale_factor = 1.25
-		for frame in range(4):
+		# X11 may deliver the passing size late, over the final one: ask again
+		# and judge only a window that has held its size for four frames.
+		var held := 0
+		for frame in range(120):
+			if root.size != Vector2i(960, 640):
+				root.size = Vector2i(960, 640)
 			await process_frame
+			held = held + 1 if table.size.is_equal_approx(Vector2(768, 512)) else 0
+			if held == 4:
+				break
+		assert(held == 4, "%s: window stays %s after passing %s" % [context, table.size, passing])
 		assert(layout.size.y <= table.size.y, "%s: layout %s taller than the window %s after passing %s, needs %s" % [context, layout.size, table.size, passing, layout.get_combined_minimum_size()])
 	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
