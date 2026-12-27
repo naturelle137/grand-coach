@@ -96,6 +96,83 @@ impl DeclarationPlan {
     }
 }
 
+/// What it takes for a game to still reach a bid its plain value misses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Needs {
+    /// Schneider must be made.
+    Schneider,
+    /// Every trick must be taken (Schwarz).
+    Schwarz,
+    /// Not even Schwarz reaches it.
+    Never,
+}
+
+/// The value of `game` after a pickup without any level earned in play: what
+/// the declarer can count on. `spitzen` are those of the ten cards plus the
+/// Skat (`None` in Null).
+fn plain_value(game: GameType, spitzen: Option<Spitzen>) -> Option<u16> {
+    match game.base_value() {
+        Some(base) => spitzen.map(|s| base * (u16::from(s.count) + 1)),
+        None => Contract::new(Announcement::plain(game), false).null_value(),
+    }
+}
+
+/// A game whose value cannot be counted on to reach the bid (ISkO 5.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Shortfall {
+    /// The game.
+    pub game: GameType,
+    /// The bid it must reach.
+    pub bid: u16,
+    /// Its plain value.
+    pub value: u16,
+    /// What would still reach the bid.
+    pub needs: Needs,
+    /// What a lost game is scored with, as a loss: twice the smallest
+    /// multiple of the base value that reaches the bid.
+    pub lost: u16,
+    /// Another legal game whose plain value does reach the bid, with it.
+    pub higher: Option<(Announcement, u16)>,
+}
+
+/// The shortfall of announcing `game` after a pickup: `None` if its plain
+/// value reaches `bid`, or for Null (whose value never changes). `others` are
+/// the legal announcements, best first; `spitzen` of the declarer's twelve
+/// cards by game.
+pub fn shortfall(
+    game: GameType,
+    bid: u16,
+    others: impl IntoIterator<Item = Announcement>,
+    spitzen: impl Fn(GameType) -> Option<Spitzen>,
+) -> Option<Shortfall> {
+    let base = game.base_value()?;
+    let value = plain_value(game, spitzen(game))?;
+    if value >= bid {
+        return None;
+    }
+    let higher = others.into_iter().find_map(|a| {
+        let value = match Contract::new(a, false).null_value() {
+            Some(value) => value,
+            None => plain_value(a.game, spitzen(a.game))?,
+        };
+        (value >= bid).then_some((a, value))
+    });
+    Some(Shortfall {
+        game,
+        bid,
+        value,
+        needs: match (bid - value).div_ceil(base) {
+            1 => Needs::Schneider,
+            2 => Needs::Schwarz,
+            _ => Needs::Never,
+        },
+        lost: 2 * bid.div_ceil(base) * base,
+        higher,
+    })
+}
+
 struct Sampled {
     dd: DdValue,
 }
@@ -111,7 +188,7 @@ pub fn coach_plan(
     cancel: Option<&Cancel>,
 ) -> Result<DeclarationPlan, PlanError> {
     if view.hand_game == Some(false) {
-        crate::discard_advice::announcement_plan(view, budget.samples, seed, cancel)
+        crate::discard_advice::announcement_plan(view, budget.samples, cancel)
     } else {
         declare(view, budget, seed, cancel)
     }
@@ -278,4 +355,61 @@ fn sample_world(
         out.push(Sampled { dd });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skat_core::Suit;
+
+    const HERZ: GameType = GameType::Farbe(Suit::Herz);
+
+    fn announced(game: GameType, ouvert: bool) -> Announcement {
+        Announcement {
+            ouvert,
+            ..Announcement::plain(game)
+        }
+    }
+
+    /// Mit 1 in every game: Herz is worth 20, Grand 48.
+    fn short(bid: u16, others: &[Announcement]) -> Option<Shortfall> {
+        shortfall(HERZ, bid, others.iter().copied(), |game| {
+            (game != GameType::Null).then_some(Spitzen {
+                mit: true,
+                count: 1,
+            })
+        })
+    }
+
+    #[test]
+    fn what_would_still_reach_the_bid_follows_the_plain_value() {
+        assert_eq!(short(18, &[]), None);
+        assert_eq!(short(20, &[]), None);
+        let of = |bid| short(bid, &[]).map(|s| (s.value, s.needs, s.lost)).unwrap();
+        assert_eq!(of(22), (20, Needs::Schneider, 60));
+        assert_eq!(of(30), (20, Needs::Schneider, 60));
+        assert_eq!(of(33), (20, Needs::Schwarz, 80));
+        assert_eq!(of(40), (20, Needs::Schwarz, 80));
+        assert_eq!(of(44), (20, Needs::Never, 100));
+    }
+
+    #[test]
+    fn the_first_game_that_still_reaches_the_bid_is_named_with_its_value() {
+        let others = [
+            announced(HERZ, false),
+            announced(GameType::Null, false),
+            announced(GameType::Null, true),
+            announced(GameType::Grand, false),
+        ];
+        let higher = |bid| short(bid, &others).unwrap().higher;
+        assert_eq!(higher(23), Some((others[1], 23)));
+        assert_eq!(higher(36), Some((others[2], 46)));
+        assert_eq!(higher(48), Some((others[3], 48)));
+        assert_eq!(higher(50), None);
+    }
+
+    #[test]
+    fn null_is_never_short() {
+        assert_eq!(shortfall(GameType::Null, 36, [], |_| None), None);
+    }
 }
