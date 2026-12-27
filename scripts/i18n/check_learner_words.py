@@ -21,7 +21,14 @@ KEYS = {
     "training-intro", "training-next", "training-result", "training-role-declarer",
     "training-role-defender", "training-skat-unknown", "training-table",
     "training-trick", "training-you-lead",
-    "coach-panel-title", "godot-trick-last-shown",
+    "coach-panel-title", "godot-trick-last-shown", "button-pass",
+    # The live advice words the pre-play drills answer with (#871).
+    "coach-action-discard", "coach-kontra-cards-heavy", "coach-kontra-cards-null-low",
+    "coach-kontra-cards-null-risk", "coach-kontra-cards-null-safe", "coach-kontra-cards-strongest",
+    "coach-kontra-cards-trumpf", "godot-bidding-advice-headline", "godot-bidding-advice-losers-null",
+    "godot-bidding-advice-no-losers-null", "godot-bidding-advice-reason-hand-better",
+    "godot-bidding-advice-reason-hand-enough", "godot-bidding-advice-reason-pickup-helps",
+    "godot-declaration-advice-headline",
 }
 # Developer-only keys (shown only with the developer option).
 DEVELOPER_ONLY = {"mistakes-limits", "training-isolation"}
