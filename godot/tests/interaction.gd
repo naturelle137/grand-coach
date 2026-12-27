@@ -38,6 +38,12 @@ func run() -> void:
 		print("Game end on the felt: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_892_ONLY"):
+		for lang in ["de", "en"]:
+			await kontra_advice_flow(lang)
+		print("Kontra review without a no-mistake sentence: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_830_ONLY"):
 		# Every coach answer of the seeded flows, at the sizes of the
 		# acceptance; run under xvfb-run (scripts/godot-headless.sh does).
@@ -4009,6 +4015,7 @@ func kontra_advice_flow(lang: String) -> void:
 	assert("\n".join(table._kontra_lines({"Ready": uncertain})).contains(texts.tr_key("coach-kontra-uncertain", {"call": table._kontra_call_name(a["call"])})))
 	var review := {"context": {"tricks": [], "action": "KeinKontra", "bid": 18, "hand_game": false},
 		"result": {"call": "Kontra", "better_say": true, "declarer": false, "declarer_percent": 31, "points_with": -36, "points_without": -18, "reason": "DeclarerLoses"}}
+	review["context"]["actions"] = 3
 	var lines: Array = table._kontra_review_lines([review])
 	assert(lines.size() == 1 and lines[0].contains("31") and not lines[0].contains("coach-"))
 	view["coach"]["kontra_reviews"] = [review]
@@ -4019,11 +4026,63 @@ func kontra_advice_flow(lang: String) -> void:
 		await scroll_to(table.get_node("%CoachNote"))
 		await RenderingServer.frame_post_draw
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_DIALOGUE_SCREENSHOTS").path_join("kontra-review-%s.png" % lang)) == OK)
+	await check_kontra_is_the_review(table, view, review, lang)
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-kontra.cfg", "user://interaction-kontra-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# A Kontra or Re line is a clear mistake (#892): neither the coach column nor
+# the recording window may also say there was none or nothing to judge. The
+# review without card items is synthetic, on the real table.
+func check_kontra_is_the_review(table: Node, view: Dictionary, review: Dictionary, lang: String) -> void:
+	var texts = table.texts
+	var title: String = texts.tr_key("coach-post-game-title")
+	var line: String = table._kontra_review_lines([review])[0]
+	var note: Label = table.get_node("%CoachNote")
+	view["coach"]["last_move"] = null
+	for analysed in [8, 0]:
+		var empty: String = texts.tr_key("coach-post-game-none" if analysed > 0 else "coach-post-game-unavailable")
+		var post_game := {"items": [], "analysed": analysed, "clear": 0}
+		view["coach"]["post_game"] = post_game
+		view["coach"]["kontra_reviews"] = [review]
+		table.post_game_dismissed = false
+		table._show_coach_text(view)
+		var text: String = table.coach_answer(note)
+		assert(not text.contains(empty) and text.contains(title + "\n" + line), text)
+		# The first page names the mistake.
+		assert(note.text.contains(line), note.text)
+		if OS.has_environment("GODOT_892_SCREENSHOTS") and analysed > 0:
+			for size in [Vector2i(1600, 1000), Vector2i(960, 640)]:
+				root.size = size
+				for frame in range(3):
+					await process_frame
+				# Resizing redraws the live view: put the review back.
+				table._show_coach_text(view)
+				await process_frame
+				await RenderingServer.frame_post_draw
+				assert(note.is_visible_in_tree() and table.coach_answer(note).contains(line))
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_892_SCREENSHOTS").path_join("review-%s-%dx%d.png" % [lang, size.x, size.y])) == OK)
+		# Closing the review closes all of it.
+		table.post_game_dismissed = true
+		table._show_coach_text(view)
+		assert(not table.coach_answer(note).contains(line) and not table.coach_answer(note).contains(title))
+		table.post_game_dismissed = false
+		# Without a Kontra line the sentence stays.
+		view["coach"]["kontra_reviews"] = []
+		table._show_coach_text(view)
+		assert(table.coach_answer(note).contains(empty))
+
+		var ui: Node = table.get_node("Replay/Content/CoachScroll/Coach")
+		var done := {"analysed": 1, "eligible": 1, "unavailable": 0, "end": "Complete", "review": post_game, "kontra_reviews": [review]}
+		table._replay_review_show(ui, {"Done": done}, false)
+		assert(ui.get_node("ReviewTitle").text == title)
+		assert(not ui.get_node("ReviewText").text.contains(empty), ui.get_node("ReviewText").text)
+		assert(ui.get_node("Moments").find_child("Kontra1", false, false).text == line)
+		done["kontra_reviews"] = []
+		table._replay_review_show(ui, {"Done": done}, false)
+		assert(ui.get_node("ReviewText").text.contains(empty))
 
 # The permitted view without the coach panel, which an open question withholds.
 func played_state(table: Node) -> Dictionary:
