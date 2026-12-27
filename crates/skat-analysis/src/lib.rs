@@ -38,6 +38,7 @@ pub mod double_dummy;
 pub mod equal_order;
 pub mod evidence;
 pub mod following;
+pub mod game_plan;
 pub mod hand;
 pub mod hand_plan;
 pub mod hybrid;

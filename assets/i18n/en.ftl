@@ -1692,6 +1692,65 @@ godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
 
 # Requested recommendation at the declarer's Farbspiel opening lead (#720)
+button-coach-plan = Game plan
+coach-plan-title = Game plan
+coach-plan-computing = The coach is working out the plan …
+coach-plan-first = Play the { $card } first
+coach-plan-now = Play the { $card } now
+coach-plan-out = { $count ->
+    [one] { $skat ->
+        [yes] still out or in the Skat is
+       *[no] still out is
+    }
+   *[other] { $skat ->
+        [yes] still out or in the Skat are
+       *[no] still out are
+    }
+} { $cards }
+coach-plan-out-many = { $skat ->
+    [yes] still out or in the Skat
+   *[no] still out
+} are { $count } trumps, the highest is the { $top }
+coach-plan-draw-now = that draws trumps ({ $out })
+coach-plan-draw = then draw trumps ({ $out })
+coach-plan-none-out = you need not draw trumps, none are left out
+coach-plan-ruff = do not draw trumps yet, you need yours to trump { $suit } ({ $out })
+coach-plan-few = do not draw trumps, you have too few for that ({ $out })
+coach-plan-sure = Sure tricks: { $cards }.
+coach-plan-sure-standing = Sure tricks: { $cards }; high, but can still be trumped: { $standing }.
+coach-plan-standing = No trick is sure yet; high, but can still be trumped: { $standing }.
+coach-plan-no-sure = No trick is sure for you yet.
+coach-plan-losers = Losers: { $cards } – { $how }.
+coach-plan-losers-cheap = give them away cheaply
+coach-plan-losers-ruff = after that you trump { $suit }
+coach-plan-losers-throw = or throw them when { $suit } is played and you do not want to trump
+coach-plan-tens = hold back the { $cards } until the Ace has gone
+coach-plan-no-losers = You have no losers.
+coach-plan-need-declarer = You need { $need } more card points for 61 (you have { $own }); your high cards count { $high }.
+coach-plan-through = { $suit } runs through the declarer, who has to play before your partner
+coach-plan-to-partner = in { $suit } your partner plays next and the declarer last
+coach-plan-cash = no higher card in { $suit } is left in play
+coach-plan-trumpf = the declarer has to follow with a trump if they have one
+coach-plan-next-through = when you lead again, play { $suit } through the declarer
+coach-plan-next-to-partner = when you lead again, play { $suit } to your partner
+coach-plan-short-void = The declarer is certainly void in { $suit }.
+coach-plan-short-certain = The declarer is certainly short in { $suit } (at most one card).
+coach-plan-short-very-likely = The declarer is very probably short in { $suit } (at most one card).
+coach-plan-short-rather = The declarer is rather likely short in { $suit } (at most one card).
+coach-plan-short-open = Where the declarer is short is still open.
+coach-plan-need-defender = You two need 60 card points, { $need } to go; your high cards: { $cards }.
+coach-plan-need-defender-none = You two need 60 card points, { $need } to go; you hold no high card.
+coach-plan-null-danger = Your weak suit is { $suit }: { $cards }.
+coach-plan-null-safe = No suit is openly dangerous.
+coach-plan-broken = The plan from the start no longer holds:
+coach-plan-split = { $player } holds all { $count } trumps still out.
+coach-plan-trumped = The { $card } was trumped.
+coach-plan-reached-declarer = You already have { $own } card points: you have won.
+coach-plan-reached-defender = You two already have { $own } card points: you have won.
+coach-plan-lost-declarer = The defenders have { $theirs } card points: you can no longer reach 61.
+coach-plan-lost-defender = The declarer has { $theirs } card points and has won.
+coach-plan-not-short = The declarer is not short in { $suit } after all: they have already played the { $cards }.
+coach-plan-danger-gone = { $suit } is no longer dangerous.
 button-coach-lead = Recommend a card
 coach-lead-title = Recommendation: lead { $card }.
 coach-play-title = Recommendation: play { $card }.

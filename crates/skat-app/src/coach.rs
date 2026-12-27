@@ -202,6 +202,7 @@ impl CoachJob {
                 kontra_debrief: None,
                 null_advice: None,
                 null_ranking: None,
+                plan: None,
                 null_decision: false,
                 pre_play: Some(crate::pre_play::compare(
                     &self.view,
@@ -230,6 +231,7 @@ impl CoachJob {
             kontra_debrief: None,
             null_advice: None,
             null_ranking: None,
+            plan: None,
             null_decision: self
                 .view
                 .contract
@@ -330,6 +332,14 @@ impl CoachJob {
                 declarer: Some(advice),
             })
         });
+        let plan = explanation
+            .as_ref()
+            .filter(|e| !self.review && e.status != Status::Cancelled)
+            .and_then(|e| {
+                let null = null_ranking.as_ref().map(|r| r.advice);
+                skat_coach::game_plan::advise(&self.view, e, null, self.seed)
+            })
+            .map(Box::new);
         let outcome = match explanation {
             Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
             Some(e) => Ok(Box::new(e)),
@@ -344,6 +354,7 @@ impl CoachJob {
             kontra_debrief,
             null_advice,
             null_ranking,
+            plan,
             null_decision: self
                 .view
                 .contract
@@ -419,6 +430,8 @@ pub struct CoachResult {
     /// warning, the note and the review.
     null_ranking: Option<Box<Ranking>>,
     null_decision: bool,
+    /// The plan for the whole game (#833), of a live decision.
+    plan: Option<Box<skat_coach::game_plan::PlanAdvice>>,
     /// The comparison of a pre-play decision (#760); only a pre-play job
     /// sets it.
     pre_play: Option<Result<crate::pre_play::PrePlay, Unavailable>>,
@@ -475,6 +488,7 @@ impl CoachResult {
             kontra_debrief: None,
             null_advice: None,
             null_ranking: None,
+            plan: None,
             null_decision: job
                 .view
                 .contract
@@ -532,6 +546,26 @@ pub enum LeadState {
 impl LeadState {
     fn is_none(&self) -> bool {
         *self == LeadState::None
+    }
+}
+
+/// The requested plan for the whole game (#833).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum PlanState {
+    /// Not requested for this decision.
+    #[default]
+    None,
+    /// Requested, still being computed.
+    Computing,
+    /// The coach's plan, from the shared analysis.
+    Ready(Box<skat_coach::game_plan::PlanAdvice>),
+    /// The analysis was cancelled or failed; ask again.
+    Unavailable(Unavailable),
+}
+
+impl PlanState {
+    fn is_none(&self) -> bool {
+        *self == PlanState::None
     }
 }
 
@@ -814,6 +848,13 @@ pub struct CoachView {
     /// The requested opening-lead recommendation.
     #[serde(default, skip_serializing_if = "LeadState::is_none")]
     pub lead: LeadState,
+    /// An own card decision with a plan for the whole game
+    /// ([`crate::Command::RequestGamePlan`], #833).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plan_available: bool,
+    /// The requested plan.
+    #[serde(default, skip_serializing_if = "PlanState::is_none")]
+    pub plan: PlanState,
     /// An own Kontra or Re decision: the advice can be requested
     /// ([`crate::Command::RequestKontraAdvice`], #754).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -859,6 +900,8 @@ impl CoachView {
             lead_available: false,
             opening_lead: false,
             lead: LeadState::None,
+            plan_available: false,
+            plan: PlanState::None,
             kontra_available: false,
             kontra: KontraState::None,
             kontra_reviews: Vec::new(),
@@ -928,6 +971,7 @@ pub(crate) struct CoachState {
     pub(crate) requested: Option<(DecisionKey, Stage)>,
     /// The decision at which the human asked for the opening-lead card (#720).
     pub(crate) lead_requested: Option<DecisionKey>,
+    pub(crate) plan_requested: Option<DecisionKey>,
     /// The decision at which the human asked for Kontra or Re advice (#754).
     pub(crate) kontra_requested: Option<DecisionKey>,
     /// The decision whose advice the human put away.
@@ -964,6 +1008,7 @@ impl CoachState {
             preview: None,
             requested: None,
             lead_requested: None,
+            plan_requested: None,
             kontra_requested: None,
             skipped: None,
             pending: None,
@@ -994,6 +1039,7 @@ impl CoachState {
         self.preview = None;
         self.requested = None;
         self.lead_requested = None;
+        self.plan_requested = None;
         self.kontra_requested = None;
         self.skipped = None;
         self.pending = None;
@@ -1025,6 +1071,7 @@ impl CoachState {
             || self.pending.is_some()
             || self.requested.is_some_and(|(k, _)| k == key)
             || self.lead_requested == Some(key)
+            || self.plan_requested == Some(key)
             || self.kontra_requested == Some(key)
             || match self.settings.level {
                 CoachLevel::Off | CoachLevel::OnRequest => false,
@@ -1779,6 +1826,8 @@ impl CoachState {
             lead_available: false,
             opening_lead: false,
             lead: LeadState::None,
+            plan_available: false,
+            plan: PlanState::None,
             kontra_available: false,
             kontra: KontraState::None,
             kontra_reviews: if on && game_over {
@@ -1877,6 +1926,17 @@ impl CoachState {
                 },
             };
         }
+        view.plan_available = on && skat_coach::game_plan::is_requestable(player);
+        if view.plan_available && self.plan_requested == Some(key) {
+            view.plan = match result {
+                None => PlanState::Computing,
+                Some(r) => match (&r.outcome, &r.plan) {
+                    (Err(reason), _) => PlanState::Unavailable(*reason),
+                    (Ok(_), Some(plan)) => PlanState::Ready(plan.clone()),
+                    (Ok(_), None) => PlanState::Unavailable(Unavailable::Failed),
+                },
+            };
+        }
         view.kontra_available = on && skat_coach::kontra::is_requestable(player);
         if view.kontra_available && self.kontra_requested == Some(key) {
             let outcome = result.or_else(|| {
@@ -1901,6 +1961,7 @@ impl CoachState {
         view.skippable = on
             && (view.advice != Advice::None
                 || view.lead != LeadState::None
+                || view.plan != PlanState::None
                 || view.kontra != KontraState::None);
         view.next_stage = self.next_stage(key).filter(|_| on);
         view.pending = self.pending.clone();

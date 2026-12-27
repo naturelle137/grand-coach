@@ -1706,6 +1706,65 @@ godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 
 # Requested recommendation at the declarer's Farbspiel opening lead (#720)
+button-coach-plan = Spielplan
+coach-plan-title = Spielplan
+coach-plan-computing = Der Coach legt den Plan zurecht …
+coach-plan-first = Spiel zuerst { $card }
+coach-plan-now = Spiel jetzt { $card }
+coach-plan-out = { $count ->
+    [one] { $skat ->
+        [yes] draußen oder im Skat ist noch
+       *[no] draußen ist noch
+    }
+   *[other] { $skat ->
+        [yes] draußen oder im Skat sind noch
+       *[no] draußen sind noch
+    }
+} { $cards }
+coach-plan-out-many = { $skat ->
+    [yes] draußen oder im Skat
+   *[no] draußen
+} sind noch { $count } Trümpfe, der höchste ist { $top }
+coach-plan-draw-now = damit ziehst du Trumpf ({ $out })
+coach-plan-draw = danach ziehst du Trumpf ({ $out })
+coach-plan-none-out = Trumpf ziehen musst du nicht, draußen ist keiner mehr
+coach-plan-ruff = zieh noch keinen Trumpf, du brauchst deine, um { $suit } zu stechen ({ $out })
+coach-plan-few = zieh keinen Trumpf, dafür hast du zu wenige ({ $out })
+coach-plan-sure = Sichere Stiche: { $cards }.
+coach-plan-sure-standing = Sichere Stiche: { $cards }; hoch, aber noch zu stechen: { $standing }.
+coach-plan-standing = Sicher ist noch kein Stich; hoch, aber noch zu stechen: { $standing }.
+coach-plan-no-sure = Sicher ist dir noch kein Stich.
+coach-plan-losers = Verlustkarten: { $cards } – { $how }.
+coach-plan-losers-cheap = gib sie billig ab
+coach-plan-losers-ruff = danach stichst du { $suit }
+coach-plan-losers-throw = oder wirf sie ab, wenn { $suit } gespielt wird und du nicht stechen willst
+coach-plan-tens = halte { $cards } zurück, bis das Ass gefallen ist
+coach-plan-no-losers = Verlustkarten hast du keine.
+coach-plan-need-declarer = Bis 61 fehlen dir { $need } Augen (du hast { $own }); deine hohen Karten zählen { $high }.
+coach-plan-through = { $suit } läuft durch den Alleinspieler, er muss vor deinem Partner legen
+coach-plan-to-partner = in { $suit } legt dein Partner als Nächster und der Alleinspieler zuletzt
+coach-plan-cash = höher ist in { $suit } keine Karte mehr im Spiel
+coach-plan-trumpf = der Alleinspieler muss Trumpf bedienen, wenn er welchen hat
+coach-plan-next-through = kommst du wieder ans Spiel, spiel { $suit } durch den Alleinspieler
+coach-plan-next-to-partner = kommst du wieder ans Spiel, spiel { $suit } zu deinem Partner
+coach-plan-short-void = Der Alleinspieler ist in { $suit } sicher blank.
+coach-plan-short-certain = Der Alleinspieler ist in { $suit } sicher kurz (höchstens eine Karte).
+coach-plan-short-very-likely = Der Alleinspieler ist in { $suit } sehr wahrscheinlich kurz (höchstens eine Karte).
+coach-plan-short-rather = Der Alleinspieler ist in { $suit } eher kurz (höchstens eine Karte).
+coach-plan-short-open = Wo der Alleinspieler kurz ist, ist noch offen.
+coach-plan-need-defender = Die Verteidigung braucht 60 Augen, es fehlen noch { $need }; deine hohen Karten: { $cards }.
+coach-plan-need-defender-none = Die Verteidigung braucht 60 Augen, es fehlen noch { $need }; hohe Karten hast du keine.
+coach-plan-null-danger = Gefährlich ist { $suit }: { $cards }.
+coach-plan-null-safe = Keine Farbe ist offen gefährlich.
+coach-plan-broken = Der Plan vom Anfang gilt nicht mehr:
+coach-plan-split = { $player } hat alle { $count } Trümpfe, die noch draußen sind.
+coach-plan-trumped = { $card } wurde gestochen.
+coach-plan-reached-declarer = Du hast schon { $own } Augen und damit gewonnen.
+coach-plan-reached-defender = Die Verteidigung hat schon { $own } Augen und damit gewonnen.
+coach-plan-lost-declarer = Die Gegner haben { $theirs } Augen: 61 sind für dich nicht mehr zu erreichen.
+coach-plan-lost-defender = Der Alleinspieler hat { $theirs } Augen und damit gewonnen.
+coach-plan-not-short = Der Alleinspieler ist in { $suit } doch nicht kurz: Gespielt hat er schon { $cards }.
+coach-plan-danger-gone = { $suit } ist nicht mehr gefährlich.
 button-coach-lead = Karte empfehlen
 coach-lead-title = Empfehlung: Spiele { $card } aus.
 coach-play-title = Empfehlung: Spiele { $card }.

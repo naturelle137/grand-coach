@@ -204,6 +204,9 @@ layout_mode = 2
 [node name="Lead" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
+[node name="Plan" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachHelp"]
+layout_mode = 2
+
 [node name="Kontra" type="Button" parent="Layout/Columns/CoachPanel/Body/CoachColumn/CoachItems/CoachHelp"]
 layout_mode = 2
 
