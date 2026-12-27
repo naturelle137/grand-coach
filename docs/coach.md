@@ -282,6 +282,8 @@ was clearly wrong for the standings; the series summary lists it as
 "Serienentscheidung" with a link to the decision (stored as
 `PostGameRecord::series`, see
 [series objective](series-objective.md#score-sheet-standing-and-series-decisions-796)).
+Hand or pickup and declaration items follow the standings too, also in the
+review of a saved recording (#886, same section).
 
 ### Bidding, Hand and declaration items (#760)
 

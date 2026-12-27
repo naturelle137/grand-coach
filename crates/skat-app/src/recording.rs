@@ -18,6 +18,8 @@ pub const ENTERED_FORMAT: u16 = 3;
 pub const RECORDING_ENGINE: &str = "grand-coach-recording-1";
 /// Conservative bound above a complete bidding ladder and thirty card plays.
 pub const MAX_RECORDING_ACTIONS: usize = 512;
+/// Largest series total (either sign) a recording may claim.
+const MAX_TOTAL: u32 = 10_000_000;
 
 /// Original application context; descriptive, never used to rerun an AI.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +41,11 @@ pub struct RecordingContext {
     pub opponent_seeds: [u64; 2],
     /// Selected forgetful opponent, only at a Goldfish table.
     pub goldfish: Option<PlayerId>,
+    /// Public series totals by stable player when this game was dealt, from
+    /// the second game of a fixed-length series on; absent elsewhere and in
+    /// recordings written before they were stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub totals: Option<[i32; 3]>,
 }
 
 /// Expected status after the last recorded action; distinguishes a deliberate
@@ -302,6 +309,13 @@ impl GameRecording {
             || c.dealer.0 != ((u64::from(c.number) + 1) % 3) as u8
             || matches!(c.session.series, SeriesLength::Fixed(n) if c.number > u32::from(n))
             || !goldfish_valid
+            // Totals belong to a later game of a fixed series only; the bound
+            // keeps the standing's sums far from overflow.
+            || c.totals.is_some_and(|totals| {
+                c.number == 1
+                    || c.session.series == SeriesLength::Free
+                    || totals.iter().any(|t| t.unsigned_abs() > MAX_TOTAL)
+            })
             || c.application_version.is_empty()
             || c.application_version.len() > 128
         {

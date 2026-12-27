@@ -760,6 +760,7 @@ replay-review-unavailable = { $count ->
 }
 replay-review-show = Show at the table
 replay-review-partial = { $analysed } of { $eligible } decisions checked.
+replay-review-single-game = This recording does not store the series score, so your decisions are judged as for a single game.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Think through this decision together

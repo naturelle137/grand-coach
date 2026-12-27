@@ -711,6 +711,7 @@ impl Session {
                     dealer: PlayerId(2),
                     opponent_seeds: ai_seeds,
                     goldfish: (config.opponents == Opponents::Goldfish).then_some(goldfish),
+                    totals: None,
                 },
                 game_seed,
                 rule_config(config),
@@ -916,6 +917,27 @@ impl Session {
             seed,
             standing,
         ))
+    }
+
+    /// A score sheet of one earlier game with these totals (by player).
+    #[cfg(test)]
+    pub(crate) fn seed_totals(&mut self, totals: [i32; 3]) {
+        self.sheet.push(crate::GameRecord {
+            number: 0,
+            dealer: PlayerId(1),
+            declarer: None,
+            contract: None,
+            bid: 0,
+            result: None,
+            points: totals,
+            totals: [0; 3],
+        });
+    }
+
+    /// The position of the next own decision.
+    #[cfg(test)]
+    pub(crate) fn coach_position(&self) -> usize {
+        self.actions
     }
 
     /// Takes a finished bidding-advice analysis; stale results are rejected.
@@ -1603,6 +1625,8 @@ impl Session {
                 dealer: self.dealer,
                 opponent_seeds: self.ai_seeds,
                 goldfish: self.goldfish(),
+                totals: matches!(self.config.series, SeriesLength::Fixed(_))
+                    .then(|| self.sheet.totals()),
             },
             self.game_seed,
             rule_config(self.config),

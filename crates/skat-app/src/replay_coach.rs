@@ -25,7 +25,7 @@ use crate::live_abstich::{
 };
 use crate::recording::{GameRecording, RecordingError};
 use crate::replay_review::{ReviewState, ReviewStatus};
-use crate::session::PlayerId;
+use crate::session::{PlayerId, SeriesLength};
 
 /// Sampling base of every historical replay analysis. The seed of a job is
 /// [`decision_seed`] of this constant and the permitted view: it uses no
@@ -569,6 +569,43 @@ impl ReplayCoach {
             d.action,
             self.budget,
         )
+    }
+
+    /// The series standing of the recorded game, where the recording tells
+    /// it: the first game of a fixed-length series starts at 0:0:0, later
+    /// ones store the totals. `None` in a free series and for entered games.
+    pub(crate) fn standing(&self) -> Option<skat_analysis::series_odds::Standing> {
+        let context = &self.recording.context;
+        let SeriesLength::Fixed(length) = context.session.series else {
+            return None;
+        };
+        if self.recording.entered.is_some() {
+            return None;
+        }
+        let totals = if context.number == 1 {
+            [0; 3]
+        } else {
+            context.totals?
+        };
+        let mut by_seat = [0; 3];
+        for player in PlayerId::ALL {
+            by_seat[player.seat(context.dealer).index()] = totals[player.0 as usize];
+        }
+        Some(skat_analysis::series_odds::Standing {
+            totals: by_seat,
+            own: PlayerId::HUMAN.seat(context.dealer),
+            after: u32::from(length).saturating_sub(context.number),
+        })
+    }
+
+    /// A later game of a fixed-length series whose recording predates the
+    /// stored totals: its review judges the single game and says so.
+    pub(crate) fn standing_unknown(&self) -> bool {
+        let context = &self.recording.context;
+        self.recording.entered.is_none()
+            && matches!(context.session.series, SeriesLength::Fixed(_))
+            && context.number > 1
+            && context.totals.is_none()
     }
 
     /// The permitted table before decision `index` (D-59 snapshot).

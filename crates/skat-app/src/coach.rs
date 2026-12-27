@@ -146,6 +146,9 @@ pub struct CoachJob {
     /// The public series standing at the decision, for the series check of
     /// a pre-play comparison (#796); `None` outside a fixed-length series.
     standing: Option<skat_analysis::series_odds::Standing>,
+    /// In a series, the own bidding decisions of the game before a Hand or
+    /// pickup decision: where that was advised (#886).
+    bidding: Vec<PlayerView>,
 }
 
 impl CoachJob {
@@ -204,6 +207,7 @@ impl CoachJob {
                     self.budget,
                     self.seed,
                     self.standing.as_ref(),
+                    &self.bidding,
                     cancel,
                 )),
                 outcome: Err(Unavailable::Failed),
@@ -874,6 +878,8 @@ pub(crate) struct CoachState {
     pub(crate) queue: Vec<Queued>,
     /// Own bidding, Hand and declaration decisions still to compare (#760).
     pre_queue: Vec<Queued>,
+    /// The own bidding decisions of a series game, for the Hand review.
+    bidding_views: Vec<(DecisionKey, PlayerView)>,
     /// Reviews of this game's own decisions, each with its snapshot.
     pub(crate) reviews: Vec<Reviewed>,
     /// Finished pre-play comparisons of this game (#760).
@@ -903,6 +909,7 @@ impl CoachState {
             acknowledged: Vec::new(),
             queue: Vec::new(),
             pre_queue: Vec::new(),
+            bidding_views: Vec::new(),
             reviews: Vec::new(),
             pre_reviews: Vec::new(),
             live_discard: None,
@@ -915,6 +922,7 @@ impl CoachState {
         self.decision_changed();
         self.queue.clear();
         self.pre_queue.clear();
+        self.bidding_views.clear();
         self.reviews.clear();
         self.pre_reviews.clear();
         self.live_discard = None;
@@ -1037,6 +1045,12 @@ impl CoachState {
             return;
         }
         let action = context.action;
+        if standing.is_some()
+            && view.phase == skat_core::Phase::Reizen
+            && view.legal_actions.len() > 1
+        {
+            self.bidding_views.push((key, view.clone()));
+        }
         if crate::pre_play::is_pre_play(view, action) {
             self.pre_queue.push(Queued {
                 priority: OnceLock::new(),
@@ -1166,8 +1180,26 @@ impl CoachState {
         job.review = true;
         job.pre_play = true;
         job.standing = q.standing;
+        if q.view.phase == skat_core::Phase::SkatAufnahme {
+            job.bidding = self
+                .bidding_views
+                .iter()
+                .filter(|(key, _)| {
+                    (key.lineage, key.number) == (q.key.lineage, q.key.number)
+                        && key.actions < q.key.actions
+                })
+                .map(|(_, view)| view.clone())
+                .collect();
+        }
         job.played = Some(q.context.action);
         job
+    }
+
+    /// Drops the queued card reviews, so that a test of the pre-play
+    /// comparisons does not analyse ten tricks first (crate tests only).
+    #[cfg(test)]
+    pub(crate) fn drop_card_reviews(&mut self) {
+        self.queue.clear();
     }
 
     /// Number of own decisions still to analyse (crate tests only).
@@ -1371,6 +1403,15 @@ impl CoachState {
                 .iter()
                 .find(|r| r.key.actions == item.actions);
             let review = self.reviews.iter().find(|r| r.key.actions == item.actions);
+            // A choice advised for the standings teaches no single-game drill.
+            let for_standings = match &item.advice {
+                Some(crate::PrePlayAdvice::Bidding(a)) => a.series.is_some(),
+                Some(crate::PrePlayAdvice::Declaration(a)) => a.series.is_some(),
+                None => false,
+            };
+            if for_standings {
+                continue;
+            }
             let moment = match (&item.advice, item.discard.as_ref()) {
                 (Some(advice), _) => pre.and_then(|r| post_game_moment(&item, advice, &r.view)),
                 (None, Some(_)) => review.and_then(|r| {
@@ -1640,6 +1681,7 @@ impl CoachState {
             played: None,
             pre_play: false,
             standing: None,
+            bidding: Vec::new(),
         }
     }
 

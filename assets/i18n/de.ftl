@@ -774,6 +774,7 @@ replay-review-unavailable = { $count ->
 }
 replay-review-show = Am Tisch zeigen
 replay-review-partial = { $analysed } von { $eligible } Entscheidungen geprüft.
+replay-review-single-game = Diese Aufnahme enthält den Stand der Serie nicht. Deine Entscheidungen werden deshalb wie im Einzelspiel beurteilt.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Entscheidung gemeinsam durchdenken

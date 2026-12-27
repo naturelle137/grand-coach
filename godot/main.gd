@@ -2415,6 +2415,8 @@ func _replay_review_show(ui: Node, review: Variant, single_busy: bool) -> void:
 			key = "replay-review-continue"
 			request.visible = not exhaustive
 			lines.append_array(_review_scope_lines(body, exhaustive))
+			if body.get("single_game", false):
+				lines.append(texts.tr_key("replay-review-single-game"))
 			var post_game: Dictionary = body["review"]
 			if post_game["items"].is_empty():
 				lines.append_array(_post_game_lines(post_game))
@@ -5575,12 +5577,17 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 			if int(a["limit"]) == 0:
 				key += "-none"
 		lines.append(texts.tr_key(key, params))
+		if a.get("series") != null:
+			lines.append_array(_series_advice_lines(a["series"], params["game"], int(a["win_percent"])))
 		lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
 	else:
 		var a: Dictionary = advice["Declaration"]
 		params["chosen"] = _announcement_name(context["action"]["Announce"], a["hand"])
 		params["best"] = _announcement_name(item["alternative"]["Announce"], a["hand"])
 		lines.append(texts.tr_key("coach-post-game-pre-" + detector, params))
+		# Why the standings call for it, as the advice says while playing.
+		if a.get("series") != null:
+			lines.append_array(_series_advice_lines(a["series"], params["best"], int(a["win_percent"])))
 		# The better game and why, without the value table of the advice.
 		lines.append(_advice_reason(advice, context["action"]))
 	return lines

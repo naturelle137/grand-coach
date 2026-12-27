@@ -189,6 +189,18 @@ pub(crate) fn bid(
     })
 }
 
+#[cfg(test)]
+impl Found {
+    pub(crate) fn example() -> Found {
+        let standing = Standing {
+            totals: [0, 100, 0],
+            own: skat_core::Seat::Vorhand,
+            after: 0,
+        };
+        Found::new(SeriesDecisionKind::Hand, &standing, 0.1, 0.9, 0.1, 0.9).expect("a clear gain")
+    }
+}
+
 fn argmax(chances: &[f64]) -> usize {
     (0..chances.len()).fold(0, |b, i| if chances[i] > chances[b] { i } else { b })
 }

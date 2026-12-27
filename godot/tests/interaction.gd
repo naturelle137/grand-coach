@@ -4828,11 +4828,40 @@ func series_advice_flow(lang: String) -> void:
 				break
 			controls.get_node("Next").pressed.emit()
 			await process_frame
+	_series_review_lines_check(table, a)
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-series-advice.cfg", "user://interaction-series-advice-history.json"]:
 		if FileAccess.file_exists(file):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The review's Hand and declaration items say why the standings call for the
+# better choice, and a recording without the series score says that it judges
+# the single game (#886).
+func _series_review_lines_check(table, a: Dictionary) -> void:
+	var texts = table.texts
+	var series := {"gap": {"Behind": 140}, "games_left": 1, "chance": "Open", "reason": "Risk", "single_win_percent": 75}
+	var advice: Dictionary = a.duplicate(true)
+	advice["series"] = series
+	var item := {"actions": 3, "detector": "hand-missed", "cost": 15.0, "alternative": "Hand",
+		"context": {"action": "TakeSkat", "bid": 18, "hand_game": false}, "advice": {"Bidding": advice}}
+	var lines: Array[String] = table._post_game_item_lines(1, item)
+	var expected: Array[String] = table._series_advice_lines(series, table._game_name(a["game"]), int(a["win_percent"]))
+	assert(expected.size() == 3)
+	for line in expected:
+		assert(lines.has(line), str(lines))
+	advice["series"] = null
+	for line in table._post_game_item_lines(1, item):
+		assert(not expected.has(line), line)
+	var ui: Node = table.get_node("Replay/Content/CoachScroll/Coach")
+	var summary := {"end": "Finished", "analysed": 2, "eligible": 2, "unavailable": 0,
+		"review": {"items": [], "analysed": 2, "clear": 0}, "kontra_reviews": [], "single_game": true}
+	var note: String = texts.tr_key("replay-review-single-game")
+	table._replay_review_show(ui, {"Done": summary}, false)
+	assert(ui.get_node("ReviewText").text.contains(note), ui.get_node("ReviewText").text)
+	summary.erase("single_game")
+	table._replay_review_show(ui, {"Done": summary}, false)
+	assert(not ui.get_node("ReviewText").text.contains(note))
 
 # The Reizen question (#676): its own entry beside the Reizen dialogue, a game
 # selector, the three-part answer and the history line; nothing is bid.

@@ -182,6 +182,10 @@ pub struct ReviewSummary {
     pub focus: Option<Concept>,
     /// The post-game teacher review of the analysed decisions.
     pub review: PostGameReview,
+    /// A later series game whose recording stores no score: judged as a
+    /// single game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub single_game: bool,
     /// The Kontra and Re decisions, as after playing.
     pub kontra_reviews: Vec<KontraReview>,
     /// Zero to three D-58 moments among the analysed decisions, in game
@@ -340,7 +344,7 @@ impl ReplayCoach {
                 &self.human_view(d.prefix),
                 None,
                 self.context_of(index),
-                None,
+                self.standing(),
             );
         }
         coach
@@ -541,6 +545,7 @@ impl ReplayCoach {
             unavailable: choices().filter(|&(i, _)| failed(i)).count() as u32,
             focus: r.focus,
             review: coach.post_game(),
+            single_game: self.standing_unknown(),
             kontra_reviews: coach.kontra_reviews(),
             moments,
         }))
