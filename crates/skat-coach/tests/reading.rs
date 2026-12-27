@@ -334,7 +334,7 @@ fn reading_texts_carry_no_figures_or_model_wording() {
             .lines()
             .filter(|l| l.starts_with("coach-reading-"))
             .collect();
-        assert_eq!(lines.len(), 21, "{file}");
+        assert_eq!(lines.len(), 22, "{file}");
         for line in lines {
             let lower = line.to_lowercase();
             for word in [
