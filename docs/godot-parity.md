@@ -162,6 +162,9 @@ figures per option the hints page at any size. `interaction.gd`
 the rendered run `GODOT_830_ONLY=1` under `xvfb-run` (part of
 `scripts/godot-headless.sh`, Linux) check 1600 × 1000, 1280 × 820 at 150 % and
 960 × 640 in German and English, and capture them with `GODOT_830_SHOTS=DIR`.
+A review says no sentence twice and lists one bidding step; its three decisions
+before the first trick, also with eight losers each, stay unpaged at
+1600 × 1000 (#884).
 The coach questions sit in a folded "Coach questions"
 group. The last trick, Augen and score sheet start folded in the side column,
 whose scroll range is checked too.
