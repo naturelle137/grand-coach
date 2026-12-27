@@ -74,6 +74,11 @@ Recorded after publication for the tagged commit.
   from certainty.
 - **Bidding advice rarely or never says "Passe"** and can name a limit for a
   weak hand ([#859](https://github.com/naturelle137/grand-coach/issues/859)).
+- **After overbidding you are not warned.** The coach names a game to
+  announce without saying that the bid can no longer be reached
+  ([#889](https://github.com/naturelle137/grand-coach/issues/889)).
+- **"Wie ist die Lage?" still lists its assumptions** about the hidden cards
+  ([#888](https://github.com/naturelle137/grand-coach/issues/888)).
 - **As Null declarer you usually get no card**
   ([#865](https://github.com/naturelle137/grand-coach/issues/865)).
 - **Among equally good cards the coach's pick can be unnatural** and often comes
@@ -120,7 +125,8 @@ Grand-Coach 1.3.0:
 - Ein Coach-Feld; die empfohlene Karte ist in der Hand markiert.
 - „Serie fortsetzen“ nach dem Schließen der App.
 
-Bekannte Grenzen: Die Reizempfehlung sagt kaum „Passe“; als Null-Alleinspieler
+Bekannte Grenzen: Die Reizempfehlung sagt kaum „Passe“; nach Überreizen warnt der
+Coach nicht; „Wie ist die Lage?“ zählt noch Annahmen auf; als Null-Alleinspieler
 nennt der Coach meist keine Karte; unter gleich guten Karten wählt er nicht
 immer die natürliche; lange Rückblicke werden geblättert; die Gegner spielen
 nicht wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann
