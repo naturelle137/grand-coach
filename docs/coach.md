@@ -256,7 +256,9 @@ stands out) and a
 link that opens the finished game as a recording at that
 decision with its historical comment selected (D-67/D-69, no file written).
 Without a clear gap it says "no clear mistake", or that no reliable comparison is available
-when none completed. The review can be closed. Costs are sampled
+when none completed. A clear [Kontra or Re gap](#kontra-and-re-advice-754) is
+a mistake of the same review: with one, neither sentence is shown (#892), and
+closing the review closes it too. Costs are sampled
 estimates, no claim about mastery. Bidding uses the existing continuation
 model; its reason names the Buben, Asse and longest suit of the hand. Discard comparisons use the
 ranking of the [discard advice](#discard-advice-828) and require an effective
@@ -290,6 +292,8 @@ was clearly wrong for the standings; the series summary lists it as
 "Serienentscheidung" with a link to the decision (stored as
 `PostGameRecord::series`, see
 [series objective](series-objective.md#score-sheet-standing-and-series-decisions-796)).
+Hand or pickup and declaration items follow the standings too, also in the
+review of a saved recording (#886, same section).
 
 ### Bidding, Hand and declaration items (#760)
 
@@ -1008,8 +1012,10 @@ The player can choose one learning focus or skip an automatic hint.
 Automatic teaching requires an applicable lesson. After the game, up to
 three moments show the chosen move, the model's judgement and a supported
 lesson when available. Selection considers focus, relevance and variety.
-Details expose comparisons and assumptions. A fallback reports the model
-comparison without inventing a strategic explanation.
+Details expose comparisons; the basis of the estimate and the model
+assumptions, in advice and replay comments alike, show only with the developer
+option (#715). A fallback reports the model comparison without inventing a
+strategic explanation.
 
 ## Decision snapshots (D-59)
 
