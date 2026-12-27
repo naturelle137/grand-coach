@@ -138,6 +138,34 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn german_bidding_advice_declines_the_buben() {
+        let texts = Localization::default();
+        for (jacks, words) in [(0, "keinen Buben"), (1, "1 Buben"), (2, "2 Buben")] {
+            for key in [
+                "godot-bidding-advice-cards",
+                "godot-bidding-advice-cards-grand",
+            ] {
+                let line = texts
+                    .format(
+                        "de",
+                        key,
+                        &json!({"trumps":5,"jacks":jacks,"aces":2,"leads":"no"}),
+                    )
+                    .unwrap();
+                assert!(line.contains(&format!("{words} und 2 Asse")), "{line}");
+            }
+        }
+        let pass = texts
+            .format(
+                "de",
+                "godot-bidding-pass-reason",
+                &json!({"kind":"jackless","game":"Kreuz","trumps":5,"losers":3}),
+            )
+            .unwrap();
+        assert!(pass.contains("5 Trumpf in Kreuz ohne Buben"), "{pass}");
+    }
+
+    #[test]
     fn formats_both_languages_and_multiline_coach_selectors() {
         let texts = Localization::default();
         assert_eq!(
