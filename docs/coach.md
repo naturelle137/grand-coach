@@ -83,10 +83,11 @@ final estimate does not carry the luck that selected them.
 - **Review and drill** call a chosen pair a mistake only if it costs at least
   the threshold (debrief 5, post-game review and drill 10 points) *and* more
   than its own noise margin.
-- **Same game at the Ansage.** After a pickup the declaration advice uses the
-  same playouts for the announcements (`declaration_plan::coach_plan`), and
-  names another game as close by the same rule. Hand games are still solved
-  double-dummy.
+- **Same game at the Ansage.** After a pickup one comparison names the game
+  for the laid-away pair, at the discard and at the Ansage, on deals that
+  depend only on the cards and the bid (#889); it lists another game as close
+  by the same rule. A series standing may still move the declaration advice
+  and says so. Hand games are still solved double-dummy.
 
 The playout is a model, not a proof: its defenders follow rules of thumb, so
 suit games and Grand are rated as against them, and open-handed Null is

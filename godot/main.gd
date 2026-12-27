@@ -5667,7 +5667,7 @@ func _overbid_lines(post_game: Dictionary) -> Array[String]:
 		# Another listed decision after the bidding explains the loss: the Skat
 		# is not blamed then.
 		var chose: bool = post_game["items"].any(func(i):
-			return i.get("discard") is Dictionary or str(i.get("detector", "")).begins_with("declaration-"))
+			return i.get("discard") is Dictionary or str(i.get("detector", "")) in ["declaration-game", "declaration-announcement"])
 		key = "coach-overbid-risk" + ("-chose" if chose else "-hand" if overbid["hand"] else "")
 	lines.append(texts.tr_key(key, params))
 	return lines

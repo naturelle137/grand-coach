@@ -349,9 +349,12 @@ Declaration advice (#741) continues this plan at the Ansage
 the declarer's view over sampled hidden cards and settles it against the bid
 by the ISkO scoring of `skat-core`. A Hand game is solved double-dummy
 (`declare`). After a pickup the announcements are played out by the rules of
-thumb, the same evaluation as the discard advice, so both name the same game
-or call it close (`discard_advice::announcement_plan`; changed 2026-12-24
-for issue 828). That close rule is the paired noise margin or 3 points. It reports win chance,
+thumb, the same evaluation as the discard advice. One comparison, on deals
+that depend only on the twelve cards, the pair and the bid, names the game for
+both, so they cannot differ; another game within the paired noise margin or 3
+points is called close (`discard_advice::announcement_plan`; changed
+2026-12-27 for issue 889). A series standing may still move the declaration
+advice and says so. It reports win chance,
 game value range, the share of distributions in which the value stays below
 the bid (overbid risk; Null has a fixed value and is never overbid), and
 Schneider/Schwarz/Ouvert only where the rules allow them (Hand games). The

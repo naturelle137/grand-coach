@@ -81,6 +81,10 @@ fn an_overbid_declarer_is_told_before_the_game_and_in_the_review() {
     let BiddingAdviceView::Declaration(advice) = s.view().bidding_advice else {
         panic!("no declaration advice");
     };
+    assert_eq!(
+        (advice.announcement.game, advice.announcement.ouvert),
+        (discard.best.game, discard.best.ouvert),
+    );
     let short = advice.shortfall.expect("still out of reach");
     assert_eq!((short.game, short.value), (advice.announcement.game, 18));
     s.execute(Command::Act(Action::Announce(advice.announcement)))
@@ -119,4 +123,67 @@ fn an_overbid_declarer_is_told_before_the_game_and_in_the_review() {
         panic!("review not finished");
     };
     assert_eq!(summary.review.overbid, Some(overbid));
+}
+
+/// The discard advice and the declaration advice for the pair it names never
+/// name different games, although their sample budgets differ.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn discard_and_declaration_advice_name_the_same_game() {
+    let mut hands = 0;
+    for seed in 0..80 {
+        if hands == 12 {
+            return;
+        }
+        let target = [18, 27, 36, 48][(seed % 4) as usize];
+        let mut s = Session::new(SessionConfig {
+            seed,
+            series: SeriesLength::Free,
+            opponents: Opponents::Levels([Level::Medium; 2]),
+            ..SessionConfig::default()
+        });
+        let declares = loop {
+            s.run_opponents();
+            let view = s.view();
+            let action = match view.phase {
+                Phase::Reizen => *view
+                    .legal_actions
+                    .iter()
+                    .find(|a| match a {
+                        Action::Hold => view.bid <= target,
+                        Action::Bid(v) => *v <= target,
+                        _ => false,
+                    })
+                    .unwrap_or(&Action::Pass),
+                Phase::SkatAufnahme => Action::TakeSkat,
+                phase => break phase == Phase::Druecken,
+            };
+            s.execute(Command::Act(action)).unwrap();
+        };
+        if !declares {
+            continue;
+        }
+        hands += 1;
+        s.execute(Command::RequestAdvice).unwrap();
+        let job = s.coach_job().unwrap();
+        s.finish_coach(job.run(None)).unwrap();
+        let (Advice::Ready(hints) | Advice::Provisional(hints)) = s.view().coach.advice else {
+            panic!("no advice");
+        };
+        let best = hints.discard_advice.expect("discard advice").best;
+        s.execute(Command::Act(Action::Discard(best.cards)))
+            .unwrap();
+        s.execute(Command::RequestDeclarationAdvice).unwrap();
+        let job = s.bidding_advice_job().unwrap();
+        s.finish_bidding_advice(job.run(None)).unwrap();
+        let BiddingAdviceView::Declaration(advice) = s.view().bidding_advice else {
+            panic!("no declaration advice");
+        };
+        assert_eq!(
+            (advice.announcement.game, advice.announcement.ouvert),
+            (best.game, best.ouvert),
+            "seed {seed}"
+        );
+    }
+    panic!("only {hands} pickup hands");
 }

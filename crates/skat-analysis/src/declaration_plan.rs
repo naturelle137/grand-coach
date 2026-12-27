@@ -188,7 +188,7 @@ pub fn coach_plan(
     cancel: Option<&Cancel>,
 ) -> Result<DeclarationPlan, PlanError> {
     if view.hand_game == Some(false) {
-        crate::discard_advice::announcement_plan(view, budget.samples, seed, cancel)
+        crate::discard_advice::announcement_plan(view, budget.samples, cancel)
     } else {
         declare(view, budget, seed, cancel)
     }
