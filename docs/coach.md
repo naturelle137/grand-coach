@@ -256,7 +256,9 @@ stands out) and a
 link that opens the finished game as a recording at that
 decision with its historical comment selected (D-67/D-69, no file written).
 Without a clear gap it says "no clear mistake", or that no reliable comparison is available
-when none completed. The review can be closed. Costs are sampled
+when none completed. A clear [Kontra or Re gap](#kontra-and-re-advice-754) is
+a mistake of the same review: with one, neither sentence is shown (#892), and
+closing the review closes it too. Costs are sampled
 estimates, no claim about mastery. Bidding uses the existing continuation
 model; its reason names the Buben, Asse and longest suit of the hand. Discard comparisons use the
 ranking of the [discard advice](#discard-advice-828) and require an effective

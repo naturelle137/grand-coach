@@ -2228,12 +2228,13 @@ func _replay_review_show(ui: Node, review: Variant, single_busy: bool) -> void:
 			if body.get("single_game", false):
 				lines.append(texts.tr_key("replay-review-single-game"))
 			var post_game: Dictionary = body["review"]
-			if post_game["items"].is_empty():
+			var kontra: Array = body["kontra_reviews"]
+			if post_game["items"].is_empty() and kontra.is_empty():
 				lines.append_array(_post_game_lines(post_game))
 			else:
 				title.text = texts.tr_key("coach-post-game-title")
 				_review_items(box, post_game["items"])
-			_review_kontra(box, body["kontra_reviews"])
+			_review_kontra(box, kontra)
 	request.text = texts.tr_key(key)
 	text.text = "\n".join(lines)
 	text.visible = not lines.is_empty()
@@ -4480,12 +4481,15 @@ func _show_coach_text(view: Dictionary) -> void:
 	if post_game == null:
 		post_game_dismissed = false
 	var shown_post_game = null if post_game_dismissed else post_game
+	# Kontra and Re are part of the review and close with it (#892).
+	if post_game_dismissed:
+		kontra_reviews = []
 	var debrief_lines := _debriefing_lines(coach["debriefing"])
 	note_lines.append_array(debrief_lines)
-	var review_lead := _review_lead(shown_post_game)
+	var review_lead := _review_lead(shown_post_game, kontra_reviews)
 	if not review_lead.is_empty():
 		review_lead = "\n".join(note_lines + [review_lead])
-	note_lines.append_array(_post_game_lines(shown_post_game))
+	note_lines.append_array(_post_game_lines(shown_post_game, kontra_reviews))
 	note_lines.append_array(_kontra_review_lines(kontra_reviews))
 	_post_game_links(shown_post_game)
 	%PostGameDismiss.visible = shown_post_game is Dictionary
@@ -5446,12 +5450,14 @@ func _debriefing_lines(debriefing: Variant) -> Array[String]:
 # Post-game review (#735): the costliest clear card gaps, ranked by the
 # session. Reasons describe patterns in hypothetical lines, never the hidden
 # hands; counts and costs are sampled model figures, no claim about mastery.
-func _post_game_lines(post_game: Variant) -> Array[String]:
+# `kontra` are the Kontra and Re gaps listed after these lines: they are clear
+# mistakes, so no line may say there was none or nothing to judge (#892).
+func _post_game_lines(post_game: Variant, kontra: Array = []) -> Array[String]:
 	var lines: Array[String] = []
 	if not post_game is Dictionary:
 		return lines
 	var items: Array = post_game["items"]
-	if items.is_empty():
+	if items.is_empty() and kontra.is_empty():
 		if int(post_game["analysed"]) > 0:
 			lines.append(texts.tr_key("coach-post-game-none"))
 		else:
@@ -5521,9 +5527,13 @@ func _post_game_item_lines(rank: int, item: Dictionary, said := {}) -> Array[Str
 # What the first page of a review holds (#830): its title and the first item
 # with the better choice and the reason. A bidding, Hand or declaration reason
 # goes on to losers and counts; its first sentence names the reason.
-func _review_lead(post_game: Variant) -> String:
-	if not post_game is Dictionary or post_game["items"].is_empty():
+func _review_lead(post_game: Variant, kontra: Array) -> String:
+	if not post_game is Dictionary:
 		return ""
+	if post_game["items"].is_empty():
+		if kontra.is_empty():
+			return ""
+		return "\n".join(_post_game_lines(post_game, kontra) + _kontra_review_lines(kontra.slice(0, 1)))
 	var first: Dictionary = post_game.duplicate()
 	first["items"] = [post_game["items"][0]]
 	var lines := _post_game_lines(first)
