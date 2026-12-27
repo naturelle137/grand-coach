@@ -42,6 +42,7 @@ pub mod play;
 pub mod reading;
 pub mod series;
 
+use skat_analysis::declaration_plan::{Shortfall, shortfall};
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
 use skat_analysis::hand_plan::{self, PlanError, PlanStatus, REAL_CHANCE, WEAK_WIN_CHANCE};
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
@@ -49,7 +50,8 @@ use skat_analysis::sampling::World;
 use skat_analysis::{Budget, Cancel, analyze, analyze_known, utility};
 pub use skat_core::Spitzen;
 use skat_core::{
-    Action, Card, Contract, GameType, KontraLevel, OmniscientView, Phase, PlayerView, Seat,
+    Action, Announcement, Card, Contract, GameType, KontraLevel, OmniscientView, Phase, PlayerView,
+    Seat, spitzen,
 };
 
 pub use skat_analysis::lesson::{
@@ -96,6 +98,13 @@ pub struct DiscardAdvice {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub lost: Option<Lost>,
+    /// Set when the named game's value does not reach the bid on its own
+    /// (#889); said before anything else.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub shortfall: Option<Shortfall>,
 }
 
 /// What is left when the named game is probably lost (#860).
@@ -159,12 +168,26 @@ fn discard_advice(
         }
     }
     let lost = lost(&best, &ranked);
+    let shortfall = shortfall(
+        best.game,
+        view.bid,
+        // The named game's other announcements for the same two cards.
+        ranked
+            .iter()
+            .filter(|c| c.cards == best.cards)
+            .map(|c| Announcement {
+                ouvert: c.ouvert,
+                ..Announcement::plain(c.game)
+            }),
+        |game| spitzen(game, view.hand),
+    );
     Some(DiscardAdvice {
         lost,
         best,
         equal,
         pairs,
         pair_margins,
+        shortfall,
     })
 }
 

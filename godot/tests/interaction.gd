@@ -1329,9 +1329,9 @@ func review_first_page_flow(lang: String) -> void:
 	assert(table.texts.load_language(lang))
 	table.series_free = true
 	check_shared_reading(table, lang)
-	# Seed 29 lists three decisions before the first trick: the overbid, Hand
+	# Seed 6 lists three decisions before the first trick: the overbid, Hand
 	# instead of picking up and the announcement (#884).
-	for seed in [2, 3, 4, 5, 29]:
+	for seed in [2, 3, 4, 5, 6]:
 		table.seed_value = seed
 		table._start_series()
 		var view: Dictionary = {}
@@ -1369,9 +1369,9 @@ func review_first_page_flow(lang: String) -> void:
 			var page: String = note.get_meta("pages")[0]
 			assert(page.contains(head), "%s seed %d %s: first page without better choice and reason: %s" % [lang, seed, entry, page])
 		await check_coach_sizes(table, "review seed %d %s" % [seed, lang])
-		if seed == 29:
+		if seed == 6:
 			assert(post_game["items"].filter(func(i): return i.get("advice") is Dictionary).size() == 3,
-				"%s: seed 29 no longer lists three decisions before play" % lang)
+				"%s: seed 6 no longer lists three decisions before play" % lang)
 			await check_longest_review(table, view, lang)
 	table.queue_free()
 	await process_frame
@@ -5576,6 +5576,16 @@ func _lost_words(table) -> void:
 	var hoped: Array[String] = table._lost_lines({"every": false, "real_chance": false},
 		{"choice": table._announcement_name({"game": "Grand", "schneider": false, "schwarz": false, "ouvert": false}, false), "win": 30})
 	assert(hoped.size() == 3 and hoped[1].contains("30"), str(hoped))
+	# An overbid (#889) is the stronger warning: of a lost game only the other
+	# choice is added.
+	var shortfall := {"needs": "Never", "game": "Grand", "value": 48, "bid": 72, "higher": null, "lost": 144}
+	var lost := {"every": true, "real_chance": false}
+	var overbid: Array[String] = table._shortfall_lines(shortfall)
+	assert(table._warning_lines(shortfall, lost, null) == overbid)
+	var both: Array[String] = table._warning_lines(shortfall, lost, {"choice": "Grand", "win": 30})
+	assert(both.size() == overbid.size() + 1 and both.slice(0, overbid.size()) == overbid and both[-1].contains("30"), str(both))
+	assert(table._warning_lines(null, lost, null) == table._lost_lines(lost, null))
+	assert(table._warning_lines(null, null, null).is_empty())
 
 # Picks up and asks for the discard; true if the pickup did not help and the
 # coach said so first.
