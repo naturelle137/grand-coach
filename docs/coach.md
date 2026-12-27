@@ -1010,8 +1010,10 @@ The player can choose one learning focus or skip an automatic hint.
 Automatic teaching requires an applicable lesson. After the game, up to
 three moments show the chosen move, the model's judgement and a supported
 lesson when available. Selection considers focus, relevance and variety.
-Details expose comparisons and assumptions. A fallback reports the model
-comparison without inventing a strategic explanation.
+Details expose comparisons; the basis of the estimate and the model
+assumptions, in advice and replay comments alike, show only with the developer
+option (#715). A fallback reports the model comparison without inventing a
+strategic explanation.
 
 ## Decision snapshots (D-59)
 
