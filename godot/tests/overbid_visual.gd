@@ -110,10 +110,20 @@ func flow(lang: String) -> void:
 	var post_game: Dictionary = v["coach"]["post_game"]
 	assert(post_game.get("overbid") != null, str(post_game))
 	lines = table._overbid_lines(post_game)
-	assert(lines.size() == 2, str(lines))
-	await check("review", lang, "%CoachNote", lines)
-	assert(not table.coach_answer(table.get_node("%CoachNote")).contains(table.texts.tr_key("coach-post-game-none")))
 	var links: Node = table.get_node("%PostGameLinks")
+	# The overbidding decision is named once: by the block's second line, or by
+	# the listed decision that it leads into.
+	var wanted: Array = lines.duplicate()
+	var listed: Array = post_game["items"].filter(func(i): return i["detector"] == "bid-over-limit")
+	if listed.is_empty():
+		assert(lines.size() == 2, str(lines))
+	else:
+		assert(lines.size() == 1, str(lines))
+		var rank: int = post_game["items"].find(listed[0]) + 1
+		wanted.append(table._post_game_item_lines(rank, listed[0])[0])
+		assert(links.get_node_or_null("PostGameLinkOverbid") == null)
+	await check("review", lang, "%CoachNote", wanted)
+	assert(not table.coach_answer(table.get_node("%CoachNote")).contains(table.texts.tr_key("coach-post-game-none")))
 	var button: Button = links.get_node_or_null("PostGameLinkOverbid")
 	if button != null:
 		button.pressed.emit()

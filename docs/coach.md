@@ -167,7 +167,8 @@ said first.
 
 The post-game and recording review of a game lost as überreizt name the own
 bidding step: the first above the limit of that decision's advice, otherwise
-the step that committed, said as justified before the Skat. It is stated from
+the step that committed, said as justified before the Skat. Where a listed
+review item already names a bid above the limit, that item names the decision. It is stated from
 the result and is not a ranked mistake, so it enters no learning history.
 
 ## Card-play theme drills (#776)

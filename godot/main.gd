@@ -2476,7 +2476,7 @@ func _review_overbid(box: Node, post_game: Dictionary) -> void:
 	if lines.is_empty():
 		return
 	_review_label(box, "Overbid", lines)
-	var step = post_game["overbid"]["step"]
+	var step = _overbid_step(post_game)
 	if step is Dictionary and not post_game["items"].any(func(i): return int(i["actions"]) == int(step["actions"])):
 		_review_buttons(box, "OverbidButtons", int(step["actions"]), null)
 
@@ -5588,6 +5588,14 @@ func _post_game_lines(post_game: Variant) -> Array[String]:
 		lines.append_array(_post_game_item_lines(index + 1, items[index]))
 	return lines
 
+# The bidding step the overbid block names itself: none when a listed decision
+# already names a bid above the limit, so it is said once and with one figure.
+func _overbid_step(post_game: Variant) -> Variant:
+	if not post_game is Dictionary or not post_game.get("overbid") is Dictionary \
+			or post_game["items"].any(func(i): return str(i.get("detector", "")) == "bid-over-limit"):
+		return null
+	return post_game["overbid"]["step"]
+
 # A game lost as überreizt (#889): what it was worth and the own bidding step
 # that committed to more, said before the listed decisions.
 func _overbid_lines(post_game: Dictionary) -> Array[String]:
@@ -5597,8 +5605,8 @@ func _overbid_lines(post_game: Dictionary) -> Array[String]:
 		return lines
 	lines.append(texts.tr_key("coach-overbid-title", {"bid": int(overbid["bid"]),
 		"game": _game_name(overbid["game"]), "value": int(overbid["value"])}))
-	var step = overbid["step"]
-	if not step is Dictionary:
+	var step = _overbid_step(post_game)
+	if step == null:
 		return lines
 	var params := {"step": int(step["value"]), "limit": int(step["limit"]), "game": _game_name(step["game"])}
 	var key := "coach-overbid-over"
@@ -5657,16 +5665,18 @@ func _post_game_item_lines(rank: int, item: Dictionary) -> Array[String]:
 func _review_lead(post_game: Variant) -> String:
 	if not post_game is Dictionary:
 		return ""
-	if post_game.get("overbid") is Dictionary:
-		return "\n".join(_overbid_lines(post_game))
-	if post_game["items"].is_empty():
-		return ""
+	var overbid := _overbid_lines(post_game)
+	# With the step named, or nothing listed, the overbid block is the lead.
+	if _overbid_step(post_game) != null or post_game["items"].is_empty():
+		return "\n".join(overbid)
 	var first: Dictionary = post_game.duplicate()
 	first["items"] = [post_game["items"][0]]
+	# The overbid lines come from the whole list, the first item alone.
+	first.erase("overbid")
 	var lines := _post_game_lines(first)
 	if first["items"][0].get("advice") is Dictionary:
 		lines[-1] = coach_pages.sentences(lines[-1])[0][1]
-	return "\n".join(lines)
+	return "\n".join(overbid + lines)
 
 # A clear bidding, Hand or declaration gap (#760): the chosen and the better
 # bid limit, Hand decision or announcement, then the reason and the losers
@@ -5756,8 +5766,7 @@ func _card_reason(reason: Variant, better: String = "") -> String:
 func _post_game_links(post_game: Variant) -> void:
 	var box := %PostGameLinks
 	var items: Array = post_game["items"] if post_game is Dictionary else []
-	var overbid = post_game.get("overbid") if post_game is Dictionary else null
-	var step = overbid["step"] if overbid is Dictionary else null
+	var step = _overbid_step(post_game)
 	# A listed decision at the same step already links there.
 	if step is Dictionary and items.any(func(i): return int(i["actions"]) == int(step["actions"])):
 		step = null
