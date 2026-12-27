@@ -65,7 +65,8 @@ pub struct Declaring {
     /// Own side cards no unseen card of the suit beats; they can be trumped
     /// while Trumpf are out.
     pub standing: Vec<Card>,
-    /// Own side cards below a card still outside, without the Zehnen.
+    /// Own side cards the cards still outside can take, one each, the lowest
+    /// first; without the Zehnen. The rest become high once those have fallen.
     pub losers: Vec<Card>,
     /// Own Zehnen whose Ass is still outside: held back.
     pub held_tens: Vec<Card>,
@@ -306,6 +307,29 @@ fn stands(k: &Knowledge, game: GameType, card: Card) -> bool {
         .all(|other| !game.beats(other, card, card))
 }
 
+/// The side cards of `own` that the `unseen` cards can take: each higher card
+/// takes at most one, the lowest it beats. This is the largest number of own
+/// cards of a suit that can be beaten; the others become high.
+fn losing(game: GameType, own: CardSet, unseen: CardSet) -> CardSet {
+    let mut losers = CardSet::EMPTY;
+    for suit in Suit::ALL {
+        // Highest first, so reversed: lowest first.
+        let mut low = ordered(game, side(game, own, suit))
+            .into_iter()
+            .rev()
+            .peekable();
+        for higher in ordered(game, side(game, unseen, suit)).into_iter().rev() {
+            if let Some(&card) = low.peek()
+                && game.beats(higher, card, card)
+            {
+                losers.insert(card);
+                low.next();
+            }
+        }
+    }
+    losers
+}
+
 /// Own cards of the follow class of `suit`.
 fn side(game: GameType, hand: CardSet, suit: Suit) -> CardSet {
     hand & game.cards_of(Follow::Farbe(suit))
@@ -346,8 +370,9 @@ fn declaring(view: &PlayerView, k: &Knowledge, game: GameType, first: Option<Car
         .iter()
         .filter(|c| c.rank() == Rank::Zehn && Some(*c) != first)
         .collect();
-    // An advised Zehn is neither held back nor a loser.
-    let losers: CardSet = not_high.iter().filter(|c| c.rank() != Rank::Zehn).collect();
+    // A Zehn is never a loser: it is held back until the Ace has gone.
+    let tens: CardSet = hand.iter().filter(|c| c.rank() == Rank::Zehn).collect();
+    let losers = losing(game, hand - game.trumps() - tens, k.unseen());
     let ruff_after = (game != GameType::Grand && own_trumpf.len() >= 2)
         .then(|| {
             Suit::ALL.into_iter().find(|&s| {
@@ -709,6 +734,39 @@ mod tests {
             g.apply(action).expect("legal");
         }
         g
+    }
+
+    #[test]
+    fn a_long_suit_loses_only_as_many_cards_as_higher_ones_are_out() {
+        let game = GameType::Grand;
+        let cards = |ranks: &[Rank]| -> CardSet {
+            ranks.iter().map(|&r| Card::new(Suit::Herz, r)).collect()
+        };
+        use Rank::*;
+        // (own, unseen, losers)
+        let cases: [(&[Rank], &[Rank], &[Rank]); 6] = [
+            // Ass, Dame, 9, 8, 7: only Zehn and König are higher than any.
+            (
+                &[Ass, Dame, Neun, Acht, Sieben],
+                &[Zehn, Koenig],
+                &[Acht, Sieben],
+            ),
+            // Seven of the suit but the Ass: one loser.
+            (&[Koenig, Dame, Neun, Acht, Sieben], &[Ass], &[Sieben]),
+            (&[Ass, Koenig, Dame], &[Zehn, Neun, Acht, Sieben], &[Dame]),
+            // A lower unseen card takes nothing.
+            (&[Dame, Neun], &[Acht, Sieben], &[]),
+            // The Ass is spent on the lowest card, the König on the next.
+            (&[Dame, Acht], &[Ass, Koenig, Sieben], &[Dame, Acht]),
+            (&[Neun, Acht, Sieben], &[], &[]),
+        ];
+        for (own, unseen, losers) in cases {
+            assert_eq!(
+                losing(game, cards(own), cards(unseen)),
+                cards(losers),
+                "{own:?} against {unseen:?}"
+            );
+        }
     }
 
     #[test]

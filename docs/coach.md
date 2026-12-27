@@ -711,7 +711,9 @@ a Farbspiel or Grand, and of a Null declarer. The facts come from
 - **Declarer:** Trumpf still out (named up to four, else counted with the
   highest) and whether to draw them, or keep them to trump a short suit, or
   not at all; sure Trumpf tricks and high side cards that can still be
-  trumped, by name; losers, held Zehnen and how to get rid of them; Augen
+  trumped, by name; losers (per side suit each higher card still outside takes
+  at most one own card, the lowest; the rest become high), held Zehnen and how
+  to get rid of them; Augen
   missing to 61 and what the high cards count.
 - **Defender:** the suit to open and why (seat order, or the advised card);
   where the declarer is probably short (at most one card), with the card

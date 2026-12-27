@@ -11,7 +11,7 @@ use skat_app::coach_model::game_plan::{Broken, PlanAdvice, PlanBody, TrumpfPlan}
 use skat_app::coach_model::play::PlayAdvice;
 use skat_app::{
     Action, Announcement, Budget, Card, Command, GameType, LeadState, Level, Opponents, Phase,
-    PlanState, PlayerId, SeriesLength, Session, SessionConfig, Suit, TableDisplay, TableView,
+    PlanState, PlayerId, Rank, SeriesLength, Session, SessionConfig, Suit, TableDisplay, TableView,
 };
 
 const SMALL: Budget = Budget {
@@ -84,6 +84,22 @@ fn outside(view: &TableView) -> Vec<Card> {
     cards
 }
 
+/// The most cards of `own` that `out` can beat, one card each.
+fn most_beaten(game: GameType, own: &[Card], out: &[Card]) -> usize {
+    let Some((&higher, rest)) = out.split_first() else {
+        return 0;
+    };
+    let mut best = most_beaten(game, own, rest);
+    for (i, &c) in own.iter().enumerate() {
+        if game.follow(higher) == game.follow(c) && game.beats(higher, c, c) {
+            let mut left = own.to_vec();
+            left.remove(i);
+            best = best.max(1 + most_beaten(game, &left, rest));
+        }
+    }
+    best
+}
+
 fn check(view: &TableView, advice: &PlanAdvice) {
     let game = view.contract.expect("a game").game;
     let at = format!("game {game:?}, hand {:?}, plan {advice:?}", view.hand);
@@ -131,11 +147,25 @@ fn check(view: &TableView, advice: &PlanAdvice) {
             for &c in d.losers.iter().chain(&d.held_tens) {
                 assert!(!game.is_trump(c) && beaten(c), "{c:?} {at}");
             }
-            // Every side card is either high, a loser or a held Zehn.
+            // Each higher card outside takes at most one own card of its suit.
+            for suit in Suit::ALL {
+                let of = |c: &Card| !game.is_trump(*c) && c.suit() == suit;
+                let mut own: Vec<Card> = view.hand.iter().copied().filter(of).collect();
+                own.retain(|c| c.rank() != Rank::Zehn);
+                let listed: Vec<Card> = d.losers.iter().copied().filter(of).collect();
+                let outside: Vec<Card> = out.iter().copied().filter(of).collect();
+                let most = most_beaten(game, &own, &outside);
+                assert_eq!(listed.len(), most, "{suit:?} {at}");
+                let higher = outside
+                    .iter()
+                    .filter(|&&o| own.iter().any(|&c| game.beats(o, c, c)));
+                assert!(listed.len() <= higher.count(), "{suit:?} {at}");
+            }
+            // Every own Zehn below an Ace still outside is held back.
             for &c in view.hand.iter().filter(|&&c| !game.is_trump(c)) {
-                let listed =
-                    d.standing.contains(&c) || d.losers.contains(&c) || d.held_tens.contains(&c);
-                assert!(listed || plan.first == Some(c), "{c:?} {at}");
+                if c.rank() == Rank::Zehn && beaten(c) && plan.first != Some(c) {
+                    assert!(d.held_tens.contains(&c), "{c:?} {at}");
+                }
             }
             let skat = view.own_skat.as_deref().map_or(0, augen);
             assert_eq!(d.own, view.trick_augen[decl] + skat, "{at}");
