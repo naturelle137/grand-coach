@@ -1,33 +1,43 @@
-# Release notes: 1.2.0
+# Release notes: 1.3.0
 
-Grand-Coach 1.2.0 turns the coach into a teacher: it names what to do and why,
-you can practise single themes, and the table looks like a Skat table. It is
-published as [`v1.2.0`](https://github.com/naturelle137/grand-coach/releases/tag/v1.2.0);
+Grand-Coach 1.3.0 is about the table and what the coach says at it: the game
+ends and the tricks run as at a real table, the review after a game reads like a
+teacher, and you can close the app in the middle of a series. It is published as
+[`v1.3.0`](https://github.com/naturelle137/grand-coach/releases/tag/v1.3.0);
 the GitHub release identifies the source commit and carries the archives.
 Older notes:
-[1.1.0](https://github.com/naturelle137/grand-coach/blob/v1.1.0/docs/release-notes.md).
+[1.2.0](https://github.com/naturelle137/grand-coach/blob/v1.2.0/docs/release-notes.md).
 
-## Changes since 1.1.0
+## Changes since 1.2.0
 
-- **The coach names the choice and the reason.** Before a move, on request,
-  it names the card, the bid limit, Hand or pickup, the two cards to discard,
-  the game, or Kontra/Re, with the cards that decide it. In the debrief and in
-  the review after a game it names the better choice and why. When no reason
-  is certain it says so.
-- **Card reading.** The coach says where a deciding hidden card probably sits
-  and how you can know: a suit not followed, a bid, a pass or counting.
-- **Training with ten themes.** Five card-play themes and five themes before
-  the first card, each with real decisions and the coach's answer. "Meine
-  Fehler" repeats your own weaker decisions, and the learning page shows per
-  theme how your latest answers went.
-- **New table in top view.** Felt and wooden rim, your hand on the table, the
-  trick in the middle, contract and roles at a glance, legal cards marked.
-- **Opponents** choose Hand, Null and Ouvert by the strength of their hand, so
-  you meet these games now; they stay rare.
-- **Series standings** are part of the advice. The score sheet shows your gap
-  to first, the games left and your chance of finishing first.
-- **Review a game from a real table.** Enter it card by card and get the same
-  review.
+- **The review talks like a teacher.** After a game and after a move it names
+  the better choice and one reason from your cards, without model wording or
+  decimals. Each decision is listed once, with a button to practise its theme.
+- **The result is on the felt.** Won or lost, Augen of both sides, the value
+  calculation, the series points and the Skat.
+- **A trick runs as at a real table.** Cards move from the seat, the finished
+  trick stays and goes to its winner, and you can look at the last trick again.
+  How long it stays and whether cards move are settings.
+- **Coach answers at a glance.** They use the free height of the panel; where
+  one is still too long, a page ends only between sentences.
+- **Discard advice is stable.** The same hand gets the same two cards far more
+  often, equally good choices are named, and a trump or an Ass goes into the
+  Skat only when a second, stricter check agrees.
+- **Null.** As a defender you get a card and the reason, the coach reads cards
+  in Null, and "Null spielen" is a training theme for declarer and defender.
+- **Card drills are played on the felt.** You play the card at a table, see the
+  trick to its end and can try another card.
+- **Club games.** You can correct any card or bid you entered, and entered games
+  and opened recordings get the same review as your own games.
+- **A series survives closing the app.** At the next start choose "Serie
+  fortsetzen" or "Neue Serie".
+- **Card reading from play.** The coach also reads what was smeared, thrown off
+  or held back and what the Drücken suggests, and the review names a reading
+  mistake.
+- **One coach panel.** All coach output is in one place, and a recommended card
+  stays raised and framed in your hand.
+- **As a defender,** card advice now assumes a declarer who holds what the bid
+  and the game announced suggest, not a nearly random hand.
 
 ## Platforms
 
@@ -49,59 +59,71 @@ the checksum, extract into a user-owned directory and run the executable.
 History (`learning-history.json`) lives outside the installation, in
 `$XDG_DATA_HOME/grand-coach` or `~/.local/share/grand-coach` on Linux and
 `%APPDATA%\Grand-Coach` on Windows (`GRAND_COACH_DATA` overrides it). History
-and recordings of 1.0.0 and 1.1.0 open unchanged; the next save writes the new
-format, which older versions cannot read. Back up before upgrading.
-Uninstalling keeps history and recordings; delete them separately to remove
-personal data.
+and recordings keep the format of 1.2.0 and open unchanged. A running series is
+stored from 1.3.0 on and can only be resumed by the version that stored it.
+Back up before upgrading. Uninstalling keeps history and recordings; delete
+them separately to remove personal data.
 
 ## Release evidence
 
-Published from commit `fc5457ee9dae2a92666bc36d17f8424263075c90`:
-[RC packages](https://github.com/naturelle137/grand-coach/actions/runs/51644625769) built and smoked both archives;
-[complete CI](https://github.com/naturelle137/grand-coach/actions/runs/51644621217) passed `complete` on Ubuntu and
-Windows, `native`, both screenshot jobs and `ci-ok`.
+Published from commit `3dabb9509cbe89fce00afb8247609a4a06713539`:
+[RC packages](https://github.com/naturelle137/grand-coach/actions/runs/52046456174) built and smoked both archives;
+[complete CI](https://github.com/naturelle137/grand-coach/actions/runs/52046452864) passed `complete` on Ubuntu and
+Windows, `native`, both screenshot jobs and `ci-ok`. Its `portable` job passed
+on the second attempt: the rendered coach panel check fails intermittently
+([#890](https://github.com/naturelle137/grand-coach/issues/890)).
 
 | Archive suffix | SHA-256 | Package smoke |
 |----------------|---------|---------------|
-| `x86_64-unknown-linux-gnu.tar.gz` | `6fb9ec4fdbc866ed6671eda949eb9636afc65bfa97948a67defbb53219087229` | passed, also in the network-less container |
-| `x86_64-pc-windows-msvc.zip` | `ee0be9e34ea4946659d948611aa25fd42a02b6ac2a7e866cbf626a33cfe4c5b3` | passed with the program-scoped firewall block |
+| `x86_64-unknown-linux-gnu.tar.gz` | `cd4a08413dc1b557deaa1ebb73dd3fd48dd17510558e8e92a70374ef00ef2dea` | passed, also in the network-less container |
+| `x86_64-pc-windows-msvc.zip` | `40dbc6eabb01fd53b30c95890767ba11becf90f782616f82eda26e0bdfba1664` | passed with the program-scoped firewall block |
 
 - **Flow check** on the installed Linux archive (Fedora, Xvfb, software
-  rendering, German, a copy of existing user data): a 3-game series with advice
-  requested at each own decision, debriefs, game review, one card and one
-  pre-play theme, both "Meine Fehler" drills and the learning page, without an
-  engine error. The installed binary also started headless on the host with the
-  existing history, which stayed byte-identical.
-- **Layout check** (after publication, project sources of the same commit, not
-  the packaged binary): the layout flow of `godot/tests/interaction.gd` passed
-  and captured German and English with all three card faces from 1600 × 1000 to
-  960 × 640, up to 150 % scale. Samples:
-  [960 × 640](screenshots/release-1.2.0/layout-de-960x640.png),
-  [1280 × 820](screenshots/release-1.2.0/layout-en-1280x820.png).
+  rendering, German, a copy of the existing user data): a 3-game series with
+  advice requested in every phase, closed in the second game and resumed after
+  a restart; result on the felt, last trick and review; a club game entered,
+  one slip corrected and its review read; card, Null and pre-play drills, both
+  "Meine Fehler" drills and the learning page. The installed binary also
+  started headless on the host with the existing history, which stayed
+  byte-identical. Samples: [result](screenshots/release-1.3.0/result-de.png),
+  [resume](screenshots/release-1.3.0/series-offer-de.png),
+  [Null drill](screenshots/release-1.3.0/null-drill-de.png),
+  [club game review](screenshots/release-1.3.0/club-game-review-de.png),
+  [learning page](screenshots/release-1.3.0/learning-de.png).
+- **Layout check:** the layout flow of `godot/tests/interaction.gd` passed
+  rendered on the sources of the tagged commit (German and English, all three
+  card faces, every layout size). The packaged binary was captured in German at
+  the same sizes ([960 × 640](screenshots/release-1.3.0/layout-de-960x640.png)).
   Windows was not rendered at these sizes and no long-name case was set up.
-- Found and fixed before the tag: packaged builds lacked the card back.
-  Open cosmetic defects: repeated practice buttons
-  ([#836](https://github.com/naturelle137/grand-coach/issues/836)), a series
-  advice line with two equal percentages
-  ([#824](https://github.com/naturelle137/grand-coach/issues/824)) and "model"
-  wording in the own-mistake drill
-  ([#823](https://github.com/naturelle137/grand-coach/issues/823)).
+- **Full Godot interaction run:** passed in CI; a local run under very high
+  load failed in one dialogue flow and is not counted.
+- Found and fixed before the tag: in the packaged app a card drill moved out of
+  the window after an answer. The launch smoke now checks it.
 
 ## Known limitations
 
 - **The coach can be wrong.** Its advice comes from sampled hidden cards, not
-  from certainty, and it does not yet read play signals such as Schmieren or
-  discards.
-- **The debrief and the review still talk like an analysis tool.** They name
-  "model" and "samples", show points with decimals and can list one decision
-  twice ([#812](https://github.com/naturelle137/grand-coach/issues/812)).
-- **The table does not show the result of a game.** Won or lost, Augen and
-  value are in the score sheet
-  ([#813](https://github.com/naturelle137/grand-coach/issues/813)).
-- **Bid and declaration advice sit under "Questions for the coach".** Open
-  that group to ask for them.
-- **As a defender, card advice assumes too weak a declarer**
-  ([#809](https://github.com/naturelle137/grand-coach/issues/809)).
+  from certainty.
+- **Bidding advice rarely or never says "Passe"** and can name a limit for a
+  weak hand ([#859](https://github.com/naturelle137/grand-coach/issues/859)).
+- **After overbidding, the discard advice can name a game that cannot reach
+  your bid.** The declaration advice under "Fragen an den Coach" does check
+  the bid; ask it before you announce
+  ([#889](https://github.com/naturelle137/grand-coach/issues/889)).
+- **"Wie ist die Lage?" still lists its assumptions** about the hidden cards
+  ([#888](https://github.com/naturelle137/grand-coach/issues/888)).
+- **As Null declarer you usually get no card**
+  ([#865](https://github.com/naturelle137/grand-coach/issues/865)).
+- **Among equally good cards the coach's pick can be unnatural** and often comes
+  with little reason
+  ([#862](https://github.com/naturelle137/grand-coach/issues/862)).
+- **In a fixed series the review of Hand and declaration ignores the standing**
+  the advice used
+  ([#886](https://github.com/naturelle137/grand-coach/issues/886)).
+- **A review can say "Kein klarer Fehler"** and name a clearly better Kontra
+  right after it ([#892](https://github.com/naturelle137/grand-coach/issues/892)).
+- **A review with three long items pages** even in a large window
+  ([#884](https://github.com/naturelle137/grand-coach/issues/884)).
 - **Opponents are not expert players.** Classic bids by simple rules, so Null
   and Hand games are rare, and series standings do not change how opponents
   play. Neural levels stay optional and experimental; Classic is the default
@@ -121,27 +143,28 @@ Windows, `native`, both screenshot jobs and `ci-ok`.
 
 ## Zusammenfassung (DE)
 
-Grand-Coach 1.2.0:
+Grand-Coach 1.3.0:
 
-- Der Coach nennt Karte, Reizgrenze, Hand oder Aufnehmen, Drücken, Spiel und
-  Kontra/Re samt Grund und den entscheidenden Karten: vor dem Zug auf Wunsch,
-  im Rückblick nach dem Spiel.
-- Karten lesen: wo die entscheidende Karte wohl sitzt und woran man das
-  erkennt.
-- Training mit zehn Themen aus echten Entscheidungen, dazu „Meine Fehler“ und
-  eine Lernseite mit den letzten Antworten je Thema.
-- Neuer Tisch in der Draufsicht.
-- Die Gegner sagen Hand, Null und Ouvert nach ihrem Blatt an, also häufiger
-  als früher, aber weiterhin selten.
-- Der Stand der Serie fließt in den Rat ein; die Spielliste zeigt den Abstand
-  zum Ersten.
-- Ein Spiel vom echten Tisch eingeben und auswerten lassen.
+- Nach dem Spiel und nach dem Zug nennt der Coach die bessere Wahl und einen
+  Grund, ohne Modellsprache und Kommazahlen.
+- Das Spielende steht auf dem Filz: gewonnen oder verloren, Augen, Rechnung,
+  Punkte und Skat.
+- Der Stich läuft wie am echten Tisch; den letzten Stich kannst du ansehen.
+- Antworten des Coachs auf einen Blick.
+- Der Rat zum Drücken ist stabil und geprüft.
+- Null: Karte und Grund im Gegenspiel, Karten lesen, Thema „Null spielen“.
+- Kartenübungen spielst du auf dem Filz.
+- Spiele vom echten Tisch: jede Karte und jedes Gebot korrigierbar, Rückblick
+  wie nach dem eigenen Spiel.
+- Karten lesen auch aus Schmieren, Abwerfen und Drücken.
+- Ein Coach-Feld; die empfohlene Karte ist in der Hand markiert.
+- „Serie fortsetzen“ nach dem Schließen der App.
 
-Bekannte Grenzen: Nachbesprechung und Rückblick sprechen noch von „Modell“ und
-„Stichproben“ mit Dezimalzahlen; das Spielende auf dem Tisch zeigt das Ergebnis
-nicht (es steht in der Spielliste); Reiz- und Ansageempfehlung liegen unter
-„Fragen an den Coach“; im Gegenspiel rechnet der Coach mit einem zu schwachen
-Alleinspieler. Der Rat beruht auf Stichproben verdeckter Karten und kann
-falsch sein; die Gegner spielen nicht wie Könner; ein Lernerfolg ist nicht
-gemessen; Screenreader sind ungeprüft; Windows ist nur auf dem Server geprüft;
-die Pakete sind unsigniert.
+Bekannte Grenzen: Die Reizempfehlung sagt kaum „Passe“; nach Überreizen kann der
+Drücken-Rat ein zu niedriges Spiel nennen (die Ansageempfehlung prüft den
+Reizwert); „Wie ist die Lage?“ zählt noch Annahmen auf; als Null-Alleinspieler
+nennt der Coach meist keine Karte; unter gleich guten Karten wählt er nicht
+immer die natürliche; lange Rückblicke werden geblättert; die Gegner spielen
+nicht wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann
+falsch sein; ein Lernerfolg ist nicht gemessen; Screenreader sind ungeprüft;
+Windows ist nur auf dem Server geprüft; die Pakete sind unsigniert.
