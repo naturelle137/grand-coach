@@ -27,9 +27,11 @@ siehst du auch die verdeckten Karten. Mit der offenen Anzeige siehst du an
 jedem normalen Tisch alle Hände und den Skat, während Gegner und Coach nur
 ihre üblichen Informationen nutzen. Der Coach nennt auf Wunsch Karte,
 Reizgrenze, Drücken oder Spiel samt Grund und blickt nach dem Spiel auf deine
-teuersten Entscheidungen zurück. Das Training hat zehn Themen und „Meine
-Fehler“; auch Spiele vom echten Tisch kannst du eingeben und auswerten lassen.
-Oberfläche und Kartenbilder sind umschaltbar.
+teuersten Entscheidungen zurück. Das Training hat elf Themen und „Meine
+Fehler“; Kartenübungen spielst du am Tisch. Auch Spiele vom echten Tisch
+kannst du eingeben, korrigieren und auswerten lassen. Eine laufende Serie
+setzt du nach dem Schließen der App fort. Oberfläche und Kartenbilder sind
+umschaltbar.
 
 Der KI-Netz-Tisch verwendet das mitgelieferte überwacht trainierte v1-Modell.
 [Projektstand](docs/roadmap.md) · [Modelle und Training](docs/learned-models.md)
@@ -115,9 +117,10 @@ Mode, Experimental or Neural net (test). God Mode reveals the concealed
 cards. The open display shows every hand and the Skat at an ordinary table,
 while opponents and coach keep their usual information. On request the coach
 names the card, bid limit, discard or game with the reason, and after a game it
-reviews your costliest decisions. Training has ten themes and your own
-mistakes; you can also enter a game from a real table and have it reviewed.
-Language and card faces are switchable.
+reviews your costliest decisions. Training has eleven themes and your own
+mistakes; card drills are played at the table. You can also enter a game from a
+real table, correct it and have it reviewed, and resume a running series after
+closing the app. Language and card faces are switchable.
 
 The neural table uses the bundled supervised v1 model.
 [Project status](docs/roadmap.md) ·

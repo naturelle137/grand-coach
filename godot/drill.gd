@@ -36,6 +36,11 @@ func setup(main: Control) -> void:
 	flow.name = "TrickFlow"
 	flow.table = self
 	add_child(flow)
+	# Set here, not only in the scene: the export applies the full-rect preset
+	# after the scene's values, so there the layout grew to both sides and a
+	# tall first layout pushed the drill out of the window for good.
+	$Layout.grow_horizontal = Control.GROW_DIRECTION_END
+	$Layout.grow_vertical = Control.GROW_DIRECTION_END
 	for player in range(3):
 		%Piles.get_node("Pile%d" % player).pressed.connect(flow.show_last)
 	%Skip.pressed.connect(_command.bind("Skip"))
