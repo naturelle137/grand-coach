@@ -5747,10 +5747,10 @@ func coach_text_flow(lang: String) -> void:
 	table._show_coach_text(view)
 	assert(table.coach_answer(table.get_node("%CoachNote")).contains(t.tr_key("coach-post-game-unavailable")))
 	view["coach"].erase("post_game")
-	hints["null_advice"] = {"card": 9, "under": null, "reason": {"NullShedHigh": {"low": 0}}}
+	hints["null_advice"] = {"card": 9, "declarer": {"card": 9, "why": {"HighestUnder": {"over": 0}}, "danger": "Karo", "outlook": "Safe", "certain": true}}
 	var null_text := "\n".join(table._advice_lines(view, {"Ready": hints}))
 	assert(null_text.contains(table._card(9)) and null_text.contains(table._card(0)))
-	assert(null_text.contains(t.tr_key("coach-card-null-shed", {"low": table._card(0)})))
+	assert(null_text.contains(t.tr_key("null-declarer-safe")))
 	hints.erase("null_advice")
 	hints["null_unclear"] = true
 	assert("\n".join(table._advice_lines(view, {"Ready": hints})).contains(t.tr_key("coach-null-unclear")))
