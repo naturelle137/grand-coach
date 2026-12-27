@@ -8405,7 +8405,8 @@ func capture_trick(table: Node, name: String) -> void:
 func _probe_dump(node: Node, indent: String) -> void:
 	for child in node.get_children():
 		if child is Control and child.visible:
-			var min_h: float = child.get_combined_minimum_size().y
-			if min_h > 60:
-				print("PROBE ", indent, child.name, " min ", child.get_combined_minimum_size(), " size ", child.size)
+			var cached: Vector2 = child.get_combined_minimum_size()
+			var fresh: Vector2 = child.get_minimum_size()
+			if cached.y > 20:
+				print("PROBE ", indent, child.name, " cached ", cached, " fresh ", fresh, " custom ", child.custom_minimum_size, " rect ", child.get_rect(), " ", str(child.text).left(40) if "text" in child else "")
 				_probe_dump(child, indent + "  ")
