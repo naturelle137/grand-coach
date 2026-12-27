@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use skat_ai::{Budget, Cancel};
 use skat_coach::{
     CardDebrief, Concept, Explanation, Hints, LessonContent, Moment, MoveReview, Note, Stage,
-    Status, Warning, advise, advise_known, card_debrief, decision_seed, hints_for, moments, review,
+    Status, Warning, advise_in_series, advise_known, card_debrief, decision_seed, hints_for,
+    moments, review,
 };
 use skat_core::{Action, GameResult, OmniscientView, Phase, PlayerView, Seat};
 
@@ -146,8 +147,9 @@ pub struct CoachJob {
     /// Compares a pre-play decision with the bidding or declaration advice
     /// (#760) instead of analysing it.
     pre_play: bool,
-    /// The public series standing at the decision, for the series check of
-    /// a pre-play comparison (#796); `None` outside a fixed-length series.
+    /// The public series standing at the decision, for the bidding rating and
+    /// the series check of a pre-play comparison (#796); `None` outside a
+    /// fixed-length series.
     standing: Option<skat_analysis::series_odds::Standing>,
 }
 
@@ -158,14 +160,15 @@ impl CoachJob {
     #[doc(hidden)]
     pub fn input_identity(&self) -> String {
         format!(
-            "{:?}|{:?}|{:?}|{}|{}|{}|{:?}",
+            "{:?}|{:?}|{:?}|{}|{}|{}|{:?}|{:?}",
             self.view,
             self.all,
             self.budget,
             self.seed,
             self.review,
             self.experimental,
-            self.played
+            self.played,
+            self.standing
         )
     }
 
@@ -246,7 +249,13 @@ impl CoachJob {
                     if self.review { None } else { Some(&mut send) },
                 )
             }
-            None => advise(&self.view, analysis_budget, self.seed, cancel),
+            None => advise_in_series(
+                &self.view,
+                analysis_budget,
+                self.seed,
+                self.standing.as_ref(),
+                cancel,
+            ),
         };
         let card_result = self.played.and_then(|action| {
             let explanation = explanation.as_ref()?;
@@ -1085,7 +1094,7 @@ impl CoachState {
                 view: Box::new(view.clone()),
                 all: None,
                 context,
-                standing: None,
+                standing,
             });
             self.last_move = Some((key, last));
             return;
@@ -1115,7 +1124,7 @@ impl CoachState {
                 view: Box::new(view.clone()),
                 all: all.map(Box::new),
                 context,
-                standing: None,
+                standing,
             }),
         }
         self.last_move = Some((key, last));
@@ -1147,12 +1156,18 @@ impl CoachState {
         Some(out)
     }
 
+    /// The finished move reviews (crate tests only).
+    #[cfg(test)]
+    pub(crate) fn reviews(&self) -> &[Reviewed] {
+        &self.reviews
+    }
+
     /// The analyses still due for the decision at `actions`: its review and
     /// its pre-play comparison (recording review, #850).
     pub(crate) fn jobs_at(&self, actions: usize) -> Vec<CoachJob> {
         let review = self.queue.iter().find(|q| q.key.actions == actions);
         let review = review.map(|q| {
-            let mut job = self.job(q.key, (*q.view).clone(), None);
+            let mut job = self.job(q.key, (*q.view).clone(), None, q.standing);
             job.review = true;
             job.played = Some(q.context.action);
             job
@@ -1165,10 +1180,9 @@ impl CoachState {
     }
 
     fn compare_job(&self, q: &Queued) -> CoachJob {
-        let mut job = self.job(q.key, (*q.view).clone(), None);
+        let mut job = self.job(q.key, (*q.view).clone(), None, q.standing);
         job.review = true;
         job.pre_play = true;
-        job.standing = q.standing;
         job.played = Some(q.context.action);
         job
     }
@@ -1209,7 +1223,12 @@ impl CoachState {
                     .1
             }
         };
-        let mut job = self.job(q.key, (*q.view).clone(), q.all.as_deref().cloned());
+        let mut job = self.job(
+            q.key,
+            (*q.view).clone(),
+            q.all.as_deref().cloned(),
+            q.standing,
+        );
         job.review = true;
         job.played = Some(q.context.action);
         Some(job)
@@ -1474,11 +1493,14 @@ impl CoachState {
             }
             if r.context.phase == skat_core::Phase::Reizen && !r.review.forced {
                 let basis = r.review.basis;
+                // The bidding estimate has a fixed size (D-80): it is reliable
+                // when complete; the gap still has to beat its uncertainty.
                 let reliable = r.review.status == Status::Complete
                     && !basis.known
-                    && basis.finished == basis.planned
-                    && (basis.enumerated || basis.effective_samples >= 20.0);
-                if reliable && r.review.chosen.value.is_some() && r.review.best.is_some() {
+                    && basis.finished == basis.planned;
+                // Where the series standing decides, no option has a value: the
+                // decision was still analysed, and counts like any other.
+                if reliable {
                     analysed += 1;
                     let chosen = &r.review.chosen;
                     if chosen.judgement == skat_coach::Judgement::Weak
@@ -1658,6 +1680,7 @@ impl CoachState {
         key: DecisionKey,
         view: PlayerView,
         all: Option<OmniscientView>,
+        standing: Option<skat_analysis::series_odds::Standing>,
     ) -> CoachJob {
         CoachJob {
             key,
@@ -1672,7 +1695,7 @@ impl CoachState {
             review: false,
             played: None,
             pre_play: false,
-            standing: None,
+            standing,
         }
     }
 

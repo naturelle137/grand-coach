@@ -20,8 +20,14 @@ fn advice(seed: u64, seat: Seat) -> (skat_core::CardSet, BiddingAdvice, bool) {
     let view = g.view(seat);
     let plan = evaluate(&view, BUDGET, seed, None).expect("a bidding view");
     let rec = plan.recommendation().expect("a finished plan");
-    let disagrees = plan.rule_disagrees(&rec);
-    (view.hand, advise(&plan).expect("advice"), disagrees)
+    let advice = advise(&plan).expect("advice");
+    // A pass differs from the counting rule where that rule would bid.
+    let disagrees = if advice.limit == 0 {
+        plan.rule.limit != 0
+    } else {
+        plan.rule_disagrees(&rec)
+    };
+    (view.hand, advice, disagrees)
 }
 
 fn check(hand: skat_core::CardSet, a: &BiddingAdvice, disagrees: bool) {
