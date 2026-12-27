@@ -39,6 +39,7 @@ mod coach;
 mod context;
 mod data_dir;
 mod entry;
+mod evenings;
 mod figures;
 mod game_log;
 mod guided;
@@ -114,6 +115,10 @@ pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};
 pub use entry::{
     EntryAction, EntryArg, EntryBlock, EntryDerived, EntryError, EntryGame, EntryStep, EntryView,
+};
+pub use evenings::{
+    ClubGame, EVENINGS_FORMAT, Evening, EveningGame, Evenings, MAX_EVENINGS_BYTES,
+    MAX_KEPT_RECORDINGS,
 };
 pub use figures::{
     FAMILIAR_WEIGHT, FIGURES, Figure, FigureId, FigurePool, Gender, RARE_WEIGHT, SeriesCast,

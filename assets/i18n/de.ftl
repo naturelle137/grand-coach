@@ -2431,7 +2431,29 @@ progress-club-line = { $games ->
 }. Als Alleinspieler gewonnen: { $won } von { $played }. Als Gegenspieler gewonnen: { $defwon } von { $defplayed }.
 progress-drills = Deine Übungen
 progress-delete = Meine Daten löschen …
-progress-delete-confirm = Alle gespeicherten Spielergebnisse und Übungen auf diesem Computer löschen? Deine gespeicherten Aufnahmen bleiben erhalten.
+progress-delete-confirm = Alle gespeicherten Abende, Spielergebnisse und Übungen auf diesem Computer löschen? Deine gespeicherten Aufnahmen bleiben erhalten.
+evening-list = Deine Abende
+evening-date = { $day }.{ $month }.{ $year }
+evening-line = { $date } · { $games } { $games ->
+        [one] Spiel
+       *[other] Spiele
+    } · Platz { $place } mit { $points } Punkten · { $left } { $leftpoints }, { $right } { $rightpoints }
+evening-older = { $count ->
+        [one] Noch ein älterer Abend
+       *[other] Noch { $count } ältere Abende
+    }
+evening-kept-note = Die Aufzeichnungen der letzten 2000 Spiele bleiben gespeichert. Spielliste und Zeile bleiben auch danach.
+evening-title = Abend vom { $date }
+evening-back = ‹ Zurück zu Mein Skat
+evening-hint = Ein Spiel anklicken, um es mit dem Coach durchzugehen.
+evening-gone = Ein Spiel anklicken, um es mit dem Coach durchzugehen. Die ältesten Aufzeichnungen sind nicht mehr gespeichert.
+evening-damaged = Die gespeicherten Abende sind nicht lesbar. Die Datei bleibt unverändert.
+evening-delete = Diesen Abend löschen …
+evening-delete-confirm = Diesen Abend mit seiner Spielliste und seinen Spielen löschen?
+evening-club-delete = Löschen …
+evening-club-delete-confirm = Dieses Vereinsspiel löschen?
+evening-won = gewonnen
+evening-lost = verloren
 progress-delete-failed = Die Daten konnten nicht gelöscht werden.
 progress-top-card-gap = Du spielst{ $who } zu oft eine schwächere Karte: { $count }-mal in { $games } Spielen
 progress-top-null-stay-under = Du bleibst beim Null{ $who } zu oft nicht unter der gespielten Karte: { $count }-mal in { $games } Spielen

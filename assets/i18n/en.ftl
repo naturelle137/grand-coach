@@ -2396,7 +2396,29 @@ progress-club-line = { $games ->
 }. Won as declarer: { $won } of { $played }. Won as defender: { $defwon } of { $defplayed }.
 progress-drills = Your drills
 progress-delete = Delete my data …
-progress-delete-confirm = Delete all stored game results and drills on this computer? Your saved recordings stay.
+progress-delete-confirm = Delete all stored evenings, game results and drills on this computer? Recordings you saved stay.
+evening-list = Your evenings
+evening-date = { $year }-{ $month }-{ $day }
+evening-line = { $date } · { $games } { $games ->
+        [one] game
+       *[other] games
+    } · place { $place } with { $points } points · { $left } { $leftpoints }, { $right } { $rightpoints }
+evening-older = { $count ->
+        [one] One older evening
+       *[other] { $count } older evenings
+    }
+evening-kept-note = The recordings of the latest 2000 games stay stored. Score sheet and line stay after that, too.
+evening-title = Evening of { $date }
+evening-back = ‹ Back to My Skat
+evening-hint = Click a game to go through it with the coach.
+evening-gone = Click a game to go through it with the coach. The oldest recordings are no longer stored.
+evening-damaged = The stored evenings cannot be read. The file stays unchanged.
+evening-delete = Delete this evening …
+evening-delete-confirm = Delete this evening with its score sheet and games?
+evening-club-delete = Delete …
+evening-club-delete-confirm = Delete this club game?
+evening-won = won
+evening-lost = lost
 progress-delete-failed = The data could not be deleted.
 progress-top-card-gap = You too often play a weaker card{ $who }: { $count } times in { $games } games
 progress-top-null-stay-under = In Null{ $who } you too often fail to stay under the card played: { $count } times in { $games } games

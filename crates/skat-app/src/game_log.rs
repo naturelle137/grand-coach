@@ -166,6 +166,14 @@ impl GameLog {
         true
     }
 
+    /// Removes the games of deleted evenings (#869). Returns whether anything
+    /// changed.
+    pub fn remove(&mut self, recordings: &[u64]) -> bool {
+        let before = self.games.len();
+        self.games.retain(|g| !recordings.contains(&g.recording));
+        self.games.len() != before
+    }
+
     /// Opens the log at `path`; [`LearningFileError::Missing`] if there is
     /// none yet.
     pub fn open_local(path: impl AsRef<Path>) -> Result<GameLog, LearningFileError> {

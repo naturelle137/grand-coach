@@ -349,6 +349,15 @@ impl crate::LearningHistory {
         Ok(true)
     }
 
+    /// Removes the review moments of deleted games (#869). Returns whether
+    /// anything changed.
+    pub fn forget_post_game(&mut self, recordings: &[u64]) -> bool {
+        let before = self.post_game.len();
+        self.post_game
+            .retain(|r| !recordings.contains(&r.recording));
+        self.post_game.len() != before
+    }
+
     pub(crate) fn validate_post_game(&self) -> Result<(), crate::LearningError> {
         if self.total_stored() > crate::MAX_LEARNING_EVENTS {
             return Err(crate::LearningError::TooLarge);

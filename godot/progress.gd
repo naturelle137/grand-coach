@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: EUPL-1.2
 extends AcceptDialog
 ## "Mein Skat" (#867): what costs most at the moment with its drill, the last
-## games against the ones before, and the drill results per theme. skat-app
-## decides what is true and what counts as progress; this only words it.
+## games against the ones before, the evenings and entered club games (#869),
+## and the drill results per theme. An evening opens its score sheet, a game
+## the recording with the teacher review. skat-app decides what is true and
+## what counts as progress; this only words it.
+
+# Evenings listed before "show older".
+const RECENT_EVENINGS := 5
 
 var table: Control
 var developer_summary := ""
@@ -15,18 +20,28 @@ var developer_summary := ""
 
 var _drill: Variant = null
 var _delete: Button
+var _delete_one: Button
+var _evening := -1  # the evening whose score sheet is shown; -1 = the overview
+var _all_evenings := false
+var _doomed := -1  # what the open question deletes; -1 = everything
 var _confirm := ConfirmationDialog.new()
 
 func setup(main: Control) -> void:
 	table = main
 	practise.pressed.connect(_practise)
 	_delete = add_button("", true, "delete")
+	_delete_one = add_button("", true, "delete_evening")
 	custom_action.connect(_custom_action)
 	_confirm.confirmed.connect(_forget)
 	_confirm.dialog_autowrap = true
 	add_child(_confirm)
 
 func open() -> void:
+	_evening = -1
+	_all_evenings = false
+	_reopen()
+
+func _reopen() -> void:
 	_fill()
 	popup_centered(Vector2i(1000, 640) if table.developer else Vector2i(820, 0))
 	_fit()
@@ -38,22 +53,31 @@ func _fill() -> void:
 	title = _t("learning-title")
 	_delete.text = _t("progress-delete")
 	_delete.disabled = table.app.learning_locked()
-	var data: Dictionary = JSON.parse_string(table.app.progress())
-	var progress: Dictionary = data["progress"]
-	_fill_headline(progress["headline"])
+	_delete_one.text = _t("evening-delete")
+	_delete_one.disabled = table.app.learning_locked()
 	for child in rows.get_children():
 		rows.remove_child(child)
 		child.queue_free()
+	scroll.scroll_vertical = 0
+	_delete.visible = _evening < 0
+	_delete_one.visible = _evening >= 0
+	headline.visible = _evening < 0
+	practise.visible = false
+	if _evening >= 0:
+		_sheet()
+		return
+	var data: Dictionary = JSON.parse_string(table.app.progress())
+	var progress: Dictionary = data["progress"]
+	_fill_headline(progress["headline"])
 	if data["damaged"]:
 		_line("Damaged", _t("progress-damaged"))
 	_results(progress)
 	_mistakes(progress)
-	if progress["club"] != null:
-		var club: Dictionary = progress["club"]
-		_heading(_t("progress-club"))
-		_line("Club", _t("progress-club-line", {"games": int(club["games"]),
-			"won": int(club["declared_won"]), "played": int(club["declared"]),
-			"defwon": int(club["defended_won"]), "defplayed": int(club["defended"])}))
+	var kept: Dictionary = JSON.parse_string(table.app.evenings())
+	if kept["damaged"]:
+		_line("EveningsDamaged", _t("evening-damaged"))
+	_evening_rows(kept["evenings"])
+	_club_rows(progress["club"], kept["club"])
 	_heading(_t("progress-drills"))
 	_theme_rows()
 
@@ -103,6 +127,142 @@ func _results(progress: Dictionary) -> void:
 	_result_line("Share", _t("progress-share", {"played": int(now["declared"]), "games": int(now["games"])}),
 		"" if before == null else _t("progress-before-share", {"played": int(before["declared"]), "games": int(before["games"])}),
 		null)
+
+func _date(unix: int) -> String:
+	var bias := int(Time.get_time_zone_from_system()["bias"])
+	var date := Time.get_datetime_dict_from_unix_time(unix + bias * 60)
+	return _t("evening-date", {"day": "%02d" % date["day"], "month": "%02d" % date["month"], "year": str(date["year"])})
+
+# A line of a list: the whole text is the button.
+func _link(node_name: String, text: String, action := Callable()) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.disabled = not action.is_valid()
+	if action.is_valid():
+		button.pressed.connect(action)
+	return button
+
+# One line per series, latest first.
+func _evening_rows(evenings: Array) -> void:
+	if evenings.is_empty():
+		return
+	_heading(_t("evening-list"))
+	var shown := evenings.size() if _all_evenings else mini(RECENT_EVENINGS, evenings.size())
+	for i in range(shown):
+		var evening: Dictionary = evenings[i]
+		var names: Array = table._cast_names(evening["cast"])
+		var totals: Array = evening["totals"]
+		rows.add_child(_link("Evening%d" % i, _t("evening-line", {"date": _date(int(evening["date"])),
+			"games": int(evening["games"]), "place": int(evening["place"]), "points": str(int(totals[0])),
+			"left": names[1], "leftpoints": str(int(totals[1])),
+			"right": names[2], "rightpoints": str(int(totals[2]))}), _show_evening.bind(int(evening["id"]))))
+	if shown < evenings.size():
+		rows.add_child(_link("OlderEvenings", _t("evening-older", {"count": evenings.size() - shown}), _show_older))
+	_line("KeptNote", _t("evening-kept-note"))
+
+# The club games: their figures and one line per kept game.
+func _club_rows(figures: Variant, games: Array) -> void:
+	if figures == null and games.is_empty():
+		return
+	_heading(_t("progress-club"))
+	if figures != null:
+		_line("Club", _t("progress-club-line", {"games": int(figures["games"]),
+			"won": int(figures["declared_won"]), "played": int(figures["declared"]),
+			"defwon": int(figures["defended_won"]), "defplayed": int(figures["defended"])}))
+	for i in range(games.size()):
+		var entry: Dictionary = games[i]
+		var game: Dictionary = entry["game"]
+		var text := _date(int(game["date"])) + " · "
+		if game["role"] == null:
+			text += _t("sheet-eingepasst")
+		else:
+			var contract: Dictionary = game["contract"]
+			text += "%s, %s – %s" % [_t("series-role-" + str(game["role"]).to_lower()),
+				" ".join(table._contract_parts(contract["game"], contract["hand"], contract)),
+				_t("evening-won" if game["won"] else "evening-lost")]
+		var id := int(entry["id"])
+		var line := HBoxContainer.new()
+		line.add_child(_link("ClubGame%d" % i, text, _open_club.bind(id) if entry["kept"] else Callable()))
+		var remove := Button.new()
+		remove.name = "ClubDelete%d" % i
+		remove.text = _t("evening-club-delete")
+		remove.disabled = table.app.learning_locked()
+		remove.pressed.connect(_ask.bind(id, "evening-club-delete", "evening-club-delete-confirm"))
+		line.add_child(remove)
+		rows.add_child(line)
+
+func _show_older() -> void:
+	_all_evenings = true
+	_fill()
+	_fit()
+
+func _show_evening(id: int) -> void:
+	_evening = id
+	_fill()
+	_fit()
+
+# The score sheet as it stood at the end; a game opens its recording.
+func _sheet() -> void:
+	var evening: Variant = JSON.parse_string(table.app.evening(_evening))
+	rows.add_child(_link("Back", _t("evening-back"), _show_evening.bind(-1)))
+	if not evening is Dictionary:
+		return
+	_heading(_t("evening-title", {"date": _date(int(evening["date"]))}))
+	var names: Array = table._cast_names(evening["cast"])
+	var grid := GridContainer.new()
+	grid.name = "Sheet"
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 16)
+	_cell(grid, _t("sheet-game")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for name in names:
+		_cell(grid, name)
+	var records: Array = evening["sheet"]["records"]
+	var gone := false
+	for i in range(records.size()):
+		var record: Dictionary = records[i]
+		var kept: bool = evening["kept"][i]
+		gone = gone or not kept
+		grid.add_child(_link("Game%d" % i, "%d · %s" % [int(record["number"]), table._sheet_game(record, names)],
+			_open_game.bind(_evening, i) if kept else Callable()))
+		for total in record["totals"]:
+			_cell(grid, str(int(total)))
+	_cell(grid, _t("sheet-total"))
+	for total in records.back()["totals"]:
+		_cell(grid, str(int(total)))
+	rows.add_child(grid)
+	_line("Hint", _t("evening-gone" if gone else "evening-hint"))
+
+func _cell(grid: GridContainer, text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if grid.get_child_count() % 4 == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+	grid.add_child(label)
+	return label
+
+func _open_game(id: int, index: int) -> void:
+	_open_recording(table.app.open_evening_game.bind(id, index), _show_evening_again.bind(id))
+
+func _open_club(id: int) -> void:
+	_open_recording(table.app.open_club_game.bind(id), _show_evening_again.bind(-1))
+
+# The recording window with the teacher review; closing it comes back here.
+func _open_recording(open_it: Callable, back: Callable) -> void:
+	var error: String = open_it.call()
+	if error != "":
+		_line("OpenError", _t("record-error-io"))
+		return
+	hide()
+	table.replay_return = back
+	table.show_replay_review()
+
+func _show_evening_again(id: int) -> void:
+	_evening = id
+	_reopen()
 
 # "Now · before – what that means". Only skat-app's trend names a change.
 func _result_line(node_name: String, now: String, before: String, trend: Variant) -> void:
@@ -219,18 +379,25 @@ func _pre_rows() -> void:
 			rows.add_child(line)
 
 func _custom_action(action: StringName) -> void:
-	if action != "delete":
-		return
-	_confirm.title = _t("progress-delete")
-	_confirm.dialog_text = _t("progress-delete-confirm")
-	_confirm.ok_button_text = _t("progress-delete")
+	if action == "delete":
+		_ask(-1, "progress-delete", "progress-delete-confirm")
+	elif action == "delete_evening":
+		_ask(_evening, "evening-delete", "evening-delete-confirm")
+
+# The one question before anything is deleted.
+func _ask(id: int, title_key: String, text_key: String) -> void:
+	_doomed = id
+	_confirm.title = _t(title_key)
+	_confirm.dialog_text = _t(text_key)
+	_confirm.ok_button_text = _t(title_key)
 	_confirm.cancel_button_text = _t("learning-close")
 	_confirm.popup_centered(Vector2i(480, 0))
 
 func _forget() -> void:
-	var error: String = table.app.forget_progress()
+	var error: String = table.app.forget_progress() if _doomed < 0 else table.app.delete_evening(_doomed)
 	if error != "":
 		headline.text = _t("progress-delete-failed")
+		headline.visible = true
 		practise.visible = false
 		return
 	table._show()
@@ -244,11 +411,14 @@ func _fit() -> void:
 	var developer: bool = table.developer
 	var width := mini(1000 if developer else 820, int(view.x) - 32)
 	size.x = width
-	headline.custom_minimum_size.x = width - 48
+	headline.custom_minimum_size.x = width - 48 if headline.visible else 0
 	await get_tree().process_frame
 	# The title bar is drawn above the window: keep it on screen too.
 	var title_height := get_theme_constant("title_height")
-	var around: float = headline.get_combined_minimum_size().y + practise.get_combined_minimum_size().y + 90 + title_height
+	var around: float = 90.0 + title_height
+	for control in [headline, practise]:
+		if control.visible:
+			around += control.get_combined_minimum_size().y
 	var room := view.y * 0.3 if developer else view.y - around
 	scroll.custom_minimum_size.y = minf(rows.get_combined_minimum_size().y, room)
 	reset_size()
