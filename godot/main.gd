@@ -5516,7 +5516,9 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 		return texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(a["game"], a["facts"])})
 	else:
 		reason = _bidding_losers_line(a)
-	if not a["weak"]:
+	# The weak-hand sentence argues from the single game's average; where the
+	# series standing changes the advice it would speak against it (#886).
+	if not a["weak"] or a.get("series") != null:
 		return reason
 	var losers: Array = []
 	for i in range(32):
@@ -5672,6 +5674,12 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 		# single-game reasons would argue from the average.
 		if a.get("series") != null:
 			lines.append_array(_series_advice_lines(a["series"], params["game"], int(a["win_percent"])))
+			# "The Skat brings little" is no argument where picking up wins
+			# clearly more often in a single game.
+			var other = a["other_mode_percent"]
+			if detector in ["hand-missed", "hand-unneeded"] \
+					and not (a["hand"] and other != null and int(other) - int(a["win_percent"]) >= 5):
+				lines.append(_advice_reason(advice, "Hand"))
 		else:
 			lines.append(_advice_reason(advice, "Hand" if detector in ["hand-missed", "hand-unneeded"] else "Bid"))
 	else:
@@ -5682,12 +5690,8 @@ func _pre_play_item_lines(rank: int, item: Dictionary, advice: Dictionary) -> Ar
 		# Why the standings call for it, as the advice says while playing.
 		if a.get("series") != null:
 			lines.append_array(_series_advice_lines(a["series"], params["best"], int(a["win_percent"])))
-			var over := _overannounced_reason(a, context["action"])
-			if not over.is_empty():
-				lines.append(over)
-		else:
-			# The better game and why, without the value table of the advice.
-			lines.append(_advice_reason(advice, context["action"]))
+		# The better game and why, without the value table of the advice.
+		lines.append(_advice_reason(advice, context["action"]))
 	return lines
 
 # How costly a mistake was, in words: the figure behind it is an estimate.

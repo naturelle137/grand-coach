@@ -121,7 +121,10 @@ decisions).
   worse for first place, with the advised choice as the better one. The
   single-game point gap counts only where the standings leave the advice
   unchanged. A choice listed for the standings creates no single-game drill
-  position.
+  position. The item gives the series reasons and then, as the live advice,
+  the card reason for the better choice. It leaves out what argues from the
+  single game's average against them: the weak-hand sentence, and "the Skat
+  brings little" where picking up wins clearly more often.
 - **Recordings.** A recording stores the public totals
   (`RecordingContext::totals`) from the second game of a fixed-length series
   on, so its review uses the same standing as the app. Older recordings of
