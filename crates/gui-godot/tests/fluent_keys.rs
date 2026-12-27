@@ -210,3 +210,71 @@ fn every_card_reason_is_rendered_by_the_table() {
         "reasons shown as unknown by _card_reason: {missing:?}"
     );
 }
+
+/// "Mein Skat" words a mistake by its detector id (#867): every id the
+/// review can log needs a sentence and a line in both languages.
+#[test]
+fn every_logged_mistake_has_a_progress_sentence() {
+    let mut detectors: BTreeSet<String> = messages("de.ftl")
+        .iter()
+        .filter_map(|id| id.strip_prefix("series-pattern-"))
+        .map(str::to_owned)
+        .collect();
+    // The ids of the analysis and app sources, so a new detector without a
+    // text is found.
+    for (file, prefix) in [
+        ("crates/skat-analysis/src/debrief.rs", "Reason::"),
+        ("crates/skat-analysis/src/discard_advice.rs", "Self::"),
+    ] {
+        let text = fs::read_to_string(root().join(file)).unwrap();
+        let body = text.split("fn detector_id").nth(1).expect(file);
+        for line in body.split("\n    }").next().unwrap().lines() {
+            if line.trim_start().starts_with(prefix) {
+                detectors.insert(line.split('"').nth(1).expect(line).to_owned());
+            }
+        }
+    }
+    assert!(detectors.len() > 30, "detector scan broken: {detectors:?}");
+    detectors.insert(skat_app::DETECTOR_KONTRA.to_owned());
+    detectors.insert(skat_app::DETECTOR_GAP.to_owned());
+    let (de, en) = (messages("de.ftl"), messages("en.ftl"));
+    for detector in detectors {
+        for set in [&de, &en] {
+            assert!(
+                set.contains(&format!("progress-top-{detector}")),
+                "no sentence for {detector}"
+            );
+            assert!(
+                detector == skat_app::DETECTOR_KONTRA
+                    || set.contains(&format!("series-pattern-{detector}")),
+                "no line for {detector}"
+            );
+        }
+    }
+}
+
+/// The detector fires for a side-suit ten without its ace, also with a side
+/// card, so "Mein Skat" and the series summary must not call it blank (#867).
+#[test]
+fn a_kept_ten_without_its_ace_is_not_called_blank() {
+    for (language, wanted) in [
+        ("de.ftl", "Zehn ohne Ass"),
+        ("en.ftl", "ten without its ace"),
+    ] {
+        let text = fs::read_to_string(root().join("assets/i18n").join(language)).unwrap();
+        for id in [
+            "progress-top-discard-loose-ten",
+            "series-pattern-discard-loose-ten",
+        ] {
+            let line = text
+                .lines()
+                .find(|line| line.starts_with(&format!("{id} = ")))
+                .unwrap_or_else(|| panic!("{language}: {id} missing"));
+            assert!(line.contains(wanted), "{language}: {line}");
+            let lower = line.to_lowercase();
+            for blank in ["blank", "bare ten"] {
+                assert!(!lower.contains(blank), "{language}: {line}");
+            }
+        }
+    }
+}

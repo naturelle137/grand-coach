@@ -98,26 +98,7 @@ impl LearningHistory {
         if bytes.len() > MAX_LEARNING_BYTES {
             return Err(LearningFileError::TooLarge);
         }
-        if let Ok(meta) = std::fs::symlink_metadata(path)
-            && !meta.is_file()
-        {
-            return Err(LearningFileError::Io);
-        }
-        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent).map_err(io_error)?;
-        }
-        let temp = temp_path(path);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&temp)
-            .map_err(io_error)?;
-        file.write_all(&bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(io_error)?;
-        drop(file);
-        std::fs::rename(&temp, path).map_err(io_error)
+        write_atomic(path, &bytes)
     }
 
     /// Renames the file at `path` to the first free
@@ -138,6 +119,48 @@ impl LearningHistory {
         }
         Err(LearningFileError::Io)
     }
+}
+
+/// Writes `bytes` to `path`: first completely to `<path>.tmp`, then renamed
+/// over `path`. Creates missing parent directories.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), LearningFileError> {
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && !meta.is_file()
+    {
+        return Err(LearningFileError::Io);
+    }
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(io_error)?;
+    }
+    let temp = temp_path(path);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&temp)
+        .map_err(io_error)?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(io_error)?;
+    drop(file);
+    std::fs::rename(&temp, path).map_err(io_error)
+}
+
+/// Reads a regular file of at most `max` bytes.
+pub(crate) fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>, LearningFileError> {
+    if !std::fs::metadata(path).map_err(io_error)?.is_file() {
+        return Err(LearningFileError::Io);
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(io_error)?
+        .take((max + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(io_error)?;
+    if bytes.len() > max {
+        return Err(LearningFileError::TooLarge);
+    }
+    Ok(bytes)
 }
 
 fn temp_path(path: &Path) -> PathBuf {
