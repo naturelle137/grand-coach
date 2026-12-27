@@ -1716,10 +1716,13 @@ coach-lead-plan-cash = Plan: { $card } abziehen. Außerhalb deiner Hand schlägt
 coach-lead-cash-outside = Noch draußen in { $suit }: { $cards }.
 coach-lead-cash-trump = Ein Spieler ohne { $suit } kann sie trotzdem abstechen.
 coach-lead-no-reason = Die Analyse bewertet { $card } am besten. Aus den sichtbaren Karten kann ich dafür keinen verlässlichen Grund nennen und erfinde keinen.
-coach-play-keep-card = Mit { $card } behältst du { $kept } für einen späteren Stich. Ob sie dann hilft, ist offen.
+coach-play-keep-card = Mit { $card } behältst du { $kept } für später.
 coach-play-unranked = Unsicher: Die Analyse konnte die Karten nicht bewerten. Der Vorschlag beruht auf den sichtbaren Karten.
 coach-lead-clear = Das ist eine Schätzung über mögliche Verteilungen der verdeckten Karten, kein Beweis: { $card } schnitt besser ab als jede andere Karte.
-coach-lead-close = Das ist eine Schätzung, kein Beweis. Ungefähr gleich gut sind: { $cards }.
+coach-lead-estimate = Das ist eine Schätzung, kein Beweis.
+coach-lead-close = Ebenso gut: { $cards }. Das ist eine Schätzung, kein Beweis.
+coach-lead-finer = Unter den besten Karten macht es für Sieg oder Niederlage kaum einen Unterschied; nach Augen ist { $card } davon am besten. Das ist eine Schätzung, kein Beweis.
+coach-lead-unseparated = Sieg oder Niederlage kann die Schätzung bei den besten Karten nicht sicher trennen; nach Augen ist { $card } davon am besten. Das ist eine Schätzung, kein Beweis.
 coach-lead-provisional = Vorläufig: Das Rechenbudget reichte nicht für alle Verteilungen. Nimm die Karte als Hinweis, nicht als Ergebnis.
 coach-lead-known = Gottmodus: Die Analyse kannte alle Karten. Der Grund nennt nur deine eigenen Karten.
 coach-lead-undecided = Die Analyse kann diese Karten nicht verlässlich ordnen. Der Coach nennt deshalb keine.
@@ -1731,13 +1734,26 @@ coach-lead-top-unseen-short = Dein Partner kann direkt nach dir mit { $top } üb
 coach-lead-fork = Nicht in die Gabel spielen: { $ass } und { $ten } sind noch nicht gefallen, und der Alleinspieler spielt direkt hinter dir.
 coach-play-feed = Plan: schmieren. Dein Partner liegt mit { $table } vorn; { $card } bringt die meisten Augen, ohne ihn zu überstechen.
 coach-play-feed-sure = Du spielst zuletzt: der Stich gehört deinem Partner.
+coach-play-feed-certain = Der Stich ist deinem Partner sicher.
 coach-play-feed-open = Es spielt noch jemand nach dir; { $table } kann noch überstochen werden.
 coach-play-take = Plan: den Stich mit { $card } nehmen. Es ist die billigste Karte, die { $table } schlägt.
 coach-play-take-sure = Du spielst zuletzt: der Stich gehört dir.
+coach-play-take-certain = Der Stich ist dir sicher.
 coach-play-take-open = Es spielt noch jemand nach dir; { $card } kann noch überstochen werden.
 coach-play-guard = Plan: { $ten } zu Hause halten. Das Ass der Farbe { $suit } ist noch draußen (noch draußen: { $cards }); { $card } riskiert die Zehn nicht.
 coach-play-give-low = Plan: { $table } gewinnt den Stich. { $card } gibt dabei am wenigsten Augen ab.
+coach-play-give-low-held = Plan: { $table } liegt vorn. { $card } legt dabei am wenigsten Augen dazu.
 coach-play-keep-augen = Plan: dein Partner liegt mit { $table } vorn. { $card } gibt keine unnötigen Augen her.
+coach-play-partner-only = Mit { $card } kann nur noch dein Partner den Stich holen.
+coach-play-indifferent = Hier ist es egal; aus Gewohnheit die kleinste.
+coach-play-trump-over-side = Trumpf, obwohl du als Gegenspieler sonst Farbe anspielst: Mit { $card } holt ihr mehr Augen als mit jeder gleich guten Farbkarte.
+coach-principle-fewest-into-lost-trick = Grundsatz: In einen verlorenen Stich kommen so wenig Augen wie möglich.
+coach-principle-keep-ace = Grundsatz: Das Ass behältst du, wenn die Zehn es genauso tut.
+coach-principle-most-into-partner-trick = Grundsatz: In den sicheren Stich des Partners kommen die meisten Augen.
+coach-principle-no-trump-lead = Grundsatz: Als Gegenspieler spielst du keinen Trumpf an, solange eine Farbkarte genauso gut ist.
+coach-principle-short-through-declarer = Grundsatz: durch den Alleinspieler eine kurze Farbe.
+coach-principle-long-to-partner = Grundsatz: zum Partner eine lange Farbe.
+coach-principle-low-from-equals = Grundsatz: Von gleich guten Karten die niedrigste.
 button-coach-kontra = Kontra empfehlen
 button-coach-re = Re empfehlen
 coach-kontra-title-say = Empfehlung: Kontra sagen.
@@ -1766,30 +1782,56 @@ coach-kontra-review-say = { $call } sagen wäre hier klar besser gewesen. { $rea
 coach-kontra-review-no = Kein { $call } wäre hier klar besser gewesen. { $reading }
 
 godot-bidding-advice-start = Reizempfehlung für meine Hand
-godot-bidding-advice-computing = Die Reizempfehlung wird aus Probespielen mit zufälligem Skat und zufälligen Gegnerkarten berechnet …
+godot-bidding-advice-computing = Die Reizempfehlung wird berechnet …
 godot-bidding-advice-unavailable = Die Reizempfehlung konnte nicht berechnet werden. Frage erneut an.
 godot-bidding-advice-headline = { $hand ->
-    [yes] Reize bis { $limit } und spiele { $game } Hand.
-   *[no] Reize bis { $limit } und spiele { $game }; nimm den Skat auf.
+    [yes] Bis { $limit }, dann { $game } Hand.
+   *[no] Bis { $limit }, dann { $game }.
   }
-godot-bidding-advice-cards = Du hast { $mit ->
-    [yes] mit
-   *[no] ohne
-  } { $count } Spitzen und { $trumpf } Trumpf.
+godot-bidding-advice-pass = Passe – { $reason }
+godot-bidding-pass-reason = { $kind ->
+    [aceless] { $trumps } Trumpf in { $game } ohne Ass
+    [jackless] { $trumps } Trumpf in { $game } ohne Buben
+    [few] nur { $trumps } Trumpf in { $game }
+   *[losers] { $losers } Verlierer in { $game }
+  }, das reicht nicht zum Spielen.
+godot-bidding-pass-series = dein Stand in der Serie spricht gegen das Spielen.
+godot-bidding-advice-cards = Du hast { $trumps } Trumpf, { $jacks ->
+    [0] keinen Buben
+    [one] 1 Buben
+   *[other] { $jacks } Buben
+  } und { $aces ->
+    [0] kein Ass
+    [one] 1 Ass
+   *[other] { $aces } Asse
+  }{ $leads ->
+    [yes] , und du spielst aus
+   *[no] {""}
+  }.
+godot-bidding-advice-cards-grand = Du hast { $jacks ->
+    [0] keinen Buben
+    [one] 1 Buben
+   *[other] { $jacks } Buben
+  } und { $aces ->
+    [0] kein Ass
+    [one] 1 Ass
+   *[other] { $aces } Asse
+  }{ $leads ->
+    [yes] , und du spielst aus
+   *[no] {""}
+  }.
 godot-bidding-advice-cards-null = Im Null zählen weder Spitzen noch Trumpf; entscheidend ist, ob du jede Farbe tief genug abspielen kannst.
 godot-bidding-advice-losers = Verlierer: { $cards }.
 godot-bidding-advice-no-losers = Du hast keinen Verlierer in den Nebenfarben.
 godot-bidding-advice-losers-null = Gefährlich werden dir { $cards }: Sie können dich zu einem Stich zwingen.
 godot-bidding-advice-no-losers-null = Keine deiner Karten zwingt dich in allen Farben zu einem Stich.
-godot-bidding-advice-reason-hand-enough = Hand, denn der Skat bringt dir kaum etwas: In den Probespielen gewinnst du Hand in { $hand } % und mit Skat in { $pickup } %.
-godot-bidding-advice-reason-hand-better = Hand, denn Hand gewinnt in { $hand } % der Probespiele, mit Skat nur in { $pickup } %.
-godot-bidding-advice-reason-pickup-gap = Nicht Hand: Der Skat füllt oft die Lücke in { $suit }. Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
-godot-bidding-advice-reason-pickup-helps = Nicht Hand: Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
-godot-bidding-advice-weak = Die Hand ist schwach: Auch diese Wahl gewinnt nur in { $win } % der Probespiele. Halte dich eher zurück und passe früh.
-godot-bidding-advice-close = Das ist knapp: { $other } gewinnt in { $other_win } % der Probespiele, dein Vorschlag in { $win } %. Die Schätzung trennt beide nicht sicher.
-godot-bidding-advice-counting = Das reine Abzählen von Trumpf, Buben und Assen sieht das anders. Die Probespiele ziehen den möglichen Skat und die Gegnerkarten mit ein und zählen hier mehr.
-godot-bidding-advice-basis = Der Skat ist unbekannt. Grundlage: { $samples } Probeverteilungen der unbekannten Karten, nur aus deinen Karten und dem bisherigen Reizen.
-godot-bidding-advice-partial = Nicht alle geplanten Probeverteilungen wurden fertig; die Zahlen sind unsicherer.
+godot-bidding-advice-reason-hand-enough = Hand, denn der Skat bringt dir hier kaum etwas.
+godot-bidding-advice-reason-hand-better = Hand, denn so spielst du es eher nach Hause als mit Skat.
+godot-bidding-advice-reason-pickup-gap = Nimm den Skat auf: Er kann die Lücke in { $suit } füllen.
+godot-bidding-advice-reason-pickup-helps = Nimm den Skat auf: Er hilft diesem Blatt.
+godot-bidding-advice-close = Knapp: { $other } ist fast genauso gut.
+godot-bidding-advice-above = Bis { $from } reicht das; darüber geht es nur noch mit { $game }.
+godot-bidding-advice-partial = Die Schätzung ist nicht ganz fertig geworden und deshalb unsicherer.
 godot-bidding-advice-mode-hand = Hand
 godot-bidding-advice-mode-pickup = mit Skat
 
@@ -1804,7 +1846,7 @@ coach-post-game-bid-link = { $rank }. Reizen in der Aufnahme zeigen
 coach-post-game-dismiss = Rückblick schließen
 coach-post-game-link = { $rank }. In der Aufnahme zeigen (Stich { $trick })
 coach-post-game-pre-bid-over-limit = { $rank }. Du hast { $chosen } gereizt, aber dieses Blatt trägt { $game } nur bis { $limit }. Besser: bei { $limit } aufhören. { $weight }
-coach-post-game-pre-bid-over-limit-none = { $rank }. Du hast { $chosen } gereizt, aber dieses Blatt trägt kein Spiel sicher. Besser: passen. { $weight }
+coach-post-game-pre-bid-over-limit-none = { $rank }. Du hast { $chosen } gereizt, aber mit diesem Blatt passt du. Besser: passen. { $weight }
 coach-post-game-pre-bid-passed-playable = { $rank }. Du hast gepasst, aber dieses Blatt trägt { $game } bis { $limit }. Besser: bis { $limit } weiterreizen. { $weight }
 coach-post-game-pre-hand-missed = { $rank }. Du hast den Skat aufgenommen. Besser: { $game } als Hand spielen. { $weight }
 coach-post-game-pre-hand-unneeded = { $rank }. Du hast Hand gespielt. Besser: erst den Skat aufnehmen und dann { $game } spielen. { $weight }
@@ -1853,9 +1895,11 @@ godot-series-advice-level = Serie: Du liegst gleichauf, noch { $games } { $games
     [one] Spiel
    *[other] Spiele
   }.
-godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } % der Probespiele), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
-godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } % der Probespiele), und mit deinem Stand hältst du so am sichersten Platz 1.
-godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } % der Probespiele). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
+godot-series-advice-risk = { $game } riskieren: Es gewinnt seltener ({ $win } % statt { $single } %), ist aber deine beste Chance auf Platz 1. Das sichere Spiel reicht dafür nicht.
+godot-series-advice-safety = { $game } reicht: Es gewinnt öfter ({ $win } % statt { $single } %), und mit deinem Stand hältst du so am sichersten Platz 1.
+godot-series-advice-even = { $game }: Es gewinnt etwa so oft wie die Wahl ohne Blick auf die Serie (beide { $win } %). Die Punkte für Gewinn und Verlust machen es aber zu deiner besten Chance auf Platz 1.
+godot-series-advice-pass = In einem Einzelspiel würdest du reizen; mit deinem Stand hältst du Platz 1 am sichersten, wenn du passt.
+godot-series-advice-bid = In einem Einzelspiel wäre Passen besser, aber dein Stand verlangt das Risiko.
 godot-series-advice-chance = Deine Chance auf Platz 1: { $chance ->
     [good] gut
     [open] offen
@@ -2154,8 +2198,7 @@ pre-close = { $given } liegt fast gleichauf. Der Coach antwortet { $better }.
 pre-other = Der Coach antwortet { $better }, nicht { $given }.
 pre-skipped = Der Coach antwortet { $better }.
 pre-played = In deiner Partie hast du { $answer } gewählt.
-pre-reason-limit = { $game } ist das beste Spiel dieses Blatts: Es gewinnt in { $win } % der Probespiele. Reize bis { $limit }.
-pre-reason-pass = Selbst das beste Spiel dieses Blatts, { $game }, gewinnt nur in { $win } % der Probespiele. Passe.
+pre-reason-limit = Bis { $limit }, dann { $game }.
 pre-reason-hand = Spiel Hand: Als Hand gewinnst du in { $hand } % der Probespiele, mit Skat in { $pickup } %.
 pre-reason-pickup = Nimm den Skat auf: Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
 pre-reason-discard = Nach diesem Drücken sagst du { $game } an.
@@ -2203,16 +2246,35 @@ coach-count-secures = Mit { $card } sicherst du { $after } Augen (Stich: { $tric
    *[save] der Schneider ist abgewendet (ab { $target }).
 }
 coach-count-gains = Mit { $card } holst du den Stich ({ $trick }) und hast danach { $after } Augen.
+coach-count-secures-least = { $who ->
+    [declarer] Mit { $card } ist dir der Stich sicher
+   *[defender] Mit { $card } bleibt der Stich sicher bei euch
+}; { $who ->
+    [declarer] du hast
+   *[defender] ihr habt
+} dann mindestens { $after } Augen: { $goal ->
+    [win] die { $target } sind erreicht.
+    [schneider] Schneider ({ $target }) ist erreicht.
+   *[save] der Schneider ist abgewendet (ab { $target }).
+}
+coach-count-gains-least = { $who ->
+    [declarer] Mit { $card } ist dir der Stich sicher
+   *[defender] Mit { $card } bleibt der Stich sicher bei euch
+}; { $who ->
+    [declarer] du hast
+   *[defender] ihr habt
+} dann mindestens { $after } Augen.
 coach-count-gives = Mit { $card } geht der Stich { $who ->
     [declarer] an die Gegner
    *[defender] an den Alleinspieler
 }; es bleibt bei { $own } Augen.
+coach-count-partner = Nur dein Partner kann den Stich noch holen; dann habt ihr mindestens { $if_won } Augen, sonst bleibt es bei { $own }.
 coach-count-open = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen, sonst bei { $own }. Es spielt noch jemand nach dir; sicher ist das nicht.
 coach-count-open-reach = Gewinnt { $card } den Stich, stehst du bei mindestens { $if_won } Augen und hast { $goal ->
     [win] die { $target }.
     [schneider] Schneider ({ $target }).
    *[save] die { $target }, also keinen Schneider.
-} Ob der Stich dir bleibt, ist offen.
+} Sicher ist dir der Stich aber nicht.
 coach-card-count-card = Mit { $card } erreichst du meist { $target } Augen; vor dem Stich fehlten { $needed }.
 
 # Club game entry (#794): messages of the entry steps

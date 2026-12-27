@@ -742,6 +742,14 @@ names another legal card retained for later without claiming a future outcome.
 When analysis has no ranking, the coach prefers a detected plan or suggests a
 low-Augen card and labels the suggestion uncertain. Nothing infers a hidden holding.
 
+`skat_analysis::equal_order` (#862) is the one ordering of equally rated cards,
+for the coach and later the opponents: `reach` (who can still win the trick,
+exact over every admissible continuation), `expected_augen` (double-dummy Augen
+of the own party per card over the same distributions; touching cards of equal
+Augen are solved once), `finer_equals`, and `order` with named principles
+([contract](coach.md#among-equal-cards-862)). The Augen are a perfect-information
+average and only separate cards the search already rates as equal.
+
 ## Null opening lead (#176)
 
 The [bounded opening-lead dialogue](guided-dialogue.md#null-opening-lead-176)
@@ -875,7 +883,9 @@ seat's information set with bidding evidence weights; pickup uses the
 continuation discard of the candidate game; every card play is solved
 double-dummy, so the figures are optimistic for the declarer. Kontra/Re is not
 simulated. Work: twelve double-dummy solves per distribution, measured at about
-1 to 3 s for 12 distributions in a release build; the app uses at most
-`BIDDING_SAMPLES` (16) and runs it off the main thread. Results are
-deterministic for view, budget and seed unless cancelled. Thresholds and the
-counting-rule check: D-80.
+1 to 10 s for 16 distributions in a release build on 6 threads. Results are
+deterministic for view, budget and seed unless cancelled. `HandPlan::bids`
+holds the best option at every bid (an overbid counts as lost);
+`bid_limit` is the highest bid with more than 0 expected points.
+`evaluate_bidding` fixes budget and seed for every bidding answer and keeps the
+last complete plans. Thresholds and the counting-rule check: D-80.

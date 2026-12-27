@@ -43,16 +43,15 @@ The lesson reuses the original shared analysis without another evaluation.
 ## Bidding advice (D-80)
 
 At an own Reizen decision the player can ask **Bidding advice for my hand**.
-The coach names the bid limit, the game, Hand or pickup, the named losers and
-one reason tied to the cards (for example the suit gap the Skat fills), for
-the ten own cards only. Everything comes from
-`skat-analysis::hand_plan` (sampled Skats and sampled card play, thresholds in
-[D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards)); the coach
-only labels it (`skat_coach::bidding::advise`). It runs in the background
+The first sentence is the decision, "Passe" with its reason or "Bis 24, dann
+Eichel"; a bid adds one reason (Trumpf, Buben, Asse, seat), the named losers
+and why Hand or pickup, for the ten own cards only. Everything comes from
+`skat-analysis::hand_plan::evaluate_bidding`
+([D-80](decisions.md#d-80-bidding-advice-for-the-own-ten-cards)); the coach
+only labels it (`skat_coach::bidding::advise`). The drill, the rating of a bid
+and the post-game review use the same estimate. It runs in the background
 (`BiddingAdviceJob`), needs no coach level, sees the permitted view also in
-God Mode, never bids and is shown with the sample count. A close call and a
-weak hand are said as such; where plain card counting points elsewhere the
-text says so without naming any opponent level. A new decision drops it.
+God Mode, never bids and shows no sample count. A new decision drops it.
 
 ## Discard advice (#828)
 
@@ -146,10 +145,16 @@ return a `series` entry), the text names the gap to first place or the lead, the
 games left, one reason sentence (the advised option wins less often but is the
 better bet for first place, or wins more often and keeps the lead; with equal
 rounded shares it says both win about as often and the points decide) and the
-first-place chance in words (gut / offen / gering), never as a number. Free
+first-place chance in words (gut / offen / gering), never as a number. In the
+bidding, passing is one more option (nobody's points change); it replaces a game
+only where it is clearly better for first place than the best one. Free
 series, practice attempts and positions where both rankings agree give the
-unchanged single-game advice. Tests: `crates/skat-coach/tests/series_advice.rs`,
-`cargo test -p skat-app series`.
+unchanged single-game advice. Where the standing calls for another bidding
+action than the single game, the move rating stays open and the post-game
+review lists no bidding gap; the series check (#796) reports a clearly wrong
+choice. Tests: `crates/skat-coach/tests/series_advice.rs`,
+`cargo test -p skat-app series`, and with `--release -- --include-ignored`
+the slow `series_bidding` cases.
 
 ## Card-play theme drills (#776)
 
@@ -301,7 +306,8 @@ errors, on a complete plan.
   reason, standing cards and losers of the declaration advice; a different
   game is `declaration-game`, the same game with another Schneider, Schwarz or
   Ouvert level `declaration-announcement`.
-- Bidding: the generic comparison above stays the judge of "clear". When the
+- Bidding: the comparison above stays the judge of "clear", with a Bid, Hold
+  and Pass valued by the advice's estimate (D-80). When the
   hand's bid limit explains it, the item is relabelled `bid-over-limit` (bid or
   hold above the limit, better: stop at the limit or pass) or
   `bid-passed-playable` (passed although the limit carries the better bid) and
@@ -587,7 +593,8 @@ The coach level must not be off. Null is not covered here: see the
 [Null declarer card](#null-declarer-card-865).
 
 - **Card:** the best option of the ordinary shared analysis
-  (`skat_coach::advise`, never the Easy rule). If no option was evaluated,
+  (`skat_coach::advise`, never the Easy rule); among equally rated cards the
+  [natural one](#among-equal-cards-862). If no option was evaluated,
   a detected visible-card plan suggests a card; otherwise a low-Augen legal
   card is suggested, explicitly without an analysis ranking. In God Mode the
   analysis knows every card (`known`), but the text cites only permitted cards.
@@ -607,9 +614,9 @@ The coach level must not be off. Null is not covered here: see the
   trick cheaply* (cheapest legal card beating the table card; sure only when
   last); *keep the Zehn* (Ass of the suit still outside the own hand);
   *give the fewest Augen* to a lost trick, or *keep Augen* while the partner
-  wins. If none applies, name a legal card retained for later as a concrete
-  trade-off, without claiming that it will win a trick. No tactical mechanism
-  beyond these definitions is claimed.
+  wins. If none applies, no plan is claimed: a principle or the finer
+  comparison gives the reason, else a legal card kept for later is named. No
+  tactical mechanism beyond these definitions is claimed.
 - **Count line (#769):** from the fourth trick on (three completed tricks)
   every recommendation adds `PlayRecommendation::count`
   (`skat_analysis::play::CountFacts`), read off the permitted view only:
@@ -622,9 +629,11 @@ The coach level must not be off. Null is not covered here: see the
   towards 31 (out of Schneider), then "Schneider-frei". The card's effect is
   exact, not sampled: as last player the card either takes the trick for the
   own party (`Secures` when the trick brings the count over the threshold,
-  with the trick's cards; else `Gains`) or gives it away (`Gives`);
-  otherwise `Open` states only the minimum if the trick is won and that
-  someone still plays after the card. No bot level; "Du" throughout.
+  with the trick's cards; else `Gains`) or gives it away (`Gives`). Before
+  the last card the same holds as far as `equal_order::reach` proves it for
+  every hidden distribution: no opponent can win (`Gains`/`Secures`), nobody
+  of the own party can (`Gives`), only the partner can (`PartnerOnly`), else
+  `Open` (the card itself can still win). No bot level; "Du" throughout.
   Evidence: `skat-coach` `tests/play_count.rs` (20 seeded positions, both
   roles, Farbspiel, Grand, Ouvert, recomputed from the view),
   `godot/tests/interaction.gd` (`count_lines_flow`).
@@ -632,9 +641,8 @@ The coach level must not be off. Null is not covered here: see the
   (61 or 60, 90) and the better card ("Mit X erreichst du meist
   N Augen; vor dem Stich fehlten M"); defenders count to 60.
 - **Honesty:** the text calls the result an estimate over possible deals;
-  equivalent cards are listed (`Close`), an exhausted budget is `Provisional`,
-  and an unranked suggestion is explicitly uncertain. The panel shows one block;
-  no bot level or tie-break text.
+  an exhausted budget is `Provisional` and an unranked suggestion is
+  explicitly uncertain. The panel shows one block; no bot level.
 - **Scope:** Null and the staged hints keep their own rules. At the declarer's
   Farbspiel opening lead `Command::StartGuided` is refused
   (`AppError::GuidedUnavailable`, `CoachView::opening_lead`) and the Godot
@@ -645,6 +653,47 @@ The coach level must not be off. Null is not covered here: see the
   `skat-analysis` `tests/play_facts.rs`, `skat-app` `tests/lead.rs`, and
   `godot/tests/interaction.gd` (`lead_recommendation_flow`,
   `play_recommendation_flow`, German and English). No learner evidence.
+
+### Among equal cards (#862)
+
+`skat_analysis::equal_order` orders the cards the search rates as equal
+(`Best`/`Equivalent`); a card it rates clearly best is never replaced, and
+review and drills judge as before. The opponents do not use the ordering yet.
+
+1. **Finer result:** the own party's final Augen with every card seen,
+   averaged over hidden distributions (`expected_augen`; the search's sample
+   count, twice in the third trick and four times from the fourth; in God
+   Mode the known deal). Cards within `FINER_AUGEN` (1) of the best stay
+   equal.
+   The live coach job adds it
+   (`coach::play::refine`, `Explanation::finer`); reviews and drills do not
+   compute it.
+2. **Principles**, in this order (`Principle`): fewest Augen into a lost
+   trick; a defender leads no Trumpf while a side card is equal; the Ass stays
+   when the Zehn is as good; most Augen into the partner's sure trick; a short
+   suit through the declarer, a long suit to the partner; the lowest of
+   equals. The text names the first principle that set the card apart, or for
+   another card one it follows.
+3. **Wording:** the search's tie only says it cannot separate cards, so
+   equality is claimed only while their win estimates lie within
+   `CHANCE_STEP` (5 points). All legal cards equal (`Indifferent`): one
+   sentence and the habit of playing the smallest, a side card first. Several
+   equal (`Close`): at most two alternatives, none that the named principle
+   rejects (equals narrowed only by `LowFromEquals` stay). One card ahead only
+   by Augen (`Finer`, or `Unseparated` if the estimates are further apart, said
+   as "cannot safely separate");
+   a defender's Trumpf lead over an equally rated side card names this reason
+   (`trump_over_side`). "With this card only your partner can still win the
+   trick" is stated from `reach`.
+
+Measured with `cargo run --release -p skat-app --example card_advice -- 7000
+60` (Easy opponents on every seat; the Augen check uses its own 96 samples):
+453 recommendations; an equal card with over 2 Augen more in 46 before and 1
+after (sampling noise); "roughly equal" listing every other card 246 and 2
+(three legal cards); defender Trumpf leads with an equal side card 9 and 0;
+"if the card wins" for a card that cannot 49 and 0. The comparison costs time:
+on a loaded 20-core machine (6 threads) mean advice time rose from 0.14 s to
+about 0.4 s and the slowest first trick from 6 s to 11-17 s.
 
 ## Null defence card (#864)
 
