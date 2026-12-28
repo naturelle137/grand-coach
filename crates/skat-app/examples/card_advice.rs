@@ -11,7 +11,7 @@ use skat_ai::{Level, Opponent};
 use skat_analysis::equal_order::{expected_augen, reach};
 use skat_analysis::{Budget, TrickState};
 use skat_coach::play::{PlayAdvice, PlayConfidence, PlayPlan, recommend, refine};
-use skat_coach::{Judgement, advise, decision_seed};
+use skat_coach::{CardDebrief, Judgement, advise, card_debrief, decision_seed};
 use skat_core::{Action, Card, Deal, Game, GameType, Phase, RuleConfig, Seat};
 
 fn main() {
@@ -19,6 +19,9 @@ fn main() {
     let from = args.next().unwrap_or(7_000);
     let games = args.next().unwrap_or(60);
     let mut counts = [0u32; 16];
+    // Hints after a weaker move, those naming another card than the advice,
+    // and those the search's first card would have differed in (#881).
+    let mut after = [0u32; 3];
     let (mut played, mut seed) = (0, from);
     let mut time = std::time::Duration::ZERO;
     let mut slowest = std::time::Duration::ZERO;
@@ -48,6 +51,7 @@ fn main() {
                 let started = std::time::Instant::now();
                 let mut e = advise(&view, Budget::INTERACTIVE, decision_seed(1, &view), None)
                     .expect("analysis");
+                let plain = e.clone();
                 refine(
                     &view,
                     &mut e,
@@ -69,6 +73,21 @@ fn main() {
                 let defender = view.declarer != Some(seat);
                 let state = TrickState::of(g, &view.current_trick);
                 counts[0] += 1;
+                for &c in &legal {
+                    let action = Action::Play(c);
+                    if plain
+                        .option(action)
+                        .is_none_or(|o| o.judgement != Judgement::Weak)
+                    {
+                        continue;
+                    }
+                    if let Some(CardDebrief::Better { card, .. }) = card_debrief(&e, action, None) {
+                        after[0] += 1;
+                        after[1] += u32::from(card != r.card);
+                        after[2] +=
+                            u32::from(plain.best().map(|o| o.action) != Some(Action::Play(r.card)));
+                    }
+                }
                 // Every 23rd recommendation, for reading (`CARD_ADVICE_DUMP`).
                 if let Ok(path) = std::env::var("CARD_ADVICE_DUMP")
                     && counts[0] % 23 == 1
@@ -210,6 +229,10 @@ fn main() {
     for (name, n) in names.iter().zip(counts) {
         println!("{n:5}  {name}");
     }
+    println!(
+        "{:5}  after-move hints after a weaker card\n{:5}  naming another card than the advice\n{:5}  where the search's first card is not the advised one",
+        after[0], after[1], after[2]
+    );
     println!(
         "advice time: mean {:?}, slowest {slowest:?}; slowest recommend() {wording:?}",
         time / counts[0].max(1)

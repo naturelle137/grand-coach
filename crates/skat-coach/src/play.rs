@@ -406,10 +406,12 @@ fn tied_cards(explanation: &Explanation) -> Tied {
     Tied { cards, estimated }
 }
 
-/// Adds the finer comparison of the equally rated cards to a finished
-/// `explanation` of a requestable card decision: with every card of each
-/// hidden distribution seen, or in the real deal `all` (God Mode). Only the
-/// recommendation reads it, so reviews and drills need not pay for it.
+/// Settles which card the advice names in a finished `explanation` of a
+/// requestable card decision and makes it the best option (#881): the
+/// equally rated cards are compared more finely, with every card of each
+/// hidden distribution seen, or in the real deal `all` (God Mode), and a club
+/// player's principles pick among them. Live advice, the after-move review
+/// and the drills all go through here, so they name the same card.
 pub fn refine(
     view: &PlayerView,
     explanation: &mut Explanation,
@@ -430,12 +432,27 @@ pub fn refine(
     if tied.len() < 2 {
         return;
     }
+    compare_finer(view, explanation, &tied, all, budget, seed, cancel);
+    if let Some(PlayAdvice::Recommended(r)) = recommend(view, explanation) {
+        explanation.lead_with(view, r.card);
+    }
+}
+
+fn compare_finer(
+    view: &PlayerView,
+    explanation: &mut Explanation,
+    tied: &[Card],
+    all: Option<&OmniscientView>,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) {
     let samples = budget
         .samples
         .saturating_mul(finer_factor(view.tricks.len()));
     explanation.finer = equal_order::expected_augen(
         view,
-        &tied,
+        tied,
         all.map(World::from_omniscient),
         samples,
         seed,

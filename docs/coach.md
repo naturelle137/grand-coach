@@ -680,17 +680,29 @@ The coach level must not be off. Null is not covered here: see the
 ### Among equal cards (#862)
 
 `skat_analysis::equal_order` orders the cards the search rates as equal
-(`Best`/`Equivalent`); a card it rates clearly best is never replaced, and
-review and drills judge as before. The opponents do not use the ordering yet.
+(`Best`/`Equivalent`); a card it rates clearly best is never replaced. The
+opponents do not use the ordering yet.
+
+**One card everywhere (#881):** `coach::play::refine` makes the advised card
+the explanation's best option, so the requested advice, the after-move hint,
+the review texts and the theme drills read the same card; a Null defender's
+card (#864) leads the same way (`lead_with_null_defence`). A Null declarer's
+advice, hint and review come from its own ranking (#865), which replay
+comments use too (`lead_with_null_declarer`). The other equally rated cards
+stay good moves. Live jobs and reviews run the same steps, so a late live
+result and a fresh review agree. Outside the Null declarer's ranking a card is
+named better than the played one only if the search also rates it higher.
+Tests: `skat-coach` `tests/play_equals.rs`, `skat-app`
+`tests/advice_consistency.rs` (slow). Over deals from 12000
+(`card_advice -- 12000 60`, 441 recommendations) 122 weaker cards got an
+after-move hint and none named another card than the advice; in 29 of them the
+search's first card is not the advised one.
 
 1. **Finer result:** the own party's final Augen with every card seen,
    averaged over hidden distributions (`expected_augen`; the search's sample
    count, twice in the third trick and four times from the fourth; in God
    Mode the known deal). Cards within `FINER_AUGEN` (1) of the best stay
-   equal.
-   The live coach job adds it
-   (`coach::play::refine`, `Explanation::finer`); reviews and drills do not
-   compute it.
+   equal (`Explanation::finer`).
 2. **Principles**, in this order (`Principle`): fewest Augen into a lost
    trick; a defender leads no Trumpf while a side card is equal; the Ass stays
    when the Zehn is as good; most Augen into the partner's sure trick; a short
