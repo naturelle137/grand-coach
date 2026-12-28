@@ -241,6 +241,7 @@ func _ready() -> void:
 	%CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
 	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
+	%CoachHelp/Plan.pressed.connect(_act.bind("RequestGamePlan"))
 	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
 	%CoachHelp/Hide.pressed.connect(_act.bind("SkipAdvice"))
 	add_child(coach_pages)
@@ -3681,6 +3682,10 @@ func _recommended_cards(view: Dictionary) -> Array[int]:
 	var lead = view["coach"].get("lead")
 	if lead is Dictionary and lead.get("Ready") is Dictionary:
 		cards.append(int(lead["Ready"]["Recommended"]["card"]))
+	var plan = view["coach"].get("plan")
+	if plan is Dictionary and plan.get("Ready") is Dictionary and plan["Ready"]["plan"]["first"] != null \
+			and not cards.has(int(plan["Ready"]["plan"]["first"])):
+		cards.append(int(plan["Ready"]["plan"]["first"]))
 	var advice = view["coach"]["advice"]
 	if advice is Dictionary and not advice.has("Unavailable"):
 		var hints: Dictionary = advice.values()[0]
@@ -4454,13 +4459,18 @@ func _show_coach_text(view: Dictionary) -> void:
 	var lead = coach.get("lead", "None")
 	help.get_node("Lead").visible = coach.get("lead_available", false) and str(lead) == "None"
 	help.get_node("Lead").text = texts.tr_key("button-coach-lead")
+	var plan = coach.get("plan", "None")
+	help.get_node("Plan").visible = coach.get("plan_available", false) and str(plan) == "None"
+	help.get_node("Plan").text = texts.tr_key("button-coach-plan")
 	var kontra = coach.get("kontra", "None")
 	help.get_node("Kontra").visible = coach.get("kontra_available", false) and str(kontra) == "None"
 	help.get_node("Kontra").text = texts.tr_key("button-coach-re" if view.get("legal_actions", []).has("Re") else "button-coach-kontra")
 	help.visible = help.get_node("Ask").visible or help.get_node("Hide").visible or help.get_node("Lead").visible \
-		or help.get_node("Kontra").visible
+		or help.get_node("Plan").visible or help.get_node("Kontra").visible
 	recommendations.clear()
 	var lines := _lead_lines(view, lead)
+	# The plan follows the card it starts with (#833).
+	lines.append_array(_plan_lines(view, plan))
 	# A requested call comes before the hints of the stages.
 	lines.append_array(_kontra_lines(kontra))
 	lines.append_array(_advice_lines(view, coach["advice"]))
@@ -4475,7 +4485,9 @@ func _show_coach_text(view: Dictionary) -> void:
 	_set_advice_text(%BiddingAdvice, "\n".join(bidding))
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
-	if last is Dictionary and coach["settings"]["level"] != "Off" and coach["debriefing"] == null:
+	# An open plan needs the column (#833); the note returns when it closes.
+	if last is Dictionary and coach["settings"]["level"] != "Off" and coach["debriefing"] == null \
+			and str(plan) == "None":
 		note_lines.append(_note_line(last))
 		if last.get("reading") is Dictionary:
 			note_lines.append(_note_reading_line(view, last))
@@ -4883,6 +4895,187 @@ func _lead_lines(view: Dictionary, lead: Variant) -> Array[String]:
 	if r["known"]:
 		lines.append(texts.tr_key("coach-lead-known"))
 	return lines
+
+# The requested plan for the whole game (#833): at most four sentences, after
+# what no longer holds from the first own card. Only wording happens here.
+const PLAN_NAMED_TRUMPF := 4
+const PLAN_LIKELIHOOD_KEYS := {"Certain": "certain", "VeryLikely": "very-likely", "Rather": "rather"}
+func _plan_lines(view: Dictionary, state: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if state is String:
+		if state == "Computing":
+			lines.append(texts.tr_key("coach-plan-computing"))
+		return lines
+	if state.has("Unavailable"):
+		lines.append(texts.tr_key("coach-unavailable-" + str(state["Unavailable"]).to_lower()))
+		return lines
+	var advice: Dictionary = state["Ready"]
+	var plan: Dictionary = advice["plan"]
+	var role: String = plan["body"].keys()[0]
+	var body: Dictionary = plan["body"][role]
+	lines.append(texts.tr_key("coach-plan-title"))
+	var settled := false
+	var broken: Array[String] = []
+	for entry: Dictionary in plan["broken"]:
+		var kind: String = entry.keys()[0]
+		var data: Dictionary = entry[kind]
+		var side := "declarer" if role == "Declarer" else "defender"
+		match kind:
+			"TrumpfSplit":
+				broken.append(texts.tr_key("coach-plan-split",
+					{"player": _coach_seat_player(view, data["holder"]), "count": int(data["count"])}))
+			"Trumped":
+				broken.append(texts.tr_key("coach-plan-trumped", {"card": _card(int(data["card"]))}))
+			"Reached":
+				settled = true
+				lines.append(texts.tr_key("coach-plan-reached-" + side, {"own": int(data["own"])}))
+			"Lost":
+				settled = true
+				lines.append(texts.tr_key("coach-plan-lost-" + side, {"theirs": int(data["theirs"])}))
+			"NotShort":
+				broken.append(texts.tr_key("coach-plan-not-short",
+					{"suit": _plan_suit(data["suit"]), "cards": _card_list(data["cards"])}))
+			"DangerGone":
+				broken.append(texts.tr_key("coach-plan-danger-gone", {"suit": _plan_suit(data["suit"])}))
+	if not broken.is_empty():
+		lines.append(texts.tr_key("coach-plan-broken"))
+		lines.append_array(broken)
+	var start := ""
+	if plan["first"] != null:
+		start = texts.tr_key("coach-plan-first" if plan["opening"] else "coach-plan-now",
+			{"card": _card(int(plan["first"]))})
+	var sentences: Array[String] = []
+	match role:
+		"Declarer":
+			sentences = _plan_declarer(view, plan, body, start, settled)
+		"Defender":
+			sentences = _plan_defender(body, start, settled)
+		"Null":
+			sentences = _plan_null(advice, body, start)
+	# The sentence that names the first step is the recommendation.
+	var named := false
+	for sentence in sentences:
+		if not named and not start.is_empty() and sentence.begins_with(start):
+			_recommend(lines, sentence)
+			named = true
+		else:
+			lines.append(sentence)
+	if advice["known"]:
+		lines.append(texts.tr_key("coach-lead-known"))
+	return lines
+
+func _plan_suit(suit: Variant) -> String:
+	return _suit_name(SUITS_NULL.find(str(suit)))
+
+# One sentence from the first step and what follows it.
+func _plan_sentence(start: String, rest: String) -> String:
+	if start.is_empty():
+		return "" if rest.is_empty() else rest.left(1).to_upper() + rest.substr(1) + "."
+	return start + ("." if rest.is_empty() else "; " + rest + ".")
+
+func _plan_declarer(view: Dictionary, plan: Dictionary, body: Dictionary, start: String, settled: bool) -> Array[String]:
+	var out: Array = body["trumpf_out"]
+	var args := {}
+	if not out.is_empty():
+		# A long list says less than its length and its top.
+		var key := "coach-plan-out" if out.size() <= PLAN_NAMED_TRUMPF else "coach-plan-out-many"
+		args["out"] = texts.tr_key(key, {"count": out.size(), "top": _card(int(out[0])),
+			"skat": "yes" if body["skat_unknown"] else "no", "cards": _card_list(out)})
+	var trumpf = body["trumpf"]
+	var rest := ""
+	if trumpf is Dictionary:
+		args["suit"] = _plan_suit(trumpf["Ruff"])
+		rest = texts.tr_key("coach-plan-ruff", args)
+	elif trumpf == "NoneOut":
+		rest = texts.tr_key("coach-plan-none-out")
+	elif trumpf == "TooFew":
+		rest = texts.tr_key("coach-plan-few", args)
+	else:
+		# The first card already draws if it is one of the own Trumpf.
+		var now: bool = plan["first"] != null and _plan_is_trumpf(view, plan["first"])
+		rest = texts.tr_key("coach-plan-draw-now" if now else "coach-plan-draw", args)
+	var sentences: Array[String] = [_plan_sentence(start, rest)]
+	var sure: Array = body["sure"].duplicate()
+	var standing: Array = body["standing"]
+	if out.is_empty():
+		sure.append_array(standing)
+		standing = []
+	if not sure.is_empty() and not standing.is_empty():
+		sentences.append(texts.tr_key("coach-plan-sure-standing",
+			{"cards": _card_list(sure), "standing": _card_list(standing)}))
+	elif not sure.is_empty():
+		sentences.append(texts.tr_key("coach-plan-sure", {"cards": _card_list(sure)}))
+	elif not standing.is_empty():
+		sentences.append(texts.tr_key("coach-plan-standing", {"standing": _card_list(standing)}))
+	else:
+		sentences.append(texts.tr_key("coach-plan-no-sure"))
+	var tens: Array = body["held_tens"]
+	var held := "" if tens.is_empty() else texts.tr_key("coach-plan-tens", {"cards": _card_list(tens)})
+	if not body["losers"].is_empty():
+		var how: Array[String] = [texts.tr_key("coach-plan-losers-cheap")]
+		if body["ruff_after"] != null:
+			how.append(texts.tr_key("coach-plan-losers-ruff", {"suit": _plan_suit(body["ruff_after"])}))
+		elif body["throw_on"] != null:
+			how.append(texts.tr_key("coach-plan-losers-throw", {"suit": _plan_suit(body["throw_on"])}))
+		if not held.is_empty():
+			how.append(held)
+		sentences.append(texts.tr_key("coach-plan-losers",
+			{"cards": _card_list(body["losers"]), "how": ", ".join(how)}))
+	elif not held.is_empty():
+		sentences.append(_plan_sentence("", held))
+	else:
+		sentences.append(texts.tr_key("coach-plan-no-losers"))
+	if not settled and int(body["need"]) > 0:
+		sentences.append(texts.tr_key("coach-plan-need-declarer",
+			{"need": int(body["need"]), "own": int(body["own"]), "high": int(body["high_augen"])}))
+	return sentences
+
+# Whether the card is a Trumpf of the announced game.
+func _plan_is_trumpf(view: Dictionary, card: Variant) -> bool:
+	var index := int(card)
+	var game = view["contract"]["game"]
+	return index % 8 == 4 or (game is Dictionary and SUITS_NULL[index / 8] == str(game.get("Farbe", "")))
+
+func _plan_defender(body: Dictionary, start: String, settled: bool) -> Array[String]:
+	var sentences: Array[String] = []
+	var opening = body["opening"]
+	var rest := ""
+	if opening != null:
+		var approach: String = opening["approach"]
+		var args := {}
+		if opening["suit"] != null:
+			args["suit"] = _plan_suit(opening["suit"])
+		if opening["now"]:
+			rest = texts.tr_key("coach-plan-" + approach.to_snake_case().replace("_", "-"), args)
+		else:
+			rest = texts.tr_key("coach-plan-next-" + approach.to_snake_case().replace("_", "-"), args)
+	var first := _plan_sentence(start, rest)
+	if not first.is_empty():
+		sentences.append(first)
+	var short = body["short"]
+	if short == null:
+		sentences.append(texts.tr_key("coach-plan-short-open"))
+	else:
+		var key := "void" if short["void"] else str(PLAN_LIKELIHOOD_KEYS[short["likelihood"]])
+		sentences.append(texts.tr_key("coach-plan-short-" + key, {"suit": _plan_suit(short["suit"])}))
+	if not settled and int(body["need"]) > 0:
+		var high: Array = body["high"]
+		sentences.append(texts.tr_key("coach-plan-need-defender" if not high.is_empty() else "coach-plan-need-defender-none",
+			{"need": int(body["need"]), "cards": _card_list(high)}))
+	return sentences
+
+func _plan_null(advice: Dictionary, body: Dictionary, start: String) -> Array[String]:
+	var sentences: Array[String] = []
+	if body["danger"] == null:
+		sentences.append(texts.tr_key("coach-plan-null-safe"))
+	else:
+		sentences.append(texts.tr_key("coach-plan-null-danger",
+			{"suit": _plan_suit(body["danger"]), "cards": _card_list(body["cards"])}))
+	if not start.is_empty():
+		sentences.append(start + ".")
+		if advice["null"] != null:
+			sentences.append(_null_declarer_reason(advice["null"]))
+	return sentences
 
 # Count line of a requested card recommendation (#769): Augen won, the
 # threshold that matters, Augen still out and what the card does to the count.

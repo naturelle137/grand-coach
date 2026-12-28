@@ -730,6 +730,32 @@ after (sampling noise); "roughly equal" listing every other card 246 and 2
 on a loaded 20-core machine (6 threads) mean advice time rose from 0.14 s to
 about 0.4 s and the slowest first trick from 6 s to 11-17 s.
 
+## Game plan (#833)
+
+"Spielplan" (`Command::RequestGamePlan`) is offered at every own card turn of
+a Farbspiel or Grand, and of a Null declarer. The facts come from
+`skat_analysis::game_plan` and the permitted view only:
+
+- **Declarer:** Trumpf still out (named up to four, else counted with the
+  highest) and whether to draw them, or keep them to trump a short suit, or
+  not at all; sure Trumpf tricks and high side cards that can still be
+  trumped, by name; losers (per side suit each higher card still outside takes
+  at most one own card, the lowest; the rest become high), held Zehnen and how
+  to get rid of them; Augen
+  missing to 61 and what the high cards count.
+- **Defender:** the suit to open and why (seat order, or the advised card);
+  where the declarer is probably short (at most one card), with the card
+  reading's likelihood words, `sicher blank` once proven; what the defenders
+  need for 60.
+- **Null declarer:** the dangerous suit, the card to go first and its reason.
+
+The first step is the card of the card advice, so the two cannot differ. The
+plan is rebuilt from the current cards at every request; what no longer holds
+against the position at the first own card is said first (one-sided Trumpf
+split, a high card trumped, game already won or lost, declarer not short after
+all, Null suit no longer dangerous). While the plan is open the note on the
+last move is not shown.
+
 ## Null defence card (#864)
 
 A defender in Null or Null Ouvert who asks for advice gets a card and a reason
