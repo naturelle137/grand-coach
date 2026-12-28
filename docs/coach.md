@@ -83,10 +83,11 @@ final estimate does not carry the luck that selected them.
 - **Review and drill** call a chosen pair a mistake only if it costs at least
   the threshold (debrief 5, post-game review and drill 10 points) *and* more
   than its own noise margin.
-- **Same game at the Ansage.** After a pickup the declaration advice uses the
-  same playouts for the announcements (`declaration_plan::coach_plan`), and
-  names another game as close by the same rule. Hand games are still solved
-  double-dummy.
+- **Same game at the Ansage.** After a pickup one comparison names the game
+  for the laid-away pair, at the discard and at the Ansage, on deals that
+  depend only on the cards and the bid (#889); it lists another game as close
+  by the same rule. A series standing may still move the declaration advice
+  and says so. Hand games are still solved double-dummy.
 
 The playout is a model, not a proof: its defenders follow rules of thumb, so
 suit games and Grand are rated as against them, and open-handed Null is
@@ -155,6 +156,21 @@ review lists no bidding gap; the series check (#796) reports a clearly wrong
 choice. Tests: `crates/skat-coach/tests/series_advice.rs`,
 `cargo test -p skat-app series`, and with `--release -- --include-ignored`
 the slow `series_bidding` cases.
+
+## Overbid declarer (#889)
+
+After a pickup the Spitzen are known. If the advised game's value without
+Schneider or Schwarz stays below the bid, discard and declaration advice say
+that first: what would still reach it, the first higher-valued legal game and
+what the overbid loss counts (`declaration_plan::shortfall`). A Hand game has
+unseen Spitzen; there a likely overbid (at least half of the trial deals) is
+said first.
+
+The post-game and recording review of a game lost as überreizt name the own
+bidding step: the first above the limit of that decision's advice, otherwise
+the step that committed, said as justified before the Skat. Where a listed
+review item already names a bid above the limit, that item names the decision. It is stated from
+the result and is not a ranked mistake, so it enters no learning history.
 
 ## Card-play theme drills (#776)
 
@@ -664,17 +680,29 @@ The coach level must not be off. Null is not covered here: see the
 ### Among equal cards (#862)
 
 `skat_analysis::equal_order` orders the cards the search rates as equal
-(`Best`/`Equivalent`); a card it rates clearly best is never replaced, and
-review and drills judge as before. The opponents do not use the ordering yet.
+(`Best`/`Equivalent`); a card it rates clearly best is never replaced. The
+opponents do not use the ordering yet.
+
+**One card everywhere (#881):** `coach::play::refine` makes the advised card
+the explanation's best option, so the requested advice, the after-move hint,
+the review texts and the theme drills read the same card; a Null defender's
+card (#864) leads the same way (`lead_with_null_defence`). A Null declarer's
+advice, hint and review come from its own ranking (#865), which replay
+comments use too (`lead_with_null_declarer`). The other equally rated cards
+stay good moves. Live jobs and reviews run the same steps, so a late live
+result and a fresh review agree. Outside the Null declarer's ranking a card is
+named better than the played one only if the search also rates it higher.
+Tests: `skat-coach` `tests/play_equals.rs`, `skat-app`
+`tests/advice_consistency.rs` (slow). Over deals from 12000
+(`card_advice -- 12000 60`, 441 recommendations) 122 weaker cards got an
+after-move hint and none named another card than the advice; in 29 of them the
+search's first card is not the advised one.
 
 1. **Finer result:** the own party's final Augen with every card seen,
    averaged over hidden distributions (`expected_augen`; the search's sample
    count, twice in the third trick and four times from the fourth; in God
    Mode the known deal). Cards within `FINER_AUGEN` (1) of the best stay
-   equal.
-   The live coach job adds it
-   (`coach::play::refine`, `Explanation::finer`); reviews and drills do not
-   compute it.
+   equal (`Explanation::finer`).
 2. **Principles**, in this order (`Principle`): fewest Augen into a lost
    trick; a defender leads no Trumpf while a side card is equal; the Ass stays
    when the Zehn is as good; most Augen into the partner's sure trick; a short

@@ -10,7 +10,8 @@
 //! reason ([`skat_analysis::debrief::Reason`]). The learner's own stored
 //! moments of the theme's detectors come first; seeded generated deals fill
 //! the drill up. A generated position uses exactly the shared analysis and
-//! debrief of a live game (`advise`, `card_debrief`, paired continuations):
+//! debrief of a live game (`advise`, `card_debrief`, paired continuations),
+//! and its better card is the card the requested advice names (#881):
 //! it is kept only if the gap is clear and the supported reason belongs to
 //! the theme. Nothing here is a separate evaluator.
 //!
@@ -26,11 +27,15 @@ use skat_analysis::debrief::{Reason, sampled_divergences};
 use skat_analysis::hand::null_risk_cards;
 use skat_analysis::play::{self, PlayPlan};
 use skat_analysis::policy;
-use skat_coach::{Explanation, Judgement, Status, Verdict, advise};
+use skat_coach::play::refine;
+use skat_coach::{
+    Explanation, Judgement, Status, Verdict, advise, decision_seed, lead_with_null_defence,
+};
 use skat_core::{Action, Card, CardSet, Game, GameType, Phase, PlayerView, Rank, RuleConfig, Seat};
 
 use super::{Continuation, MistakeAction, MistakeEntry, StoredMistake, TableRow, continuation};
 use crate::learning::{AttemptId, AttemptKind, LearningError, LearningHistory};
+use crate::replay_coach::REPLAY_COACH_SEED;
 use crate::sort::sort_hand;
 
 /// Positions of one drill.
@@ -470,10 +475,23 @@ fn close_cards(e: &Explanation, better: Card) -> Vec<Card> {
         .collect()
 }
 
+/// The explanation the live coach gives for `view` with its default budget
+/// and seed: its best card is the one the requested advice names (#881).
+fn advised(view: &PlayerView) -> Option<Explanation> {
+    let (budget, seed) = (Budget::INTERACTIVE, decision_seed(REPLAY_COACH_SEED, view));
+    let mut e = advise(view, budget, seed, None)?;
+    if !is_null(view) {
+        refine(view, &mut e, None, budget, seed, None);
+    } else if view.declarer != Some(view.seat) {
+        lead_with_null_defence(view, &mut e, None, budget, seed, None);
+    }
+    Some(e)
+}
+
 /// A stored moment as a position, with the closeness analysed once.
-fn position_of(moment: &StoredMistake, own: bool, seed: u64) -> ThemePosition {
+fn position_of(moment: &StoredMistake, own: bool) -> ThemePosition {
     let reason = moment.reason.expect("themed moments carry a reason");
-    let close = advise(&moment.view, BUDGET, seed, None)
+    let close = advised(&moment.view)
         .map(|e| close_cards(&e, moment.better))
         .unwrap_or_default();
     ThemePosition {
@@ -574,7 +592,54 @@ fn evaluate(view: &PlayerView, seed: u64, themes: &[CardTheme]) -> Vec<TableEntr
             reason,
         });
     }
+    name_advised(view, &e, seed, found)
+}
+
+/// The entries with the card the requested advice names as their better card
+/// (#881). Where that is another card than the screen's, the screen must rate
+/// it as good and the reason must hold for it too; otherwise the position
+/// asks no clear question and the entry goes.
+fn name_advised(
+    view: &PlayerView,
+    screen: &Explanation,
+    seed: u64,
+    found: Vec<TableEntry>,
+) -> Vec<TableEntry> {
+    if found.is_empty() {
+        return found;
+    }
+    let Some(Action::Play(card)) = advised(view).and_then(|e| e.best().map(|o| o.action)) else {
+        return Vec::new();
+    };
+    let trace = Budget {
+        nodes_per_task: BUDGET.nodes_per_task.min(TRACE_NODES),
+        ..BUDGET
+    };
     found
+        .into_iter()
+        .filter_map(|mut entry| {
+            if entry.better == card {
+                return Some(entry);
+            }
+            let close = close_cards(screen, card);
+            if !close.contains(&entry.better) || entry.weaker == card {
+                return None;
+            }
+            let paired = sampled_divergences(view, entry.weaker, card, trace, seed, None).ok()?;
+            let reason = paired
+                .supported_pattern()
+                .filter(|r| CardTheme::of_reason(r) == Some(entry.theme))?;
+            if entry.theme == CardTheme::NullPlay
+                && (!explains(view, entry.weaker, card, &reason) || close.len() > NULL_MAX_CLOSE)
+            {
+                return None;
+            }
+            entry.better = card;
+            entry.close = close;
+            entry.reason = reason;
+            Some(entry)
+        })
+        .collect()
 }
 
 /// The reason the recommendation's plan for `card` gives (#744): the plan
@@ -945,10 +1010,7 @@ impl ThemeSession {
             .take(MAX_OWN_POSITIONS)
             .collect();
         let taken: HashSet<u64> = own.iter().map(|m| m.id).collect();
-        let mut items: Vec<ThemePosition> = own
-            .iter()
-            .map(|m| position_of(m, true, seed.wrapping_add(m.id)))
-            .collect();
+        let mut items: Vec<ThemePosition> = own.iter().map(|m| position_of(m, true)).collect();
         let missing = DRILL_POSITIONS.saturating_sub(items.len());
         let more = generated(theme, seed, missing, &taken, &items);
         items.extend(more);

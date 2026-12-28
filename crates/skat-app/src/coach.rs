@@ -23,9 +23,12 @@ use skat_coach::{
     Stage, Status, Teaching, Warning, advise_in_series, advise_known, card_debrief, decision_seed,
     hints_for, moments, review,
 };
-use skat_core::{Action, CardSet, OmniscientView, PlayerView};
+use skat_core::{Action, CardSet, GameResult, OmniscientView, Phase, PlayerView, Seat};
 
-use crate::post_game::{DETECTOR_GAP, HandFacts, PostGameItem, PostGameReview};
+use crate::PrePlayAdvice;
+use crate::post_game::{
+    BidStep, DETECTOR_GAP, HandFacts, OverbidReview, PostGameItem, PostGameReview,
+};
 
 use crate::context::DecisionContext;
 use crate::replay_coach::{REPLAY_COACH_SEED, review_budget};
@@ -261,18 +264,24 @@ impl CoachJob {
                 cancel,
             ),
         };
-        // Only the live decision can be asked for a card (#862).
-        if !self.review
-            && let Some(e) = &mut explanation
-        {
-            skat_coach::play::refine(
-                &self.view,
-                e,
-                self.all.as_deref(),
-                analysis_budget,
-                self.seed,
-                cancel,
-            );
+        // Live advice and the review of a played card settle the same card
+        // (#881).
+        let defends = self.view.declarer != Some(self.view.seat);
+        let mut defence = None;
+        if let Some(e) = &mut explanation {
+            let all = self.all.as_deref();
+            skat_coach::play::refine(&self.view, e, all, analysis_budget, self.seed, cancel);
+            if defends {
+                defence = skat_coach::lead_with_null_defence(
+                    &self.view,
+                    e,
+                    all,
+                    analysis_budget,
+                    self.seed,
+                    cancel,
+                )
+                .filter(|_| !self.review);
+            }
         }
         let card_result = self.played.and_then(|action| {
             let explanation = explanation.as_ref()?;
@@ -304,22 +313,10 @@ impl CoachJob {
         let kontra_debrief = self.played.and_then(|action| {
             skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
         });
-        let defends = self.view.declarer != Some(self.view.seat);
         let null_ranking = (!defends && explanation.is_some())
             .then(|| skat_coach::null_declarer(&self.view, self.all.as_deref(), self.seed, cancel))
             .flatten()
             .map(Box::new);
-        let defence = (!self.review && defends && explanation.is_some())
-            .then(|| {
-                skat_coach::null_defence(
-                    &self.view,
-                    self.all.as_deref(),
-                    analysis_budget,
-                    self.seed,
-                    cancel,
-                )
-            })
-            .flatten();
         // A Null declarer's note and review come from the ranking behind the
         // advice, so all three name the same card.
         let card_result = match (&null_ranking, self.played) {
@@ -645,7 +642,7 @@ fn null_declarer(view: &PlayerView) -> bool {
 
 /// The judgement of a Null declarer's card follows the ranking behind the
 /// advice, not the general comparison, whose lessons could name another card.
-fn judge_null(r: &mut MoveReview, e: &Explanation, ranking: &Ranking) {
+pub(crate) fn judge_null(r: &mut MoveReview, e: &Explanation, ranking: &Ranking) {
     let Action::Play(card) = r.chosen.action else {
         return;
     };
@@ -1648,7 +1645,7 @@ impl CoachState {
                 if reliable {
                     analysed += 1;
                     let chosen = &r.review.chosen;
-                    if chosen.judgement == skat_coach::Judgement::Weak
+                    if chosen.judgement == Judgement::Weak
                         && chosen.gap >= skat_coach::WEAK_POINTS
                         && chosen.gap > chosen.margin
                         && let Some(best) = &r.review.best
@@ -1719,6 +1716,36 @@ impl CoachState {
         }
         self.add_pre_play(&mut clear, &mut analysed);
         (clear, analysed)
+    }
+
+    /// [`Self::post_game`] of a game that ended with `result`, the player
+    /// sitting at `seat`: an overbid loss names the bidding step (#889).
+    pub(crate) fn post_game_of(&self, result: Option<&GameResult>, seat: Seat) -> PostGameReview {
+        let mut review = self.post_game();
+        let mut steps: Vec<BidStep> = self
+            .pre_reviews
+            .iter()
+            .filter_map(|r| {
+                let PrePlayAdvice::Bidding(advice) = &r.pre.advice else {
+                    return None;
+                };
+                let value = match (r.context.phase, r.context.action) {
+                    (Phase::Reizen, Action::Bid(value)) => value,
+                    (Phase::Reizen, Action::Hold) => r.context.bid,
+                    _ => return None,
+                };
+                Some(BidStep {
+                    actions: r.key.actions,
+                    value,
+                    limit: advice.limit,
+                    game: advice.game,
+                })
+            })
+            .collect();
+        steps.sort_by_key(|s| s.actions);
+        review.overbid =
+            result.and_then(|result| OverbidReview::of(result, seat, steps.into_iter()));
+        review
     }
 
     /// The own decisions clearly wrong for the series standings (#796).
@@ -1895,7 +1922,8 @@ impl CoachState {
             } else {
                 Vec::new()
             },
-            post_game: (on && game_over && self.post_game_ready()).then(|| self.post_game()),
+            post_game: (on && game_over && self.post_game_ready())
+                .then(|| self.post_game_of(player.result.as_ref(), player.seat)),
         };
         let Some(key) = key else {
             return view;
