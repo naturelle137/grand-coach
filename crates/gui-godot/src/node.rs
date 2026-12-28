@@ -976,6 +976,15 @@ impl SkatApp {
         self.adapter.as_mut().is_some_and(Adapter::start_coach)
     }
 
+    /// Analysis threads still computing; `tests/quit_running.gd` closes the
+    /// app while there are some (#900).
+    #[func]
+    fn workers_running(&self) -> i64 {
+        self.adapter
+            .as_ref()
+            .map_or(0, |a| a.workers_running() as i64)
+    }
+
     /// Starts the bidding-advice analysis asked for at a Reizen decision.
     #[func]
     fn start_bidding_advice(&mut self) -> bool {
