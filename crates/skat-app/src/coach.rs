@@ -266,18 +266,24 @@ impl CoachJob {
                 cancel,
             ),
         };
-        // Only the live decision can be asked for a card (#862).
-        if !self.review
-            && let Some(e) = &mut explanation
-        {
-            skat_coach::play::refine(
-                &self.view,
-                e,
-                self.all.as_deref(),
-                analysis_budget,
-                self.seed,
-                cancel,
-            );
+        // Live advice and the review of a played card settle the same card
+        // (#881).
+        let defends = self.view.declarer != Some(self.view.seat);
+        let mut defence = None;
+        if let Some(e) = &mut explanation {
+            let all = self.all.as_deref();
+            skat_coach::play::refine(&self.view, e, all, analysis_budget, self.seed, cancel);
+            if defends {
+                defence = skat_coach::lead_with_null_defence(
+                    &self.view,
+                    e,
+                    all,
+                    analysis_budget,
+                    self.seed,
+                    cancel,
+                )
+                .filter(|_| !self.review);
+            }
         }
         let card_result = self.played.and_then(|action| {
             let explanation = explanation.as_ref()?;
@@ -309,22 +315,10 @@ impl CoachJob {
         let kontra_debrief = self.played.and_then(|action| {
             skat_coach::kontra::debrief(&self.view, explanation.as_ref()?, action)
         });
-        let defends = self.view.declarer != Some(self.view.seat);
         let null_ranking = (!defends && explanation.is_some())
             .then(|| skat_coach::null_declarer(&self.view, self.all.as_deref(), self.seed, cancel))
             .flatten()
             .map(Box::new);
-        let defence = (!self.review && defends && explanation.is_some())
-            .then(|| {
-                skat_coach::null_defence(
-                    &self.view,
-                    self.all.as_deref(),
-                    analysis_budget,
-                    self.seed,
-                    cancel,
-                )
-            })
-            .flatten();
         // A Null declarer's note and review come from the ranking behind the
         // advice, so all three name the same card.
         let card_result = match (&null_ranking, self.played) {
@@ -682,7 +676,7 @@ fn null_declarer(view: &PlayerView) -> bool {
 
 /// The judgement of a Null declarer's card follows the ranking behind the
 /// advice, not the general comparison, whose lessons could name another card.
-fn judge_null(r: &mut MoveReview, e: &Explanation, ranking: &Ranking) {
+pub(crate) fn judge_null(r: &mut MoveReview, e: &Explanation, ranking: &Ranking) {
     let Action::Play(card) = r.chosen.action else {
         return;
     };
@@ -1698,7 +1692,7 @@ impl CoachState {
                 if reliable {
                     analysed += 1;
                     let chosen = &r.review.chosen;
-                    if chosen.judgement == skat_coach::Judgement::Weak
+                    if chosen.judgement == Judgement::Weak
                         && chosen.gap >= skat_coach::WEAK_POINTS
                         && chosen.gap > chosen.margin
                         && let Some(best) = &r.review.best
