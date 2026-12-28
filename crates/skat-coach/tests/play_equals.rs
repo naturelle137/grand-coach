@@ -48,6 +48,7 @@ fn start(seed: u64) -> Option<Game> {
 fn equal_cards_get_one_natural_recommendation() {
     let (mut decisions, mut indifferent, mut named, mut finer) = (0, 0, 0, 0);
     let (mut unseparated, mut rejected_trump, mut rejected_ace) = (0, 0, 0);
+    let mut moved = 0;
     let mut state = 0x9e37_79b9_u64;
     for seed in [1u64, 2, 7, 17, 20, 22, 26, 41] {
         let Some(mut game) = start(seed) else {
@@ -71,6 +72,15 @@ fn equal_cards_get_one_natural_recommendation() {
                     panic!("seed {seed}: no card");
                 };
                 decisions += 1;
+                // The advised card is the explanation's best, which the
+                // after-move hint and the drills read (#881).
+                assert_eq!(
+                    e.best().map(|o| o.action),
+                    Some(Action::Play(r.card)),
+                    "seed {seed}"
+                );
+                let plain = advise(&view, BUDGET, seed, None).expect("analysis");
+                moved += usize::from(plain.best().map(|o| o.action) != Some(Action::Play(r.card)));
                 let g = view.contract.unwrap().game;
                 // The review judges the named cards as equal: following the
                 // advice is never a mistake.
@@ -208,4 +218,5 @@ fn equal_cards_get_one_natural_recommendation() {
         unseparated > 0 && rejected_trump > 0 && rejected_ace > 0,
         "{unseparated} {rejected_trump} {rejected_ace}"
     );
+    assert!(moved > 0, "the advice never left the search's first card");
 }
