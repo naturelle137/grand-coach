@@ -159,8 +159,6 @@ func run() -> void:
 	if OS.has_environment("GODOT_888_ONLY"):
 		for lang in ["de", "en"]:
 			await basis_lines_flow(lang)
-		# Analysis threads are cancelled, not joined: quitting at once can crash.
-		await create_timer(8.0).timeout
 		print("Basis lines: German and English")
 		quit(0)
 		return
