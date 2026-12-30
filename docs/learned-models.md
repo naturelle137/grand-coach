@@ -576,9 +576,13 @@ nn-train train NULL_OUT $D/T-10-null-4k $D/T-11-null-16k $D/T-12-null-16k \
   --patience 8 --lr-decay 0.3 --lr-decays 1 --seed 814 --device vulkan
 ```
 
-The data amount decided the result: 6,700 deals gave 44 % forced Null on the
-tuning seed however long it trained (soft targets from the teacher's values:
-42 %), 14,700 deals gave 50.5 %.
+`RUN02_2375.gcnn` is run-02's `snapshots/iter-02375.gcnn`. The data amount
+decided the result: 6,700 deals gave 44 % forced Null on the tuning seed
+however long it trained (soft targets from the teacher's values: 42 %), 14,700
+deals gave 50.5 %. The expert in `whole-run-03` adds 16,000 deals
+(`nn-train generate $D/T-13-null-16k --table null-teacher --deals 16000
+--shard-deals 20 --seed 8143`, then `$D/T-13-null-16k` as a fourth data set
+in `train`; 54.5 % on the tuning seed).
 
 **Null flags of `whole`, all off by default** (old recipes stay valid):
 
@@ -614,12 +618,16 @@ and `null_planned`. `nn-train gauntlet MODEL --games 360 --seed 7272
 as asked (540 seat-games, standard error about 4 points; the 12-deal gauntlets
 of a run are too small to compare models).
 
-**Current recipe (#814).** Three `whole` stages, each continuing the
-checkpoint of the one before, with Null experts grafted in between. All stages
-pass the same `--start` file: the #753 start model (run-02 at iteration 11,709
-with a Null network grafted in), whose hash the recipe stores. `whole` refuses
-to resume with other flags, so each change of stage was made by hand in the run
-directory (below). The command of the last pilot stage is:
+**Current recipe (#814).** Three `whole` stages and the long run, each
+continuing the checkpoint of the one before, with Null experts grafted in
+between. All pass the same `--start` file, `START`: the shipped
+`assets/models/card-play.gcnn` with the Null network `H1` grafted in, whose
+hash the recipe stores. `H1` is the training command above on T-10 only, with
+`--epochs 60` and no `--patience`, `--lr-decay`, `--lr-decays` or `--seed`.
+`whole` refuses to resume with other flags, so each change of stage was made
+by hand in the run directory (below). `whole` stops after 30 minutes unless
+`--minutes` is set, so give it a limit above the run's expected time. The
+command of the last pilot stage and of the long run is:
 
 ```sh
 nn-train whole RUN --start START --games 240 --batch 512 --passes 2 \
@@ -631,7 +639,8 @@ nn-train whole RUN --start START --games 240 --batch 512 --passes 2 \
   --null-deal-share 0.35 --null-free-bid --null-bid-anchor 0.1 \
   --null-anchor 0 --null-card-anchor 0.001 --null-filter --null-card-protect \
   --null-card-epochs 0 --null-warm-games 0 --null-card-lr-scale 0.5 \
-  --gauntlet-every 10 --gauntlet-games 12 --iterations N
+  --gauntlet-every 10 --gauntlet-games 12 --iterations N \
+  --cpus 6 --workers 6 --minutes MINUTES
 ```
 
 The earlier stages differ from it only in these flags:
@@ -653,11 +662,18 @@ The first expert (`E1`) is the training command above on T-10 and the 2,700
 T-11 deals only, with `--epochs 40 --patience 3` and neither `--lr-decay` nor
 `--lr-decays`. The hand-overs:
 
-1. #753 pilot to stage A: `graft-null` `E1` into the pilot's `model.gcnn`.
-2. Stage A to stage B: `graft-null` `E1` into stage A's `model.gcnn` again,
+1. whole-run-02 to the #753 pilot (iteration 11,709): the pilot directory gets
+   run-02's last eight snapshots, its `optimizer.bpk` unchanged and, as
+   `weights.bpk`, run-02's `model.gcnn` with `H1` grafted in (first 24 bytes
+   removed). In its copy of run-02's `checkpoint/state.json`, `snapshots` keeps
+   those eight, `checkpoint[1][0]` becomes that file's SHA-256, and `recipe`
+   (with the new `start_sha256`) is replaced by the one a `--iterations 0` run
+   with the pilot's flags and `START` writes to its `whole.json`.
+2. #753 pilot to stage A: `graft-null` `E1` into the pilot's `model.gcnn`.
+3. Stage A to stage B: `graft-null` `E1` into stage A's `model.gcnn` again,
    which discards the Null network stage A had trained.
-3. After stage B: `graft-null` the current expert (the training command above)
-   into stage B's `model.gcnn`.
+4. Stage B to `whole-run-03`: `graft-null` the current expert (the training
+   command above with T-13) into stage B's `model.gcnn`.
 
 To continue a run with a grafted model or other flags, copy its directory and,
 in the copy, write the model file without its first 24 bytes to
@@ -669,38 +685,52 @@ Without `--contract-norm` the pool's results reach the declaration unscaled; in
 stage B the learner declared Null in 262 of 4,128 games and won 157 (60 %,
 against the mixed pool).
 
-| Check | #753 pilot | Current |
+**Result of `whole-run-03` (2026-12-28): not shippable.** 1,000 iterations (to
+12,824; model SHA-256
+`30a66e2d17a0e32c54d856c21081de9c4f9acd34a1bc3495efd4ce4b094c8cb8`), then the
+evaluation fixed before the run:
+`ladder run --no-classic --engine "whole=nn:MODEL@strong+ak" --engine
+strong=strong --deals 2000`. Shipping needs at least +3 points per seat-game
+with the interval above zero (#717).
+
+`whole` minus `strong`: **−1.53 points per seat-game, 95 % [−3.10, +0.05]**
+(`whole` +24.46, `strong` +25.98). The figure covers 1,502 of the 2,000 deals:
+498 exceeded the default 300 s deal limit twice and have no outcome, so the
+2,000-deal requirement of #814 is not met. The excluded deals need not be a
+random sample; they would have to average +16.7 for `whole` to lift the total
+to +3.
+
+| Over the finished deals | `whole` | `strong` |
 | --- | --- | --- |
-| Forced Null, tuning seed 753 | 75/200 | 101/200 |
-| Forced Null, fresh seed 81424 | 78/200 | 99/200 (49.5 %) |
-| Own Null declarations won, seed 81424 | 46/123 | 66/146 |
-| Forced Null played greedily, seed 81424 | 79/200 | 94/200 |
-| Gauntlet seed 7272, 360 deals, `--null-filter` | +17.2 | +18.3 (before the last expert retraining) |
-| Gauntlet seed 8142, 360 deals, `--null-filter` | +19.0 | +17.8 |
+| Declarer games (won) | 3,460 (85.7 %) | 5,378 (80.8 %) |
+| Points per declarer game | 75.5 | 55.5 |
+| Passes (share of Reizen actions) | 48.7 % | 29.6 % |
+| Grand / suit | 55.6 % / 42.7 % | 23.1 % / 76.0 % |
+| Null (won) | 1.6 % (36.8 %) | 0.9 % (98.0 %) |
+| Hand / Ouvert | 9.5 % / 0.1 % | 5.6 % / 0.9 % |
+| Überreizt | 2.3 % | 0.1 % |
+| Kontra per defender game | 2.8 % | 1.7 % |
+| Re per Kontra faced | 42.6 % | 27.0 % |
 
-The 50 % target for the forced Null is missed on the fresh seed by one game
-(the standard error is about 3.5 points). The gauntlet differences are within
-its standard error of about 4 points. In those gauntlets the learner declared
-no Null (0 of 110 to 116 declarations): whether it declares Null at a real
-rate is what the evaluation below measures.
+Declarer contract shares are of each engine's own declarer games.
 
-**Long run `whole-run-03` and its evaluation**, fixed before the run:
+- Null on suitable hands: `null-diagnose --deals 200 --seed 81426` declares
+  Null in 175 (won 98, 56 %), forced Null won 114 (57.0 %). Before the long run
+  the expert gave 109/200 on seed 753 and 111/200 on the fresh seed 81425
+  (#753 pilot: 75/200 and, on seed 81424, 78/200).
+- Gauntlet `--games 360 --seed 8144 --null-filter`: `whole` +16.1 points per
+  seat-game, `strong` +23.5; no Null among 129 declarations.
+- Runtime, wall clock: 39 h 52 min for the run (estimate 14 h or more), 17 h
+  54 min for the ladder, `null-diagnose` and gauntlet (ladder estimate 6 h 47 min).
 
-- Start: the pilot state above with a Null expert retrained the same way with
-  16,000 further deals (`T-13-null-16k`, seed 8143), put into stage B's run as
-  described above; its forced Null is checked on seeds 753 and 81425.
-- Purpose: see whether the recipe gains points against Strong and keeps Null
-  and Hand. Runtime: median 50 s per iteration in the pilot, so about 14 h or
-  more for the run. Stop rule: iteration 12,824 (1,000 iterations), no other.
-- Ladder: `ladder run --no-classic --engine "whole=nn:MODEL@strong+ak" --engine
-  strong=strong --deals 2000` (estimate 6 h 47 min on 8 threads). Reported:
-  points per seat-game with 95 % interval, contract mix, Null win rate,
-  Überreizt share, Kontra/Re. Also `null-diagnose` on seed 81426 and a 360-deal
-  gauntlet on seed 8144.
-- Shipping needs at least +3 points per seat-game with the interval above zero
-  (#717); otherwise the report names the weakest phase and the next step.
-
-No evaluation result yet.
+**Weakest phase: Reizen.** `whole` passes far more often and declares about two
+thirds as many games as `strong`. It earns more per declarer game, which does
+not make up for the games it leaves to the other side. **Next training step:**
+a bounded pilot that makes the learner bid more (for example a floor on its
+declare share, as the declaration entropy floor does for contracts), judged on
+paired ladder deals before any long run. Its Null games on normally dealt
+hands (won 36.8 %) stay a second gap; the suitable-hand checks above do not
+cover them.
 
 ## Target measurement record
 
