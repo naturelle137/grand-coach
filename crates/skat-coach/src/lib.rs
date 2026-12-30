@@ -36,6 +36,7 @@
 
 pub mod bidding;
 pub mod declaration;
+pub mod game_plan;
 pub mod guided;
 pub mod kontra;
 pub mod play;

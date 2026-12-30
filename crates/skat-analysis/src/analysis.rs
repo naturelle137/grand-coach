@@ -894,16 +894,17 @@ impl Table {
         let options: Vec<_> = (0..ctx.view.legal_actions.len()).collect();
         let (tx, rx) = mpsc::channel();
         std::thread::scope(|scope| {
+            let mut workers = Vec::new();
             for _ in 0..crate::max_threads().min(worlds.len()) {
                 let (tx, next, options) = (tx.clone(), &next, &options);
-                scope.spawn(move || {
+                workers.push(scope.spawn(move || {
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
                         let Some(world) = worlds.get(i) else { break };
                         let (outcome, used) = ctx.task(world, options, nodes, cancel);
                         tx.send((i, outcome, used)).expect("coordinator in scope");
                     }
-                });
+                }));
             }
             drop(tx);
             let mut awaiting_deadline = true;
@@ -951,6 +952,7 @@ impl Table {
                     self.status = status;
                 }
             }
+            join_all(workers);
         });
     }
 
@@ -1002,6 +1004,16 @@ impl Table {
     }
 }
 
+/// Waits until the threads themselves have ended. The end of their scope only
+/// waits for their closures, while the app unloads this code at exit (#900).
+fn join_all(workers: Vec<std::thread::ScopedJoinHandle<'_, ()>>) {
+    for worker in workers {
+        if let Err(panic) = worker.join() {
+            std::panic::resume_unwind(panic);
+        }
+    }
+}
+
 /// Runs `f` for every item on all cores, or on the threads allowed by
 /// [`crate::with_max_threads`]; results in item order, so the outcome does
 /// not depend on scheduling or the thread count.
@@ -1010,16 +1022,18 @@ pub(crate) fn run_parallel<I: Sync, T: Send>(items: &[I], f: impl Fn(&I) -> T + 
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<T>>> = Mutex::new((0..items.len()).map(|_| None).collect());
     std::thread::scope(|scope| {
+        let mut workers = Vec::new();
         for _ in 0..threads {
-            scope.spawn(|| {
+            workers.push(scope.spawn(|| {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(item) = items.get(i) else { break };
                     let value = f(item);
                     results.lock().expect("no panic while holding the lock")[i] = Some(value);
                 }
-            });
+            }));
         }
+        join_all(workers);
     });
     results
         .into_inner()

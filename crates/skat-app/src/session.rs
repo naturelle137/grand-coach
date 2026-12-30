@@ -380,6 +380,9 @@ pub enum Command {
     /// Farbspiel with a choice of cards (#720). Only offered there
     /// ([`crate::CoachView::lead_available`]); the card is never played.
     RequestLead,
+    /// Show the plan for the whole game at the current card decision
+    /// ([`crate::CoachView::plan_available`], #833).
+    RequestGamePlan,
     /// Ask for Kontra or Re advice at an own Kontra or Re decision (#754):
     /// the call, the own cards that decide it and one reason. Never says it.
     RequestKontraAdvice,
@@ -450,6 +453,8 @@ pub enum AppError {
     GuidedUnavailable,
     /// No opening-lead recommendation is available at this decision.
     NoLeadRecommendation,
+    /// No own card decision with a plan for the whole game.
+    NoGamePlan,
     /// This is no Kontra or Re decision.
     NoKontraDecision,
     /// The rule engine rejected the action.
@@ -1316,6 +1321,7 @@ impl Session {
                 Command::Act(_)
                     | Command::RequestAdvice
                     | Command::RequestLead
+                    | Command::RequestGamePlan
                     | Command::RequestKontraAdvice
                     | Command::RequestBiddingAdvice
                     | Command::RequestDeclarationAdvice
@@ -1434,6 +1440,21 @@ impl Session {
                 self.coach.lead_requested = Some(key);
                 Ok(Vec::new())
             }
+            Command::RequestGamePlan => {
+                let key = self.human_decision().ok_or(AppError::NoDecision)?;
+                if self.coach.settings.level == crate::CoachLevel::Off {
+                    return Err(AppError::CoachOff);
+                }
+                let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
+                if !skat_coach::game_plan::is_requestable(&view) {
+                    return Err(AppError::NoGamePlan);
+                }
+                if self.coach.result(key).is_some_and(|r| r.is_unavailable()) {
+                    self.coach.cache = None;
+                }
+                self.coach.plan_requested = Some(key);
+                Ok(Vec::new())
+            }
             Command::RequestKontraAdvice => {
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 if self.coach.settings.level == crate::CoachLevel::Off {
@@ -1478,6 +1499,7 @@ impl Session {
                 self.coach.skipped = Some(key);
                 self.coach.requested = None;
                 self.coach.lead_requested = None;
+                self.coach.plan_requested = None;
                 self.coach.kontra_requested = None;
                 Ok(Vec::new())
             }
