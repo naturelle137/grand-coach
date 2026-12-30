@@ -98,6 +98,7 @@ scripts/check.sh pr       # Ubuntu PR: clippy/features, FAST workspace + app int
 scripts/check.sh native   # Windows compile/features, IO/model/GUI and render smoke
 scripts/check.sh complete # full platform clippy/features and tests incl. slow ones
 scripts/check.sh push --base origin/main  # pre-push: lint, clippy, complete FAST workspace
+scripts/check.sh regression --release  # all tests incl. slow ones, every failure, fast build
 scripts/check.sh deep     # 1,000,000 random games, 100 Mephisto games (weekly in CI)
 ```
 
@@ -133,7 +134,8 @@ For the verified fair-worker control, run
 See [the paired scheduling protocol](docs/coach.md#bounded-fair-review-control-72)
 for baseline, repetition and contention controls.
 
-The Godot checks are `scripts/godot-headless.sh` (bilingual interaction run) and
+The Godot checks are `scripts/godot-headless.sh [STAGE...]` (interaction, panel,
+quit, replay, traces, visual tests; [stages and time limits](docs/testing.md#godot-checks)) and
 `python3 scripts/package_test.py` (portable package contract and lifecycle
 smoke fixtures); the Godot package is the default portable package
 (`python3 scripts/package.py build --out dist`, `docs/packaging.md`).

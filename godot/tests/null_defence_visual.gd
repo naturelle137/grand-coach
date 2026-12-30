@@ -61,7 +61,7 @@ func null_defence_flow() -> void:
 
 # The learner's next card turn with a choice, passing and playing along.
 func _defender_turn(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)

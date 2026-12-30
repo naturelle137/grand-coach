@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # Actual game (#881): asks for a card, plays another one and checks that the
 # after-move note names the advised card. It replays a game of
@@ -102,7 +102,7 @@ func to_decision(table: Node) -> Dictionary:
 const SUITS := ["Kreuz", "Pik", "Herz", "Karo"]
 
 func until(table: Node, done: Callable) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)

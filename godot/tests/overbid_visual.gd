@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # An overbid declarer in the real app (#889): held up to 36 on seed 7, the
 # discard and declaration advice and the review of the lost game, German and
@@ -25,7 +25,7 @@ func view() -> Dictionary:
 
 # Plays on until `done` holds for the view; bids and holds up to 36.
 func advance(done: Callable, what: String) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -144,7 +144,7 @@ func discard_of(v: Dictionary) -> Variant:
 
 # Waits without acting.
 func advance_idle(done: Callable, what: String) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 # Closing the app while an analysis thread computes (#900): the extension is
 # unloaded at exit, so no thread of it may be left. One case per process, chosen
 # by QUIT_CASE; the exit code of that process is part of the result
@@ -54,7 +54,7 @@ func run() -> void:
 	table.seed_value = 4  # the learner can declare this deal
 	table._start_series()
 	var reached := false
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	while not reached and Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)

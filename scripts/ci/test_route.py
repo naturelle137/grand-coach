@@ -122,7 +122,7 @@ class Routing(unittest.TestCase):
         # The required result is then mandatory: a failed or skipped run is red.
         route = self.route()
         results = {"changes": {"result": "success", "outputs": route}}
-        for job in ("lint", "portable", "native", "msrv", "regression"):
+        for job in ("lint", "portable", "visual", "native", "msrv", "regression"):
             results[job] = {"result": "success"}
         for job in ("complete", "deep"):
             results[job] = {"result": "skipped"}
@@ -226,7 +226,7 @@ class Routing(unittest.TestCase):
                 code = route["code"] == "true"
                 results = {"changes": {"result": "success", "outputs": route}}
                 for job, required in {
-                    "lint": True, "portable": code, "native": code, "msrv": code,
+                    "lint": True, "portable": code, "visual": code, "native": code, "msrv": code,
                     "regression": route["regression"] == "true",
                     "complete": route["full"] == "true", "deep": route["deep"] == "true",
                 }.items():

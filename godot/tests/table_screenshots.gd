@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # Captures the bidding table, the card-play table with a trick under way, the
 # closed settings panel and the grouped training catalogue with real containers
@@ -26,7 +26,7 @@ func run() -> void:
 		table._show()
 		var bidding_shot := false
 		var played := 0
-		var deadline := Time.get_ticks_msec() + 60000
+		var deadline := time_limit(60000)
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			var view: Dictionary = JSON.parse_string(table.app.view())

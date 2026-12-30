@@ -73,7 +73,7 @@ def classify(base, event, schedule, deep):
 
 
 def aggregate(needs):
-    expected_jobs = {"changes", "lint", "portable", "native", "msrv", "regression", "complete", "deep"}
+    expected_jobs = {"changes", "lint", "portable", "visual", "native", "msrv", "regression", "complete", "deep"}
     if set(needs) != expected_jobs:
         raise ValueError("missing or unexpected jobs")
     if needs["changes"]["result"] != "success":
@@ -89,7 +89,7 @@ def aggregate(needs):
     ) or (route["deep"] == "true" and not full):
         raise ValueError("inconsistent classification")
     required = {
-        "lint": True, "portable": code, "native": code, "msrv": code,
+        "lint": True, "portable": code, "visual": code, "native": code, "msrv": code,
         "regression": route["regression"] == "true",
         "complete": full, "deep": route["deep"] == "true",
     }

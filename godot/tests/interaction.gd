@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 func _initialize() -> void:
 	run.call_deferred()
+
+# End of a single GODOT_<issue>_ONLY flow (scripts/godot-headless.sh).
+func flow_done() -> void:
+	print("Godot flow passed")
+	quit(0)
 
 func run() -> void:
 	# Flows without an explicit history file must not touch the real data directory.
@@ -18,25 +23,25 @@ func run() -> void:
 		for lang in ["de", "en"]:
 			await series_resume_flow(lang)
 		print("Running series: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_831_ONLY"):
 		for lang in ["de", "en"]:
 			await trick_flow(lang)
 		print("Trick flow: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_725_ONLY"):
 		for lang in ["de", "en"]:
 			await lead_recommendation_flow(lang)
 		print("Coach recommendation captures: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_813_ONLY"):
 		for lang in ["de", "en"]:
 			await game_end_flow(lang)
 		print("Game end on the felt: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_833_ONLY"):
 		for lang in ["de", "en"]:
@@ -44,13 +49,13 @@ func run() -> void:
 		# Analysis threads are cancelled, not joined: quitting at once can crash.
 		await create_timer(8.0).timeout
 		print("Game plan: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_892_ONLY"):
 		for lang in ["de", "en"]:
 			await kontra_advice_flow(lang)
 		print("Kontra review without a no-mistake sentence: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_830_ONLY"):
 		# Every coach answer of the seeded flows, at the sizes of the
@@ -66,18 +71,18 @@ func run() -> void:
 			await coach_text_flow(lang)
 			await review_first_page_flow(lang)
 		print("Coach answers fit: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_755_ONLY"):
 		for lang in ["de", "en"]:
 			await coach_panel_flow(lang)
 		print("Coach panel: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_LAYOUT_ONLY"):
 		await layout_flow()
 		print("Table layout: German and English at every layout size")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_859_ONLY"):
 		for lang in ["de", "en"]:
@@ -87,39 +92,39 @@ func run() -> void:
 			await declaration_advice_flow(lang)
 			await pre_themes_flow(lang)
 		print("Bidding decision: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_741_ONLY"):
 		for lang in ["de", "en"]:
 			await declaration_advice_flow(lang)
 		print("Declaration advice: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_778_ONLY"):
 		for lang in ["de", "en"]:
 			await series_advice_flow(lang)
 		print("Series advice: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_796_ONLY"):
 		for lang in ["de", "en"]:
 			await series_standing_flow(lang)
 			await finished_summary_flow(lang)
 		print("Series standing: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_795_ONLY"):
 		for lang in ["de", "en"]:
 			await entry_flow(lang)
 		print("Club game entry: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_797_ONLY") or OS.has_environment("GODOT_871_ONLY"):
 		for lang in ["de", "en"]:
 			await pre_themes_flow(lang)
 			await pre_layout_flow(lang)
 		print("Pre-play themes: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_870_ONLY"):
 		for lang in ["de", "en"]:
@@ -128,39 +133,39 @@ func run() -> void:
 			await learner_mistakes_flow(lang)
 			await drill_layout_flow(lang)
 		print("Card drills on the felt: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_832_ONLY"):
 		for lang in ["de", "en"]:
 			await themes_flow(lang)
 		print("Null drill and card-play themes: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_823_ONLY"):
 		for lang in ["de", "en"]:
 			await mistakes_flow(lang)
 			await learner_mistakes_flow(lang)
 		print("Own mistakes drill: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_867_ONLY"):
 		for lang in ["de", "en"]:
 			await progress_flow(lang)
 		print("Mein Skat: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
 		print("Series mistakes: German and English")
-		quit(0)
+		flow_done()
 		return
 
 	if OS.has_environment("GODOT_888_ONLY"):
 		for lang in ["de", "en"]:
 			await basis_lines_flow(lang)
 		print("Basis lines: German and English")
-		quit(0)
+		flow_done()
 		return
 
 	localization()
@@ -532,7 +537,7 @@ func layout_flow() -> void:
 		check_regions(table)
 		await check_settings_panel(table)
 		var seen := {}
-		var deadline := Time.get_ticks_msec() + 120000
+		var deadline := time_limit(120000)
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -868,7 +873,7 @@ func coach_panel_flow(lang: String) -> void:
 	await check_panel_clear(table, discards, lang + " discard", "discard")
 	view = await play_to(table, ["Spiel"])
 	assert(str(view["phase"]) == "Spiel" and view["current_trick"].size() > 0, lang + ": no card decision with a trick on the table")
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	check_highlight(table, [], lang + " before the request")
 	table.get_node("%CoachHelp/Lead").pressed.emit()
 	while Time.get_ticks_msec() < deadline:
@@ -894,7 +899,7 @@ func coach_panel_flow(lang: String) -> void:
 # `phases` (in card play: with a trick on the table) or the deal offers no such
 # decision.
 func play_to(table: Node, phases: Array) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	var view: Dictionary = {}
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -919,7 +924,7 @@ func play_to(table: Node, phases: Array) -> Dictionary:
 
 # Asks the coach at Drücken and returns the two cards of its discard advice.
 func discard_recommendation(table: Node) -> Array:
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		var view: Dictionary = JSON.parse_string(table.app.view())
@@ -1050,7 +1055,7 @@ func game_plan_flow(lang: String) -> void:
 		view = JSON.parse_string(table.app.view())
 		var first: int = int(view["coach"]["plan"]["Ready"]["plan"]["first"])
 		table._act({"Act": {"Play": first}})
-		var deadline := Time.get_ticks_msec() + 180000
+		var deadline := time_limit(180000)
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			view = JSON.parse_string(table.app.view())
@@ -1066,7 +1071,7 @@ func game_plan_flow(lang: String) -> void:
 
 # Seeded deals until the learner holds the first own card in `role`.
 func plan_position(table: Node, role: String) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 240000
+	var deadline := time_limit(240000)
 	for seed in range(1, 200):
 		table.seed_value = seed
 		table._start_series()
@@ -1112,7 +1117,7 @@ func plan_position(table: Node, role: String) -> Dictionary:
 # Requests the plan and checks the panel, at every size in a rendered run.
 func show_plan(table: Node, at: String) -> void:
 	table.get_node("%CoachHelp/Plan").pressed.emit()
-	var deadline := Time.get_ticks_msec() + 180000
+	var deadline := time_limit(180000)
 	var view: Dictionary = {}
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -1148,7 +1153,7 @@ func basis_lines_flow(lang: String) -> void:
 	var advice: Label = table.get_node("%CoachAdvice")
 	var box: CheckBox = table.get_node("%Developer")
 	var asked := {}
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while not asked.has("Spiel") and Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -1437,7 +1442,7 @@ func review_first_page_flow(lang: String) -> void:
 		table.seed_value = seed
 		table._start_series()
 		var view: Dictionary = {}
-		var deadline := Time.get_ticks_msec() + 600000
+		var deadline := time_limit(600000)
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -1770,7 +1775,7 @@ func locked_history_flow(lang: String) -> void:
 	var expected: String = {"de": "Eine zweite Instanz von Grand-Coach läuft bereits. Dieses Fenster speichert keinen Lernverlauf.", "en": "Another instance of Grand-Coach is already running. This window does not save learning history."}[lang]
 	assert(table.app.learning_locked() and notice.visible and notice.text == expected)
 	# The notice takes a row: the own hand and actions still fit (D-72).
-	var deadline := Time.get_ticks_msec() + 30000
+	var deadline := time_limit(30000)
 	var view: Dictionary = JSON.parse_string(table.app.view())
 	while view["opponent_to_move"] or view["legal_actions"].is_empty():
 		assert(Time.get_ticks_msec() < deadline)
@@ -2146,7 +2151,7 @@ func drill_layout_flow(lang: String) -> void:
 				assert(not drill.flow.peek)
 			var card: int = int(view["legal"][0])
 			drill.get_node("%Hand").get_node("Card%d" % card).pressed.emit()
-			var deadline := Time.get_ticks_msec() + 30000
+			var deadline := time_limit(30000)
 			while drill.shown < drill._added() and Time.get_ticks_msec() < deadline:
 				await process_frame
 			assert(drill.shown == drill._added(), name + ": the trick is played to its end")
@@ -2977,7 +2982,7 @@ func finished_summary_flow(lang: String) -> void:
 		"opponents": {"Levels": ["Easy", "Easy"]}})) == "")
 	table._show()
 	var view: Dictionary = JSON.parse_string(table.app.view())
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	var sheet_checked := false
 	while not view["series_finished"] and Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -3650,7 +3655,7 @@ func assist_flow(lang: String) -> void:
 	assert(table.get_node("%Quiz").text == table.texts.tr_key("setting-quiz"))
 	assert(table.get_node("%Aid").visible and not table.get_node("%QuizBox").visible)
 	var box = table.get_node("%QuizBox")
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	var view: Dictionary = JSON.parse_string(table.app.view())
 	while view["assist"]["quiz"]["question"] == null and Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -3729,7 +3734,7 @@ func assist_flow(lang: String) -> void:
 # Advances the game (first legal action) to the next human card choice among
 # at least two cards; null when the series ends first.
 func next_card_choice(table: Node, skip_first := false, defend := false) -> Variant:
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	var skipped := not skip_first
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -3843,7 +3848,7 @@ func dialogue_flow(lang: String) -> void:
 		var card = table.get_node("%Hand").get_children().filter(
 			func(node): return not node.is_queued_for_deletion() and not node.disabled)[0]
 		card.pressed.emit()
-		var deadline := Time.get_ticks_msec() + 60000
+		var deadline := time_limit(60000)
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			guided = JSON.parse_string(table.app.guided())
@@ -4075,7 +4080,7 @@ func lead_recommendation_flow(lang: String) -> void:
 	assert(not advice.visible)
 	var hand_before: Array = view["hand"].duplicate()
 	lead_button.pressed.emit()
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	var ready := false
 	while Time.get_ticks_msec() < deadline and not ready:
 		await process_frame
@@ -4226,7 +4231,7 @@ func play_recommendation_flow(lang: String) -> void:
 	assert(help.visible and button.visible and button.text == texts.tr_key("button-coach-lead"))
 	var hand_before: Array = view["hand"].duplicate()
 	button.pressed.emit()
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	var ready := false
 	while Time.get_ticks_msec() < deadline and not ready:
 		await process_frame
@@ -4318,7 +4323,7 @@ func kontra_advice_flow(lang: String) -> void:
 	var hand_before: Array = view["hand"].duplicate()
 	var legal_before: Array = view["legal_actions"].duplicate()
 	button.pressed.emit()
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	var ready := false
 	while Time.get_ticks_msec() < deadline and not ready:
 		await process_frame
@@ -5398,7 +5403,7 @@ func bidding_advice_flow(lang: String) -> void:
 	table.seed_value = 1
 	table._start_series()
 	var view: Dictionary = {}
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		view = JSON.parse_string(table.app.view())
@@ -5413,7 +5418,7 @@ func bidding_advice_flow(lang: String) -> void:
 	ask.pressed.emit()
 	var legal: Array = view["legal_actions"]
 	var advice: Variant = null
-	deadline = Time.get_ticks_msec() + 120000
+	deadline = time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		view = JSON.parse_string(table.app.view())
@@ -5477,7 +5482,7 @@ func weak_hand_flow(lang: String) -> void:
 		table.seed_value = seed_value
 		table._start_series()
 		var view: Dictionary = {}
-		var deadline := Time.get_ticks_msec() + 60000
+		var deadline := time_limit(60000)
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			view = JSON.parse_string(table.app.view())
@@ -5487,7 +5492,7 @@ func weak_hand_flow(lang: String) -> void:
 			continue
 		table._show()
 		table.get_node("%DialogueEntry").get_node("BidAdvice").pressed.emit()
-		deadline = Time.get_ticks_msec() + 120000
+		deadline = time_limit(120000)
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			view = JSON.parse_string(table.app.view())
@@ -5578,7 +5583,7 @@ func declaration_advice_flow(lang: String) -> void:
 	table.seed_value = 4  # the discard note of this deal is long (#734)
 	table._start_series()
 	var view: Dictionary = {}
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -5602,7 +5607,7 @@ func declaration_advice_flow(lang: String) -> void:
 	ask.pressed.emit()
 	var legal: Array = view["legal_actions"]
 	var advice: Variant = null
-	deadline = Time.get_ticks_msec() + 120000
+	deadline = time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		view = JSON.parse_string(table.app.view())
@@ -5664,7 +5669,7 @@ func series_advice_flow(lang: String) -> void:
 	table.seed_value = 1
 	table._start_series()
 	var view: Dictionary = {}
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		view = JSON.parse_string(table.app.view())
@@ -5674,7 +5679,7 @@ func series_advice_flow(lang: String) -> void:
 	table._show()
 	table.get_node("%DialogueEntry").get_node("BidAdvice").pressed.emit()
 	var advice: Variant = null
-	deadline = Time.get_ticks_msec() + 120000
+	deadline = time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		view = JSON.parse_string(table.app.view())
@@ -5838,7 +5843,7 @@ func hand_value_flow(lang: String) -> void:
 	table.seed_value = 1
 	table._start_series()
 	var view: Dictionary = {}
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		view = JSON.parse_string(table.app.view())
@@ -5941,7 +5946,7 @@ func live_discard_flow(lang: String) -> void:
 	table.seed_value = 1
 	table._start_series()
 	var view: Dictionary = {}
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -5962,7 +5967,7 @@ func live_discard_flow(lang: String) -> void:
 	# twelve-card hand remains untouched while the recommendation is shown.
 	var before_hand: Array = view["hand"].duplicate()
 	table._act("RequestAdvice")
-	deadline = Time.get_ticks_msec() + 120000
+	deadline = time_limit(120000)
 	var advice = null
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -6164,7 +6169,7 @@ func null_stay_flow(lang: String) -> void:
 	for seed in [73]:
 		table.seed_value = seed
 		table._start_series()
-		var deadline := Time.get_ticks_msec() + 60000
+		var deadline := time_limit(60000)
 		while view == null and Time.get_ticks_msec() < deadline:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -6287,7 +6292,7 @@ func coach_flow(lang: String) -> void:
 	sample["coach"]["pending"] = null
 	assert(not table._show_coach(sample) and not box.visible)
 	# Play a seeded series with warnings on; a held action must resolve.
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	var held := 0
 	var view: Dictionary = JSON.parse_string(table.app.view())
 	while not view["series_finished"] and Time.get_ticks_msec() < deadline:
@@ -6526,7 +6531,7 @@ func coach_text_flow(lang: String) -> void:
 	table._start_series()
 	var ask = table.get_node("%CoachHelp/Ask")
 	var advice = table.get_node("%CoachAdvice")
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	var view_now: Dictionary = JSON.parse_string(table.app.view())
 	while Time.get_ticks_msec() < deadline and not (view_now["coach"]["help_available"] and not view_now["opponent_to_move"]):
 		await process_frame
@@ -6670,7 +6675,7 @@ func play_series(lang: String) -> void:
 	var saw_announce := false
 	var saw_skat := false
 	var captured := false
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -7007,7 +7012,7 @@ func table_parity_flow(lang: String) -> void:
 	view = JSON.parse_string(table.app.view())
 	assert(view["config"]["series"] == "Free" and not view["can_end_series"])
 	assert(table.texts.tr_key("status-game-free", {"number": 1}) in table.get_node("%GameStatus").text)
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		view = JSON.parse_string(table.app.view())
@@ -7313,7 +7318,7 @@ func check_live_practice(table: Node, abstich: Dictionary, family: String, lang:
 	assert(table.get_node("%Dialogue/Text").text == dialogue_text)
 
 func wait_for(done: Callable, table: Node) -> void:
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	while not done.call() and Time.get_ticks_msec() < deadline:
 		await process_frame
 	assert(done.call())
@@ -7393,7 +7398,7 @@ func check_recording(table: Node, lang: String) -> void:
 	var parked: Dictionary = JSON.parse_string(table.app.view())
 	table.get_node("Replay/Content/BoardColumn/Navigation/Practice").pressed.emit()
 	assert(not table.replay_active and JSON.parse_string(table.app.view())["practice"])
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while table.app.comparison() == "" and Time.get_ticks_msec() < deadline:
 		await process_frame
 		var practice: Dictionary = JSON.parse_string(table.app.view())
@@ -7896,7 +7901,7 @@ func reizen_dialogue_flow(lang: String) -> void:
 	var texts = table.texts
 	var entry = table.get_node("%DialogueEntry")
 	var dialogue = table.get_node("%Dialogue")
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	var view: Dictionary = {}
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -8006,7 +8011,7 @@ func preplay_dialogue_flow(lang: String) -> void:
 		"SkatAufnahme": ["guided-pre-caveat-pickup", "guided-pre-strength-count"],
 		"Druecken": ["guided-pre-caveat-discard", "guided-pre-keeps"],
 		"Ansage": ["guided-ann-caveat", "guided-ann-skat-hand"]}
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while Time.get_ticks_msec() < deadline and seen.size() < specs.size():
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -8041,7 +8046,7 @@ func kontra_dialogue_flow(lang: String) -> void:
 	root.add_child(table)
 	assert(table.texts.load_language(lang))
 	var seen := {}
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	for seed in range(1, 80):
 		if seen.size() == 2:
 			break
@@ -8090,7 +8095,7 @@ func kontra_actions_flow(lang: String) -> void:
 		root.add_child(table)
 		assert(table.texts.load_language(lang))
 		var found := false
-		var deadline := Time.get_ticks_msec() + 600000
+		var deadline := time_limit(600000)
 		for seed in ([42] if wanted == "KeinKontra" else range(1, 80)):
 			assert(table.app.start(JSON.stringify({"seed": seed, "series": {"Fixed": 36 if wanted == "KeinKontra" else 6},
 				"kontra_re": true, "opponents": {"Levels": ["Easy", "Easy"]}})) == "")
@@ -8161,7 +8166,7 @@ func lead_null_memory_figures_flow(lang: String) -> void:
 	assert(error == "", error)
 	table._send_coach()
 	var view: Dictionary = {}
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -8224,7 +8229,7 @@ func lead_null_memory_figures_flow(lang: String) -> void:
 	var card = table.get_node("%Hand").get_children().filter(
 		func(node): return not node.is_queued_for_deletion() and not node.disabled)[0]
 	card.pressed.emit()
-	deadline = Time.get_ticks_msec() + 60000
+	deadline = time_limit(60000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		guided = JSON.parse_string(table.app.guided())
@@ -8305,7 +8310,7 @@ func compare_flow(lang: String) -> void:
 			continue
 		assert(table.app.live_compare() == "null" and not button.visible)
 		table._act({"Act": {"Play": card}})
-		var deadline := Time.get_ticks_msec() + 60000
+		var deadline := time_limit(60000)
 		var compare: Variant = null
 		while Time.get_ticks_msec() < deadline:
 			await process_frame
@@ -8530,7 +8535,7 @@ func entry_review_opened(table: Node, context: String) -> void:
 	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
 	var state: String = coach["review"].keys()[0]
 	assert(state in ["Running", "Done"], "%s: review %s" % [context, coach["review"]])
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while table.app.replay_coach().contains('"Running"') and Time.get_ticks_msec() < deadline:
 		await process_frame
 	await process_frame
@@ -9046,7 +9051,7 @@ func resize_table(entry: Array) -> void:
 
 # A bounded wait; the flows wait for opponents and movements, never for frames.
 func wait_until(done: Callable, what: String, table: Node = null) -> void:
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while Time.get_ticks_msec() < deadline:
 		assert(table == null or not table.failed, what)
 		if done.call():
@@ -9116,7 +9121,7 @@ func play_held_trick(table: Node, at: String, shot: String) -> void:
 	var opponents_due: bool = JSON.parse_string(table.app.view())["current_trick"].size() < 2
 	var own: Array = []  # cards played from the own hand
 	var opponent_flown := false
-	var deadline := Time.get_ticks_msec() + 60000
+	var deadline := time_limit(60000)
 	while flow.hold.is_empty() and Time.get_ticks_msec() < deadline:
 		var card := legal_hand_card(table)
 		if card != null and flow.flights.is_empty():

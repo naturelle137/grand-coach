@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # Actual Null game and request; the labelled review comparison is synthetic.
 func _initialize() -> void:
@@ -16,7 +16,7 @@ func run() -> void:
 	selector.item_selected.emit(1)
 	table.seed_value = 1
 	table._start_series()
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	var view: Dictionary = {}
 	var reached := false
 	while Time.get_ticks_msec() < deadline:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # Actual game: plays on to an own card decision from the fourth trick on,
 # requests the card recommendation and captures the coach panel with its
@@ -38,7 +38,7 @@ func run() -> void:
 	assert(reached, "no decision from the fourth trick on")
 	table._show()
 	table.get_node("%CoachHelp").get_node("Lead").pressed.emit()
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	var ready := false
 	while Time.get_ticks_msec() < deadline and not ready:
 		await process_frame

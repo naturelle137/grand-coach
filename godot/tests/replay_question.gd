@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # #576: a supported recorded decision offers its live question on request; the
 # answer is shown only after the attempt and never reaches the history.

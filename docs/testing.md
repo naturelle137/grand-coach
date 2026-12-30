@@ -107,7 +107,11 @@ training is verified by hand (`nn-train smoke vulkan`).
   (`scripts/godot-export.sh`) run next to it in the `native` job. No Windows
   clippy or duplicate full portable suite in a default PR.
 - `regression`: complete workspace tests including ignored tests, without
-  repeating clippy. Every main code push owns this broader Ubuntu regression
+  repeating clippy, with `--no-fail-fast` so one run shows every failure.
+  Locally, `scripts/check.sh regression --release` runs the same tests in
+  release mode: the search is about 20 times faster than in the debug build,
+  which can take over two hours on a busy PC. Release mode drops
+  `debug_assert!`s and overflow checks; CI keeps the debug run. Every main code push owns this broader Ubuntu regression
   alongside prompt FAST integration and Windows native validation. A failure
   needs immediate agent triage, not deferral to release.
 - **Analysis PRs** run the same `regression` job before merge, and `ci-ok`
@@ -404,12 +408,52 @@ earlier/recent windows; `training-*` show the topic choice,
 both families and roles, help, retry, feedback, the boundary, the learning
 history with training rows, a narrow view and the return to the live table.
 
+## Godot checks
+
+`scripts/godot-headless.sh [STAGE...]` runs the Godot checks on the pinned
+Godot; without a stage it runs all of them. A red stage does not stop the
+others, so one run names every failure, and a single stage can be repeated by
+name.
+
+| Stage | Checks | Limit per Godot run |
+|-------|--------|---------------------|
+| `interaction` | `godot/tests/interaction.gd`, DE and EN, headless | 30 min |
+| `panel` | no coach text cut, rendered under `xvfb-run` | 30 min |
+| `quit` | closing the app while it computes, 30 runs | 3 min |
+| `replay` | replay evidence and replay question | 2 min |
+| `coach-trace` | coach texts of 20 seeded games | 2 min |
+| `post-game-trace` | post-game notes of 20 seeded games (release build of the Rust part) | 2 min |
+| `visual` | every `godot/tests/*_visual.gd`, rendered under `xvfb-run` | 15 min |
+
+`panel` and `visual` are skipped on Windows (no Xvfb). `visual` builds the
+extension with `CARGO_PROFILE_DEV_OPT_LEVEL=3`: parts of the advice have a
+wall-clock deadline, so a slow build answers some positions differently.
+
+**Time limits.** `GODOT_TIME_SCALE` (a whole number) multiplies every limit,
+including the waits inside the tests. Unset, it is 1 in CI and
+`1 + load average / cores` elsewhere, taken anew before each run. A check
+that runs into a limit prints its log and a `TIME LIMIT` line; if nothing
+else failed, the script exits 124 instead of 1.
+
+**One flow.** `GODOT_<issue>_ONLY=1 scripts/godot-headless.sh` (listed in
+`interaction.gd`; `GODOT_LAYOUT_ONLY` too) runs only that flow and exits 0
+when it prints `Godot flow passed`; `GODOT_830_ONLY` runs the `panel` stage.
+
+**Exit codes of the tests.** Godot goes on after a failed `assert` and exits
+0 or hangs. Every script in `godot/tests` therefore extends
+`res://tests/test_case.gd` (checked by the `lint` tier), which ends the run
+with exit code 1 on a failed assert, a script error or an engine error, also
+when a test is started directly with `godot --script`. A script that does not
+parse, or a project that was never imported (`godot --headless --path godot
+--import`), ends non-zero as well. Waits use `time_limit(milliseconds)` from
+the same base.
+
 ## Screenshots of the frontend
 
 The egui screenshot gallery (`cargo run -p gui-egui --example screenshots`, D-45)
 was removed with egui (#524). Frontend changes are checked in Godot:
 
-- `scripts/godot-headless.sh` runs the bilingual interaction flows of
+- The [Godot checks](#godot-checks) run the bilingual interaction flows of
   `godot/tests/interaction.gd` (table, bidding, dialogues, coach, replay,
   training, learner validation, settings) on the pinned Godot; a failed assert
   fails the script. Each run (and `godot-export.sh`) uses its own

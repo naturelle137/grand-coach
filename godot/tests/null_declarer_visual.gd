@@ -80,7 +80,7 @@ func null_declarer_flow() -> void:
 
 # The learner bids for and announces a Null; empty if the deal goes elsewhere.
 func _declarer_turn(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -119,7 +119,7 @@ func _declarer_turn(table: Node) -> Dictionary:
 
 # The next own card turn with a choice; empty once the game is over.
 func _card_turn(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		var view: Dictionary = JSON.parse_string(table.app.view())
@@ -132,7 +132,7 @@ func _card_turn(table: Node) -> Dictionary:
 	return {}
 
 func _noted(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		var view: Dictionary = JSON.parse_string(table.app.view())

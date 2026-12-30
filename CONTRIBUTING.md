@@ -64,6 +64,7 @@ scripts/check.sh          # full platform gate
 scripts/check.sh pr       # Ubuntu PR regression and clippy/features
 scripts/check.sh native   # native compile/IO/model/GUI/render smoke
 scripts/check.sh complete # complete platform suite, including ignored tests
+scripts/check.sh regression --release # all tests and every failure, fast build
 ```
 
 With a comparison base, docs-only changes are linted
@@ -124,8 +125,9 @@ The coach latency per human decision is measured by hand through
 cargo run --locked --release -p skat-app --example coach_latency
 ```
 
-The Godot checks run `scripts/godot-headless.sh` (bilingual interaction
-flows, `godot/tests/interaction.gd`; rendered captures with
+The Godot checks run `scripts/godot-headless.sh [STAGE...]` (bilingual
+interaction flows of `godot/tests/interaction.gd`, rendered and visual tests;
+[stages and time limits](docs/testing.md#godot-checks); rendered captures with
 `GODOT_DIALOGUE_SCREENSHOTS=DIR`, `GODOT_LEARNING_SCREENSHOTS=DIR`, see
 [docs/testing.md](docs/testing.md#screenshots-of-the-frontend)), then
 `scripts/godot-export.sh` (native export and launch smoke) and

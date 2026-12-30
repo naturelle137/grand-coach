@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -16,7 +16,7 @@ func run() -> void:
 	selector.select(1)
 	selector.item_selected.emit(1)
 	table._start_series()
-	var deadline := Time.get_ticks_msec() + 240000
+	var deadline := time_limit(240000)
 	var view: Dictionary = {}
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -172,7 +172,7 @@ func _declaration_note(table: Node) -> void:
 
 # The view with the judged announcement, or nothing for an unsuitable game.
 func _announce_poorly(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)

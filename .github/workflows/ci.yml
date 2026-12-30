@@ -85,9 +85,27 @@ jobs:
       - name: Install software rendering
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
       - name: Godot headless interaction (DE/EN, pinned Godot)
-        run: scripts/godot-headless.sh
+        run: scripts/godot-headless.sh interaction panel quit replay coach-trace post-game-trace
       - name: Godot Linux export and launch smoke (proxy host)
         run: scripts/godot-export.sh
+
+  # The rendered visual tests, next to `portable` so that they do not lengthen it.
+  visual:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the pinned Rust (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install software rendering
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Godot visual tests (xvfb)
+        run: scripts/godot-headless.sh visual
 
   native:
     needs: changes
@@ -223,7 +241,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, lint, portable, native, msrv, regression, complete, deep]
+    needs: [changes, lint, portable, visual, native, msrv, regression, complete, deep]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
