@@ -695,10 +695,11 @@ with the interval above zero (#717).
 
 `whole` minus `strong`: **−1.53 points per seat-game, 95 % [−3.10, +0.05]**
 (`whole` +24.46, `strong` +25.98). The figure covers 1,502 of the 2,000 deals:
-498 exceeded the default 300 s deal limit twice and have no outcome, so the
-2,000-deal requirement of #814 is not met. The excluded deals need not be a
-random sample; they would have to average +16.7 for `whole` to lift the total
-to +3.
+498 exceeded the default 300 s deal limit twice and have no outcome. #814
+accepts the run as measured, without a rerun: the excluded deals would have to
+average +16.7 for `whole` to lift the total to +3, and the Strong it was
+measured against is due to be replaced (#804). They need not be a random
+sample, so −1.53 is a figure for the finished deals only.
 
 | Over the finished deals | `whole` | `strong` |
 | --- | --- | --- |
@@ -725,7 +726,7 @@ Declarer contract shares are of each engine's own declarer games.
 
 **Weakest phase: Reizen.** `whole` passes far more often and declares about two
 thirds as many games as `strong`. It earns more per declarer game, which does
-not make up for the games it leaves to the other side. **Next training step:**
+not make up for the games it leaves to the other side. **Next training step (#910):**
 a bounded pilot that makes the learner bid more (for example a floor on its
 declare share, as the declaration entropy floor does for contracts), judged on
 paired ladder deals before any long run. Its Null games on normally dealt
