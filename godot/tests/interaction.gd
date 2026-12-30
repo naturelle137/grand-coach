@@ -61,7 +61,7 @@ func run() -> void:
 		for lang in ["de", "en"]:
 			await hand_announcement_flow(lang)
 		print("Hand announcement: German and English")
-		quit(0)
+		flow_done()
 		return
 	if OS.has_environment("GODOT_830_ONLY"):
 		# Every coach answer of the seeded flows, at the sizes of the
@@ -1688,7 +1688,7 @@ func hand_announcement_flow(lang: String) -> void:
 			table._start_series()
 			var view: Dictionary = {}
 			var said: Array = []
-			var deadline := Time.get_ticks_msec() + 60000
+			var deadline := time_limit(60000)
 			while Time.get_ticks_msec() < deadline:
 				await process_frame
 				assert(not table.failed, table.get_node("%Status").text)
