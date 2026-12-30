@@ -10,7 +10,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -93,6 +93,36 @@ enum ReplayDone {
     Review(ReplayReviewResult),
 }
 
+/// Every analysis thread the adapter started. They run code of this library,
+/// which Godot unloads at exit: a thread still running then crashes the
+/// process (#900). So none is detached, and dropping this waits for all of
+/// them; cancel their work first.
+#[derive(Default)]
+struct Workers(Vec<JoinHandle<()>>);
+
+impl Workers {
+    fn spawn(&mut self, work: impl FnOnce() + Send + 'static) {
+        // A finished closure is not yet a finished thread: join, never drop.
+        for done in self.0.extract_if(.., |w| w.is_finished()) {
+            // A panic was already reported by the panic hook.
+            let _ = done.join();
+        }
+        self.0.push(thread::spawn(work));
+    }
+
+    fn running(&self) -> usize {
+        self.0.iter().filter(|w| !w.is_finished()).count()
+    }
+}
+
+impl Drop for Workers {
+    fn drop(&mut self) {
+        for worker in self.0.drain(..) {
+            let _ = worker.join();
+        }
+    }
+}
+
 /// The replay coach of the opened recording (D-69) and its two worker slots.
 /// Results of another recording are refused by `skat-app` itself (stale key).
 struct Replaying {
@@ -118,21 +148,21 @@ impl Replaying {
         self.coach.cancel_review();
     }
 
-    fn start_comment(&mut self) {
+    fn start_comment(&mut self, workers: &mut Workers) {
         let Some(job) = self.coach.request() else {
             return;
         };
         let cancel = Cancel::with_deadline(Instant::now() + REPLAY_COACH_TIME_LIMIT);
         self.comment = Some(cancel.clone());
         let sender = self.sender.clone();
-        thread::spawn(move || {
+        workers.spawn(move || {
             let _ = sender.send(ReplayDone::Comment(job.run(Some(&cancel))));
         });
     }
 
     /// Next review decision, bounded by the decision limit and what is left
     /// of the total limit.
-    fn start_review(&mut self) {
+    fn start_review(&mut self, workers: &mut Workers) {
         let Some(job) = self.coach.review_job() else {
             return;
         };
@@ -142,7 +172,7 @@ impl Replaying {
         let cancel = Cancel::with_deadline(deadline);
         self.review = Some(cancel.clone());
         let sender = self.sender.clone();
-        thread::spawn(move || {
+        workers.spawn(move || {
             let _ = sender.send(ReplayDone::Review(job.run(Some(&cancel))));
         });
     }
@@ -179,6 +209,7 @@ pub struct Adapter {
     /// The stored series offered at the start, until the player chooses.
     /// Nothing is written and no opponent moves meanwhile.
     offer: Option<Box<Session>>,
+    workers: Workers,
 }
 
 /// A focused counting training outside the game (D-71) and the learning
@@ -421,6 +452,7 @@ impl Learning {
 }
 
 impl Drop for Adapter {
+    /// Cancels all work; dropping `workers` then waits for the threads.
     fn drop(&mut self) {
         self.cancel.cancel();
         self.replay_stop();
@@ -468,6 +500,7 @@ impl Adapter {
             pre_themes: None,
             series: None,
             offer: None,
+            workers: Workers::default(),
         })
     }
 
@@ -1699,7 +1732,7 @@ impl Adapter {
     /// Switches between the historical and the hindsight perspective and
     /// requests the comment in it. `false` while the review runs.
     pub fn replay_perspective(&mut self, hindsight: bool) -> Result<bool, AdapterError> {
-        let r = self.replaying()?;
+        let r = self.replaying.as_mut().ok_or(AdapterError::NoRecording)?;
         if r.coach.review_running() {
             return Ok(false);
         }
@@ -1709,16 +1742,16 @@ impl Adapter {
         } else {
             ReplayPerspective::Historical
         });
-        r.start_comment();
+        r.start_comment(&mut self.workers);
         Ok(r.coach.computing())
     }
 
     /// Requests the comment on the selected decision in the current
     /// perspective (also a retry). `false` if nothing was started.
     pub fn replay_request(&mut self) -> Result<bool, AdapterError> {
-        let r = self.replaying()?;
+        let r = self.replaying.as_mut().ok_or(AdapterError::NoRecording)?;
         r.stop_comment();
-        r.start_comment();
+        r.start_comment(&mut self.workers);
         Ok(r.coach.computing())
     }
 
@@ -1748,12 +1781,12 @@ impl Adapter {
     /// Starts or continues the recording review. `false` if unavailable or
     /// a single comment is being computed.
     pub fn replay_review(&mut self) -> Result<bool, AdapterError> {
-        let r = self.replaying()?;
+        let r = self.replaying.as_mut().ok_or(AdapterError::NoRecording)?;
         if r.coach.computing() || !r.coach.request_review() {
             return Ok(false);
         }
         r.review_started = Some(Instant::now());
-        r.start_review();
+        r.start_review(&mut self.workers);
         self.record_replay_review();
         Ok(true)
     }
@@ -1833,7 +1866,7 @@ impl Adapter {
                         {
                             r.coach.review_time_limit();
                         } else {
-                            r.start_review();
+                            r.start_review(&mut self.workers);
                         }
                     }
                 }
@@ -1873,7 +1906,7 @@ impl Adapter {
         let (generation, cancel, sender) =
             (self.generation, self.cancel.clone(), self.sender.clone());
         self.in_flight = true;
-        thread::spawn(move || {
+        self.workers.spawn(move || {
             let mv = job.run(Some(&cancel));
             // The receiver is gone after a restart or drop: nothing to do.
             let _ = sender.send(Computed { generation, mv });
@@ -1940,13 +1973,13 @@ impl Adapter {
         true
     }
 
-    fn spawn_coach(&self, job: skat_app::CoachJob, review: bool) {
+    fn spawn_coach(&mut self, job: skat_app::CoachJob, review: bool) {
         let (generation, cancel, sender) = (
             self.generation,
             self.cancel.clone(),
             self.coach_sender.clone(),
         );
-        thread::spawn(move || {
+        self.workers.spawn(move || {
             let result = job.run(Some(&cancel));
             let _ = sender.send(CoachDone {
                 generation,
@@ -2019,7 +2052,7 @@ impl Adapter {
             self.cancel.clone(),
             self.bidding_sender.clone(),
         );
-        thread::spawn(move || {
+        self.workers.spawn(move || {
             let result = job.run(Some(&cancel));
             let _ = sender.send(BiddingDone { generation, result });
         });
@@ -2043,6 +2076,11 @@ impl Adapter {
         }
     }
 
+    /// Analysis threads that are still computing, cancelled ones included.
+    pub fn workers_running(&self) -> usize {
+        self.workers.running()
+    }
+
     /// `true` while a coach analysis has not been collected.
     pub fn coach_busy(&self) -> bool {
         self.coach_in_flight || self.review_in_flight
@@ -2057,6 +2095,9 @@ impl Adapter {
 #[cfg(test)]
 mod replay_race_tests {
     use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
 
     fn adapter() -> Adapter {
         let recording: GameRecording = serde_json::from_str(include_str!(
@@ -2142,5 +2183,22 @@ mod replay_race_tests {
         adapter.replaying.as_mut().unwrap().comment = Some(current.clone());
         drop(adapter);
         assert!(current.is_cancelled());
+    }
+
+    #[test]
+    fn dropping_adapter_waits_for_cancelled_workers() {
+        let mut adapter = adapter();
+        let finished = Arc::new(AtomicBool::new(false));
+        let (cancel, seen) = (adapter.cancel.clone(), finished.clone());
+        adapter.workers.spawn(move || {
+            while !cancel.is_cancelled() {
+                thread::yield_now();
+            }
+            // Still busy after noticing the cancellation, like a real job.
+            thread::sleep(Duration::from_millis(100));
+            seen.store(true, Ordering::Release);
+        });
+        drop(adapter);
+        assert!(finished.load(Ordering::Acquire));
     }
 }

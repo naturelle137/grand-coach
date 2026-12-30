@@ -38,10 +38,24 @@ func run() -> void:
 		print("Game end on the felt: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_833_ONLY"):
+		for lang in ["de", "en"]:
+			await game_plan_flow(lang)
+		# Analysis threads are cancelled, not joined: quitting at once can crash.
+		await create_timer(8.0).timeout
+		print("Game plan: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_892_ONLY"):
 		for lang in ["de", "en"]:
 			await kontra_advice_flow(lang)
 		print("Kontra review without a no-mistake sentence: German and English")
+		quit(0)
+		return
+	if OS.has_environment("GODOT_906_ONLY"):
+		for lang in ["de", "en"]:
+			await hand_announcement_flow(lang)
+		print("Hand announcement: German and English")
 		quit(0)
 		return
 	if OS.has_environment("GODOT_830_ONLY"):
@@ -54,8 +68,10 @@ func run() -> void:
 			await kontra_advice_flow(lang)
 			await lead_recommendation_flow(lang)
 			await play_recommendation_flow(lang)
+			await game_plan_flow(lang)
 			await coach_text_flow(lang)
 			await review_first_page_flow(lang)
+			await hand_announcement_flow(lang)
 		print("Coach answers fit: German and English")
 		quit(0)
 		return
@@ -156,8 +172,6 @@ func run() -> void:
 	if OS.has_environment("GODOT_888_ONLY"):
 		for lang in ["de", "en"]:
 			await basis_lines_flow(lang)
-		# Analysis threads are cancelled, not joined: quitting at once can crash.
-		await create_timer(8.0).timeout
 		print("Basis lines: German and English")
 		quit(0)
 		return
@@ -1030,6 +1044,109 @@ func developer_text_flow() -> void:
 
 # #888: "Wie ist die Lage?" at Reizen, Skat, Ansage and card play names no basis
 # and no assumption while the developer option is off; with it on they appear.
+func game_plan_flow(lang: String) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-plan.cfg"
+	table.learning_path = "user://interaction-plan-history-%s.json" % lang
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	table.series_free = true
+	for role in ["farbe", "grand", "null", "defender"]:
+		var view := await plan_position(table, role)
+		var at := "plan %s %s" % [lang, role]
+		var button: Button = table.get_node("%CoachHelp/Plan")
+		table._show()
+		assert(button.visible and button.text == table.texts.tr_key("button-coach-plan"), at)
+		await show_plan(table, at)
+		if role == "defender":
+			continue
+		# Later the plan is still there and worded from the current cards.
+		view = JSON.parse_string(table.app.view())
+		var first: int = int(view["coach"]["plan"]["Ready"]["plan"]["first"])
+		table._act({"Act": {"Play": first}})
+		var deadline := Time.get_ticks_msec() + 180000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			view = JSON.parse_string(table.app.view())
+			if view["can_next_game"] or (int(view["tricks_played"]) >= 4 and view["coach"].get("plan_available", false)):
+				break
+			if view["opponent_to_move"] or view["legal_actions"].is_empty():
+				continue
+			table._act({"Act": view["legal_actions"][0]})
+		if not view["can_next_game"]:
+			await show_plan(table, at + " later")
+	table.queue_free()
+	await process_frame
+
+# Seeded deals until the learner holds the first own card in `role`.
+func plan_position(table: Node, role: String) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + 240000
+	for seed in range(1, 200):
+		table.seed_value = seed
+		table._start_series()
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			assert(not table.failed, table.get_node("%Status").text)
+			var view: Dictionary = JSON.parse_string(table.app.view())
+			if view["can_next_game"]:
+				break
+			if view["opponent_to_move"] or view["legal_actions"].is_empty():
+				continue
+			var declaring: bool = view["declarer"] != null and int(view["declarer"]) == 0
+			if str(view["phase"]) == "Spiel":
+				var game = view["contract"]["game"]
+				var fits: bool = not declaring and str(game) != "Null" if role == "defender" else declaring
+				if fits and view["coach"].get("plan_available", false) and int(view["tricks_played"]) == 0:
+					return view
+				break
+			var chosen: Variant = view["legal_actions"][0]
+			var wanted: Array = ["Pass"] if role == "defender" else [{"Bid": 18}, "Hold", "TakeSkat", "Pass"]
+			for want in wanted:
+				if view["legal_actions"].has(want):
+					chosen = want
+					break
+			if str(view["phase"]) == "Ansage":
+				for action in view["legal_actions"]:
+					if not action is Dictionary or not action.has("Announce"):
+						continue
+					var game = action["Announce"]["game"]
+					var matches: bool = game is Dictionary if role == "farbe" else str(game) == role.capitalize()
+					if matches:
+						chosen = action
+						break
+			# A Null below the bid is refused; the next deal serves.
+			if view["coach"]["pending"] != null:
+				table._act("ProceedAnyway")
+				continue
+			table._act({"Act": chosen})
+		assert(Time.get_ticks_msec() < deadline, "timeout on the way to a %s plan" % role)
+	assert(false, "no %s position" % role)
+	return {}
+
+# Requests the plan and checks the panel, at every size in a rendered run.
+func show_plan(table: Node, at: String) -> void:
+	table.get_node("%CoachHelp/Plan").pressed.emit()
+	var deadline := Time.get_ticks_msec() + 180000
+	var view: Dictionary = {}
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if view["coach"].get("plan") is Dictionary:
+			break
+	assert(view["coach"].get("plan") is Dictionary and view["coach"]["plan"].get("Ready") is Dictionary, at + ": no plan")
+	for _i in 4:
+		await process_frame
+	table._show()
+	var answer: String = table.coach_answer(table.get_node("%CoachAdvice"))
+	assert(answer.contains(table.texts.tr_key("coach-plan-title")), at + ": " + answer)
+	assert(not answer.contains("{") and not answer.contains("coach-"), at + ": " + answer)
+	var first = view["coach"]["plan"]["Ready"]["plan"]["first"]
+	if first != null:
+		assert(answer.contains(table._card(int(first))), at + ": " + answer)
+		check_highlight(table, [int(first)], at)
+	print(at, "\n", answer)
+	await check_coach_sizes(table, at)
+
 func basis_lines_flow(lang: String) -> void:
 	var path := "user://interaction-basis.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -1551,6 +1668,65 @@ func check_layout_after_passing_sizes(table: Node, context: String) -> void:
 	root.content_scale_factor = 1.0
 	for frame in range(4):
 		await process_frame
+
+# After a Hand announcement the table stays in the window (#906): the felt
+# kept the height of a plate that had not wrapped to its width yet. Rendered
+# only, as headless text has no real heights.
+func hand_announcement_flow(lang: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var stuck: Array[String] = []
+	for size in [Vector2i(960, 640), Vector2i(1280, 800), Vector2i(1600, 1000)]:
+		for scale in [1.0, 1.25, 1.5]:
+			var context := "%s %s at %d %%" % [lang, size, int(scale * 100)]
+			var table = load("res://main.tscn").instantiate()
+			table.settings_path = "user://interaction-hand-%s.cfg" % lang
+			table.learning_path = "user://interaction-hand-history-%s.json" % lang
+			root.add_child(table)
+			assert(table.texts.load_language(lang))
+			root.size = size
+			root.content_scale_factor = scale
+			table.seed_value = 4
+			table._start_series()
+			var view: Dictionary = {}
+			var said: Array = []
+			var deadline := Time.get_ticks_msec() + 60000
+			while Time.get_ticks_msec() < deadline:
+				await process_frame
+				assert(not table.failed, table.get_node("%Status").text)
+				view = JSON.parse_string(table.app.view())
+				if view["opponent_to_move"] or view["legal_actions"].is_empty():
+					continue
+				if str(view["phase"]) == "Spiel":
+					break
+				var action = view["legal_actions"][0]
+				for want in ["Hold", {"Bid": 18}, "Hand"]:
+					if view["legal_actions"].has(want):
+						action = want
+						break
+				said.append(action)
+				table._act({"Act": action})
+				# The learner sees every step before the next one.
+				for frame in range(30):
+					await process_frame
+			assert(said.has("Hand") and str(view["phase"]) == "Spiel", "%s: no Hand game, said %s" % [context, said])
+			for frame in range(10):
+				await process_frame
+			var screen := Rect2(Vector2.ZERO, table.size).grow(1.0)
+			var shown: Array = [table.get_node("Layout"), table.get_node("%SettingsButton")]
+			shown.append_array(table.get_node("%Hand").get_children().filter(func(n): return not n.is_queued_for_deletion()))
+			assert(shown.size() == 12, "%s: %d cards in hand" % [context, shown.size() - 2])
+			for node in shown:
+				if not screen.encloses(node.get_global_rect()):
+					stuck.append("%s: %s %s outside %s" % [context, node.name, node.get_global_rect(), table.size])
+					break
+			if OS.has_environment("GODOT_906_SCREENSHOTS"):
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_906_SCREENSHOTS").path_join("%s-%dx%d-%d.png" % [lang, size.x, size.y, int(scale * 100)])) == OK)
+			await close_table(table)
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	assert(stuck.is_empty(), "\n".join(stuck))
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])

@@ -73,7 +73,20 @@ fn play(s: &mut Session, inject: bool) -> Option<Vec<(usize, f64)>> {
             let e = result.explanation().cloned().unwrap();
             s.finish_coach(result).unwrap();
             if e.status == Status::Complete {
-                action = e.best().map_or(action, |o| o.action);
+                // The search's own first card, not the advised one among
+                // equals (#881): the games stay those the budget was chosen on.
+                let at = |a: Action| view.legal_actions.iter().position(|&l| l == a);
+                action = e
+                    .options
+                    .iter()
+                    .filter(|o| o.judgement == Judgement::Best)
+                    .max_by(|a, b| {
+                        let value = |v: Option<f64>| v.unwrap_or(f64::MIN);
+                        value(a.value)
+                            .total_cmp(&value(b.value))
+                            .then_with(|| at(b.action).cmp(&at(a.action)))
+                    })
+                    .map_or(action, |o| o.action);
                 if inject
                     && let Some(weak) = e
                         .options

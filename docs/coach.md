@@ -680,17 +680,29 @@ The coach level must not be off. Null is not covered here: see the
 ### Among equal cards (#862)
 
 `skat_analysis::equal_order` orders the cards the search rates as equal
-(`Best`/`Equivalent`); a card it rates clearly best is never replaced, and
-review and drills judge as before. The opponents do not use the ordering yet.
+(`Best`/`Equivalent`); a card it rates clearly best is never replaced. The
+opponents do not use the ordering yet.
+
+**One card everywhere (#881):** `coach::play::refine` makes the advised card
+the explanation's best option, so the requested advice, the after-move hint,
+the review texts and the theme drills read the same card; a Null defender's
+card (#864) leads the same way (`lead_with_null_defence`). A Null declarer's
+advice, hint and review come from its own ranking (#865), which replay
+comments use too (`lead_with_null_declarer`). The other equally rated cards
+stay good moves. Live jobs and reviews run the same steps, so a late live
+result and a fresh review agree. Outside the Null declarer's ranking a card is
+named better than the played one only if the search also rates it higher.
+Tests: `skat-coach` `tests/play_equals.rs`, `skat-app`
+`tests/advice_consistency.rs` (slow). Over deals from 12000
+(`card_advice -- 12000 60`, 441 recommendations) 122 weaker cards got an
+after-move hint and none named another card than the advice; in 29 of them the
+search's first card is not the advised one.
 
 1. **Finer result:** the own party's final Augen with every card seen,
    averaged over hidden distributions (`expected_augen`; the search's sample
    count, twice in the third trick and four times from the fourth; in God
    Mode the known deal). Cards within `FINER_AUGEN` (1) of the best stay
-   equal.
-   The live coach job adds it
-   (`coach::play::refine`, `Explanation::finer`); reviews and drills do not
-   compute it.
+   equal (`Explanation::finer`).
 2. **Principles**, in this order (`Principle`): fewest Augen into a lost
    trick; a defender leads no Trumpf while a side card is equal; the Ass stays
    when the Zehn is as good; most Augen into the partner's sure trick; a short
@@ -717,6 +729,32 @@ after (sampling noise); "roughly equal" listing every other card 246 and 2
 "if the card wins" for a card that cannot 49 and 0. The comparison costs time:
 on a loaded 20-core machine (6 threads) mean advice time rose from 0.14 s to
 about 0.4 s and the slowest first trick from 6 s to 11-17 s.
+
+## Game plan (#833)
+
+"Spielplan" (`Command::RequestGamePlan`) is offered at every own card turn of
+a Farbspiel or Grand, and of a Null declarer. The facts come from
+`skat_analysis::game_plan` and the permitted view only:
+
+- **Declarer:** Trumpf still out (named up to four, else counted with the
+  highest) and whether to draw them, or keep them to trump a short suit, or
+  not at all; sure Trumpf tricks and high side cards that can still be
+  trumped, by name; losers (per side suit each higher card still outside takes
+  at most one own card, the lowest; the rest become high), held Zehnen and how
+  to get rid of them; Augen
+  missing to 61 and what the high cards count.
+- **Defender:** the suit to open and why (seat order, or the advised card);
+  where the declarer is probably short (at most one card), with the card
+  reading's likelihood words, `sicher blank` once proven; what the defenders
+  need for 60.
+- **Null declarer:** the dangerous suit, the card to go first and its reason.
+
+The first step is the card of the card advice, so the two cannot differ. The
+plan is rebuilt from the current cards at every request; what no longer holds
+against the position at the first own card is said first (one-sided Trumpf
+split, a high card trumped, game already won or lost, declarer not short after
+all, Null suit no longer dangerous). While the plan is open the note on the
+last move is not shown.
 
 ## Null defence card (#864)
 
