@@ -108,7 +108,7 @@ pub use bidding_advice::{
 pub use coach::{
     Advice, BetterWhy, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView,
     Debriefing, DebriefingMoment, KontraReview, KontraState, LastMove, LeadState, Pending,
-    Unavailable,
+    PlanState, Unavailable,
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};

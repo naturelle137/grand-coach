@@ -249,7 +249,7 @@ fn gap(own: CardSet, unseen: CardSet, suit: Suit) -> i8 {
 }
 
 /// The suit of `own` with the widest gap.
-fn danger(own: CardSet, unseen: CardSet) -> Option<Suit> {
+pub(crate) fn danger(own: CardSet, unseen: CardSet) -> Option<Suit> {
     Suit::ALL
         .into_iter()
         .map(|s| (gap(own, unseen, s), s))

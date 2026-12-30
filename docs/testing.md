@@ -416,6 +416,11 @@ was removed with egui (#524). Frontend changes are checked in Godot:
   `XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` under its temporary
   directory, so parallel runs never share `user://`; every Godot call is bounded
   by `timeout --kill-after` in its own session and killed when the script ends.
+- The same script closes the app while an opponent move, bidding advice or card
+  advice is computing (`godot/tests/quit_running.gd`, five runs per case, with
+  and without freeing the table first, no teardown wait): a clean exit, and on
+  Linux no thread of the extension left once the table is freed. Godot unloads
+  the extension at exit, so the adapter joins every analysis thread (#900).
 - With a display (or `xvfb-run -a` and lavapipe), the same flows write rendered
   captures: `GODOT_DIALOGUE_SCREENSHOTS=DIR` (dialogues),
   `GODOT_LEARNING_SCREENSHOTS=DIR` (training, catalogue, history),
