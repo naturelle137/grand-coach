@@ -5939,10 +5939,10 @@ func _card_reason(reason: Variant, better: String = "") -> String:
 					detail = texts.tr_key(general[name], {"card": _card(int(reason[name]["card"]))})
 		elif reason.has("OwnCardKept"):
 			var kept: Dictionary = reason["OwnCardKept"]
-			var key := "coach-card-kept"
+			var key := "coach-card-kept-"
 			if int(kept["own"]) == int(kept["card"]):
-				key = "coach-card-now"
-			detail = texts.tr_key(key + ("-win" if kept["wins"] else "-partner"),
+				key = "coach-card-now-"
+			detail = texts.tr_key(key + ("win" if kept["wins"] else "partner"),
 				{"card": _card(int(kept["card"])), "own": _card(int(kept["own"])), "taker": str(kept["taker"])})
 		elif reason.has("LaterRuff"):
 			var ruff: Dictionary = reason["LaterRuff"]

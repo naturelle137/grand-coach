@@ -241,11 +241,13 @@ impl Reason {
             Reason::LaterTrick { .. } => "later-trick",
             Reason::NullAvoidTrick { .. } => "null-avoid-trick",
             Reason::NullForceTrick { .. } => "null-force-trick",
-            Reason::OwnCardKept { .. } => "own-card-kept",
-            Reason::LaterRuff { .. } => "later-ruff",
-            Reason::ThisTrick { .. } => "this-trick",
-            Reason::NullCaught { .. } => "null-caught",
-            Reason::NullCatches { .. } => "null-catches",
+            // Facts are display only; where one is ever stored it counts as
+            // the general pattern it replaces on screen.
+            Reason::OwnCardKept { .. } => "later-trick",
+            Reason::LaterRuff { .. } => "later-trick",
+            Reason::ThisTrick { .. } => "better-trick",
+            Reason::NullCaught { .. } => "null-avoid-trick",
+            Reason::NullCatches { .. } => "null-force-trick",
             Reason::LeadThrough { .. } => "lead-through",
             Reason::ShortWay { .. } => "short-way",
             Reason::LeadInto { .. } => "lead-into",
