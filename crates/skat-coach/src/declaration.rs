@@ -62,6 +62,143 @@ pub struct OtherGame {
     pub close: bool,
 }
 
+/// The own ten cards as one game would use them (#895).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct GameCards {
+    /// Trumpf, Buben included.
+    pub trumps: u8,
+    /// Buben.
+    pub jacks: u8,
+    /// Side-suit Asse and Zehnen that take a trick whatever the others hold.
+    pub tops: u8,
+    /// Side-suit losers; in Null the cards that could be forced to take a
+    /// trick.
+    pub losers: CardSet,
+    /// Points a lost game costs the declarer (twice its value, ISkO 5.4).
+    pub lost: u16,
+}
+
+/// The one measure on which the better game beats the chosen one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum ContrastKind {
+    /// A suit with more Trumpf than the chosen one.
+    Trumps,
+    /// Fewer losers.
+    Losers,
+    /// A suit that makes more cards Trumpf than Grand's Buben.
+    SuitOverGrand,
+    /// Grand, whose Buben and standing cards a suit would not beat.
+    GrandCards,
+    /// Null, in which hardly a card has to take a trick.
+    NullSafe,
+    /// A trump game instead of a Null with a card that can be caught.
+    NullRisk,
+    /// Only the smaller loss speaks for it.
+    LosesLess,
+    /// No count of the own cards speaks for it; it wins more often.
+    WinsMore,
+    /// No count of the own cards speaks for it; it brings more points.
+    PointsMore,
+}
+
+/// The chosen game against the better one, on the own cards alone (#895).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Contrast {
+    /// The announced game.
+    pub chosen: GameType,
+    /// The measure.
+    pub kind: ContrastKind,
+    /// The cards in the announced game.
+    pub own: GameCards,
+    /// The cards in the better game.
+    pub better: GameCards,
+    /// The hand is weak and the better game also costs less when lost.
+    pub loses_less: bool,
+}
+
+/// Fewest points less a lost game has to cost to be named as a reason.
+const NOTABLY_CHEAPER: u16 = 10;
+
+fn game_cards(option: &DeclarationOption, bid: u16, hand: CardSet) -> GameCards {
+    let game = option.announcement.game;
+    let (standing, losers) = standing_and_losers(game, hand);
+    let trumps = hand & game.trumps();
+    let value = option.value.low;
+    // An overbid game is settled with the multiple of the base value that
+    // reaches the bid.
+    let lost = match game.base_value() {
+        Some(base) if value < bid => bid.div_ceil(base) * base,
+        _ => value,
+    };
+    GameCards {
+        trumps: trumps.len() as u8,
+        jacks: hand.iter().filter(|c| c.rank() == Rank::Bube).count() as u8,
+        tops: (standing - game.trumps())
+            .iter()
+            .filter(|c| matches!(c.rank(), Rank::Ass | Rank::Zehn))
+            .count() as u8,
+        losers,
+        lost: lost.saturating_mul(2),
+    }
+}
+
+/// Why `better` suits the ten cards of `hand` better than `chosen`: the first
+/// count of the own cards in which it is ahead. `None` for the same game or
+/// an announcement the plan did not evaluate.
+pub fn contrast(
+    plan: &DeclarationPlan,
+    hand: CardSet,
+    chosen: Announcement,
+    better: Announcement,
+) -> Option<Contrast> {
+    if chosen.game == better.game {
+        return None;
+    }
+    let option = |a| plan.options.iter().find(|o| o.announcement == a);
+    let (chosen_option, better_option) = (option(chosen)?, option(better)?);
+    let own = game_cards(chosen_option, plan.bid, hand);
+    let other = game_cards(better_option, plan.bid, hand);
+    let fewer_losers = other.losers.len() < own.losers.len();
+    let kind = match (chosen.game, better.game) {
+        (_, GameType::Null) => (other.losers.len() <= 2).then_some(ContrastKind::NullSafe),
+        (GameType::Null, _) => (!own.losers.is_empty()).then_some(ContrastKind::NullRisk),
+        (GameType::Grand, GameType::Farbe(_))
+            if other.trumps >= 4 && own.jacks <= 2 && own.tops <= 1 =>
+        {
+            Some(ContrastKind::SuitOverGrand)
+        }
+        (GameType::Farbe(_), GameType::Grand)
+            if own.trumps <= 4 && (other.jacks >= 2 || other.tops >= 2) =>
+        {
+            Some(ContrastKind::GrandCards)
+        }
+        (GameType::Farbe(_), GameType::Farbe(_)) if other.trumps > own.trumps => {
+            Some(ContrastKind::Trumps)
+        }
+        _ => fewer_losers.then_some(ContrastKind::Losers),
+    };
+    let cheaper = other.lost.saturating_add(NOTABLY_CHEAPER) <= own.lost;
+    let kind = kind.unwrap_or(if cheaper {
+        ContrastKind::LosesLess
+    } else if better_option.win_chance > chosen_option.win_chance {
+        ContrastKind::WinsMore
+    } else {
+        ContrastKind::PointsMore
+    });
+    Some(Contrast {
+        chosen: chosen.game,
+        kind,
+        own,
+        better: other,
+        loses_less: cheaper
+            && kind != ContrastKind::LosesLess
+            && better_option.win_chance < WEAK_WIN_CHANCE,
+    })
+}
+
 /// Advice for the Ansage, plain data for the frontend to word.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -115,6 +252,12 @@ pub struct DeclarationAdvice {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub shortfall: Option<Shortfall>,
+    /// Set in the review of another game than the advised one (#895).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub contrast: Option<Contrast>,
 }
 
 fn percent(chance: f64) -> u8 {
@@ -223,6 +366,7 @@ fn build(
                 )
             })
             .flatten(),
+        contrast: None,
     }
 }
 

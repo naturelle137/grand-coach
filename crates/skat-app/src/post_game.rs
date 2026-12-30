@@ -48,6 +48,9 @@ pub struct PostGameItem {
     pub advice: Option<crate::PrePlayAdvice>,
     /// The supported model pattern, if any.
     pub reason: Option<Reason>,
+    /// What the item says where `reason` names no pattern (#895).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fact: Option<Reason>,
     /// The clearly located card behind a reading mistake.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<skat_coach::CardReading>,
@@ -403,6 +406,7 @@ mod tests {
             facts: None,
             advice: None,
             reason: None,
+            fact: None,
             reading: None,
             null: None,
             detector: DETECTOR_GAP.to_owned(),

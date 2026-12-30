@@ -70,9 +70,7 @@ func run() -> void:
 					var why: String = _why(table, item["advice"], item["context"]["action"])
 					assert(output.contains(why), "%s: %s without '%s': %s" % [lang, item["detector"], why, output])
 					if item["advice"].has("Declaration"):
-						var missing: String = table._no_game_reason(item["advice"]["Declaration"], item["context"]["action"])
-						assert(missing.is_empty() or output.contains(missing), "%s: %s" % [lang, output])
-						reasoned["against"] += int(not missing.is_empty())
+						reasoned["against"] += int(item["advice"]["Declaration"].get("contrast") is Dictionary)
 					reasoned[kind] += 1
 			check_no_repeat(table, output, lang)
 			# Every listed decision once, each with a better choice.
@@ -108,7 +106,11 @@ func _why(table: Node, advice: Dictionary, chosen: Variant) -> String:
 	if advice.has("Declaration"):
 		var a: Dictionary = advice["Declaration"]
 		var over: String = table._overannounced_reason(a, chosen)
-		return table._declaration_reason(a) if over.is_empty() else over
+		if not over.is_empty():
+			return over
+		if a.get("contrast") is Dictionary:
+			return table._contrast_reason(a, a["contrast"], true)
+		return table._declaration_reason(a)
 	var bidding: Dictionary = advice["Bidding"]
 	if bidding["weak"]:
 		return table.texts.tr_key("coach-why-weak-hand" if bidding["hand"] else "coach-why-weak-pickup")

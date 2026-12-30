@@ -292,9 +292,8 @@ coach-why-hand = In your hand: { $jacks ->
         [one] one card
        *[other] { $length } cards
     } in { $suit }.
-coach-why-card-unknown = I see no single reason, but with { $best } the game goes better on average.
-coach-why-discard-unknown = I see no single reason, but with { $best } in the Skat the game goes better on average.
-coach-why-no-game-reason = I cannot tie to any card why { $best } is better than { $chosen } here.
+coach-why-card-unknown = With { $best } the game goes better on average.
+coach-why-discard-unknown = With { $best } in the Skat the game goes better on average.
 coach-why-weak = Every choice is weak with this hand: { $cards } are losers. This way you come off best on average.
 coach-why-weak-no-losers = Every choice is weak with this hand. This way you come off best on average.
 coach-why-weak-hand = Hand, because the Skat changes little about these cards.
@@ -1993,6 +1992,91 @@ coach-card-better-trick = With { $card } this trick usually turns out better for
 coach-card-later-trick = With { $card } the difference usually pays off in a later trick.
 coach-card-null-avoid-trick = With { $card } you usually do not have to take a later trick.
 coach-card-null-force-trick = With { $card } the declarer usually has to take a trick.
+coach-card-kept-win = Play { $card } and { $own } usually wins another trick later; otherwise { $taker ->
+    [Trumpf] the other side ruffs { $own }.
+    [Higher] { $own } is lost to a higher card.
+   *[Discarded] you have to throw { $own } into a trick of the other side.
+  }
+coach-card-kept-partner = Play { $card } and { $own } usually goes into one of your partner's tricks later; otherwise { $taker ->
+    [Trumpf] the other side ruffs it.
+    [Higher] it is lost to a higher card.
+   *[Discarded] you have to throw it into a trick of the other side.
+  }
+coach-card-now-win = Played now, { $card } usually takes the trick; later { $taker ->
+    [Trumpf] the other side would ruff it.
+    [Higher] it would be lost to a higher card.
+   *[Discarded] you would have to throw it into a trick of the other side.
+  }
+coach-card-now-partner = Played now, { $card } usually lands in your partner's trick; later { $taker ->
+    [Trumpf] the other side would ruff it.
+    [Higher] it would be lost to a higher card.
+   *[Discarded] you would have to throw it into a trick of the other side.
+  }
+coach-card-later-ruff = With { $card } you usually keep { $trumpf } and ruff with it when { $suit } is led later.
+coach-card-this-turn = With { $card } this trick usually goes to your side.
+coach-card-this-augen = With { $card } your side usually takes more Augen in this trick.
+coach-card-this-give = With { $card } you usually give away fewer Augen in this trick.
+coach-card-null-caught = With { $card } you usually take no trick; otherwise you have to take one with { $own }.
+coach-card-null-catches = With { $card } the declarer usually has to take the trick you play { $own } into.
+coach-contrast-trumps = With { $best } as Trumpf you hold { $better } Trumpf, with { $chosen } only { $own ->
+    [0] none
+    [one] one
+   *[other] { $own }
+  }.
+coach-contrast-losers = In { $best } you have { $better ->
+    [0] no losers
+    [one] one loser
+   *[other] { $better } losers
+  }, in { $chosen } { $own ->
+    [one] one
+   *[other] { $own }
+  }.
+coach-contrast-suit-over-grand = In Grand you have only { $jacks ->
+    [0] no Bube
+    [one] one Bube
+   *[other] { $jacks } Buben
+  } and { $tops ->
+    [0] no standing Ass
+    [one] one standing Ass
+   *[other] { $tops } standing Asse and Zehnen
+  }; with { $best } as Trumpf { $better } cards can ruff.
+coach-contrast-grand-cards = In Grand you have { $jacks ->
+    [0] no Bube
+    [one] one Bube
+   *[other] { $jacks } Buben
+  } and { $tops ->
+    [0] no standing Ass
+    [one] one standing Ass
+   *[other] { $tops } standing Asse and Zehnen
+  }; with { $chosen } as Trumpf only { $own ->
+    [one] one card is
+   *[other] { $own } cards are
+  } Trumpf.
+coach-contrast-null-safe = In { $chosen } you have { $own ->
+    [0] no losers
+    [one] one loser
+   *[other] { $own } losers
+  }, in Null { $risk ->
+    [0] no card can force you to take a trick.
+    [one] only { $cards } can force you to take a trick.
+   *[other] only { $cards } can force you to take a trick.
+  }
+coach-contrast-null-risk = In Null { $card } can force you to take a trick; with { $best } as Trumpf { $trumps ->
+    [one] one card can ruff.
+   *[other] { $trumps } cards can ruff.
+  }
+coach-contrast-null-risk-grand = In Null { $card } can force you to take a trick; in Grand you have { $jacks ->
+    [0] no Bube
+    [one] one Bube
+   *[other] { $jacks } Buben
+  } and { $tops ->
+    [0] no standing Ass.
+    [one] one standing Ass.
+   *[other] { $tops } standing Asse and Zehnen.
+  }
+coach-contrast-loses-less = { $best } is cheaper to lose: a lost game costs { $better } points, with { $chosen } { $own }.
+coach-contrast-wins-more = { $best } wins more often with these cards than { $chosen }.
+coach-contrast-points-more = { $best } brings more points on average with these cards than { $chosen }.
 
 ## Table header, seat roles and card state (#726)
 

@@ -22,7 +22,7 @@ use skat_analysis::{Budget, Cancel};
 use skat_coach::bidding::{BiddingAdvice, advise, advise_in_series};
 use skat_coach::declaration::{
     DeclarationAdvice, advise as advise_declaration,
-    advise_in_series as advise_declaration_in_series,
+    advise_in_series as advise_declaration_in_series, contrast,
 };
 use skat_coach::{MARGIN_SE, WEAK_POINTS};
 use skat_core::{Action, Announcement, Phase, PlayerView};
@@ -219,6 +219,8 @@ pub(crate) fn compare(
                 (comparison, advice, series)
             }
         };
+        let mut advice = advice;
+        advice.contrast = contrast(&plan, view.hand, chosen, advice.announcement);
         return Ok(PrePlay {
             advice: PrePlayAdvice::Declaration(Box::new(advice)),
             comparison,

@@ -5798,13 +5798,14 @@ func _series_review_lines_check(table, a: Dictionary) -> void:
 	var declaration := {"actions": 4, "detector": "declaration-game", "cost": 30.0, "alternative": {"Announce": grand},
 		"context": {"action": {"Announce": clubs}, "bid": 18, "hand_game": false}, "advice": {"Declaration": declared}}
 	var standings: Array[String] = table._series_advice_lines(series, table._announcement_name(grand, false), 60)
-	var card_reason: String = table._declaration_reason(declared)
+	# The better game is compared with the announced one on the own cards (#895).
+	var cards := {"trumps": 2, "jacks": 2, "tops": 2, "losers": 0, "lost": 96}
+	declared["contrast"] = {"chosen": clubs["game"], "kind": "GrandCards", "loses_less": false,
+		"own": cards, "better": cards}
+	var why: String = table._contrast_reason(declared, declared["contrast"], true)
 	for weak in [false, true]:
 		declared["weak"] = weak
 		var shown: Array[String] = table._post_game_item_lines(1, declaration)
-		var missing: String = table._no_game_reason(declared, declaration["context"]["action"])
-		assert(missing.is_empty() != weak)
-		var why: String = card_reason + ("" if missing.is_empty() else " " + missing)
 		# No "best on average" sentence against the series advice.
 		assert(shown.size() == 2 + standings.size() and shown[-1] == why, str(shown))
 		assert(shown.slice(1, -1) == standings, str(shown))

@@ -1041,6 +1041,7 @@ pub fn null_declarer_debrief(
         Judged::Worse(_) => Some(CardDebrief::Better {
             card: ranking.advice.card,
             reason: None,
+            fact: None,
             reading: None,
             null: Some(ranking.advice),
         }),
@@ -1091,6 +1092,14 @@ pub enum CardDebrief {
             serde(default, skip_serializing_if = "Option::is_none")
         )]
         null: Option<skat_analysis::null_declarer::Declarer>,
+        /// What happens to an own card or this trick, where `reason` names no
+        /// pattern (#895). Shown instead of it; detectors and drills keep
+        /// `reason`.
+        #[cfg_attr(
+            feature = "serde",
+            serde(default, skip_serializing_if = "Option::is_none")
+        )]
+        fact: Option<skat_analysis::debrief::Reason>,
     },
 }
 
@@ -1128,9 +1137,13 @@ pub fn card_debrief(
     {
         return Some(CardDebrief::Unclear);
     }
+    let reason = paired.and_then(|p| p.supported_pattern());
     Some(CardDebrief::Better {
         card: best,
-        reason: paired.and_then(|p| p.supported_pattern()),
+        reason,
+        fact: paired
+            .filter(|_| reason.is_none_or(|r| r.is_general()))
+            .and_then(|p| p.supported_fact()),
         reading: None,
         null: None,
     })

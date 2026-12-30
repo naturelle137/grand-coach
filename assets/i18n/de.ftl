@@ -292,9 +292,8 @@ coach-why-hand = Auf deiner Hand: { $jacks ->
         [one] eine Karte
        *[other] { $length } Karten
     } in { $suit }.
-coach-why-card-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } läuft das Spiel im Schnitt besser.
-coach-why-discard-unknown = Einen einzelnen Grund sehe ich nicht, aber mit { $best } im Skat läuft das Spiel im Schnitt besser.
-coach-why-no-game-reason = Warum { $best } hier besser ist als { $chosen }, kann ich an keiner Karte festmachen.
+coach-why-card-unknown = Mit { $best } läuft das Spiel im Schnitt besser.
+coach-why-discard-unknown = Mit { $best } im Skat läuft das Spiel im Schnitt besser.
 coach-why-weak = Mit diesem Blatt ist jede Wahl schwach: { $cards } sind Verlierer. So kommst du im Schnitt am besten davon.
 coach-why-weak-no-losers = Mit diesem Blatt ist jede Wahl schwach. So kommst du im Schnitt am besten davon.
 coach-why-weak-hand = Hand, denn der Skat ändert an diesem Blatt kaum etwas.
@@ -2004,6 +2003,91 @@ coach-card-better-trick = Mit { $card } fällt dieser Stich für dich meist bess
 coach-card-later-trick = Mit { $card } zahlt sich der Unterschied meist in einem späteren Stich aus.
 coach-card-null-avoid-trick = Mit { $card } musst du meist keinen späteren Stich nehmen.
 coach-card-null-force-trick = Mit { $card } muss der Alleinspieler meist einen Stich nehmen.
+coach-card-kept-win = Spielst du { $card }, holt { $own } meist später noch einen Stich; sonst { $taker ->
+    [Trumpf] sticht ein Trumpf der Gegenseite { $own } ab.
+    [Higher] geht { $own } an eine höhere Karte verloren.
+   *[Discarded] musst du { $own } in einen Stich der Gegenseite werfen.
+  }
+coach-card-kept-partner = Spielst du { $card }, kommt { $own } meist später in einen Stich deines Partners; sonst { $taker ->
+    [Trumpf] sticht ein Trumpf der Gegenseite { $own } ab.
+    [Higher] geht { $own } an eine höhere Karte verloren.
+   *[Discarded] musst du { $own } in einen Stich der Gegenseite werfen.
+  }
+coach-card-now-win = Jetzt gespielt holt { $card } meist den Stich; später { $taker ->
+    [Trumpf] sticht sie ein Trumpf der Gegenseite ab.
+    [Higher] geht sie an eine höhere Karte verloren.
+   *[Discarded] musst du sie in einen Stich der Gegenseite werfen.
+  }
+coach-card-now-partner = Jetzt gespielt landet { $card } meist im Stich deines Partners; später { $taker ->
+    [Trumpf] sticht sie ein Trumpf der Gegenseite ab.
+    [Higher] geht sie an eine höhere Karte verloren.
+   *[Discarded] musst du sie in einen Stich der Gegenseite werfen.
+  }
+coach-card-later-ruff = Mit { $card } behältst du meist { $trumpf } und stichst damit, wenn später { $suit } kommt.
+coach-card-this-turn = Mit { $card } geht dieser Stich meist an deine Seite.
+coach-card-this-augen = Mit { $card } holt deine Seite in diesem Stich meist mehr Augen.
+coach-card-this-give = Mit { $card } gibst du in diesem Stich meist weniger Augen ab.
+coach-card-null-caught = Mit { $card } bleibst du meist ohne Stich; sonst musst du mit { $own } einen nehmen.
+coach-card-null-catches = Mit { $card } muss der Alleinspieler meist den Stich nehmen, in den du { $own } legst.
+coach-contrast-trumps = Mit { $best } als Trumpf hast du { $better } Trümpfe, mit { $chosen } nur { $own ->
+    [0] keinen
+    [one] einen
+   *[other] { $own }
+  }.
+coach-contrast-losers = In { $best } hast du { $better ->
+    [0] keinen
+    [one] einen
+   *[other] { $better }
+  } Verlierer, in { $chosen } { $own ->
+    [one] einen
+   *[other] { $own }
+  }.
+coach-contrast-suit-over-grand = Als Grand hast du nur { $jacks ->
+    [0] keinen Buben
+    [one] einen Buben
+   *[other] { $jacks } Buben
+  } und { $tops ->
+    [0] kein stehendes Ass
+    [one] ein stehendes Ass
+   *[other] { $tops } stehende Asse und Zehnen
+  }; mit { $best } als Trumpf stechen { $better } Karten.
+coach-contrast-grand-cards = Als Grand hast du { $jacks ->
+    [0] keinen Buben
+    [one] einen Buben
+   *[other] { $jacks } Buben
+  } und { $tops ->
+    [0] kein stehendes Ass
+    [one] ein stehendes Ass
+   *[other] { $tops } stehende Asse und Zehnen
+  }; mit { $chosen } als Trumpf { $own ->
+    [one] wäre nur eine Karte
+   *[other] wären nur { $own } Karten
+  } Trumpf.
+coach-contrast-null-safe = In { $chosen } hast du { $own ->
+    [0] keinen
+    [one] einen
+   *[other] { $own }
+  } Verlierer, im Null { $risk ->
+    [0] zwingt dich keine Karte zu einem Stich.
+    [one] kann dich nur { $cards } zum Stich zwingen.
+   *[other] können dich nur { $cards } zum Stich zwingen.
+  }
+coach-contrast-null-risk = Im Null kann dich { $card } zum Stich zwingen; mit { $best } als Trumpf { $trumps ->
+    [one] sticht eine Karte.
+   *[other] stechen { $trumps } Karten.
+  }
+coach-contrast-null-risk-grand = Im Null kann dich { $card } zum Stich zwingen; als Grand hast du { $jacks ->
+    [0] keinen Buben
+    [one] einen Buben
+   *[other] { $jacks } Buben
+  } und { $tops ->
+    [0] kein stehendes Ass.
+    [one] ein stehendes Ass.
+   *[other] { $tops } stehende Asse und Zehnen.
+  }
+coach-contrast-loses-less = Mit { $best } verlierst du billiger: Eine Niederlage kostet { $better } Punkte, mit { $chosen } { $own }.
+coach-contrast-wins-more = { $best } gewinnt mit diesen Karten öfter als { $chosen }.
+coach-contrast-points-more = { $best } bringt mit diesen Karten im Schnitt mehr Punkte als { $chosen }.
 
 ## Table header, seat roles and card state (#726)
 
