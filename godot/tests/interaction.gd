@@ -2370,6 +2370,8 @@ func evenings_flow(lang: String) -> void:
 		for player in 3:
 			assert(grid.get_child(4 * (i + 1) + 1 + player).text == str(int(sheet[i]["totals"][player])))
 	assert(grid.get_child(1).text == names[0])
+	# A small work budget: the review's words are tested elsewhere.
+	table.app.set_replay_budget(8, 20000)
 	rows.get_node("Sheet/Game1").pressed.emit()
 	await evening_frames()
 	var replay: Window = table.get_node("Replay")
