@@ -1098,7 +1098,7 @@ fn entry_review_lists_the_post_game_items_of_the_game_played_in_the_app() {
         (60, Style::Careless, wide, Some(Phase::Reizen)),
         (1279, Style::Pickup, deep, Some(Phase::SkatAufnahme)),
         (47, Style::Careless, wide, Some(Phase::Druecken)),
-        (16, Style::Careless, wide, Some(Phase::Ansage)),
+        (23, Style::Careless, wide, Some(Phase::Ansage)),
         (1, Style::Careless, wide, Some(Phase::Spiel)),
         (13, Style::Reckless, wide, None),
     ];
