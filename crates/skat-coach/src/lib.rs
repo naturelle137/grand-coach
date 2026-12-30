@@ -36,12 +36,14 @@
 
 pub mod bidding;
 pub mod declaration;
+pub mod game_plan;
 pub mod guided;
 pub mod kontra;
 pub mod play;
 pub mod reading;
 pub mod series;
 
+use skat_analysis::declaration_plan::{Shortfall, shortfall};
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
 use skat_analysis::hand_plan::{self, PlanError, PlanStatus};
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
@@ -49,7 +51,8 @@ use skat_analysis::sampling::World;
 use skat_analysis::{Budget, Cancel, analyze, analyze_known, utility};
 pub use skat_core::Spitzen;
 use skat_core::{
-    Action, Card, Contract, GameType, KontraLevel, OmniscientView, Phase, PlayerView, Seat,
+    Action, Announcement, Card, Contract, GameType, KontraLevel, OmniscientView, Phase, PlayerView,
+    Seat, spitzen,
 };
 
 pub use skat_analysis::lesson::{
@@ -89,6 +92,13 @@ pub struct DiscardAdvice {
     /// the same order.
     #[cfg_attr(feature = "serde", serde(default))]
     pub pair_margins: Vec<(skat_core::CardSet, Option<f64>)>,
+    /// Set when the named game's value does not reach the bid on its own
+    /// (#889); said before anything else.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub shortfall: Option<Shortfall>,
 }
 
 impl DiscardAdvice {
@@ -129,11 +139,25 @@ fn discard_advice(
             pair_margins.push((candidate.cards, candidate.paired_margin));
         }
     }
+    let shortfall = shortfall(
+        best.game,
+        view.bid,
+        // The named game's other announcements for the same two cards.
+        ranked
+            .iter()
+            .filter(|c| c.cards == best.cards)
+            .map(|c| Announcement {
+                ouvert: c.ouvert,
+                ..Announcement::plain(c.game)
+            }),
+        |game| spitzen(game, view.hand),
+    );
     Some(DiscardAdvice {
         best,
         equal,
         pairs,
         pair_margins,
+        shortfall,
     })
 }
 
@@ -916,22 +940,24 @@ pub fn hints_for(e: &Explanation, stage: Stage, focus: Option<Concept>) -> Hints
     }
 }
 
-/// A sampled Null recommendation and a fact visible at the decision.
+/// The requested card of a Null or Null Ouvert with its reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NullAdvice {
     /// Recommended legal card.
     pub card: Card,
-    /// A visible higher card already on the table, if the recommendation stays under it.
-    pub under: Option<Card>,
-    /// A supported pattern from paired model continuations, if available.
-    pub reason: Option<skat_analysis::debrief::Reason>,
     /// A defender's card with its reason ([`skat_analysis::null_defence`]).
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub defence: Option<skat_analysis::null_defence::Defence>,
+    /// The declarer's card with its reason ([`skat_analysis::null_declarer`]).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub declarer: Option<skat_analysis::null_declarer::Declarer>,
 }
 
 /// The requested advice of a Null defender: every decision gets a card.
@@ -950,59 +976,75 @@ pub fn null_defence(
     }?;
     Some(NullAdvice {
         card: defence.card,
-        under: None,
-        reason: None,
         defence: Some(defence),
+        declarer: None,
     })
 }
 
-/// Form requested advice only from a completed permitted-view comparison.
-pub fn null_advice(view: &PlayerView, e: &Explanation) -> Option<NullAdvice> {
-    if view.contract?.game != GameType::Null
-        || e.status != Status::Complete
-        || e.basis.known
-        || e.basis.finished != e.basis.planned
-        || (!e.basis.enumerated && e.basis.effective_samples < 20.0)
-        || e.verdict != Verdict::Clear
-    {
-        return None;
+/// [`null_defence`] of the decision `explanation` explains, whose card
+/// becomes the best option (#881): advice and review name the same card.
+pub fn lead_with_null_defence(
+    view: &PlayerView,
+    explanation: &mut Explanation,
+    all: Option<&OmniscientView>,
+    budget: Budget,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Option<NullAdvice> {
+    let advice = null_defence(view, all, budget, seed, cancel)?;
+    explanation.lead_with(view, advice.card);
+    Some(advice)
+}
+
+/// The ranking of a Null declarer's legal cards: the advice and how every
+/// other card compares with it. With `all` (God Mode) it rests on the real
+/// deal. The live advice, the note after the move and the review all use it.
+pub fn null_declarer(
+    view: &PlayerView,
+    all: Option<&OmniscientView>,
+    seed: u64,
+    cancel: Option<&Cancel>,
+) -> Option<skat_analysis::null_declarer::Ranking> {
+    use skat_analysis::null_declarer::{advise, advise_known};
+    match all {
+        Some(all) => advise_known(view, World::from_omniscient(all), seed, cancel),
+        None => advise(view, seed, cancel),
     }
-    let Action::Play(card) = e.best()?.action else {
+}
+
+/// Makes the card of `ranking` the best option of `explanation`, as
+/// [`lead_with_null_defence`] does for a defender (#881).
+pub fn lead_with_null_declarer(
+    view: &PlayerView,
+    explanation: &mut Explanation,
+    ranking: &skat_analysis::null_declarer::Ranking,
+) {
+    explanation.lead_with(view, ranking.advice.card);
+}
+
+/// The debrief of the card a Null declarer played; `None` if it was as good
+/// as the advised one.
+pub fn null_declarer_debrief(
+    ranking: &skat_analysis::null_declarer::Ranking,
+    action: Action,
+) -> Option<CardDebrief> {
+    use skat_analysis::null_declarer::Judged;
+    let Action::Play(card) = action else {
         return None;
     };
-    if !view.legal_actions.contains(&Action::Play(card)) {
+    if ranking.scores.len() < 2 {
         return None;
     }
-    let under = view
-        .current_trick
-        .led()
-        .filter(|_| view.declarer == Some(view.seat))
-        .and_then(|led| {
-            view.current_trick
-                .cards
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|&seen| {
-                    seen.suit() == led.suit()
-                        && !GameType::Null.beats(card, seen, led)
-                        && card.suit() == led.suit()
-                        && card != seen
-                })
-                .reduce(|best, seen| {
-                    if GameType::Null.beats(seen, best, led) {
-                        seen
-                    } else {
-                        best
-                    }
-                })
-        });
-    Some(NullAdvice {
-        card,
-        under,
-        reason: None,
-        defence: None,
-    })
+    match ranking.judge(card)? {
+        Judged::Fine => None,
+        Judged::Unclear => Some(CardDebrief::Unclear),
+        Judged::Worse(_) => Some(CardDebrief::Better {
+            card: ranking.advice.card,
+            reason: None,
+            reading: None,
+            null: Some(ranking.advice),
+        }),
+    }
 }
 
 /// The short note on an own move right after it (D-49).
@@ -1043,6 +1085,12 @@ pub enum CardDebrief {
             serde(default, skip_serializing_if = "Option::is_none")
         )]
         reading: Option<CardReading>,
+        /// A Null declarer's advised card with its reason.
+        #[cfg_attr(
+            feature = "serde",
+            serde(default, skip_serializing_if = "Option::is_none")
+        )]
+        null: Option<skat_analysis::null_declarer::Declarer>,
     },
 }
 
@@ -1075,6 +1123,8 @@ pub fn card_debrief(
         || chosen.gap < WEAK_POINTS
         || chosen.gap <= chosen.margin
         || chosen_card == best
+        // The advised card can rest on more than the search's ranking.
+        || e.best().is_some_and(|o| o.gap >= chosen.gap)
     {
         return Some(CardDebrief::Unclear);
     }
@@ -1082,6 +1132,7 @@ pub fn card_debrief(
         card: best,
         reason: paired.and_then(|p| p.supported_pattern()),
         reading: None,
+        null: None,
     })
 }
 
@@ -1333,6 +1384,46 @@ impl Explanation {
         self.options
             .first()
             .filter(|o| o.judgement == Judgement::Best)
+    }
+
+    /// Makes the advised `card` the best option, so that the after-move hint,
+    /// the review and the drills name the card the advice names (#881). The
+    /// former best keeps its judgement and stays a good move; `gap` and
+    /// `margin` stay as measured. What was compared with the former best is
+    /// compared with `card`.
+    pub(crate) fn lead_with(&mut self, view: &PlayerView, card: Card) {
+        let action = Action::Play(card);
+        let Some((former, former_estimate)) = self.best().map(|o| (o.action, o.estimate)) else {
+            return;
+        };
+        let Some(at) = self.options.iter().position(|o| o.action == action) else {
+            return;
+        };
+        let (Some(advised), Some(former_estimate)) = (self.options[at].estimate, former_estimate)
+        else {
+            return;
+        };
+        // At a Kontra turn the best option may be the Kontra choice itself,
+        // which no card replaces.
+        if former == action || !matches!(former, Action::Play(_)) {
+            return;
+        }
+        self.options[at].judgement = Judgement::Best;
+        self.options[..=at].rotate_right(1);
+        let role = self.role;
+        for o in &mut self.options {
+            let other = if o.action == action {
+                (former, former_estimate)
+            } else if o.compared_with == Some(former) {
+                (action, advised)
+            } else {
+                continue;
+            };
+            if let Some(estimate) = o.estimate {
+                o.compared_with = Some(other.0);
+                o.reasons = reasons(view, role, &estimate, &other.1);
+            }
+        }
     }
 
     /// The comparison of `action`.

@@ -108,6 +108,25 @@ if [[ $(uname -s) != MINGW* && $(uname -s) != MSYS* ]]; then
     fi
 fi
 
+# Closing the app while it computes exits cleanly, with no thread of it left
+# (#900). Repeated because a crash at exit depends on timing; no teardown wait.
+for case in opponent bidding play; do
+    for free in 0 1; do
+        for run in 1 2 3 4 5; do
+            status=0
+            QUIT_CASE=$case QUIT_FREE=$free gd 180 --headless --path godot \
+                --script res://tests/quit_running.gd >"$work/quit.log" 2>&1 || status=$?
+            if [ "$status" -ne 0 ] || grep -q 'ERROR:' "$work/quit.log" ||
+                ! grep -q "^Quit while computing: $case" "$work/quit.log"; then
+                cat "$work/quit.log"
+                echo "Godot quit-while-computing check failed: $case, free=$free, run $run (exit $status)" >&2
+                exit 1
+            fi
+        done
+    done
+done
+echo "Quit while computing: 30 clean exits"
+
 status=0
 gd 120 --headless --path godot --script res://tests/replay_evidence.gd >"$work/replay.log" 2>&1 || status=$?
 cat "$work/replay.log"

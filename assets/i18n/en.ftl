@@ -377,6 +377,19 @@ coach-discard-null = You discard { $card } and keep the lower card { $lower }.
 coach-discard-no-reason = No checkable card reason was found for this suggestion.
 coach-discard-close = Just as good: { $cards } with { $game }.
 coach-discard-precious = { $card } belongs in the Skat here: every choice that keeps such cards is clearly weaker.
+coach-shortfall-never = Careful, overbid: { $game } is worth only { $value }, you bid { $bid }. Not even Schneider and Schwarz reach it.
+coach-shortfall-schneider = Careful: { $game } is worth only { $value }, you bid { $bid }. It is enough only if you make the opponents Schneider.
+coach-shortfall-schwarz = Careful: { $game } is worth only { $value }, you bid { $bid }. It is enough only if you take every trick.
+coach-shortfall-higher = { $game } would be worth { $value }, but in the trial deals it is the worse choice.
+coach-shortfall-least = You can expect the smallest loss with { $game }: overbid, it counts −{ $lost }.
+coach-shortfall-best = { $game } is still the best choice. Without Schneider it is overbid and counts −{ $lost }.
+coach-overbid-title = Overbid: you had bid { $bid }, { $game } was worth only { $value }.
+coach-overbid-over = The step to { $step } went too far: your hand carried { $game } only up to { $limit }. Better to pass there.
+coach-overbid-over-none = The step to { $step } went too far: your hand carried no game safely. Better to pass there.
+coach-overbid-risk = The step to { $step } committed you. Before the Skat it was reasonable, your hand carried { $game } up to { $limit }. The Skat did not bring enough.
+coach-overbid-risk-hand = The step to { $step } committed you. It looked reasonable, your hand carried { $game } up to { $limit }. The unseen Skat did not bring enough.
+coach-overbid-risk-chose = The step to { $step } committed you. It was reasonable, your hand carried { $game } up to { $limit }.
+coach-overbid-link = Show the bidding step in the recording
 coach-discard-review = There was another option when discarding:
 coach-decision-announce = Announce the game
 coach-decision-card = Play a card
@@ -556,6 +569,7 @@ coach-reading-because-druecken = { $player } discarded, and that is how cards us
 coach-reading-past-certain = { $card } was certainly { $where }: { $because }
 coach-reading-past-very-likely = { $card } was very probably { $where }: { $because }
 coach-reading-mistake = Reading mistake: { $line } That is why { $better } was better. With the card elsewhere, { $chosen } would have cost little.
+coach-reading-mistake-again = Reading mistake here too: where the { $card } lay made { $better } better than { $chosen }.
 coach-reading-note = You could have seen it: { $line }
 coach-judgement-best = best
 coach-judgement-equivalent = about as good
@@ -760,6 +774,7 @@ replay-review-unavailable = { $count ->
 }
 replay-review-show = Show at the table
 replay-review-partial = { $analysed } of { $eligible } decisions checked.
+replay-review-single-game = This recording does not store the series score, so your decisions are judged as for a single game.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Think through this decision together
@@ -955,8 +970,8 @@ guided-ann-null-plain = Null with { $count ->
 guided-ann-plain = Null ouvert is not available here; plain Null is shown.
 guided-ann-caveat = A conditional rule of thumb of Easy from your known cards and the public bid, not a promise to win and not a rating of the announcement.
 # Learning history (M8 foundation, D-70)
-learning-open = Learning history …
-learning-title = Learning history
+learning-open = My Skat …
+learning-title = My Skat
 learning-memory-only = Not saved: no data folder is available, so this history only lasts until the app closes.
 learning-file = Saved locally in: { $path }
 learning-retention = Kept on this computer across restarts until you reset it. Contains counting events and bounded catalogue/live Abstich response evidence, no full deals or recordings.
@@ -1691,6 +1706,65 @@ godot-focus-fresh-family-offer = Fresh position in the same theme
 godot-focus-fresh-family-note = Optional: a fresh position in the same theme. Answer unaided or with help; the feedback is the same exact feedback as in the catalogue.
 
 # Requested recommendation at the declarer's Farbspiel opening lead (#720)
+button-coach-plan = Game plan
+coach-plan-title = Game plan
+coach-plan-computing = The coach is working out the plan …
+coach-plan-first = Play the { $card } first
+coach-plan-now = Play the { $card } now
+coach-plan-out = { $count ->
+    [one] { $skat ->
+        [yes] still out or in the Skat is
+       *[no] still out is
+    }
+   *[other] { $skat ->
+        [yes] still out or in the Skat are
+       *[no] still out are
+    }
+} { $cards }
+coach-plan-out-many = { $skat ->
+    [yes] still out or in the Skat
+   *[no] still out
+} are { $count } trumps, the highest is the { $top }
+coach-plan-draw-now = that draws trumps ({ $out })
+coach-plan-draw = then draw trumps ({ $out })
+coach-plan-none-out = you need not draw trumps, none are left out
+coach-plan-ruff = do not draw trumps yet, you need yours to trump { $suit } ({ $out })
+coach-plan-few = do not draw trumps, you have too few for that ({ $out })
+coach-plan-sure = Sure tricks: { $cards }.
+coach-plan-sure-standing = Sure tricks: { $cards }; high, but can still be trumped: { $standing }.
+coach-plan-standing = No trick is sure yet; high, but can still be trumped: { $standing }.
+coach-plan-no-sure = No trick is sure for you yet.
+coach-plan-losers = Losers: { $cards } – { $how }.
+coach-plan-losers-cheap = give them away cheaply
+coach-plan-losers-ruff = after that you trump { $suit }
+coach-plan-losers-throw = or throw them when { $suit } is played and you do not want to trump
+coach-plan-tens = hold back the { $cards } until the Ace has gone
+coach-plan-no-losers = You have no losers.
+coach-plan-need-declarer = You need { $need } more card points for 61 (you have { $own }); your high cards count { $high }.
+coach-plan-through = { $suit } runs through the declarer, who has to play before your partner
+coach-plan-to-partner = in { $suit } your partner plays next and the declarer last
+coach-plan-cash = no higher card in { $suit } is left in play
+coach-plan-trumpf = the declarer has to follow with a trump if they have one
+coach-plan-next-through = when you lead again, play { $suit } through the declarer
+coach-plan-next-to-partner = when you lead again, play { $suit } to your partner
+coach-plan-short-void = The declarer is certainly void in { $suit }.
+coach-plan-short-certain = The declarer is certainly short in { $suit } (at most one card).
+coach-plan-short-very-likely = The declarer is very probably short in { $suit } (at most one card).
+coach-plan-short-rather = The declarer is rather likely short in { $suit } (at most one card).
+coach-plan-short-open = Where the declarer is short is still open.
+coach-plan-need-defender = You two need 60 card points, { $need } to go; your high cards: { $cards }.
+coach-plan-need-defender-none = You two need 60 card points, { $need } to go; you hold no high card.
+coach-plan-null-danger = Your weak suit is { $suit }: { $cards }.
+coach-plan-null-safe = No suit is openly dangerous.
+coach-plan-broken = The plan from the start no longer holds:
+coach-plan-split = { $player } holds all { $count } trumps still out.
+coach-plan-trumped = The { $card } was trumped.
+coach-plan-reached-declarer = You already have { $own } card points: you have won.
+coach-plan-reached-defender = You two already have { $own } card points: you have won.
+coach-plan-lost-declarer = The defenders have { $theirs } card points: you can no longer reach 61.
+coach-plan-lost-defender = The declarer has { $theirs } card points and has won.
+coach-plan-not-short = The declarer is not short in { $suit } after all: they have already played the { $cards }.
+coach-plan-danger-gone = { $suit } is no longer dangerous.
 button-coach-lead = Recommend a card
 coach-lead-title = Recommendation: lead { $card }.
 coach-play-title = Recommendation: play { $card }.
@@ -1812,7 +1886,10 @@ godot-bidding-advice-cards-grand = You have { $jacks ->
 godot-bidding-advice-cards-null = In Null neither Spitzen nor Trumpf count; what matters is whether you can play every suit low enough.
 godot-bidding-advice-losers = Losers: { $cards }.
 godot-bidding-advice-no-losers = You have no loser in the side suits.
-godot-bidding-advice-losers-null = Dangerous for you: { $cards }. They can force you to take a trick.
+godot-bidding-advice-losers-null = { $count ->
+    [one] Dangerous for you: { $cards }. That card can force you to take a trick.
+   *[other] Dangerous for you: { $cards }. They can force you to take a trick.
+  }
 godot-bidding-advice-no-losers-null = None of your cards forces you to take a trick in any suit.
 godot-bidding-advice-reason-hand-enough = Hand, because the Skat adds little here.
 godot-bidding-advice-reason-hand-better = Hand, because you bring it home more often than with the Skat.
@@ -2005,11 +2082,11 @@ series-pattern-declaration-game = Less suitable game declared
 series-pattern-declaration-announcement = Announcement with an unfavourable stake
 series-pattern-discard-gap = Discard: clearly weaker cards put in the Skat
 series-pattern-discard-void = Discard: suit not cleared
-series-pattern-discard-secured-points = Discard: card points not secured
-series-pattern-discard-guarded-ten = Discard: guarded ten put in the Skat
-series-pattern-discard-loose-ten = Discard: unguarded ten put in the Skat
+series-pattern-discard-secured-points = Discard: too few card points put in the Skat
+series-pattern-discard-guarded-ten = Discard: ten split from its ace
+series-pattern-discard-loose-ten = Discard: ten without its ace kept
 series-pattern-discard-kept-trumps = Discard: trumps not kept
-series-pattern-discard-null-higher = Discard in Null: higher card kept
+series-pattern-discard-null-higher = Discard for Null: higher card kept
 coach-card-null-guard = This usually keeps your { $guard } as a guard for your { $high }.
 coach-card-null-shed = This usually sheds the higher card and keeps your { $low }.
 coach-card-null-partner = Your partner then usually wins this trick and the declarer wins a later one.
@@ -2054,9 +2131,28 @@ null-defence-holds = Played correctly, it can no longer be beaten: your best try
 null-defence-holds-likely = Probably beyond beating: this is your best try.
 null-defence-beating = If you both play it right, the declarer has to take a trick.
 null-defence-beating-likely = If you both play it right, the declarer will likely take a trick.
-coach-null-recommend = Play { $card }; it is the best choice here.
+null-declarer-danger = { $suit } is your weak suit.
+null-declarer-takes-trick = It does not matter: every card takes this trick, the Null is lost.
+null-declarer-highest-under = Your highest card that still stays under the { $other }.
+null-declarer-under = This stays under the { $other }.
+null-declarer-over = You cannot stay under: play the lowest, someone may still go over.
+null-declarer-over-higher = You cannot stay under: someone may still go over.
+null-declarer-throw-risk = Throw off the risky card: in { $suit } you lack low ones below it.
+null-declarer-void = Your last in { $suit }: nobody can catch you there any more.
+null-declarer-discard = You can safely throw this off now.
+null-declarer-lead-safe = { $suit } first: you can always stay under there.
+null-declarer-lead-safe-risky = { $suit } is safe: play it first and keep { $risky } back.
+null-declarer-lead-under = { $count ->
+        [0] Nothing lies below it: whoever has { $suit } must go over.
+        [1] Only one { $suit } card below it is still out.
+        [2] Only two { $suit } cards below it are still out.
+       *[other] No lead is safe: { $count } { $suit } cards below it are still out.
+    }
+null-declarer-safe = You cannot lose this Null any more.
+null-declarer-safe-likely = You will probably not lose this Null any more.
+null-declarer-lost = Against correct play it is lost: your best try.
+null-declarer-lost-likely = Probably lost: this is your best try.
 coach-null-unclear = It is unclear which card is better here.
-coach-null-under = This stays under the { $card } already played; further cards can still change the trick.
 training-group-Hand = Hand and game value
 training-group-Trumpf = Trumpf
 training-group-Reading = Reading the opponents
@@ -2106,6 +2202,11 @@ theme-reason-save-ace = Keep your { $card } as a stopper: it wins you a trick la
 theme-recent = { $theme }: { $matched } of { $answered } recently right
 theme-recent-none = { $theme }: no answer yet
 theme-recent-latest = Latest first: { $marks }
+drill-verdict-right = Right.
+drill-verdict-close = Nearly level.
+drill-verdict-other = Not quite: you chose { $given }.
+drill-bid-up-to = Bid up to { $value }
+drill-limit-picker = Highest bid
 drill-end = End drill
 drill-other = Show the other card
 drill-older = Previous tricks
@@ -2130,20 +2231,13 @@ pre-hand-or-skat = Hand or pick up
 pre-discard = Discarding
 pre-null = Null: which game?
 pre-kontra = Kontra
-pre-banner = { $theme } – position { $number } of { $count }
 pre-own = This position comes from one of your games.
-pre-line-seat = You sit in { $seat }.
-pre-line-bid = The bidding stands at { $bid }.
-pre-line-won = You won the bidding at { $bid } and are the declarer.
-pre-line-skat-taken = You took the Skat and hold twelve cards.
 pre-question-bid-limit = How high do you bid with this hand? Choose your highest bid, or pass.
 pre-question-hand = Do you play Hand or pick up the Skat?
-pre-question-discard = Which two cards go into the Skat? Choose two cards below.
-pre-higher = Higher …
+pre-question-discard = Which two cards go into the Skat? Click them in your hand and confirm.
 pre-question-null = Which game do you play with this hand?
 pre-question-kontra = Do you say Kontra?
 pre-question-re = Do you answer with Re?
-pre-picked = Chosen so far: { $card }. Choose one more card.
 pre-pass = Pass
 pre-hand-yes = Hand
 pre-hand-no = Pick up the Skat
@@ -2152,20 +2246,9 @@ pre-kontra-no = No Kontra
 pre-re-yes = Re
 pre-re-no = No Re
 pre-correct = Right: { $better }.
-pre-close = { $given } is nearly as good. The coach answers { $better }.
 pre-other = The coach answers { $better }, not { $given }.
 pre-skipped = The coach answers { $better }.
 pre-played = In your game you chose { $answer }.
-pre-reason-limit = Bid up to { $limit }, then { $game }.
-pre-reason-hand = Play Hand: as Hand you win { $hand } % of the trial deals, with the Skat { $pickup } %.
-pre-reason-pickup = Pick up the Skat: with the Skat you win { $pickup } % of the trial deals, as Hand { $hand } %.
-pre-reason-discard = After this discard you declare { $game }.
-pre-reason-game = { $game } wins { $win } % of the trial deals.
-pre-reason-game-other = For comparison: { $game } wins { $win } %.
-pre-reason-kontra-say = Say { $call }: with it you expect more points than without; the declarer wins { $percent } % of the trial deals.
-pre-reason-kontra-no = Do not say { $call }: without it you expect more points; the declarer wins { $percent } % of the trial deals.
-pre-call-kontra = Kontra
-pre-call-re = Re
 pre-recent = { $theme }: { $matched } of { $answered } recently right
 pre-recent-none = { $theme }: no answer yet
 pre-again = practise again
@@ -2329,3 +2412,87 @@ godot-pile = { $who ->
    *[other] Tricks of { $player }: { $count }.
 }
 godot-pile-open = Look at the last trick.
+
+# "My Skat" (#867): progress from real games
+progress-empty = Play a few games and this shows what costs you most.
+progress-unjudged = Your last games have no post-game review. Leave the coach on and this shows what costs you most.
+progress-no-repeat = { $games ->
+    [one] No clear mistake repeats in your last game.
+   *[other] No clear mistake repeats in your last { $games } games.
+}
+progress-practise = Practise
+progress-who-declarer = { " " }as declarer
+progress-who-defender = { " " }as defender
+progress-damaged = The file with your games is damaged. It is left unchanged and new games are not saved.
+progress-results = Your games
+progress-compare = The last 20 games and the 20 before
+progress-too-few = Not enough games for a comparison yet.
+progress-games = { $games ->
+    [one] Your last game
+   *[other] Your last { $games } games
+}
+progress-declarer = Won as declarer: { $won } of { $played }
+progress-defender = Won as defender: { $won } of { $played }
+progress-points = Points per game: { $points }
+progress-share = You were declarer in { $played } of { $games } games
+progress-before-won = before { $won } of { $played }
+progress-before-points = before { $points }
+progress-before-share = before { $played } of { $games }
+progress-better = better
+progress-worse = worse
+progress-same = about the same
+progress-mistakes = Clear mistakes
+progress-mistakes-none = No clear mistakes.
+progress-mistake = { $mistake }: { $count } times
+progress-mistake-before = before { $count } times
+progress-rarer = less often
+progress-oftener = more often
+progress-pattern-kontra-gap = Kontra or Re misjudged
+progress-club = Entered club games
+progress-club-line = { $games ->
+    [one] One game
+   *[other] { $games } games
+}. Won as declarer: { $won } of { $played }. Won as defender: { $defwon } of { $defplayed }.
+progress-drills = Your drills
+progress-delete = Delete my data …
+progress-delete-confirm = Delete all stored game results and drills on this computer? Your saved recordings stay.
+progress-delete-failed = The data could not be deleted.
+progress-top-card-gap = You too often play a weaker card{ $who }: { $count } times in { $games } games
+progress-top-null-stay-under = In Null{ $who } you too often fail to stay under the card played: { $count } times in { $games } games
+progress-top-null-keep-guard = In Null{ $who } you too often give up your guard: { $count } times in { $games } games
+progress-top-null-shed-high = In Null{ $who } you too often keep high cards instead of throwing them off: { $count } times in { $games } games
+progress-top-null-partner = In Null{ $who } you too often miss that your partner can take the trick: { $count } times in { $games } games
+progress-top-null-lead-short = In Null{ $who } you too often fail to lead the short suit: { $count } times in { $games } games
+progress-top-null-avoid-trick = In Null{ $who } you too often take tricks you can avoid: { $count } times in { $games } games
+progress-top-null-force-trick = In Null{ $who } you too often let the declarer get away: { $count } times in { $games } games
+progress-top-draw-trump = You too often draw Trumpf too late{ $who }: { $count } times in { $games } games
+progress-top-save-trump = You too often spend Trumpf too early{ $who }: { $count } times in { $games } games
+progress-top-feed-partner = You too often give your partner too few points{ $who }: { $count } times in { $games } games
+progress-top-guard-ten = You too often give up the guard of your ten{ $who }: { $count } times in { $games } games
+progress-top-cut = You too often do not trump{ $who } when it pays: { $count } times in { $games } games
+progress-top-save-ace = You too often play an ace too early{ $who }: { $count } times in { $games } games
+progress-top-count-points = You too often miss your point target{ $who }: { $count } times in { $games } games
+progress-top-lead-through = You too often do not lead through the declarer{ $who }: { $count } times in { $games } games
+progress-top-short-way = You too often miss the short way to your partner{ $who }: { $count } times in { $games } games
+progress-top-lead-into = You too often lead into the declarer's fork{ $who }: { $count } times in { $games } games
+progress-top-take-trick = You too often leave a trick{ $who }: { $count } times in { $games } games
+progress-top-partner-trick = You too often take the trick away from your partner{ $who }: { $count } times in { $games } games
+progress-top-spare-augen = You too often give the opponents card points{ $who }: { $count } times in { $games } games
+progress-top-keep-card = You too often play an important card too early{ $who }: { $count } times in { $games } games
+progress-top-better-trick = You too often get too little out of a trick{ $who }: { $count } times in { $games } games
+progress-top-later-trick = You too often give away a card that is worth more later{ $who }: { $count } times in { $games } games
+progress-top-bidding-gap = You too often decide wrongly in the bidding: { $count } times in { $games } games
+progress-top-bid-over-limit = You too often bid higher than your hand is worth: { $count } times in { $games } games
+progress-top-bid-passed-playable = You too often pass with a playable hand: { $count } times in { $games } games
+progress-top-hand-missed = You too often pick up the Skat when Hand is better: { $count } times in { $games } games
+progress-top-hand-unneeded = You too often play Hand when you need the Skat: { $count } times in { $games } games
+progress-top-declaration-game = You too often announce the weaker game: { $count } times in { $games } games
+progress-top-declaration-announcement = You too often choose the wrong announcement: { $count } times in { $games } games
+progress-top-discard-gap = You too often put the wrong cards in the Skat: { $count } times in { $games } games
+progress-top-discard-void = When discarding you too often fail to clear a suit: { $count } times in { $games } games
+progress-top-discard-secured-points = You too often put too few points in the Skat: { $count } times in { $games } games
+progress-top-discard-guarded-ten = When discarding you too often split a ten from its ace: { $count } times in { $games } games
+progress-top-discard-loose-ten = You too often keep a ten without its ace instead of discarding it: { $count } times in { $games } games
+progress-top-discard-kept-trumps = You too often discard trumps instead of keeping them: { $count } times in { $games } games
+progress-top-discard-null-higher = You too often keep a higher card instead of discarding it for a Null: { $count } times in { $games } games
+progress-top-kontra-gap = You too often misjudge Kontra and Re: { $count } times in { $games } games

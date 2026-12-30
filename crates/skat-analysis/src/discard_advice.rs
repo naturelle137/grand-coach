@@ -34,8 +34,12 @@ const STAGE_DEALS: [u32; 3] = [8, 64, 512];
 /// Of those deals, the ones in which Null is solved open-handed, per two
 /// units of the sample budget.
 const NULL_DEALS: [u32; 3] = [1, 4, 16];
-/// Deals per sample for the announcements at the Ansage, Null included.
+/// Deals per sample for the announcements after a pickup, Null included, and
+/// the sample budget above which there are no more: every caller's budget
+/// reaches it, so discard advice, declaration advice and review compare the
+/// announcements on the same deals (#889).
 const ANNOUNCEMENT_DEALS: u32 = 32;
+const ANNOUNCEMENT_SAMPLES: u32 = 16;
 /// Sample budgets above this add nothing a learner could use.
 const MAX_SAMPLES: u32 = 32;
 /// Candidates beyond the best game of each pair that reach the second stage.
@@ -114,6 +118,26 @@ impl DiscardReason {
             Self::LooseTen { .. } => "discard-loose-ten",
             Self::KeptTrumps { .. } => "discard-kept-trumps",
             Self::NullHigher { .. } => "discard-null-higher",
+        }
+    }
+
+    /// Whether `chosen` lacks this property of a recommended pair, so that
+    /// it may be named as the learner's mistake. `hand` holds the cards
+    /// before the discard, `game` is the recommended one.
+    pub fn missed_by(&self, hand: CardSet, chosen: CardSet, game: GameType) -> bool {
+        match *self {
+            Self::ClearlyBetter { card } => !chosen.contains(card),
+            // "No suit cleared": voiding another suit is not this mistake.
+            Self::Void { .. } => !reasons(hand, chosen, game)
+                .unwrap_or_default()
+                .iter()
+                .any(|r| matches!(r, Self::Void { .. })),
+            Self::SecuredPoints { points } => chosen.augen() < points,
+            // Split: exactly one of the two goes to the Skat.
+            Self::GuardedTen { ten, guard } => chosen.contains(ten) != chosen.contains(guard),
+            Self::LooseTen { ten } => !chosen.contains(ten),
+            Self::KeptTrumps { .. } => !(chosen & game.trumps()).is_empty(),
+            Self::NullHigher { card, .. } => !chosen.contains(card),
         }
     }
 }
@@ -679,7 +703,26 @@ pub fn rank(
         })
         .collect();
     let mut candidates = candidates;
-    let named = candidates.remove(first_anchor);
+    let mut named = candidates.remove(first_anchor);
+    // The game of the laid-away pair is named as at the Ansage, on the same
+    // deals, so that the two advices cannot name different games (#889).
+    let announced = pickup
+        .announcements(named.cards, &games, samples, cancel)
+        .ok()?
+        .options
+        .first()?
+        .announcement;
+    if (announced.game, announced.ouvert) != (named.game, named.ouvert) {
+        candidates.retain(|c| {
+            (c.cards, c.game, c.ouvert) != (named.cards, announced.game, announced.ouvert)
+        });
+        for c in candidates.iter_mut().filter(|c| c.cards == named.cards) {
+            c.equal = false;
+        }
+        named.game = announced.game;
+        named.ouvert = announced.ouvert;
+        named.reasons = reasons(view.hand, named.cards, named.game).unwrap_or_default();
+    }
     // A choice that gives a trump, Bube or Ass away without the proof the
     // named one would need is never offered as equally good.
     let gives = !precious(named.cards, named.game).is_empty();
@@ -692,13 +735,12 @@ pub fn rank(
 }
 
 /// The announcements after a pickup, compared by the same playouts as
-/// [`rank`] on the last stage's number of deals, so that the advice at the
-/// Ansage rests on the same evaluation as the advice at the discard (#828).
-/// The named announcement is first.
+/// [`rank`], so that the advice at the Ansage rests on the same evaluation as
+/// the advice at the discard (#828). The deals depend only on the cards and
+/// the bid, not on the caller. The named announcement is first.
 pub fn announcement_plan(
     view: &PlayerView,
     samples: u32,
-    seed: u64,
     cancel: Option<&Cancel>,
 ) -> Result<DeclarationPlan, PlanError> {
     let (Phase::Ansage, Some(skat), Some(false)) = (view.phase, view.own_skat, view.hand_game)
@@ -708,98 +750,121 @@ pub fn announcement_plan(
     if view.declarer != Some(view.seat) || view.hand.len() != 10 {
         return Err(PlanError::NotBidding);
     }
-    let choices: Vec<Choice> = view
+    let games: Vec<Announcement> = view
         .legal_actions
         .iter()
         .filter_map(|a| match a {
-            Action::Announce(a) => Some(Choice {
-                cards: skat,
-                announcement: *a,
-            }),
+            Action::Announce(a) => Some(*a),
             _ => None,
         })
         .collect();
-    if choices.is_empty() {
+    if games.is_empty() {
         return Err(PlanError::NotBidding);
     }
-    let twelve = view.hand | skat;
-    let pickup = Pickup::new(view, twelve)?;
-    let planned = ANNOUNCEMENT_DEALS * samples.clamp(1, MAX_SAMPLES);
-    let stage = pickup
-        .compare(&choices, planned, planned, seed, 2, cancel)
-        .ok_or_else(|| {
-            if cancel.is_some_and(Cancel::is_cancelled) {
-                PlanError::Cancelled
+    Pickup::new(view, view.hand | skat)?.announcements(skat, &games, samples, cancel)
+}
+
+impl Pickup<'_> {
+    /// Every announcement of `games` with `skat` laid away, the named one
+    /// first.
+    fn announcements(
+        &self,
+        skat: CardSet,
+        games: &[Announcement],
+        samples: u32,
+        cancel: Option<&Cancel>,
+    ) -> Result<DeclarationPlan, PlanError> {
+        let (view, twelve) = (self.view, self.twelve);
+        let mut choices: Vec<Choice> = games
+            .iter()
+            .map(|&announcement| Choice {
+                cards: skat,
+                announcement,
+            })
+            .collect();
+        choices.sort_by_key(|&c| convention(twelve, c));
+        let planned = ANNOUNCEMENT_DEALS * samples.clamp(1, ANNOUNCEMENT_SAMPLES);
+        let seed = u64::from(twelve.bits())
+            ^ (u64::from(skat.bits()) << 32)
+            ^ u64::from(view.bid).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let stage = self
+            .compare(&choices, planned, planned, seed, 2, cancel)
+            .ok_or_else(|| {
+                if cancel.is_some_and(Cancel::is_cancelled) {
+                    PlanError::Cancelled
+                } else {
+                    PlanError::Inconsistent(vec![Diagnostic::NoConsistentDeal])
+                }
+            })?;
+        let seat = view.seat;
+        // Only deals in which every announcement has a result, so that the
+        // options stay comparable deal by deal.
+        let deals: Vec<(f64, Vec<GameResult>)> = stage
+            .weights
+            .iter()
+            .zip(&stage.results)
+            .filter_map(|(&w, r)| Some((w, r.iter().copied().collect::<Option<Vec<_>>>()?)))
+            .collect();
+        let total: f64 = deals.iter().map(|d| d.0).sum();
+        let effective = total * total / deals.iter().map(|d| d.0 * d.0).sum::<f64>();
+        let mut options: Vec<DeclarationOption> = choices
+            .iter()
+            .enumerate()
+            .map(|(index, choice)| {
+                let rows = || deals.iter().map(move |(w, r)| (*w, &r[index]));
+                let mean = |f: &dyn Fn(&GameResult) -> f64| {
+                    rows().map(|(w, r)| w * f(r)).sum::<f64>() / total
+                };
+                let score = mean(&|r| f64::from(r.seeger_fabian()[seat.index()]));
+                let variance =
+                    mean(&|r| (f64::from(r.seeger_fabian()[seat.index()]) - score).powi(2));
+                DeclarationOption {
+                    announcement: choice.announcement,
+                    spitzen: spitzen(choice.announcement.game, twelve),
+                    win_chance: mean(&|r| f64::from(u8::from(r.won))),
+                    overbid_chance: mean(&|r| f64::from(u8::from(r.ueberreizt))),
+                    value: Range {
+                        low: rows().map(|(_, r)| r.game_value).min().unwrap_or(0),
+                        high: rows().map(|(_, r)| r.game_value).max().unwrap_or(0),
+                    },
+                    expected_score: score,
+                    std_error: (variance / effective).sqrt(),
+                    samples: deals.len() as u32,
+                    changes: rows()
+                        .map(|(weight, r)| Change {
+                            weight,
+                            points: r.seeger_fabian(),
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        let means: Vec<f64> = options.iter().map(|o| o.expected_score).collect();
+        let entries: Vec<(usize, Choice)> = choices.iter().copied().enumerate().collect();
+        // The discard is made: only the game is left to name.
+        let leader = falling(&means)[0];
+        let named = entries
+            .iter()
+            .filter(|&&(i, _)| close(stage.paired(seat, leader, i)))
+            .min_by_key(|&&(_, c)| convention(twelve, c))
+            .map_or(leader, |&(i, _)| i);
+        let named = options.remove(named);
+        options.sort_by(|a, b| b.expected_score.total_cmp(&a.expected_score));
+        options.insert(0, named);
+        Ok(DeclarationPlan {
+            seat,
+            hand_game: false,
+            bid: view.bid,
+            status: if deals.len() == stage.weights.len() {
+                PlanStatus::Complete
             } else {
-                PlanError::Inconsistent(vec![Diagnostic::NoConsistentDeal])
-            }
-        })?;
-    let seat = view.seat;
-    // Only deals in which every announcement has a result, so that the
-    // options stay comparable deal by deal.
-    let deals: Vec<(f64, Vec<GameResult>)> = stage
-        .weights
-        .iter()
-        .zip(&stage.results)
-        .filter_map(|(&w, r)| Some((w, r.iter().copied().collect::<Option<Vec<_>>>()?)))
-        .collect();
-    let total: f64 = deals.iter().map(|d| d.0).sum();
-    let effective = total * total / deals.iter().map(|d| d.0 * d.0).sum::<f64>();
-    let mut options: Vec<DeclarationOption> = choices
-        .iter()
-        .enumerate()
-        .map(|(index, choice)| {
-            let rows = || deals.iter().map(move |(w, r)| (*w, &r[index]));
-            let mean =
-                |f: &dyn Fn(&GameResult) -> f64| rows().map(|(w, r)| w * f(r)).sum::<f64>() / total;
-            let score = mean(&|r| f64::from(r.seeger_fabian()[seat.index()]));
-            let variance = mean(&|r| (f64::from(r.seeger_fabian()[seat.index()]) - score).powi(2));
-            DeclarationOption {
-                announcement: choice.announcement,
-                spitzen: spitzen(choice.announcement.game, twelve),
-                win_chance: mean(&|r| f64::from(u8::from(r.won))),
-                overbid_chance: mean(&|r| f64::from(u8::from(r.ueberreizt))),
-                value: Range {
-                    low: rows().map(|(_, r)| r.game_value).min().unwrap_or(0),
-                    high: rows().map(|(_, r)| r.game_value).max().unwrap_or(0),
-                },
-                expected_score: score,
-                std_error: (variance / effective).sqrt(),
-                samples: deals.len() as u32,
-                changes: rows()
-                    .map(|(weight, r)| Change {
-                        weight,
-                        points: r.seeger_fabian(),
-                    })
-                    .collect(),
-            }
+                PlanStatus::Partial
+            },
+            planned,
+            finished: deals.len() as u32,
+            options,
         })
-        .collect();
-    let means: Vec<f64> = options.iter().map(|o| o.expected_score).collect();
-    let entries: Vec<(usize, Choice)> = choices.iter().copied().enumerate().collect();
-    // The discard is made: only the game is left to name.
-    let leader = falling(&means)[0];
-    let named = entries
-        .iter()
-        .filter(|&&(i, _)| close(stage.paired(seat, leader, i)))
-        .min_by_key(|&&(_, c)| convention(twelve, c))
-        .map_or(leader, |&(i, _)| i);
-    let named = options.remove(named);
-    options.sort_by(|a, b| b.expected_score.total_cmp(&a.expected_score));
-    options.insert(0, named);
-    Ok(DeclarationPlan {
-        seat,
-        hand_game: false,
-        bid: view.bid,
-        status: if deals.len() == stage.weights.len() {
-            PlanStatus::Complete
-        } else {
-            PlanStatus::Partial
-        },
-        planned,
-        finished: deals.len() as u32,
-        options,
-    })
+    }
 }
 
 /// Facts for a two-card subset of the held cards. Does not rank options.

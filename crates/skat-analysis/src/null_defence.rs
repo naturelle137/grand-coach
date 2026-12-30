@@ -218,7 +218,7 @@ pub fn advise_known(view: &PlayerView, world: World, cancel: Option<&Cancel>) ->
 }
 
 /// The cards the declarer can hold by the rules and the cards seen.
-fn possible(view: &PlayerView, hidden: &HiddenCards) -> CardSet {
+pub(crate) fn possible(view: &PlayerView, hidden: &HiddenCards) -> CardSet {
     hidden
         .slots()
         .iter()
@@ -234,7 +234,7 @@ fn defending(view: &PlayerView) -> bool {
 }
 
 /// Whether `a` is below `b` in the Null order of their common suit.
-fn below(a: Card, b: Card) -> bool {
+pub(crate) fn below(a: Card, b: Card) -> bool {
     a.suit() == b.suit() && a.index() < b.index()
 }
 
@@ -393,7 +393,7 @@ fn choose(scores: &[Score], leading: bool) -> Option<Score> {
 }
 
 /// Every card played to a trick so far.
-fn played(view: &PlayerView) -> CardSet {
+pub(crate) fn played(view: &PlayerView) -> CardSet {
     view.tricks
         .iter()
         .flat_map(|t| t.cards)
@@ -736,7 +736,7 @@ fn trick_key(trick: &Trick) -> u32 {
 
 /// What a declarer who sees only the own hand and the cards played does, with
 /// the chance of each card.
-fn declarer_choice(pos: &Position, gone: CardSet) -> Vec<(Card, f64)> {
+pub(crate) fn declarer_choice(pos: &Position, gone: CardSet) -> Vec<(Card, f64)> {
     let hand = pos.hands[pos.declarer.index()];
     let led = pos.trick.led();
     let legal = legal_cards(NULL, hand, led);

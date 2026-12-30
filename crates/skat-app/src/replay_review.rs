@@ -21,6 +21,7 @@ use skat_ai::{Budget, Cancel};
 use skat_coach::{ComparedOption, Concept, Moment, MoveReview, moments, review};
 use skat_core::PlayerView;
 
+use crate::PlayerId;
 use crate::coach::{
     CoachJob, CoachLevel, CoachResult, CoachState, DecisionKey, KontraReview, Unavailable,
 };
@@ -182,6 +183,10 @@ pub struct ReviewSummary {
     pub focus: Option<Concept>,
     /// The post-game teacher review of the analysed decisions.
     pub review: PostGameReview,
+    /// A later series game whose recording stores no score: judged as a
+    /// single game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub single_game: bool,
     /// The Kontra and Re decisions, as after playing.
     pub kontra_reviews: Vec<KontraReview>,
     /// Zero to three D-58 moments among the analysed decisions, in game
@@ -540,7 +545,14 @@ impl ReplayCoach {
                 .count() as u32,
             unavailable: choices().filter(|&(i, _)| failed(i)).count() as u32,
             focus: r.focus,
-            review: coach.post_game(),
+            review: coach.post_game_of(
+                match &self.recording.end {
+                    RecordingEnd::Finished(result) => Some(result),
+                    _ => None,
+                },
+                PlayerId::HUMAN.seat(self.recording.context.dealer),
+            ),
+            single_game: self.standing_unknown(),
             kontra_reviews: coach.kontra_reviews(),
             moments,
         }))

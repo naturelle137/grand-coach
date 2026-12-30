@@ -8,7 +8,7 @@
 //! the same [`standing_and_losers`] as the bidding advice, so the two advices
 //! read as one plan on the same cards.
 
-use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan};
+use skat_analysis::declaration_plan::{DeclarationOption, DeclarationPlan, Shortfall, shortfall};
 use skat_analysis::discard_advice::equally_good;
 use skat_analysis::hand_plan::{PlanStatus, WEAK_WIN_CHANCE, standing_and_losers};
 use skat_analysis::series_odds::{self, Chance, Change};
@@ -108,6 +108,13 @@ pub struct DeclarationAdvice {
     /// expected points. `None` in a free series, in practice and when both
     /// agree.
     pub series: Option<SeriesAdvice>,
+    /// Set after a pickup when the advised game's value does not reach the
+    /// bid on its own (#889); said before anything else.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub shortfall: Option<Shortfall>,
 }
 
 fn percent(chance: f64) -> u8 {
@@ -201,6 +208,21 @@ fn build(
         partial: plan.status == PlanStatus::Partial,
         samples: best.samples,
         series,
+        shortfall: (!plan.hand_game)
+            .then(|| {
+                shortfall(
+                    best.announcement.game,
+                    plan.bid,
+                    plan.options.iter().map(|o| o.announcement),
+                    |g| {
+                        plan.options
+                            .iter()
+                            .find(|o| o.announcement.game == g)
+                            .and_then(|o| o.spitzen)
+                    },
+                )
+            })
+            .flatten(),
     }
 }
 

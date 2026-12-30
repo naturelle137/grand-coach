@@ -380,6 +380,9 @@ pub enum Command {
     /// Farbspiel with a choice of cards (#720). Only offered there
     /// ([`crate::CoachView::lead_available`]); the card is never played.
     RequestLead,
+    /// Show the plan for the whole game at the current card decision
+    /// ([`crate::CoachView::plan_available`], #833).
+    RequestGamePlan,
     /// Ask for Kontra or Re advice at an own Kontra or Re decision (#754):
     /// the call, the own cards that decide it and one reason. Never says it.
     RequestKontraAdvice,
@@ -450,6 +453,8 @@ pub enum AppError {
     GuidedUnavailable,
     /// No opening-lead recommendation is available at this decision.
     NoLeadRecommendation,
+    /// No own card decision with a plan for the whole game.
+    NoGamePlan,
     /// This is no Kontra or Re decision.
     NoKontraDecision,
     /// The rule engine rejected the action.
@@ -720,6 +725,7 @@ impl Session {
                     dealer: PlayerId(2),
                     opponent_seeds: ai_seeds,
                     goldfish: (config.opponents == Opponents::Goldfish).then_some(goldfish),
+                    totals: None,
                 },
                 game_seed,
                 rule_config(config),
@@ -1324,6 +1330,7 @@ impl Session {
                 Command::Act(_)
                     | Command::RequestAdvice
                     | Command::RequestLead
+                    | Command::RequestGamePlan
                     | Command::RequestKontraAdvice
                     | Command::RequestBiddingAdvice
                     | Command::RequestDeclarationAdvice
@@ -1442,6 +1449,21 @@ impl Session {
                 self.coach.lead_requested = Some(key);
                 Ok(Vec::new())
             }
+            Command::RequestGamePlan => {
+                let key = self.human_decision().ok_or(AppError::NoDecision)?;
+                if self.coach.settings.level == crate::CoachLevel::Off {
+                    return Err(AppError::CoachOff);
+                }
+                let view = self.game.view(PlayerId::HUMAN.seat(self.dealer));
+                if !skat_coach::game_plan::is_requestable(&view) {
+                    return Err(AppError::NoGamePlan);
+                }
+                if self.coach.result(key).is_some_and(|r| r.is_unavailable()) {
+                    self.coach.cache = None;
+                }
+                self.coach.plan_requested = Some(key);
+                Ok(Vec::new())
+            }
             Command::RequestKontraAdvice => {
                 let key = self.human_decision().ok_or(AppError::NoDecision)?;
                 if self.coach.settings.level == crate::CoachLevel::Off {
@@ -1481,6 +1503,7 @@ impl Session {
                 self.coach.skipped = Some(key);
                 self.coach.requested = None;
                 self.coach.lead_requested = None;
+                self.coach.plan_requested = None;
                 self.coach.kontra_requested = None;
                 Ok(Vec::new())
             }
@@ -1639,6 +1662,8 @@ impl Session {
                 dealer: self.dealer,
                 opponent_seeds: self.ai_seeds,
                 goldfish: self.goldfish(),
+                totals: matches!(self.config.series, SeriesLength::Fixed(_))
+                    .then(|| self.sheet.totals()),
             },
             self.game_seed,
             rule_config(self.config),
@@ -1775,6 +1800,22 @@ impl Session {
             &self.coach.post_game(),
             self.coach.series_decisions(),
         )
+    }
+
+    /// The finished game for the game log (#867), dated `date` (Unix
+    /// seconds); its mistakes are added once the post-game review is
+    /// complete. `None` while the game runs, in practice, in God Mode and
+    /// with the open display.
+    pub fn logged_game(&self, date: u64) -> Option<crate::LoggedGame> {
+        if self.is_practice() || self.game.current_seat().is_some() {
+            return None;
+        }
+        let recording = self.export_current_recording_privileged()?;
+        let mut game = crate::LoggedGame::of(&recording, date)?;
+        if self.coach.post_game_ready() {
+            game.review = Some(self.coach.logged_review());
+        }
+        Some(game)
     }
 
     /// The recurring mistakes of this series (#745) from the labelled moments

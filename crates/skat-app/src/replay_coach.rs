@@ -25,7 +25,7 @@ use crate::live_abstich::{
 };
 use crate::recording::{GameRecording, RecordingError};
 use crate::replay_review::{ReviewState, ReviewStatus};
-use crate::session::PlayerId;
+use crate::session::{PlayerId, SeriesLength};
 
 /// Sampling base of every historical replay analysis. The seed of a job is
 /// [`decision_seed`] of this constant and the permitted view: it uses no
@@ -195,13 +195,30 @@ pub(crate) fn comment(
     cancel: Option<&Cancel>,
 ) -> Result<Box<ReplayComment>, Unavailable> {
     let budget = review_budget(view, budget);
-    let explanation = match all {
+    let mut explanation = match all {
         Some(all) => advise_known(view, all, budget, cancel),
         None => advise(view, budget, seed, cancel),
     };
+    // Names the card the advice names (#881).
+    let mut ranking = None;
+    if let Some(e) = &mut explanation {
+        skat_coach::play::refine(view, e, all, budget, seed, cancel);
+        if view.declarer != Some(view.seat) {
+            skat_coach::lead_with_null_defence(view, e, all, budget, seed, cancel);
+        }
+        ranking = skat_coach::null_declarer(view, all, seed, cancel);
+        if let Some(ranking) = &ranking {
+            skat_coach::lead_with_null_declarer(view, e, ranking);
+        }
+    }
     match explanation {
         Some(e) if e.status == Status::Cancelled => Err(Unavailable::Cancelled),
-        Some(e) => match review(&e, chosen) {
+        Some(e) => match review(&e, chosen).map(|mut review| {
+            if let Some(ranking) = &ranking {
+                crate::coach::judge_null(&mut review, &e, ranking);
+            }
+            review
+        }) {
             Some(review) => Ok(Box::new(ReplayComment {
                 perspective: if all.is_some() {
                     ReplayPerspective::Hindsight
@@ -571,22 +588,41 @@ impl ReplayCoach {
         )
     }
 
-    /// The series standing of the recorded game where the recording tells it:
-    /// the first game of a fixed-length series, which starts at 0:0:0. Later
-    /// games and entered games have none and are judged as single games.
+    /// The series standing of the recorded game, where the recording tells
+    /// it: the first game of a fixed-length series starts at 0:0:0, later
+    /// ones store the totals. `None` in a free series and for entered games.
     pub(crate) fn standing(&self) -> Option<skat_analysis::series_odds::Standing> {
         let context = &self.recording.context;
-        if self.recording.entered.is_some() || context.number != 1 {
+        let SeriesLength::Fixed(length) = context.session.series else {
+            return None;
+        };
+        if self.recording.entered.is_some() {
             return None;
         }
-        crate::SeriesContext::new(
-            context.session.series,
-            &crate::ScoreSheet::default(),
-            context.dealer,
-            None,
-            false,
-        )?
-        .standing(crate::PlayerId::HUMAN)
+        let totals = if context.number == 1 {
+            [0; 3]
+        } else {
+            context.totals?
+        };
+        let mut by_seat = [0; 3];
+        for player in PlayerId::ALL {
+            by_seat[player.seat(context.dealer).index()] = totals[player.0 as usize];
+        }
+        Some(skat_analysis::series_odds::Standing {
+            totals: by_seat,
+            own: PlayerId::HUMAN.seat(context.dealer),
+            after: u32::from(length).saturating_sub(context.number),
+        })
+    }
+
+    /// A later game of a fixed-length series whose recording predates the
+    /// stored totals: its review judges the single game and says so.
+    pub(crate) fn standing_unknown(&self) -> bool {
+        let context = &self.recording.context;
+        self.recording.entered.is_none()
+            && matches!(context.session.series, SeriesLength::Fixed(_))
+            && context.number > 1
+            && context.totals.is_none()
     }
 
     /// The permitted table before decision `index` (D-59 snapshot).
@@ -683,6 +719,33 @@ mod tests {
             hidden |= all.skat;
         }
         hidden
+    }
+
+    /// A replay comment on a Null declarer's card names the card of the
+    /// advice (#865, #881).
+    #[test]
+    #[ignore = "slow: CI only (docs/testing.md)"]
+    fn a_null_declarer_comment_names_the_advised_card() {
+        use crate::training::{CardTheme, theme_table};
+        let mut positions = 0;
+        for entry in theme_table()
+            .iter()
+            .filter(|e| e.theme == CardTheme::NullPlay)
+        {
+            let view = entry.open().unwrap().view;
+            if view.declarer != Some(view.seat) {
+                continue;
+            }
+            positions += 1;
+            let ranking = skat_coach::null_declarer(&view, None, entry.deal, None).unwrap();
+            let advised = Action::Play(ranking.advice.card);
+            for &chosen in view.legal_actions.iter().filter(|&&a| a != advised) {
+                let c = comment(&view, None, chosen, SMALL, entry.deal, None).unwrap();
+                let best = c.review.best.as_ref().map(|o| o.action);
+                assert_eq!(best, Some(advised), "deal {}, {chosen:?}", entry.deal);
+            }
+        }
+        assert!(positions >= 8, "{positions}");
     }
 
     #[test]

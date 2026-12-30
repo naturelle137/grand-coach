@@ -22,6 +22,25 @@ use crate::coach::{DecisionKey, Unavailable};
 /// has its own fixed estimate ([`evaluate_bidding`]).
 pub const BIDDING_SAMPLES: u32 = 16;
 
+/// Seed stream of the advice in a fixed-length series.
+const SERIES_STREAM: u64 = 0x7365_7269_6573_6164;
+
+/// Seed of the declaration advice in a fixed-length series. It depends on the
+/// permitted view alone, so the post-game review and the review of a recording
+/// recompute exactly what the player was told ([`evaluate_bidding`] does the
+/// same for the bidding advice).
+pub(crate) fn series_seed(view: &PlayerView) -> u64 {
+    skat_coach::decision_seed(SERIES_STREAM, view)
+}
+
+/// Budget of the advice for a coach budget of `budget`.
+pub(crate) fn advice_budget(budget: Budget) -> Budget {
+    Budget {
+        samples: budget.samples.min(BIDDING_SAMPLES),
+        ..budget
+    }
+}
+
 /// A bidding-advice analysis to compute, possibly on another thread.
 #[derive(Clone, Debug)]
 pub struct BiddingAdviceJob {
@@ -42,13 +61,15 @@ impl BiddingAdviceJob {
         seed: u64,
         standing: Option<Standing>,
     ) -> Self {
+        let seed = if standing.is_some() {
+            series_seed(&view)
+        } else {
+            seed
+        };
         BiddingAdviceJob {
             key,
             view: Box::new(view),
-            budget: Budget {
-                samples: budget.samples.min(BIDDING_SAMPLES),
-                ..budget
-            },
+            budget: advice_budget(budget),
             seed,
             standing,
         }

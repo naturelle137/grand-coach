@@ -74,15 +74,17 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   ([report](pr-artifacts/804-bidding/pilot-report.md)).
 - **Level order** (100 tuning deals from 31000, points per seat-game [95 %]):
   Strong − Medium +5.63 [+1.10, +10.15], Medium − Easy +7.81 [+2.92, +12.71].
-- **Strength**: **measurement running** for the margin of 40 (unused deals
-  from index 12000, fixed before the start: 3,000 against `strong-points`,
-  1,200 against `strong-rules`). The last finished run, with the margin of 55
-  and before #809 (ladder, 1,200 paired deals per baseline, `--first 10000`,
-  points per seat-game [95 %]): Strong − `strong-points` +0.51
-  [−1.16, +2.19], Strong − `strong-rules` +2.10 [+0.41, +3.80]. #804 asks for
-  a lower bound of at least −1: **not met** against `strong-points`. Strong in
-  this run (6,968 declarer games): Null 9.6 %, Hand 15.2 %, Überreizt 0.0 %.
-  [Report](pr-artifacts/804-bidding/strength-report.md).
+- **Strength** (margin of 40, binary of 52eee680, deals from index 12000,
+  number fixed before the run; points per seat-game [95 %]): Strong −
+  `strong-points` +3.37 [+2.28, +4.45] over 3,000 deals (one timed out twice
+  and is excluded), Strong − `strong-rules` +5.53 [+3.81, +7.25] over 1,200.
+  #804 asks for a lower bound of at least −1: **met** against both. Strong in
+  these runs (8,296 and 3,267 declarer games): Null 6.3 % and 6.2 %, Hand
+  16.0 % and 16.7 %, Überreizt 0.0 %. Reports:
+  [`strong-points`](pr-artifacts/804-bidding/strength-report.md),
+  [`strong-rules`](pr-artifacts/804-bidding/strength-rules-report.md). Later
+  analysis changes on `main` leave the opponents' decisions as measured: the
+  first 50 deals of each pairing replay with identical results.
 - **Latency** (`latency` example, 12 positions per kind, release, 20 cores
   under load 15–34; median/p90/max): Reizen Easy 0.65/1.49/2.03 s, Medium
   0.79/1.92/2.49 s, Strong 1.56/2.90/3.25 s; Strong's Hand or pickup

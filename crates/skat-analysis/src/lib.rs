@@ -19,6 +19,7 @@
 //!   card-play mechanisms they may cite ([`mechanism`]), and the exact
 //!   pre-play hand structure and game values ([`preplay`]),
 //! - the card and reason of a Null defender ([`null_defence`], #864),
+//! - the card and reason of a Null declarer ([`null_declarer`], #865),
 //! - an opt-in experimental two-stage card-play analysis and a paired
 //!   comparison with the single-stage reference ([`two_stage`], #104).
 //!
@@ -38,12 +39,14 @@ pub mod double_dummy;
 pub mod equal_order;
 pub mod evidence;
 pub mod following;
+pub mod game_plan;
 pub mod hand;
 pub mod hand_plan;
 pub mod hybrid;
 mod knowledge;
 pub mod lesson;
 pub mod mechanism;
+pub mod null_declarer;
 pub mod null_defence;
 pub mod null_exposure;
 pub mod partner_takes;

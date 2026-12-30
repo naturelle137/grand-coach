@@ -377,6 +377,19 @@ coach-discard-null = Du legst { $card } ab und behältst die niedrigere Karte { 
 coach-discard-no-reason = Für diesen Vorschlag ist kein überprüfbarer Kartengrund erkannt.
 coach-discard-close = Genauso gut: { $cards } mit { $game }.
 coach-discard-precious = { $card } gehört hier in den Skat: Jede Wahl, die solche Karten behält, ist klar schwächer.
+coach-shortfall-never = Achtung, überreizt: { $game } ist nur { $value } wert, du hast { $bid } gereizt. Auch Schneider und Schwarz reichen nicht mehr.
+coach-shortfall-schneider = Achtung: { $game } ist nur { $value } wert, du hast { $bid } gereizt. Das reicht nur noch, wenn du die Gegner Schneider spielst.
+coach-shortfall-schwarz = Achtung: { $game } ist nur { $value } wert, du hast { $bid } gereizt. Das reicht nur noch, wenn du alle Stiche machst.
+coach-shortfall-higher = { $game } wäre zwar { $value } wert, ist nach den Probespielen aber die schlechtere Wahl.
+coach-shortfall-least = Den kleinsten Verlust erwartest du mit { $game }: Überreizt zählt es −{ $lost }.
+coach-shortfall-best = Die beste Wahl bleibt { $game }. Ohne Schneider ist es überreizt und zählt −{ $lost }.
+coach-overbid-title = Überreizt: Du hattest { $bid } gereizt, { $game } war nur { $value } wert.
+coach-overbid-over = Zu weit ging der Schritt auf { $step }: Dein Blatt trug { $game } nur bis { $limit }. Besser an dieser Stelle passen.
+coach-overbid-over-none = Zu weit ging der Schritt auf { $step }: Dein Blatt trug kein Spiel sicher. Besser an dieser Stelle passen.
+coach-overbid-risk = Festgelegt hat dich der Schritt auf { $step }. Vor dem Skat war er vertretbar, dein Blatt trug { $game } bis { $limit }. Der Skat brachte nicht genug.
+coach-overbid-risk-hand = Festgelegt hat dich der Schritt auf { $step }. Er schien vertretbar, dein Blatt trug { $game } bis { $limit }. Der ungesehene Skat brachte nicht genug.
+coach-overbid-risk-chose = Festgelegt hat dich der Schritt auf { $step }. Er war vertretbar, dein Blatt trug { $game } bis { $limit }.
+coach-overbid-link = Den Reizschritt in der Aufnahme zeigen
 coach-discard-review = Beim Drücken wäre noch etwas anderes möglich gewesen:
 coach-decision-announce = Spiel ansagen
 coach-decision-card = Karte spielen
@@ -570,6 +583,7 @@ coach-reading-because-druecken = { $player } hat gedrückt, und dabei bleiben Ka
 coach-reading-past-certain = { $card } saß sicher { $where }: { $because }
 coach-reading-past-very-likely = { $card } saß sehr wahrscheinlich { $where }: { $because }
 coach-reading-mistake = Lesefehler: { $line } Darum war { $better } besser. Läge die Karte woanders, hätte { $chosen } kaum weniger gebracht.
+coach-reading-mistake-again = Auch hier ein Lesefehler: Wo { $card } lag, machte { $better } besser als { $chosen }.
 coach-reading-note = Das war erkennbar: { $line }
 coach-judgement-best = am besten
 coach-judgement-equivalent = etwa gleich gut
@@ -774,6 +788,7 @@ replay-review-unavailable = { $count ->
 }
 replay-review-show = Am Tisch zeigen
 replay-review-partial = { $analysed } von { $eligible } Entscheidungen geprüft.
+replay-review-single-game = Diese Aufnahme enthält den Stand der Serie nicht. Deine Entscheidungen werden deshalb wie im Einzelspiel beurteilt.
 
 # Explicit guided Farbspiel dialogue (#131).
 guided-start = Entscheidung gemeinsam durchdenken
@@ -969,8 +984,8 @@ guided-ann-null-plain = Null mit { $count ->
 guided-ann-plain = Null ouvert ist hier nicht wählbar; gezeigt ist der einfache Null.
 guided-ann-caveat = Bedingte Faustregel von Easy aus deinen bekannten Karten und dem öffentlichen Gebot, kein Gewinnversprechen und keine Bewertung der Ansage.
 # Lernverlauf (M8-Grundlage, D-70)
-learning-open = Lernverlauf …
-learning-title = Lernverlauf
+learning-open = Mein Skat …
+learning-title = Mein Skat
 learning-memory-only = Nicht gespeichert: Es steht kein Datenordner zur Verfügung, daher gilt dieser Verlauf nur bis zum Schließen.
 learning-file = Lokal gespeichert in: { $path }
 learning-retention = Bleibt auf diesem Computer über Neustarts erhalten, bis du ihn zurücksetzt. Enthält Zählereignisse und begrenzte Belege zu Katalog- und Live-Abstich-Antworten, keine vollständigen Verteilungen oder Aufzeichnungen.
@@ -1705,6 +1720,65 @@ godot-focus-fresh-family-offer = Frische Stellung zum gleichen Thema
 godot-focus-fresh-family-note = Freiwillig: eine neue Stellung zum gleichen Thema. Antworte allein oder mit Hilfe; die Rückmeldung ist dieselbe genaue wie im Katalog.
 
 # Requested recommendation at the declarer's Farbspiel opening lead (#720)
+button-coach-plan = Spielplan
+coach-plan-title = Spielplan
+coach-plan-computing = Der Coach legt den Plan zurecht …
+coach-plan-first = Spiel zuerst { $card }
+coach-plan-now = Spiel jetzt { $card }
+coach-plan-out = { $count ->
+    [one] { $skat ->
+        [yes] draußen oder im Skat ist noch
+       *[no] draußen ist noch
+    }
+   *[other] { $skat ->
+        [yes] draußen oder im Skat sind noch
+       *[no] draußen sind noch
+    }
+} { $cards }
+coach-plan-out-many = { $skat ->
+    [yes] draußen oder im Skat
+   *[no] draußen
+} sind noch { $count } Trümpfe, der höchste ist { $top }
+coach-plan-draw-now = damit ziehst du Trumpf ({ $out })
+coach-plan-draw = danach ziehst du Trumpf ({ $out })
+coach-plan-none-out = Trumpf ziehen musst du nicht, draußen ist keiner mehr
+coach-plan-ruff = zieh noch keinen Trumpf, du brauchst deine, um { $suit } zu stechen ({ $out })
+coach-plan-few = zieh keinen Trumpf, dafür hast du zu wenige ({ $out })
+coach-plan-sure = Sichere Stiche: { $cards }.
+coach-plan-sure-standing = Sichere Stiche: { $cards }; hoch, aber noch zu stechen: { $standing }.
+coach-plan-standing = Sicher ist noch kein Stich; hoch, aber noch zu stechen: { $standing }.
+coach-plan-no-sure = Sicher ist dir noch kein Stich.
+coach-plan-losers = Verlustkarten: { $cards } – { $how }.
+coach-plan-losers-cheap = gib sie billig ab
+coach-plan-losers-ruff = danach stichst du { $suit }
+coach-plan-losers-throw = oder wirf sie ab, wenn { $suit } gespielt wird und du nicht stechen willst
+coach-plan-tens = halte { $cards } zurück, bis das Ass gefallen ist
+coach-plan-no-losers = Verlustkarten hast du keine.
+coach-plan-need-declarer = Bis 61 fehlen dir { $need } Augen (du hast { $own }); deine hohen Karten zählen { $high }.
+coach-plan-through = { $suit } läuft durch den Alleinspieler, er muss vor deinem Partner legen
+coach-plan-to-partner = in { $suit } legt dein Partner als Nächster und der Alleinspieler zuletzt
+coach-plan-cash = höher ist in { $suit } keine Karte mehr im Spiel
+coach-plan-trumpf = der Alleinspieler muss Trumpf bedienen, wenn er welchen hat
+coach-plan-next-through = kommst du wieder ans Spiel, spiel { $suit } durch den Alleinspieler
+coach-plan-next-to-partner = kommst du wieder ans Spiel, spiel { $suit } zu deinem Partner
+coach-plan-short-void = Der Alleinspieler ist in { $suit } sicher blank.
+coach-plan-short-certain = Der Alleinspieler ist in { $suit } sicher kurz (höchstens eine Karte).
+coach-plan-short-very-likely = Der Alleinspieler ist in { $suit } sehr wahrscheinlich kurz (höchstens eine Karte).
+coach-plan-short-rather = Der Alleinspieler ist in { $suit } eher kurz (höchstens eine Karte).
+coach-plan-short-open = Wo der Alleinspieler kurz ist, ist noch offen.
+coach-plan-need-defender = Die Verteidigung braucht 60 Augen, es fehlen noch { $need }; deine hohen Karten: { $cards }.
+coach-plan-need-defender-none = Die Verteidigung braucht 60 Augen, es fehlen noch { $need }; hohe Karten hast du keine.
+coach-plan-null-danger = Gefährlich ist { $suit }: { $cards }.
+coach-plan-null-safe = Keine Farbe ist offen gefährlich.
+coach-plan-broken = Der Plan vom Anfang gilt nicht mehr:
+coach-plan-split = { $player } hat alle { $count } Trümpfe, die noch draußen sind.
+coach-plan-trumped = { $card } wurde gestochen.
+coach-plan-reached-declarer = Du hast schon { $own } Augen und damit gewonnen.
+coach-plan-reached-defender = Die Verteidigung hat schon { $own } Augen und damit gewonnen.
+coach-plan-lost-declarer = Die Gegner haben { $theirs } Augen: 61 sind für dich nicht mehr zu erreichen.
+coach-plan-lost-defender = Der Alleinspieler hat { $theirs } Augen und damit gewonnen.
+coach-plan-not-short = Der Alleinspieler ist in { $suit } doch nicht kurz: Gespielt hat er schon { $cards }.
+coach-plan-danger-gone = { $suit } ist nicht mehr gefährlich.
 button-coach-lead = Karte empfehlen
 coach-lead-title = Empfehlung: Spiele { $card } aus.
 coach-play-title = Empfehlung: Spiele { $card }.
@@ -1823,7 +1897,10 @@ godot-bidding-advice-cards-grand = Du hast { $jacks ->
 godot-bidding-advice-cards-null = Im Null zählen weder Spitzen noch Trumpf; entscheidend ist, ob du jede Farbe tief genug abspielen kannst.
 godot-bidding-advice-losers = Verlierer: { $cards }.
 godot-bidding-advice-no-losers = Du hast keinen Verlierer in den Nebenfarben.
-godot-bidding-advice-losers-null = Gefährlich werden dir { $cards }: Sie können dich zu einem Stich zwingen.
+godot-bidding-advice-losers-null = { $count ->
+    [one] Gefährlich wird dir { $cards }: Die Karte kann dich zu einem Stich zwingen.
+   *[other] Gefährlich werden dir { $cards }: Sie können dich zu einem Stich zwingen.
+  }
 godot-bidding-advice-no-losers-null = Keine deiner Karten zwingt dich in allen Farben zu einem Stich.
 godot-bidding-advice-reason-hand-enough = Hand, denn der Skat bringt dir hier kaum etwas.
 godot-bidding-advice-reason-hand-better = Hand, denn so spielst du es eher nach Hause als mit Skat.
@@ -2016,11 +2093,11 @@ series-pattern-declaration-game = Weniger geeignetes Spiel angesagt
 series-pattern-declaration-announcement = Ansage mit ungünstigem Einsatz
 series-pattern-discard-gap = Drücken: klar schwächere Karten gedrückt
 series-pattern-discard-void = Drücken: Farbe nicht frei gemacht
-series-pattern-discard-secured-points = Drücken: Augen nicht gesichert
-series-pattern-discard-guarded-ten = Drücken: gedeckte Zehn gedrückt
-series-pattern-discard-loose-ten = Drücken: ungedeckte Zehn gedrückt
+series-pattern-discard-secured-points = Drücken: zu wenig Augen gedrückt
+series-pattern-discard-guarded-ten = Drücken: Zehn von ihrem Ass getrennt
+series-pattern-discard-loose-ten = Drücken: Zehn ohne Ass behalten
 series-pattern-discard-kept-trumps = Drücken: Trümpfe nicht behalten
-series-pattern-discard-null-higher = Drücken beim Null: höhere Karte behalten
+series-pattern-discard-null-higher = Drücken für ein Null: höhere Karte behalten
 coach-card-null-guard = So behältst du meist die { $guard } als Deckung für deine { $high }.
 coach-card-null-shed = So wirst du meist die höhere Karte los und behältst die { $low }.
 coach-card-null-partner = Meist gewinnt dann dein Partner diesen Stich und der Alleinspieler später einen Stich.
@@ -2077,9 +2154,28 @@ null-defence-holds = Richtig gespielt, ist es nicht mehr zu schlagen: dein beste
 null-defence-holds-likely = Wohl nicht mehr zu schlagen: dein bester Versuch.
 null-defence-beating = Spielt ihr richtig, nimmt er noch einen Stich.
 null-defence-beating-likely = Spielt ihr richtig, nimmt er wohl noch einen Stich.
-coach-null-recommend = Spiel { $card }; das ist hier die beste Wahl.
+null-declarer-danger = Gefährlich ist { $suit }.
+null-declarer-takes-trick = Egal womit: Jede Karte nimmt diesen Stich, das Null ist verloren.
+null-declarer-highest-under = Deine höchste Karte, die noch unter { $other } bleibt.
+null-declarer-under = Damit bleibst du unter { $other }.
+null-declarer-over = Darunter bleibst du nicht: die kleinste, vielleicht geht noch jemand darüber.
+null-declarer-over-higher = Darunter bleibst du nicht: Vielleicht geht noch jemand darüber.
+null-declarer-throw-risk = Wirf die gefährliche Karte ab: In { $suit } fehlen dir kleine darunter.
+null-declarer-void = Deine letzte in { $suit }: Dort kann dich keiner mehr fangen.
+null-declarer-discard = Die kannst du jetzt gefahrlos abwerfen.
+null-declarer-lead-safe = { $suit } zuerst: Dort kannst du immer darunter bleiben.
+null-declarer-lead-safe-risky = { $suit } ist sicher: zuerst spielen, { $risky } hebst du auf.
+null-declarer-lead-under = { $count ->
+        [0] Darunter liegt nichts mehr: Wer { $suit } hat, muss darüber.
+        [1] Darunter liegt nur noch eine Karte in { $suit }.
+        [2] Darunter liegen nur noch zwei Karten in { $suit }.
+       *[other] Sicher ist kein Anspiel: Darunter liegen noch { $count } Karten in { $suit }.
+    }
+null-declarer-safe = Das Null kannst du nicht mehr verlieren.
+null-declarer-safe-likely = Wohl nicht mehr zu verlieren.
+null-declarer-lost = Gegen richtiges Spiel ist es verloren: dein bester Versuch.
+null-declarer-lost-likely = Wohl verloren: dein bester Versuch.
 coach-null-unclear = Es ist nicht klar, welche Karte hier besser ist.
-coach-null-under = Damit bleibst du unter der bereits liegenden { $card }; weitere Karten können den Stich noch verändern.
 training-group-Hand = Blatt und Spielwert
 training-group-Trumpf = Trumpf
 training-group-Reading = Gegner lesen
@@ -2129,6 +2225,11 @@ theme-reason-save-ace = Heb dein { $card } als Stopper auf: Es gewinnt dir spät
 theme-recent = { $theme }: { $matched } von { $answered } zuletzt richtig
 theme-recent-none = { $theme }: noch keine Antwort
 theme-recent-latest = Zuletzt, neueste zuerst: { $marks }
+drill-verdict-right = Richtig.
+drill-verdict-close = Fast gleichauf.
+drill-verdict-other = Nicht ganz: Du hast { $given } gewählt.
+drill-bid-up-to = Bis { $value } reizen
+drill-limit-picker = Höchstes Gebot
 drill-end = Beenden
 drill-other = Andere Karte zeigen
 drill-older = Bisherige Stiche
@@ -2153,20 +2254,13 @@ pre-hand-or-skat = Hand oder aufnehmen
 pre-discard = Drücken
 pre-null = Null: welches Spiel?
 pre-kontra = Kontra
-pre-banner = { $theme } – Stellung { $number } von { $count }
 pre-own = Diese Stellung stammt aus einer deiner Partien.
-pre-line-seat = Du sitzt in { $seat }.
-pre-line-bid = Gereizt steht es bei { $bid }.
-pre-line-won = Du hast das Reizen bei { $bid } gewonnen und bist Alleinspieler.
-pre-line-skat-taken = Du hast den Skat aufgenommen und hältst zwölf Karten.
 pre-question-bid-limit = Wie hoch reizt du mit diesem Blatt? Wähle dein höchstes Gebot oder passe.
 pre-question-hand = Spielst du Hand oder nimmst du den Skat auf?
-pre-question-discard = Welche zwei Karten kommen in den Skat? Wähle unten zwei Karten.
-pre-higher = Höher …
+pre-question-discard = Welche zwei Karten kommen in den Skat? Klick sie in deiner Hand an und bestätige.
 pre-question-null = Welches Spiel spielst du mit diesem Blatt?
 pre-question-kontra = Sagst du Kontra?
 pre-question-re = Antwortest du mit Re?
-pre-picked = Bisher gewählt: { $card }. Wähle noch eine Karte.
 pre-pass = Passen
 pre-hand-yes = Hand
 pre-hand-no = Skat aufnehmen
@@ -2175,20 +2269,9 @@ pre-kontra-no = Kein Kontra
 pre-re-yes = Re
 pre-re-no = Kein Re
 pre-correct = Richtig: { $better }.
-pre-close = { $given } liegt fast gleichauf. Der Coach antwortet { $better }.
 pre-other = Der Coach antwortet { $better }, nicht { $given }.
 pre-skipped = Der Coach antwortet { $better }.
 pre-played = In deiner Partie hast du { $answer } gewählt.
-pre-reason-limit = Bis { $limit }, dann { $game }.
-pre-reason-hand = Spiel Hand: Als Hand gewinnst du in { $hand } % der Probespiele, mit Skat in { $pickup } %.
-pre-reason-pickup = Nimm den Skat auf: Mit Skat gewinnst du in { $pickup } % der Probespiele, als Hand in { $hand } %.
-pre-reason-discard = Nach diesem Drücken sagst du { $game } an.
-pre-reason-game = { $game } gewinnt in { $win } % der Probespiele.
-pre-reason-game-other = Zum Vergleich: { $game } gewinnt in { $win } %.
-pre-reason-kontra-say = Sag { $call }: Damit erwartest du mehr Punkte als ohne; der Alleinspieler gewinnt in { $percent } % der Probespiele.
-pre-reason-kontra-no = Sag kein { $call }: Ohne erwartest du mehr Punkte; der Alleinspieler gewinnt in { $percent } % der Probespiele.
-pre-call-kontra = Kontra
-pre-call-re = Re
 pre-recent = { $theme }: { $matched } von { $answered } zuletzt richtig
 pre-recent-none = { $theme }: noch keine Antwort
 pre-again = nochmal üben
@@ -2364,3 +2447,87 @@ godot-pile = { $who ->
    *[other] Stiche von { $player }: { $count }.
 }
 godot-pile-open = Letzten Stich ansehen.
+
+# „Mein Skat“ (#867): Fortschritt aus echten Partien
+progress-empty = Spiel ein paar Partien, dann steht hier, was dich am meisten kostet.
+progress-unjudged = Zu deinen letzten Spielen fehlt die Nachbesprechung. Lass den Coach eingeschaltet, dann steht hier, was dich am meisten kostet.
+progress-no-repeat = { $games ->
+    [one] In deinem letzten Spiel wiederholt sich kein klarer Fehler.
+   *[other] In deinen letzten { $games } Spielen wiederholt sich kein klarer Fehler.
+}
+progress-practise = Üben
+progress-who-declarer = { " " }als Alleinspieler
+progress-who-defender = { " " }als Gegenspieler
+progress-damaged = Die Datei mit deinen Spielen ist beschädigt und bleibt unverändert. Neue Spiele werden nicht gespeichert.
+progress-results = Deine Spiele
+progress-compare = Die letzten 20 Spiele und die 20 davor
+progress-too-few = Noch zu wenige Spiele für einen Vergleich.
+progress-games = { $games ->
+    [one] Dein letztes Spiel
+   *[other] Deine letzten { $games } Spiele
+}
+progress-declarer = Als Alleinspieler gewonnen: { $won } von { $played }
+progress-defender = Als Gegenspieler gewonnen: { $won } von { $played }
+progress-points = Punkte je Spiel: { $points }
+progress-share = Alleinspieler warst du in { $played } von { $games } Spielen
+progress-before-won = davor { $won } von { $played }
+progress-before-points = davor { $points }
+progress-before-share = davor { $played } von { $games }
+progress-better = besser geworden
+progress-worse = schlechter geworden
+progress-same = etwa gleich
+progress-mistakes = Klare Fehler
+progress-mistakes-none = Keine klaren Fehler.
+progress-mistake = { $mistake }: { $count }-mal
+progress-mistake-before = davor { $count }-mal
+progress-rarer = seltener
+progress-oftener = häufiger
+progress-pattern-kontra-gap = Kontra oder Re falsch eingeschätzt
+progress-club = Eingegebene Vereinsspiele
+progress-club-line = { $games ->
+    [one] Ein Spiel
+   *[other] { $games } Spiele
+}. Als Alleinspieler gewonnen: { $won } von { $played }. Als Gegenspieler gewonnen: { $defwon } von { $defplayed }.
+progress-drills = Deine Übungen
+progress-delete = Meine Daten löschen …
+progress-delete-confirm = Alle gespeicherten Spielergebnisse und Übungen auf diesem Computer löschen? Deine gespeicherten Aufnahmen bleiben erhalten.
+progress-delete-failed = Die Daten konnten nicht gelöscht werden.
+progress-top-card-gap = Du spielst{ $who } zu oft eine schwächere Karte: { $count }-mal in { $games } Spielen
+progress-top-null-stay-under = Du bleibst beim Null{ $who } zu oft nicht unter der gespielten Karte: { $count }-mal in { $games } Spielen
+progress-top-null-keep-guard = Du gibst beim Null{ $who } zu oft deine Deckung auf: { $count }-mal in { $games } Spielen
+progress-top-null-shed-high = Du behältst beim Null{ $who } zu oft hohe Karten, statt sie abzuwerfen: { $count }-mal in { $games } Spielen
+progress-top-null-partner = Du übersiehst beim Null{ $who } zu oft, dass dein Partner den Stich nehmen kann: { $count }-mal in { $games } Spielen
+progress-top-null-lead-short = Du spielst beim Null{ $who } zu oft nicht die kurze Farbe aus: { $count }-mal in { $games } Spielen
+progress-top-null-avoid-trick = Du nimmst beim Null{ $who } zu oft Stiche, die du vermeiden kannst: { $count }-mal in { $games } Spielen
+progress-top-null-force-trick = Du lässt beim Null{ $who } den Alleinspieler zu oft entkommen: { $count }-mal in { $games } Spielen
+progress-top-draw-trump = Du ziehst{ $who } zu oft Trumpf zu spät: { $count }-mal in { $games } Spielen
+progress-top-save-trump = Du gibst{ $who } zu oft Trumpf zu früh aus: { $count }-mal in { $games } Spielen
+progress-top-feed-partner = Du schmierst{ $who } deinem Partner zu oft zu wenig: { $count }-mal in { $games } Spielen
+progress-top-guard-ten = Du gibst{ $who } zu oft die Deckung deiner Zehn auf: { $count }-mal in { $games } Spielen
+progress-top-cut = Du stichst{ $who } zu oft nicht, obwohl es sich lohnt: { $count }-mal in { $games } Spielen
+progress-top-save-ace = Du spielst{ $who } zu oft ein Ass zu früh: { $count }-mal in { $games } Spielen
+progress-top-count-points = Du verfehlst{ $who } zu oft dein Augenziel: { $count }-mal in { $games } Spielen
+progress-top-lead-through = Du spielst{ $who } zu oft nicht durch den Alleinspieler: { $count }-mal in { $games } Spielen
+progress-top-short-way = Du nutzt{ $who } zu oft den kurzen Weg zum Partner nicht: { $count }-mal in { $games } Spielen
+progress-top-lead-into = Du spielst{ $who } zu oft in die Gabel des Alleinspielers: { $count }-mal in { $games } Spielen
+progress-top-take-trick = Du lässt{ $who } zu oft einen Stich liegen: { $count }-mal in { $games } Spielen
+progress-top-partner-trick = Du nimmst{ $who } deinem Partner zu oft den Stich weg: { $count }-mal in { $games } Spielen
+progress-top-spare-augen = Du schenkst{ $who } den Gegnern zu oft Augen: { $count }-mal in { $games } Spielen
+progress-top-keep-card = Du spielst{ $who } zu oft eine wichtige Karte zu früh: { $count }-mal in { $games } Spielen
+progress-top-better-trick = Du holst{ $who } zu oft zu wenig aus einem Stich: { $count }-mal in { $games } Spielen
+progress-top-later-trick = Du gibst{ $who } zu oft eine Karte her, die später mehr bringt: { $count }-mal in { $games } Spielen
+progress-top-bidding-gap = Du entscheidest beim Reizen zu oft falsch: { $count }-mal in { $games } Spielen
+progress-top-bid-over-limit = Du reizt zu oft höher, als deine Hand hergibt: { $count }-mal in { $games } Spielen
+progress-top-bid-passed-playable = Du passt zu oft mit einer spielbaren Hand: { $count }-mal in { $games } Spielen
+progress-top-hand-missed = Du nimmst zu oft den Skat auf, obwohl Hand besser ist: { $count }-mal in { $games } Spielen
+progress-top-hand-unneeded = Du spielst zu oft Hand, obwohl du den Skat brauchst: { $count }-mal in { $games } Spielen
+progress-top-declaration-game = Du sagst zu oft das schwächere Spiel an: { $count }-mal in { $games } Spielen
+progress-top-declaration-announcement = Du wählst zu oft die falsche Ansage: { $count }-mal in { $games } Spielen
+progress-top-discard-gap = Du legst zu oft die falschen Karten in den Skat: { $count }-mal in { $games } Spielen
+progress-top-discard-void = Du machst beim Drücken zu oft keine Farbe frei: { $count }-mal in { $games } Spielen
+progress-top-discard-secured-points = Du drückst zu oft zu wenig Augen: { $count }-mal in { $games } Spielen
+progress-top-discard-guarded-ten = Du trennst beim Drücken zu oft eine Zehn von ihrem Ass: { $count }-mal in { $games } Spielen
+progress-top-discard-loose-ten = Du behältst zu oft eine Zehn ohne Ass, statt sie zu drücken: { $count }-mal in { $games } Spielen
+progress-top-discard-kept-trumps = Du drückst zu oft Trümpfe, statt sie zu behalten: { $count }-mal in { $games } Spielen
+progress-top-discard-null-higher = Du behältst zu oft eine höhere Karte, statt sie für ein Null zu drücken: { $count }-mal in { $games } Spielen
+progress-top-kontra-gap = Du liegst bei Kontra und Re zu oft daneben: { $count }-mal in { $games } Spielen

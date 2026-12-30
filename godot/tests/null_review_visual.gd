@@ -68,21 +68,25 @@ func run() -> void:
 				assert(root.get_texture().get_image().save_png(path) == OK)
 	# A synthetic supported comparison uses cards from this dealt hand, so the
 	# actionable recommendation and its layout can also be inspected.
+	# No live update may replace the example while it is measured.
+	table.set_process(false)
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		table._show()
 		for size in [Vector2i(1152, 648), Vector2i(960, 640)]:
 			root.size = size
+			for frame in 6:
+				await process_frame
 			var example: Dictionary = view.duplicate(true)
 			var hints: Dictionary = example["coach"]["advice"].values()[0]
-			hints["null_advice"] = {"card": 22, "under": null, "reason": {"NullKeepGuard": {"guard": 8, "high": 14}}}
+			hints["null_advice"] = {"card": 22, "declarer": {"card": 22, "why": {"HighestUnder": {"over": 8}}, "danger": "Karo", "outlook": "Open", "certain": false}}
 			hints["null_unclear"] = false
 			table._show_coach_text(example)
 			await process_frame
 			await process_frame
 			var advice: Label = table.get_node("%CoachAdvice")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
-			assert(advice.visible and table.coach_answer(advice).contains(table._card(22)) and table.coach_answer(advice).contains(table._card(8)) and table.coach_answer(advice).contains(table._card(14)))
+			assert(advice.visible and table.coach_answer(advice).contains(table._card(22)) and table.coach_answer(advice).contains(table._card(8)))
 			assert(advice.size.x <= column.size.x + 1.0 and advice.get_theme_font_size("font_size") >= 14)
 			column.ensure_control_visible(advice)
 			await process_frame
@@ -100,6 +104,7 @@ func run() -> void:
 			assert(advice.visible and advice.size.x <= column.size.x + 1.0, "Null advice overflows at scale %s" % scale)
 			assert(advice.get_theme_font_size("font_size") >= 14)
 		root.content_scale_factor = 1.0
+	table.set_process(true)
 	# Finish the same game and wait for its real review.
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -119,17 +124,23 @@ func run() -> void:
 		if view["coach"]["debriefing"] is Dictionary and view["coach"]["debriefing"].has("Ready"):
 			break
 	assert(view["coach"]["debriefing"].has("Ready"))
-	assert(not view["coach"].get("card_reviews", []).is_empty())
+	# The Null is lost with a trick that either legal card takes: the ranking
+	# behind the advice calls the card as good as the other, so nothing is listed.
+	assert(view["coach"]["last_move"]["note"] == "AboutEqual", str(view["coach"]["last_move"]))
+	assert(view["coach"].get("card_reviews", []).is_empty())
 	table.set_process(false)
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		table._show()
 		for size in [Vector2i(1152, 648), Vector2i(960, 640)]:
 			root.size = size
+			for frame in 6:
+				await process_frame
 			var context := {"tricks": [], "action": {"Play": 8}, "bid": 18, "hand_game": false}
 			view["coach"]["last_move"] = null
 			view["coach"]["debriefing"] = {"Ready": []}
-			view["coach"]["card_reviews"] = [{"context": context, "result": {"Better": {"card": 22, "reason": {"NullKeepGuard": {"guard": 8, "high": 14}}}}}]
+			view["coach"]["post_game"] = {"analysed": 1, "clear": 1, "items": [{"actions": 0, "context": context,
+				"better": 22, "reason": {"NullKeepGuard": {"guard": 8, "high": 14}}, "cost": 20.0}]}
 			table._show_coach_text(view)
 			await process_frame
 			await process_frame

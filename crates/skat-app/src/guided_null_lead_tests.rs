@@ -592,7 +592,7 @@ fn null_defender_opening_dialogue_observes_both_replies_for_every_lead() {
 }
 
 #[test]
-fn requested_null_coach_exposes_uncertainty_without_changing_the_deal() {
+fn requested_null_coach_names_a_card_without_changing_the_deal() {
     crate::session::POINTS_BIDDING.set(true);
     for ouvert in [false, true] {
         let mut s = Session::new(SessionConfig {
@@ -632,8 +632,11 @@ fn requested_null_coach_exposes_uncertainty_without_changing_the_deal() {
             crate::Advice::Ready(hints) | crate::Advice::Provisional(hints) => hints,
             other => panic!("expected advice: {other:?}"),
         };
-        assert!(hints.null_unclear);
-        assert!(hints.null_advice.is_none());
+        // The declarer's card does not depend on the analysis budget (#865).
+        assert!(!hints.null_unclear);
+        let advice = hints.null_advice.expect("a card at every choice");
+        assert!(advice.declarer.is_some());
+        assert!(before.legal_actions.contains(&Action::Play(advice.card)));
         assert_eq!(after.hand, before.hand);
         assert_eq!(after.legal_actions, before.legal_actions);
         assert_eq!(after.current_trick, before.current_trick);

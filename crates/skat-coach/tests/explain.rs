@@ -1027,6 +1027,7 @@ fn post_play_card_comparison_refuses_incomplete_or_noisy_evidence() {
     assert_eq!(
         card_debrief(&e, action, None),
         Some(CardDebrief::Better {
+            null: None,
             card: best,
             reason: None,
             reading: None,

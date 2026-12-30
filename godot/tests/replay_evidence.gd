@@ -12,6 +12,7 @@ func run() -> void:
 		table.learning_path = "user://replay-evidence-history.json"
 		root.add_child(table)
 		table.texts.load_language(lang)
+		table.developer = true  # the basis line is developer text (#888)
 		table.app.set_replay_budget(2, 200000)
 		var path := ProjectSettings.globalize_path("res://../crates/skat-app/tests/fixtures/recordings/herz.json")
 		assert(table.app.open_recording(path) == "")

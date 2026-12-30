@@ -40,6 +40,7 @@ mod context;
 mod data_dir;
 mod entry;
 mod figures;
+mod game_log;
 mod guided;
 mod learning;
 mod learning_io;
@@ -64,6 +65,8 @@ mod series;
 mod series_bidding_tests;
 mod series_context;
 mod series_decision;
+#[cfg(test)]
+mod series_review_tests;
 mod series_save;
 mod series_summary;
 mod session;
@@ -105,7 +108,7 @@ pub use bidding_advice::{
 pub use coach::{
     Advice, BetterWhy, CoachEvent, CoachJob, CoachLevel, CoachResult, CoachSettings, CoachView,
     Debriefing, DebriefingMoment, KontraReview, KontraState, LastMove, LeadState, Pending,
-    Unavailable,
+    PlanState, Unavailable,
 };
 pub use context::DecisionContext;
 pub use data_dir::{HISTORY_FILE, data_dir};
@@ -114,6 +117,11 @@ pub use entry::{
 };
 pub use figures::{
     FAMILIAR_WEIGHT, FIGURES, Figure, FigureId, FigurePool, Gender, RARE_WEIGHT, SeriesCast,
+};
+pub use game_log::{
+    COMPARISON_GAMES, DETECTOR_KONTRA, DETECTOR_VERSION, Drill, GAME_LOG_FORMAT, GameLog, Headline,
+    LoggedGame, LoggedMistake, LoggedReview, MAX_GAME_LOG_BYTES, MAX_LOGGED_GAMES, Progress,
+    Results, ThemeProgress, Trend,
 };
 pub use learning::{
     AttemptId, AttemptKind, COMPARISON_WINDOW, CategoryCounts, ContextCount, LEARNING_FORMAT,
@@ -131,8 +139,8 @@ pub use neural::{
     pre_play_model_available,
 };
 pub use post_game::{
-    DETECTOR_GAP, HandFacts, MAX_POST_GAME_ITEMS, MomentRole, PostGameItem, PostGameMoment,
-    PostGameRecord, PostGameReview,
+    BidStep, DETECTOR_GAP, HandFacts, MAX_POST_GAME_ITEMS, MomentRole, OverbidReview, PostGameItem,
+    PostGameMoment, PostGameRecord, PostGameReview,
 };
 pub use practice_comparison::{ComparisonRow, PracticeComparison};
 pub use pre_play::{
