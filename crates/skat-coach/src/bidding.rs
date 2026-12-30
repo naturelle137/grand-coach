@@ -405,21 +405,16 @@ fn build(plan: &HandPlan, rec: &Recommendation, limit: u16, above: Option<Above>
 }
 
 /// The advice at the Hand-or-pickup decision (#860): the best option of
-/// `plan` settled against the bid it was evaluated for. Options that are not
-/// [`ReachedOption::advisable`] there are only named if none is. In a fixed-length
-/// series the options are ranked as in the bidding advice. `None` if the plan
-/// is not of a pickup decision.
+/// `plan` settled against the bid it was evaluated for, out of
+/// [`HandPlan::pickup_choices`]. In a fixed-length series the options are ranked
+/// as in the bidding advice. `None` if the plan is not of a pickup decision.
 pub fn advise_pickup(
     plan: &HandPlan,
     bid: u16,
     standing: Option<&Standing>,
 ) -> Option<BiddingAdvice> {
     let overbids = !plan.reached.iter().any(ReachedOption::advisable);
-    let eligible: Vec<&ReachedOption> = plan
-        .reached
-        .iter()
-        .filter(|o| overbids || o.advisable())
-        .collect();
+    let eligible = plan.pickup_choices();
     // Ties keep the first: candidate order, pickup before Hand.
     let single = best(eligible.iter().copied())?;
     let base = eligible.iter().position(|o| std::ptr::eq(*o, single))?;
@@ -472,18 +467,13 @@ pub fn advise_pickup(
         other_mode: None,
     };
     let mut advice = build(plan, &rec, estimate.limit, None);
-    // The reason compares the two ways of playing, not two bids.
-    // The same game the other way, or the best other way, falls short.
+    // The reason compares the two ways of playing, not two bids. "Does not
+    // surely reach your bid" speaks of every game played the other way.
     let short = !overbids
-        && [
-            plan.reached
-                .iter()
-                .find(|o| o.game == chosen.game && o.hand != chosen.hand),
-            best(plan.reached.iter().filter(|o| o.hand != chosen.hand)),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|o| !o.advisable());
+        && !plan
+            .reached
+            .iter()
+            .any(|o| o.hand != chosen.hand && o.reaches_bid());
     advice.reason = if short && chosen.hand {
         HandReason::PickupShort
     } else if short {

@@ -259,6 +259,36 @@ pub struct Recommendation {
 }
 
 impl HandPlan {
+    /// The options of [`HandPlan::reached`] the Hand-or-pickup decision may
+    /// name: the advisable ones, or all if none is. A Hand game that is
+    /// probably lost and scores worse than picking up is never among them: it
+    /// cannot be taken back, while after the pickup the game is still open. The
+    /// best pickup then stands in, advisable or not.
+    pub fn pickup_choices(&self) -> Vec<&ReachedOption> {
+        let pickup = self.reached.iter().filter(|o| !o.hand).reduce(|a, b| {
+            if b.expected_score > a.expected_score {
+                b
+            } else {
+                a
+            }
+        });
+        let hopeless = |o: &ReachedOption| {
+            o.hand
+                && o.win_chance < WEAK_WIN_CHANCE
+                && pickup.is_some_and(|p| o.expected_score < p.expected_score)
+        };
+        let any = self.reached.iter().any(ReachedOption::advisable);
+        let named = |o: &ReachedOption| !any || o.advisable();
+        let dropped = self.reached.iter().any(|o| named(o) && hopeless(o));
+        self.reached
+            .iter()
+            .filter(|o| {
+                (named(o) && !hopeless(o))
+                    || (dropped && pickup.is_some_and(|p| std::ptr::eq(p, *o)))
+            })
+            .collect()
+    }
+
     /// The candidate of `game`.
     pub fn candidate(&self, game: GameType) -> Option<&Candidate> {
         self.candidates.iter().find(|c| c.game == game)

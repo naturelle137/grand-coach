@@ -132,12 +132,14 @@ fn declaration_gap(
 /// Hand or pickup against the mode `advised_hand`, both settled against the
 /// bid on the review's samples.
 fn hand_gap(plan: &HandPlan, chose_hand: bool, advised_hand: bool) -> (Comparison, f64) {
-    let mode = |hand: bool, advisable: bool| {
+    let choices = plan.pickup_choices();
+    let mode = |hand: bool, advised: bool| {
         plan.reached
             .iter()
             .filter(|o| o.hand == hand)
             .max_by(|a, b| {
-                let rank = |o: &ReachedOption| advisable && o.advisable();
+                let rank =
+                    |o: &ReachedOption| advised && choices.iter().any(|c| std::ptr::eq(*c, o));
                 rank(a)
                     .cmp(&rank(b))
                     .then(a.expected_score.total_cmp(&b.expected_score))

@@ -65,7 +65,10 @@ same ranking by first place as at the Reizen.
 
 A Hand game is named only if its value reaches the bid in 80 % of the Skats; a
 pickup game, still open then, only if it does more often than not, with a
-warning if not every Skat is enough. If nothing qualifies, or the best option
+warning if not every Skat is enough. A Hand game that wins less than half and
+scores worse than picking up is never named; the best pickup stands in then, even
+if it often overbids. "Does not surely reach your bid" is said of a way of
+playing only if none of its games does. If nothing qualifies, or the best option
 wins less than half of the sampled games, that is said first; below 20 % it is
 called the cheapest loss. The post-game review, the series check and the Hand
 drill use the same comparison.

@@ -6,8 +6,9 @@
 
 use skat_analysis::Budget;
 use skat_analysis::declaration_plan::coach_plan;
-use skat_analysis::hand_plan::{REAL_CHANCE, WEAK_WIN_CHANCE};
+use skat_analysis::hand_plan::{REAL_CHANCE, WEAK_WIN_CHANCE, evaluate_bidding};
 use skat_coach::advise;
+use skat_coach::bidding::{HandReason, advise_pickup};
 use skat_coach::declaration;
 use skat_core::{Action, Game, GameType, Rank, RuleConfig, Seat};
 
@@ -84,4 +85,57 @@ fn a_lost_pickup_is_said_before_any_game_is_recommended() {
     }
     println!("{hands} weak hands: {lost_hands} lost after the pickup, {nulls} hopeless Nulls");
     assert!(lost_hands >= 10, "{lost_hands}");
+}
+
+/// Mittelhand holds the bid at `bid`, before Hand or pickup.
+fn holding(seed: u64, bid: u16) -> Game {
+    let mut game = Game::new(seed, RuleConfig::default());
+    for action in [Action::Bid(bid), Action::Pass, Action::Pass] {
+        game.apply(action).expect("legal bidding");
+    }
+    game
+}
+
+/// At high bids the pickup answer never names a probably lost Hand game while
+/// picking up loses less, and a "does not surely reach your bid" reason is true
+/// for every game of that way of playing.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn a_high_bid_never_leads_into_a_worse_hand_game() {
+    let (mut hands, mut lost_takes) = (0, 0);
+    for seed in 0..40 {
+        for bid in [24, 33] {
+            let view = holding(seed, bid).view(Seat::Mittelhand);
+            let plan = evaluate_bidding(&view, None).expect("a plan");
+            let advice = advise_pickup(&plan, view.bid, None).expect("an answer");
+            let pickup = advice.pickup.expect("the pickup answer");
+            let chosen = plan
+                .reached
+                .iter()
+                .find(|o| o.game == advice.game && o.hand == advice.hand)
+                .expect("the named option");
+            let reaches = |hand| {
+                plan.reached
+                    .iter()
+                    .any(|o| o.hand == hand && o.reaches_bid())
+            };
+            if pickup.lost && advice.hand {
+                for o in plan.reached.iter().filter(|o| !o.hand) {
+                    assert!(
+                        o.expected_score <= chosen.expected_score,
+                        "seed {seed} bid {bid}: Hand {chosen:?} against {o:?}"
+                    );
+                }
+            }
+            match advice.reason {
+                HandReason::PickupShort => assert!(!reaches(false), "seed {seed} bid {bid}"),
+                HandReason::HandShort => assert!(!reaches(true), "seed {seed} bid {bid}"),
+                _ => {}
+            }
+            hands += 1;
+            lost_takes += u32::from(pickup.lost && !advice.hand);
+        }
+    }
+    println!("{hands} high bids: {lost_takes} lost ones picked up");
+    assert!(lost_takes >= 10, "{lost_takes}");
 }
