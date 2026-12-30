@@ -5877,10 +5877,12 @@ func _series_review_lines_check(table, a: Dictionary) -> void:
 		assert(shown.slice(1, -1) == standings, str(shown))
 	# A bolder announcement is named once.
 	declared["weak"] = false
+	# The same game, announced too boldly, is no comparison of two games.
+	declared.erase("contrast")
 	declaration["context"]["action"] = {"Announce": {"game": "Grand", "schneider": true, "schwarz": false, "ouvert": false}}
 	var bolder: Array[String] = table._post_game_item_lines(1, declaration)
 	var over: String = table._overannounced_reason(declared, declaration["context"]["action"])
-	assert(not over.is_empty() and "\n".join(bolder).count(over) == 1 and bolder[-1].contains(card_reason), str(bolder))
+	assert(not over.is_empty() and "\n".join(bolder).count(over) == 1 and bolder[-1].contains(table._declaration_reason(declared)), str(bolder))
 	var ui: Node = table.get_node("Replay/Content/CoachScroll/Coach")
 	var summary := {"end": "Finished", "analysed": 2, "eligible": 2, "unavailable": 0,
 		"review": {"items": [], "analysed": 2, "clear": 0}, "kontra_reviews": [], "single_game": true}
