@@ -52,6 +52,12 @@ func run() -> void:
 		print("Kontra review without a no-mistake sentence: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_906_ONLY"):
+		for lang in ["de", "en"]:
+			await hand_announcement_flow(lang)
+		print("Hand announcement: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_830_ONLY"):
 		# Every coach answer of the seeded flows, at the sizes of the
 		# acceptance; run under xvfb-run (scripts/godot-headless.sh does).
@@ -65,6 +71,7 @@ func run() -> void:
 			await game_plan_flow(lang)
 			await coach_text_flow(lang)
 			await review_first_page_flow(lang)
+			await hand_announcement_flow(lang)
 		print("Coach answers fit: German and English")
 		quit(0)
 		return
@@ -1655,6 +1662,65 @@ func check_layout_after_passing_sizes(table: Node, context: String) -> void:
 	root.content_scale_factor = 1.0
 	for frame in range(4):
 		await process_frame
+
+# After a Hand announcement the table stays in the window (#906): the felt
+# kept the height of a plate that had not wrapped to its width yet. Rendered
+# only, as headless text has no real heights.
+func hand_announcement_flow(lang: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var stuck: Array[String] = []
+	for size in [Vector2i(960, 640), Vector2i(1280, 800), Vector2i(1600, 1000)]:
+		for scale in [1.0, 1.25, 1.5]:
+			var context := "%s %s at %d %%" % [lang, size, int(scale * 100)]
+			var table = load("res://main.tscn").instantiate()
+			table.settings_path = "user://interaction-hand-%s.cfg" % lang
+			table.learning_path = "user://interaction-hand-history-%s.json" % lang
+			root.add_child(table)
+			assert(table.texts.load_language(lang))
+			root.size = size
+			root.content_scale_factor = scale
+			table.seed_value = 4
+			table._start_series()
+			var view: Dictionary = {}
+			var said: Array = []
+			var deadline := Time.get_ticks_msec() + 60000
+			while Time.get_ticks_msec() < deadline:
+				await process_frame
+				assert(not table.failed, table.get_node("%Status").text)
+				view = JSON.parse_string(table.app.view())
+				if view["opponent_to_move"] or view["legal_actions"].is_empty():
+					continue
+				if str(view["phase"]) == "Spiel":
+					break
+				var action = view["legal_actions"][0]
+				for want in ["Hold", {"Bid": 18}, "Hand"]:
+					if view["legal_actions"].has(want):
+						action = want
+						break
+				said.append(action)
+				table._act({"Act": action})
+				# The learner sees every step before the next one.
+				for frame in range(30):
+					await process_frame
+			assert(said.has("Hand") and str(view["phase"]) == "Spiel", "%s: no Hand game, said %s" % [context, said])
+			for frame in range(10):
+				await process_frame
+			var screen := Rect2(Vector2.ZERO, table.size).grow(1.0)
+			var shown: Array = [table.get_node("Layout"), table.get_node("%SettingsButton")]
+			shown.append_array(table.get_node("%Hand").get_children().filter(func(n): return not n.is_queued_for_deletion()))
+			assert(shown.size() == 12, "%s: %d cards in hand" % [context, shown.size() - 2])
+			for node in shown:
+				if not screen.encloses(node.get_global_rect()):
+					stuck.append("%s: %s %s outside %s" % [context, node.name, node.get_global_rect(), table.size])
+					break
+			if OS.has_environment("GODOT_906_SCREENSHOTS"):
+				await RenderingServer.frame_post_draw
+				assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_906_SCREENSHOTS").path_join("%s-%dx%d-%d.png" % [lang, size.x, size.y, int(scale * 100)])) == OK)
+			await close_table(table)
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	assert(stuck.is_empty(), "\n".join(stuck))
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
 	root.size = Vector2i(entry[0], entry[1])
