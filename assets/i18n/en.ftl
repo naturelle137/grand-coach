@@ -2018,10 +2018,10 @@ coach-card-this-augen = With { $card } your side usually takes more Augen in thi
 coach-card-this-give = With { $card } you usually give away fewer Augen in this trick.
 coach-card-null-caught = With { $card } you usually take no trick; otherwise you have to take one with { $own }.
 coach-card-null-catches = With { $card } the declarer usually has to take the trick you play { $own } into.
-coach-contrast-trumps = With { $best } as Trumpf you hold { $better } Trumpf, with { $chosen } only { $own ->
+coach-contrast-trumps = With { $best } as Trumpf you hold { $better } Trumpf, with { $chosen } { $own ->
     [0] none
-    [one] one
-   *[other] { $own }
+    [one] only one
+   *[other] only { $own }
   }.
 coach-contrast-losers = In { $best } you have { $better ->
     [0] no losers
@@ -2031,10 +2031,10 @@ coach-contrast-losers = In { $best } you have { $better ->
     [one] one
    *[other] { $own }
   }.
-coach-contrast-suit-over-grand = In Grand you have only { $jacks ->
+coach-contrast-suit-over-grand = In Grand you have { $jacks ->
     [0] no Bube
-    [one] one Bube
-   *[other] { $jacks } Buben
+    [one] only one Bube
+   *[other] only { $jacks } Buben
   } and { $tops ->
     [0] no standing Ass
     [one] one standing Ass
@@ -2048,9 +2048,10 @@ coach-contrast-grand-cards = In Grand you have { $jacks ->
     [0] no standing Ass
     [one] one standing Ass
    *[other] { $tops } standing Asse and Zehnen
-  }; with { $chosen } as Trumpf only { $own ->
-    [one] one card is
-   *[other] { $own } cards are
+  }; with { $chosen } as Trumpf { $own ->
+    [0] no card is
+    [one] only one card is
+   *[other] only { $own } cards are
   } Trumpf.
 coach-contrast-null-safe = In { $chosen } you have { $own ->
     [0] no losers

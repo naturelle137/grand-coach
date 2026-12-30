@@ -2029,10 +2029,13 @@ coach-card-this-augen = Mit { $card } holt deine Seite in diesem Stich meist meh
 coach-card-this-give = Mit { $card } gibst du in diesem Stich meist weniger Augen ab.
 coach-card-null-caught = Mit { $card } bleibst du meist ohne Stich; sonst musst du mit { $own } einen nehmen.
 coach-card-null-catches = Mit { $card } muss der Alleinspieler meist den Stich nehmen, in den du { $own } legst.
-coach-contrast-trumps = Mit { $best } als Trumpf hast du { $better } Trümpfe, mit { $chosen } nur { $own ->
+coach-contrast-trumps = Mit { $best } als Trumpf hast du { $better ->
+    [one] einen Trumpf
+   *[other] { $better } Trümpfe
+  }, mit { $chosen } { $own ->
     [0] keinen
-    [one] einen
-   *[other] { $own }
+    [one] nur einen
+   *[other] nur { $own }
   }.
 coach-contrast-losers = In { $best } hast du { $better ->
     [0] keinen
@@ -2042,10 +2045,10 @@ coach-contrast-losers = In { $best } hast du { $better ->
     [one] einen
    *[other] { $own }
   }.
-coach-contrast-suit-over-grand = Als Grand hast du nur { $jacks ->
+coach-contrast-suit-over-grand = Als Grand hast du { $jacks ->
     [0] keinen Buben
-    [one] einen Buben
-   *[other] { $jacks } Buben
+    [one] nur einen Buben
+   *[other] nur { $jacks } Buben
   } und { $tops ->
     [0] kein stehendes Ass
     [one] ein stehendes Ass
@@ -2060,6 +2063,7 @@ coach-contrast-grand-cards = Als Grand hast du { $jacks ->
     [one] ein stehendes Ass
    *[other] { $tops } stehende Asse und Zehnen
   }; mit { $chosen } als Trumpf { $own ->
+    [0] wäre keine Karte
     [one] wäre nur eine Karte
    *[other] wären nur { $own } Karten
   } Trumpf.

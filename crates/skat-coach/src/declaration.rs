@@ -164,7 +164,14 @@ pub fn contrast(
     let fewer_losers = other.losers.len() < own.losers.len();
     let kind = match (chosen.game, better.game) {
         (_, GameType::Null) => (other.losers.len() <= 2).then_some(ContrastKind::NullSafe),
-        (GameType::Null, _) => (!own.losers.is_empty()).then_some(ContrastKind::NullRisk),
+        // Only where the trump game has something to set against that card.
+        (GameType::Null, game) => {
+            let holds = match game {
+                GameType::Grand => other.jacks + other.tops >= 2,
+                _ => other.trumps >= 4,
+            };
+            (holds && !own.losers.is_empty()).then_some(ContrastKind::NullRisk)
+        }
         (GameType::Grand, GameType::Farbe(_))
             if other.trumps >= 4 && own.jacks <= 2 && own.tops <= 1 =>
         {
