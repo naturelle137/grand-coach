@@ -1877,7 +1877,15 @@ func rows_flow() -> void:
 				assert(table.get_node("%SideColumn").get_global_rect().position.x >= table.get_node("%Centre").get_global_rect().end.x, phase)
 			if over:
 				break
+			# A fast double tap sends the action twice before the next frame.
+			table.mobile = true
 			table._act({"Act": series_action(view)})
+			table._act({"Act": series_action(view)})
+			table.mobile = false
+			await process_frame
+			assert(not table.failed, "%s: a double tap stopped the game: %s" % [phase, table.get_node("%Status").text])
+			if table.failed:
+				break
 		assert(seen.has("Druecken0") and seen.has("Spiel5") and seen.keys().any(func(key): return key.ends_with("10")), "rows not checked: %s" % [seen.keys()])
 		table.queue_free()
 		await process_frame

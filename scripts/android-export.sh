@@ -29,6 +29,8 @@ if [ -n "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ]; then
     : "${GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD:?password of the release key}"
     [ -r "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" ] || { echo "release keystore not readable" >&2; exit 1; }
 fi
+# Only the Godot export gets the password, not the build scripts of the crates.
+export -n GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 cd "$(dirname "$0")/.."
 out=${1:-target/android-export}
 mkdir -p "$out"
@@ -142,6 +144,7 @@ export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
 SETTINGS
 
+export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 run() { # log arguments...
     local log=$1
     shift

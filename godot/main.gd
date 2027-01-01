@@ -4,6 +4,7 @@ extends Control
 const Mobile := preload("res://mobile.gd")
 var mobile := Mobile.prepare()  # before SkatApp: it names the data and model directories
 var keyboard := 0.0   # logical height of the on-screen keyboard
+var act_queued := false   # a tapped action waits for the end of the frame
 var app := SkatApp.new()
 var failed := false
 var touch_bar: HBoxContainer  # Android: the toolbar where it does not fit in one row
@@ -2822,10 +2823,16 @@ func _ask_bidding_or_declaration_advice() -> void:
 
 func _act(command: Variant) -> void:
 	# A tap arrives as mouse and as touch input: the tapped card has to outlive both.
-	if mobile:
-		_execute.call_deferred(command)
-	else:
+	# Until then it takes no second tap, whose action would no longer be legal.
+	if not mobile:
 		_execute(command)
+	elif not act_queued:
+		act_queued = true
+		_execute_queued.call_deferred(command)
+
+func _execute_queued(command: Variant) -> void:
+	act_queued = false
+	_execute(command)
 
 func _execute(command: Variant) -> void:
 	var result := app.execute(JSON.stringify(_integers(command)))
