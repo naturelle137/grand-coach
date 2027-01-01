@@ -112,6 +112,13 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_SORT_CHILDREN:
 		_sort()
 
+# The plates lie in SeatRows, a plain Control, so Godot does not ask the table
+# for its height again when one changes: a line that had no width yet would
+# leave the table taller than the window (#906).
+func _plate_changed() -> void:
+	update_minimum_size()
+	queue_sort()
+
 # The result's height follows the wrapping of its lines. Its minimum can drop
 # and come back within one frame; Godot then signals no change and the panel
 # would keep the lower height (#879), so the table compares them itself.
@@ -129,10 +136,11 @@ func _sort() -> void:
 	var seat_w: float = plan["seat_w"]
 	var pairs := _cast_pairs()
 	var rows := _seat_rows()
-	# A plate grows once its text has wrapped; the piles lie below it.
+	# A plate changes height once its text has wrapped to its width; the piles
+	# lie below it.
 	for row in rows:
-		if not row.minimum_size_changed.is_connected(queue_sort):
-			row.minimum_size_changed.connect(queue_sort, CONNECT_DEFERRED)
+		if not row.minimum_size_changed.is_connected(_plate_changed):
+			row.minimum_size_changed.connect(_plate_changed, CONNECT_DEFERRED)
 	# Own name plate on the bottom edge, the hand above it.
 	var plate_h := _own_plate_height(area.size.x)
 	if not rows.is_empty():

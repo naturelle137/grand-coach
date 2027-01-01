@@ -43,7 +43,8 @@ pub struct RecordingContext {
     pub goldfish: Option<PlayerId>,
     /// Public series totals by stable player when this game was dealt, from
     /// the second game of a fixed-length series on; absent elsewhere and in
-    /// recordings written before they were stored.
+    /// recordings written before they were stored. An entered game has them,
+    /// at any game number, when the learner gave the score sheet (#913).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub totals: Option<[i32; 3]>,
 }
@@ -354,6 +355,10 @@ impl GameRecording {
             || c.dealer.0 >= 3
             || c.dealer.0 != ((u64::from(c.number) + 1) % 3) as u8
             || matches!(c.session.series, SeriesLength::Fixed(n) if c.number > u32::from(n))
+            || c.totals.is_some_and(|totals| {
+                c.session.series == SeriesLength::Free
+                    || totals.iter().any(|t| t.unsigned_abs() > MAX_TOTAL)
+            })
             || c.application_version.is_empty()
             || c.application_version.len() > 128
         {

@@ -10,6 +10,11 @@
 //! recording with an "entered" marker ([`crate::EnteredInfo`]) that the
 //! recording review reads like the recording of an app game.
 //!
+//! The series score is no step of the game: it is optional ([`EntrySeries`],
+//! #913) and can be set or cleared at any time. With it the review judges
+//! Bidding, Hand and the announcement by the standing, as the app does in a
+//! series; without it the review judges the single game and says so.
+//!
 //! What nobody saw stays unknown. The hidden hands and the Skat are derived
 //! once the tricks are in; before that, placeholders complete the deal. The
 //! placeholders never reach the review: it analyses the learner's permitted
@@ -89,6 +94,23 @@ impl EntryAction {
             Self::Play(_) => 6,
         }
     }
+}
+
+/// Most games a series standing may have left after the entered game.
+pub const MAX_GAMES_AFTER: u16 = 99;
+
+/// Largest series total, either way, that a standing may name.
+pub const MAX_SERIES_TOTAL: i32 = 99_999;
+
+/// The score sheet of the table's series as it was when the entered game was
+/// dealt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntrySeries {
+    /// Seeger-Fabian totals of the learner, the left and the right
+    /// neighbour (index: [`PlayerId`]).
+    pub totals: [i32; 3],
+    /// Games still to be played after this one; 0 in the last game.
+    pub games_after: u16,
 }
 
 /// The first kept step that does not fit the corrected game.
@@ -174,6 +196,9 @@ pub enum EntryError {
     /// An Ouvert game needs every card of the declarer when the learner
     /// defends; enter the whole game first.
     OuvertHandUnknown,
+    /// A series standing outside [`MAX_GAMES_AFTER`] or
+    /// [`MAX_SERIES_TOTAL`].
+    SeriesInvalid,
     /// The core refused the action (bid too low, invalid announcement, …).
     Rule(RuleError),
     /// The recording built from the entry did not validate.
@@ -230,6 +255,7 @@ impl EntryError {
             Self::NothingToUndo => ("entry-error-nothing-to-undo", vec![]),
             Self::Inconsistent => ("entry-error-inconsistent", vec![]),
             Self::OuvertHandUnknown => ("entry-error-ouvert-hand-unknown", vec![]),
+            Self::SeriesInvalid => ("entry-error-series", vec![]),
             Self::Rule(error) => match error {
                 RuleError::GameOver => ("error-game-over", vec![]),
                 RuleError::UnexpectedAction { phase } => {
@@ -339,6 +365,9 @@ pub struct EntryGame {
     /// Entered actions behind a step that does not fit; see [`EntryBlock`].
     #[serde(default)]
     later: Vec<EntryAction>,
+    /// The series standing, if the learner gave it.
+    #[serde(default)]
+    series: Option<EntrySeries>,
     /// Earlier states, for [`EntryGame::undo`].
     #[serde(skip)]
     history: Vec<State>,
@@ -395,6 +424,7 @@ impl EntryGame {
             synthesized: 0,
             steps: Vec::new(),
             later: Vec::new(),
+            series: None,
             history: Vec::new(),
         };
         entry.build()?;
@@ -404,6 +434,21 @@ impl EntryGame {
     /// The learner's seat.
     pub fn learner(&self) -> Seat {
         self.learner
+    }
+
+    /// Sets or clears the series standing. It is not a step: [`Self::undo`]
+    /// leaves it alone.
+    pub fn set_series(&mut self, series: Option<EntrySeries>) -> Result<(), EntryError> {
+        if series.is_some_and(|s| {
+            s.games_after > MAX_GAMES_AFTER
+                || s.totals
+                    .iter()
+                    .any(|t| t.unsigned_abs() > MAX_SERIES_TOTAL.unsigned_abs())
+        }) {
+            return Err(EntryError::SeriesInvalid);
+        }
+        self.series = series;
+        Ok(())
     }
 
     /// Enters the bidding by its result only: `declarer` won at `value`. The
@@ -795,9 +840,15 @@ impl EntryGame {
             Seat::Hinterhand => 2,
             Seat::Mittelhand => 3,
         };
+        // The number only places the learner's seat (it repeats every three
+        // games), so the series ends as many games after it as the sheet says.
+        let length = match self.series {
+            Some(s) => number as u16 + s.games_after,
+            None => 3,
+        };
         let session = SessionConfig {
             kontra_re: self.kontra_re,
-            series: SeriesLength::Fixed(3),
+            series: SeriesLength::Fixed(length),
             ..SessionConfig::default()
         };
         let recording = GameRecording {
@@ -811,7 +862,7 @@ impl EntryGame {
                 dealer: PlayerId(((number + 1) % 3) as u8),
                 opponent_seeds: [0, 0],
                 goldfish: None,
-                totals: None,
+                totals: self.series.map(|s| s.totals),
             },
             seed: 0,
             rules: RuleConfig {

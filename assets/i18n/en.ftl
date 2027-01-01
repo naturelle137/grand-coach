@@ -2362,6 +2362,7 @@ entry-error-bid-result = This bid value does not fit this declarer.
 entry-error-nothing-to-undo = There is nothing to take back.
 entry-error-inconsistent = The cards do not fit together: the tricks contradict each other or the known cards.
 entry-error-ouvert-hand-unknown = For an Ouvert game you defend, every card of the declarer is needed. Enter the whole game.
+entry-error-series = The series score needs totals of at most ±99999 and at most 99 further games.
 entry-error-recording = No recording can be made from this entry.
 
 godot-entry-open = Enter a game
@@ -2372,6 +2373,16 @@ godot-entry-save = Save
 godot-entry-review = Review
 godot-entry-review-partial = Rest unknown – review
 godot-entry-close = Close
+godot-entry-series = Series score
+godot-entry-series-title = Series score before this game
+godot-entry-series-hint = Seeger-Fabian totals from the score sheet. With them the review judges by the series standing, otherwise as a single game.
+godot-entry-series-games = Games after this one
+godot-entry-series-apply = Apply
+godot-entry-series-clear = No score
+godot-entry-series-summary = Series { $own } : { $left } : { $right }, then { $count ->
+    [one] 1 more game
+   *[other] { $count } more games
+}
 godot-entry-seat = You sit at:
 godot-entry-hand = Click your ten cards ({ $count }/10).
 godot-entry-result = Bidding result
