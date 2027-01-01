@@ -129,3 +129,6 @@ decisions).
   (`RecordingContext::totals`) from the second game of a fixed-length series
   on, so its review uses the same standing as the app. Older recordings of
   later games have none; their review says that it judges the single game.
+  So does the review of a game entered from a real table without its score
+  sheet; entered with it (`EntrySeries`, D-84), it is reviewed by that
+  standing.

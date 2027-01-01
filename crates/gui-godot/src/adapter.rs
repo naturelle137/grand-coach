@@ -1295,6 +1295,17 @@ impl Adapter {
         self.entry.as_mut().ok_or(AdapterError::NoEntry)
     }
 
+    /// Sets the series standing of the entered game (#913): JSON
+    /// `EntrySeries`, or `null` to clear it.
+    pub fn entry_series(&mut self, series_json: &str) -> Result<String, AdapterError> {
+        let series: Option<skat_app::EntrySeries> =
+            serde_json::from_str(series_json).map_err(|e| AdapterError::Invalid(e.to_string()))?;
+        self.entering()?
+            .set_series(series)
+            .map_err(AdapterError::Entry)?;
+        self.entry_view_json()
+    }
+
     /// Enters the bidding by its result: the declarer's seat (JSON) and the
     /// final bid value. The bids are synthesised and marked.
     pub fn entry_bid_result(

@@ -8506,9 +8506,11 @@ func entry_fits(table: Node, context: String) -> void:
 		assert(absf(table.size.x - size_entry[0] / size_entry[2]) < 2, at)
 		var need := entry.get_combined_minimum_size()
 		assert(need.x <= table.size.x + 0.5 and need.y <= table.size.y + 0.5, "%s: needs %s of %s" % [at, need, table.size])
-		assert(entry.find_children("*", "ScrollContainer", true, false).is_empty(), at)
+		# Hidden ones belong to a SpinBox's context menu.
+		var scrolls := entry.find_children("*", "ScrollContainer", true, false)
+		assert(scrolls.all(func(s): return not s.is_visible_in_tree()), at)
 		for control in entry.find_children("*", "Control", true, false):
-			if not control.is_visible_in_tree() or not (control is Button or control is TextureButton or control is Label or control is TextureRect):
+			if not control.is_visible_in_tree() or not (control is Button or control is TextureButton or control is Label or control is TextureRect or control is SpinBox):
 				continue
 			assert(screen.grow(0.5).encloses(control.get_global_rect()), "%s: %s %s outside %s" % [at, control.name, control.get_global_rect(), screen])
 			if control is Button or control is Label:
@@ -8624,6 +8626,7 @@ func entry_flow(lang: String) -> void:
 	await entry_partial_game(lang)
 	await entry_corrections(lang)
 	await entry_hand_flags_and_kontra(lang)
+	await entry_series_standing(lang)
 	root.gui_embed_subwindows = embedded
 	root.content_scale_factor = 1.0
 	root.size = Vector2i(1152, 648)
@@ -8673,6 +8676,62 @@ func entry_full_grand(table: Node) -> void:
 			break
 		entry_press(table, "Card%d" % entry_next(entry.view, hands))
 	assert(entry.view["phase"] == "Beendet", str(entry.view))
+
+# The series score of the table (#913): typed in on the entry screen, kept in
+# the recording; without it the review says that it judges the single game.
+func entry_series_standing(lang: String) -> void:
+	var table = await entry_table(lang)
+	var entry: Control = table.get_node("%Entry")
+	# Before the own hand, and kept while the hand is picked.
+	entry_press(table, "Series")
+	assert(entry_text(table, "Prompt").contains(table.texts.tr_key("godot-entry-series-title")))
+	for index in 4:
+		entry.find_child("Series%d" % index, true, false).value = [-45, 1210, 0, 2][index]
+	await entry_fits(table, "series")
+	entry_press(table, "SeriesApply")
+	var shown: String = table.texts.tr_key("godot-entry-series-summary", {"own": "-45", "left": "1210", "right": "0", "count": 2})
+	assert(entry_text(table, "Summary").contains(shown), entry_text(table, "Summary"))
+	entry_full_grand(table)
+	# A new game has a new score.
+	assert(entry.series == null and not entry_text(table, "Summary").contains(shown))
+	var single := entry_saved(table)
+	assert(JSON.parse_string(single)["context"].get("totals") == null, single)
+	entry_press(table, "Series")
+	var spins: Array[int] = [-45, 1210, 0, 2]
+	for index in 4:
+		# Typed, not stepped: applying takes the text.
+		entry.find_child("Series%d" % index, true, false).get_line_edit().text = str(spins[index])
+	entry_press(table, "SeriesApply")
+	assert(entry_text(table, "Summary").contains(shown), entry_text(table, "Summary"))
+	var saved: Dictionary = JSON.parse_string(entry_saved(table))
+	assert(saved["context"]["totals"] == [-45.0, 1210.0, 0.0], str(saved["context"]))
+	assert(saved["context"]["session"]["series"]["Fixed"] == saved["context"]["number"] + 2, str(saved["context"]))
+	await entry_fits(table, "series-set")
+	# Undo takes back a card, not the score.
+	entry_press(table, "Undo")
+	assert(entry.series != null and entry_text(table, "Summary").contains(shown))
+	assert(JSON.parse_string(entry_saved(table))["context"]["totals"] != null)
+	for with_score in [true, false]:
+		if not with_score:
+			table._replay_close()
+			entry_press(table, "Series")
+			entry_press(table, "SeriesClear")
+			assert(not entry_text(table, "Summary").contains(shown))
+		entry_press(table, "Review")
+		var deadline := Time.get_ticks_msec() + 600000
+		while table.app.replay_coach().contains('"Running"') and Time.get_ticks_msec() < deadline:
+			await process_frame
+		for frame in 4:
+			await process_frame
+		var done: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]["review"]["Done"]
+		assert(done.get("single_game", false) != with_score, "%s score %s: %s" % [lang, with_score, done.get("single_game")])
+		var text: String = table.get_node("Replay/Content/CoachScroll/Coach/ReviewText").text
+		assert(text.contains(table.texts.tr_key("replay-review-single-game")) != with_score, text)
+		if not with_score:
+			await replay_fits(table, "single-game")
+	table._replay_close()
+	table.queue_free()
+	await process_frame
 
 # Correcting entered steps (#829).
 func entry_corrections(lang: String) -> void:
