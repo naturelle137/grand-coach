@@ -47,10 +47,18 @@ printf '%s\n' hw.lcd.width=1200 hw.lcd.height=1920 hw.lcd.density=240 hw.ramSize
     -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics >"$evidence/emulator.log" 2>&1 &
 emulator=$!
 
+# The adb connection can drop once more shortly after the boot property is set,
+# so the system has to answer several times in a row.
 booted=
+answers=0
 for _ in $(seq 100); do
     if ! kill -0 "$emulator" 2>/dev/null; then break; fi
-    if [ "$(timeout 10 "$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
+    if [ "$(timeout 10 "$adb" -s "$serial" shell 'getprop sys.boot_completed; pm path android' 2>/dev/null | tr -d '\r' | head -c 10)" = "$(printf '1\npackage:')" ]; then
+        answers=$((answers + 1))
+    else
+        answers=0
+    fi
+    if [ "$answers" -ge 6 ]; then
         booted=1
         break
     fi
