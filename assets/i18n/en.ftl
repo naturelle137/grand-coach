@@ -1513,6 +1513,7 @@ godot-series-continue = Continue series
 godot-series-new = New series
 godot-series-unreadable = The stored series cannot be opened, so a new one begins.
 godot-settings-close = Back to the table
+godot-menu = Menu
 
 guided-rule-null-defender-forced-last = You play last and every legal card overtakes the declarer. Easy chooses fewer Augen, then lower Null rank; the first exact tie in legal order. Every legal card remains playable. This heuristic does not guarantee the game outcome or locate unseen cards.
 

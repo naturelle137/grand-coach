@@ -37,6 +37,7 @@ jobs:
     outputs:
       code: ${{ steps.detect.outputs.code }}
       gui: ${{ steps.detect.outputs.gui }}
+      android: ${{ steps.detect.outputs.android }}
       full: ${{ steps.detect.outputs.full }}
       regression: ${{ steps.detect.outputs.regression }}
       deep: ${{ steps.detect.outputs.deep }}
@@ -136,6 +137,24 @@ jobs:
           name: native-render-Windows
           path: native-render/launch.png
           if-no-files-found: error
+
+  # Compile check of the shared Rust code for the phones and tablets of the
+  # APK, beside the other jobs and only when Rust changed. The APK itself is
+  # built and started in package-rc.yml.
+  android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the pinned Rust (rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: scripts/check.sh android
 
   regression:
     needs: changes
@@ -241,7 +260,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, lint, portable, visual, native, msrv, regression, complete, deep]
+    needs: [changes, lint, portable, visual, native, android, msrv, regression, complete, deep]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

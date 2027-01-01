@@ -236,6 +236,15 @@ impl Opponent {
         }
     }
 
+    /// Lets bidding, Hand, pickup, discard and announcement sample at most
+    /// `samples` distributions: for devices on which the level's own
+    /// [`Profile::plan`] takes too long (D-87). Card play keeps its budget.
+    pub fn limit_plan(&mut self, samples: u32) {
+        if let Some(plan) = &mut self.profile.plan {
+            plan.samples = plan.samples.min(samples);
+        }
+    }
+
     /// Chooses one of `view.legal_actions`; `None` if the list is empty,
     /// i.e. it is not this seat's turn. `cancel` stops the analysis early
     /// (M3 semantics): the choice then uses the distributions finished so

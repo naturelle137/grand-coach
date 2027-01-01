@@ -24,6 +24,8 @@ LEGAL = ("LICENSE", "LICENSE-ASSETS", "THIRD-PARTY-NOTICES", "Cargo.lock")
 PRE_PLAY = ("assets/models/pre-play.gcnn", "assets/models/pre-play.json")
 # Godot frontend (#523): MIT licence text of the engine bundled in every exported binary.
 GODOT_NOTICE = "assets/godot/GODOT-LICENSE.txt"
+# Notices of the components inside the engine (its COPYRIGHT.txt).
+GODOT_COPYRIGHT = "assets/godot/GODOT-COPYRIGHT.txt"
 GODOT_VERSION = "4.5.1-stable"
 MODELS = ("assets/models/card-play.gcnn", "assets/models/card-play.json", "assets/models/card-play.md")
 # Format 1 as written by the earlier PR #133 build; the old events must survive a save.
@@ -159,7 +161,7 @@ def verify(path, data=None):
     if manifest.get("frontend") != "godot":
         raise ValueError("not a Godot package (the egui package is no longer supported)")
     # The Godot export embeds cards, portraits and translations in its pack.
-    required = {*LEGAL, "INSTALL.md", "THIRD-PARTY.md", GODOT_NOTICE, manifest["binary"], *manifest["models"]}
+    required = {*LEGAL, "INSTALL.md", "THIRD-PARTY.md", GODOT_NOTICE, GODOT_COPYRIGHT, manifest["binary"], *manifest["models"]}
     if not required <= files.keys() or not all(files[name] for name in required):
         raise ValueError("missing/empty required package files")
     with tempfile.TemporaryDirectory() as directory:
@@ -195,7 +197,7 @@ def build_godot(export, out, windows, identity, target):
     epoch = int(run("git", "show", "-s", "--format=%ct", "HEAD"))
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
     files = dict(exported)
-    for name in (*LEGAL, GODOT_NOTICE, *shipped):
+    for name in (*LEGAL, GODOT_NOTICE, GODOT_COPYRIGHT, *shipped):
         files[name] = (ROOT / name).read_bytes()
     files["INSTALL.md"] = (ROOT / "docs/packaging.md").read_bytes().replace(
         b"(release-test-plan.md)",

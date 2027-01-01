@@ -1,9 +1,15 @@
 # SPDX-License-Identifier: EUPL-1.2
 extends Control
 
+const Mobile := preload("res://mobile.gd")
+var mobile := Mobile.prepare()  # before SkatApp: it names the data and model directories
+var keyboard := 0.0   # logical height of the on-screen keyboard
+var act_queued := false   # a tapped action waits for the end of the frame
 var app := SkatApp.new()
 var failed := false
+var touch_bar: HBoxContainer  # Android: the toolbar where it does not fit in one row
 var texts := preload("res://i18n.gd").new()
+@onready var training_content: VBoxContainer = get_node("TrainingWindow/Content")
 var faces := {}
 var deck := "german"
 var figure_keys: Array = []
@@ -93,6 +99,7 @@ const COMPACT_WIDTH := 1200
 const PHONE_WIDTH := 560
 # Raster scale of the card SVGs (200 × 300 units): 120 × 180 px, sharp up to 80 px wide at 150 %.
 const CARD_SCALE := 0.6
+const TOUCH_CARD_SCALE := 1.0  # larger cards on denser screens
 const NARROW_WIDTH := 700
 const MIN_CARD := 44.0
 # Slot of each physical player (0 own seat below, 1 left, 2 right) in the trick
@@ -180,7 +187,7 @@ func _ready() -> void:
 		%Scale.add_item("%d%%" % percent)
 	%Scale.select([1.0, 1.25, 1.5].find(display_scale))
 	%Scale.item_selected.connect(_scale_changed)
-	get_window().content_scale_factor = display_scale
+	get_window().content_scale_factor = display_scale * Mobile.base_scale()
 	%Language.add_item(texts.tr_key("language-de"))
 	%Language.add_item(texts.tr_key("language-en"))
 	%Language.select(1 if texts.language == "en" else 0)
@@ -308,24 +315,24 @@ func _ready() -> void:
 	coach_ui.get_node("ReviewButtons/ReviewCancel").pressed.connect(_replay_review_cancel)
 	%LearningButtons/Training.pressed.connect(_training_open)
 	$TrainingWindow.close_requested.connect(_training_close)
-	$TrainingWindow/Content/Close.pressed.connect(_training_close)
-	$TrainingWindow/Content/ChooseTopic.pressed.connect(_training_choose)
-	$TrainingWindow/Content/ValidationEntry.pressed.connect(_validation_choose)
-	$TrainingWindow/Content/ValidationChooser/Initial.pressed.connect(_validation_start.bind("Initial"))
-	$TrainingWindow/Content/ValidationChooser/Delayed.pressed.connect(_validation_start.bind("Delayed"))
-	var form := $TrainingWindow/Content/ValidationForm
+	training_content.get_node("Close").pressed.connect(_training_close)
+	training_content.get_node("ChooseTopic").pressed.connect(_training_choose)
+	training_content.get_node("ValidationEntry").pressed.connect(_validation_choose)
+	training_content.get_node("ValidationChooser/Initial").pressed.connect(_validation_start.bind("Initial"))
+	training_content.get_node("ValidationChooser/Delayed").pressed.connect(_validation_start.bind("Delayed"))
+	var form := training_content.get_node("ValidationForm")
 	form.get_node("UnexpectedAid").pressed.connect(_validation_respond.bind("UnexpectedAid"))
 	form.get_node("Unclear").pressed.connect(_validation_respond.bind("Unclear"))
 	for exposure in 3:
 		form.get_node("Prior").add_item("")
-	$TrainingWindow/Content/Topics/Trumpf.pressed.connect(_training_start.bind("TrumpfOutside"))
-	$TrainingWindow/Content/Topics/Voids.pressed.connect(_training_start.bind("ProvenVoids"))
-	$TrainingWindow/Content/MistakesEntry.pressed.connect(_mistakes_start)
-	$TrainingWindow/Content/Controls/Answer.pressed.connect(_training_answer)
-	$TrainingWindow/Content/Controls/Help.pressed.connect(_training_command.bind("Help"))
-	$TrainingWindow/Content/Controls/Skip.pressed.connect(_training_command.bind("Skip"))
-	$TrainingWindow/Content/Controls/Retry.pressed.connect(_training_command.bind("Retry"))
-	$TrainingWindow/Content/Controls/Next.pressed.connect(_training_command.bind("Next"))
+	training_content.get_node("Topics/Trumpf").pressed.connect(_training_start.bind("TrumpfOutside"))
+	training_content.get_node("Topics/Voids").pressed.connect(_training_start.bind("ProvenVoids"))
+	training_content.get_node("MistakesEntry").pressed.connect(_mistakes_start)
+	training_content.get_node("Controls/Answer").pressed.connect(_training_answer)
+	training_content.get_node("Controls/Help").pressed.connect(_training_command.bind("Help"))
+	training_content.get_node("Controls/Skip").pressed.connect(_training_command.bind("Skip"))
+	training_content.get_node("Controls/Retry").pressed.connect(_training_command.bind("Retry"))
+	training_content.get_node("Controls/Next").pressed.connect(_training_command.bind("Next"))
 	for entry in JSON.parse_string(app.focus_families()):
 		FOCUS_FAMILIES[entry["family"]] = entry["text"]
 	_build_catalogue()
@@ -341,6 +348,8 @@ func _ready() -> void:
 	%SettingsClose.pressed.connect(_settings_show.bind(false))
 	%AugenSection.folding_changed.connect(func(_folded): _augen_up())
 	resized.connect(_fit)
+	if mobile:
+		_mobile_setup()
 	%AugenReveal.button_down.connect(_augen_down)
 	%AugenReveal.button_up.connect(_augen_up)
 	%AugenReveal.focus_exited.connect(_augen_up)
@@ -395,13 +404,13 @@ func _training_close() -> void:
 
 # Report failures in the training window; the game stays unchanged.
 func _training_error(result: String) -> bool:
-	$TrainingWindow/Content/Error.text = ""
+	training_content.get_node("Error").text = ""
 	if result == "":
 		return false
 	var parsed = JSON.parse_string(result)
 	if parsed is Dictionary and parsed.has("error"):
 		var none: bool = parsed["error"] is Dictionary and parsed["error"].get("Learning") == "NoFreshPosition"
-		$TrainingWindow/Content/Error.text = texts.tr_key("godot-focus-fresh-none" if none else "focus-unavailable")
+		training_content.get_node("Error").text = texts.tr_key("godot-focus-fresh-none" if none else "focus-unavailable")
 		return true
 	return false
 
@@ -419,7 +428,7 @@ func _training_command(command: Variant) -> void:
 	_training_show()
 
 func _training_answer() -> void:
-	var value := int($TrainingWindow/Content/Controls/Value.value)
+	var value := int(training_content.get_node("Controls/Value").value)
 	if focus_active and JSON.parse_string(app.focus_view())["entry"]["question"].has("LowestValue"):
 		_training_command({"Answer": {"Value": value}})
 		return
@@ -427,7 +436,7 @@ func _training_answer() -> void:
 
 # The reserved submission carries the learner's own report; the adapter adds the time.
 func _validation_response(response: Variant) -> Dictionary:
-	var form := $TrainingWindow/Content/ValidationForm
+	var form := training_content.get_node("ValidationForm")
 	return {"SubmitValidation": {"response": response, "exposure": EXPOSURES[form.get_node("Prior").selected],
 		"own_words": form.get_node("OwnWords").text, "clarity": form.get_node("Clarity").text}}
 
@@ -450,44 +459,44 @@ func _validation_start(set_name: String) -> void:
 func _training_show() -> void:
 	var window := $TrainingWindow
 	window.title = texts.tr_key("training-title")
-	window.get_node("Content/Close").text = texts.tr_key("training-return")
-	window.get_node("Content/Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
-	window.get_node("Content/Topics/Voids").text = texts.tr_key("training-start-voids")
-	window.get_node("Content/Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
-	window.get_node("Content/Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
+	training_content.get_node("Close").text = texts.tr_key("training-return")
+	training_content.get_node("Topics/Trumpf").text = texts.tr_key("training-start-trumpf")
+	training_content.get_node("Topics/Voids").text = texts.tr_key("training-start-voids")
+	training_content.get_node("Topics/Trumpf").tooltip_text = texts.tr_key("training-note-trumpf")
+	training_content.get_node("Topics/Voids").tooltip_text = texts.tr_key("training-note-voids")
 	var choosing := not focus_active and app.training_view() == ""
 	var validating := choosing and validation_chooser
 	var failed := validation_failed and validation_active
 	# The counting and mechanism quizzes of the guided-dialogue era are for
 	# developers only (#776); the learner sees the card-play themes.
-	window.get_node("Content/Themes").visible = choosing and not validating and not failed
-	window.get_node("Content/Topics").visible = developer and choosing and not validating and not failed
-	window.get_node("Content/Families").visible = developer and choosing and not validating and not failed
+	training_content.get_node("Themes").visible = choosing and not validating and not failed
+	training_content.get_node("Topics").visible = developer and choosing and not validating and not failed
+	training_content.get_node("Families").visible = developer and choosing and not validating and not failed
 	_themes_texts()
 	_pre_texts()
 	# Research tooling is reachable only with the developer option (#734).
-	window.get_node("Content/ValidationEntry").visible = developer and choosing and not validating and not failed
-	window.get_node("Content/ValidationEntry").text = texts.tr_key("validation-entry")
+	training_content.get_node("ValidationEntry").visible = developer and choosing and not validating and not failed
+	training_content.get_node("ValidationEntry").text = texts.tr_key("validation-entry")
 	var own := app.mistake_count()
-	var mistakes_entry: Button = window.get_node("Content/MistakesEntry")
+	var mistakes_entry: Button = training_content.get_node("MistakesEntry")
 	mistakes_entry.visible = choosing and not validating and not failed
 	mistakes_entry.text = texts.tr_key("mistakes-entry", {"count": own})
 	mistakes_entry.disabled = own == 0
 	mistakes_entry.tooltip_text = texts.tr_key("mistakes-intro") + (" " + texts.tr_key("mistakes-none") if own == 0 else "")
-	window.get_node("Content/ValidationChooser").visible = validating
-	window.get_node("Content/ValidationChooser/Initial").text = texts.tr_key("validation-initial")
-	window.get_node("Content/ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
-	window.get_node("Content/ChooseTopic").visible = (not choosing and not validation_active) or validating
-	window.get_node("Content/ChooseTopic").text = texts.tr_key("focus-topics")
-	window.get_node("Content/ValidationForm").visible = false
+	training_content.get_node("ValidationChooser").visible = validating
+	training_content.get_node("ValidationChooser/Initial").text = texts.tr_key("validation-initial")
+	training_content.get_node("ValidationChooser/Delayed").text = texts.tr_key("validation-delayed")
+	training_content.get_node("ChooseTopic").visible = (not choosing and not validation_active) or validating
+	training_content.get_node("ChooseTopic").text = texts.tr_key("focus-topics")
+	training_content.get_node("ValidationForm").visible = false
 	if failed:
 		# A reserved task that cannot be saved durably is never shown or replaced.
-		window.get_node("Content/Controls").visible = false
-		window.get_node("Content/FocusControls").visible = false
-		window.get_node("Content/Error").text = texts.tr_key("validation-save-stop")
-		window.get_node("Content/Scroll/Text").text = texts.tr_key("validation-save-stop")
+		training_content.get_node("Controls").visible = false
+		training_content.get_node("FocusControls").visible = false
+		training_content.get_node("Error").text = texts.tr_key("validation-save-stop")
+		training_content.get_node("Scroll/Text").text = texts.tr_key("validation-save-stop")
 		return
-	var controls := window.get_node("Content/Controls")
+	var controls := training_content.get_node("Controls")
 	controls.get_node("Answer").text = texts.tr_key("quiz-submit")
 	controls.get_node("Help").text = texts.tr_key("retrieval-help")
 	controls.get_node("Skip").text = texts.tr_key("quiz-skip")
@@ -495,12 +504,12 @@ func _training_show() -> void:
 	controls.get_node("Next").text = texts.tr_key("training-next")
 	for family in FOCUS_FAMILIES:
 		_family_button(family).text = texts.tr_key(FOCUS_FAMILIES[family])
-	for fold in window.get_node("Content/Families").get_children():
+	for fold in training_content.get_node("Families").get_children():
 		fold.title = texts.tr_key("training-group-" + str(fold.name).substr(5))
-	window.get_node("Content/FocusControls").visible = focus_active
+	training_content.get_node("FocusControls").visible = focus_active
 	if validating:
-		window.get_node("Content/Controls").visible = false
-		window.get_node("Content/Scroll/Text").text = "\n".join([texts.tr_key("validation-title"), texts.tr_key("validation-intro"),
+		training_content.get_node("Controls").visible = false
+		training_content.get_node("Scroll/Text").text = "\n".join([texts.tr_key("validation-title"), texts.tr_key("validation-intro"),
 			texts.tr_key("validation-build", {"build": app.build_commit()})])
 		return
 	if focus_active:
@@ -511,7 +520,7 @@ func _training_show() -> void:
 	var raw: String = app.training_view()
 	var view = JSON.parse_string(raw) if raw != "" else null
 	controls.visible = view is Dictionary
-	var text := window.get_node("Content/Scroll/Text")
+	var text := training_content.get_node("Scroll/Text")
 	if not view is Dictionary:
 		# One short line; the topic notes and the mistakes explanation sit in
 		# tooltips so the intro never needs a scroll bar (#734).
@@ -568,7 +577,7 @@ func _training_show() -> void:
 	if view["own_skat"] != null:
 		shown.append_array(view["own_skat"])
 	shown.append_array(_played_cards(view["current_trick"]))
-	_faces(window.get_node("Content/Scroll"), "Faces", shown)
+	_faces(training_content.get_node("Scroll"), "Faces", shown)
 
 # Card-play theme drills (#776): a strong player's themes, each a short drill of
 # real card decisions with the coach's answer.
@@ -586,10 +595,10 @@ func _build_themes() -> void:
 		button.pressed.connect(_themes_start.bind(theme[0]))
 		flow.add_child(button)
 	fold.add_child(flow)
-	$TrainingWindow/Content/Themes.add_child(fold)
+	training_content.get_node("Themes").add_child(fold)
 
 func _themes_texts() -> void:
-	var fold: FoldableContainer = $TrainingWindow/Content/Themes/Cards
+	var fold: FoldableContainer = training_content.get_node("Themes/Cards")
 	fold.title = texts.tr_key("theme-group-cards")
 	for theme in CARD_THEMES:
 		fold.find_child("Theme_" + str(theme[0]), true, false).text = texts.tr_key(theme[1])
@@ -597,9 +606,9 @@ func _themes_texts() -> void:
 func _themes_start(theme: String) -> void:
 	var error: String = app.start_theme(theme)
 	if error != "":
-		$TrainingWindow/Content/Error.text = texts.tr_key("theme-none")
+		training_content.get_node("Error").text = texts.tr_key("theme-none")
 		return
-	$TrainingWindow/Content/Error.text = ""
+	training_content.get_node("Error").text = ""
 	focus_active = false
 	_drill_open("theme")
 
@@ -673,22 +682,22 @@ func _build_pre_themes() -> void:
 		button.pressed.connect(_pre_start.bind(theme[0]))
 		flow.add_child(button)
 	fold.add_child(flow)
-	$TrainingWindow/Content/Themes.add_child(fold)
+	training_content.get_node("Themes").add_child(fold)
 	var own := Button.new()
 	own.name = "PreMistakesEntry"
 	own.pressed.connect(_pre_start.bind("own"))
-	var content := $TrainingWindow/Content
+	var content := training_content
 	content.add_child(own)
-	content.move_child(own, $TrainingWindow/Content/MistakesEntry.get_index() + 1)
+	content.move_child(own, training_content.get_node("MistakesEntry").get_index() + 1)
 
 func _pre_texts() -> void:
-	var fold: FoldableContainer = $TrainingWindow/Content/Themes/PrePlay
+	var fold: FoldableContainer = training_content.get_node("Themes/PrePlay")
 	fold.title = texts.tr_key("pre-group")
 	for theme in PRE_THEMES:
 		fold.find_child("Theme_" + str(theme[0]), true, false).text = texts.tr_key(theme[1])
 	var own: int = int(JSON.parse_string(app.pre_theme_recent())["own"])
-	var entry: Button = $TrainingWindow/Content/PreMistakesEntry
-	entry.visible = $TrainingWindow/Content/MistakesEntry.visible
+	var entry: Button = training_content.get_node("PreMistakesEntry")
+	entry.visible = training_content.get_node("MistakesEntry").visible
 	entry.text = texts.tr_key("pre-mistakes-entry", {"count": own})
 	entry.disabled = own == 0
 	entry.tooltip_text = texts.tr_key("pre-mistakes-intro") + (" " + texts.tr_key("pre-mistakes-none") if own == 0 else "")
@@ -696,9 +705,9 @@ func _pre_texts() -> void:
 func _pre_start(theme: String) -> void:
 	var error: String = app.start_pre_theme(theme)
 	if error != "":
-		$TrainingWindow/Content/Error.text = texts.tr_key("pre-none")
+		training_content.get_node("Error").text = texts.tr_key("pre-none")
 		return
-	$TrainingWindow/Content/Error.text = ""
+	training_content.get_node("Error").text = ""
 	focus_active = false
 	_drill_open("pre")
 
@@ -912,7 +921,7 @@ const FAMILY_GROUPS := [
 ]
 
 func _build_catalogue() -> void:
-	var box := $TrainingWindow/Content/Families
+	var box := training_content.get_node("Families")
 	var listed := []
 	for group in FAMILY_GROUPS:
 		listed.append_array(group[1])
@@ -940,7 +949,7 @@ func _build_catalogue() -> void:
 		box.add_child(fold)
 
 func _family_button(family: String) -> Button:
-	return $TrainingWindow/Content/Families.find_child(family, true, false)
+	return training_content.get_node("Families").find_child(family, true, false)
 
 # Research and disclaimer paragraphs: shown only with the developer option.
 func _dev_lines(keys: Array, args := {}) -> Array[String]:
@@ -961,10 +970,10 @@ func _focus_show() -> void:
 	validation_open = validation_active and not settled
 	var stopped: bool = validation_active and entry["action"] is String and entry["action"] == "Stopped"
 	# The faces always show this position's own hand, never a former training's.
-	_faces($TrainingWindow/Content/Scroll, "Faces", _mask_indices(int(pos["hand"])))
+	_faces(training_content.get_node("Scroll"), "Faces", _mask_indices(int(pos["hand"])))
 	var step = view.get("observation")
 	var observing: bool = step != null and step["pending"]
-	var controls := $TrainingWindow/Content/Controls
+	var controls := training_content.get_node("Controls")
 	controls.visible = not stopped
 	var numeric: bool = not (question.has("Consequence") or question.has("NextLead") or question.has("NullOvertake") or question.has("NullStay") or question.has("PublicReading") or question.has("NullExposure") or question.has("FollowSuit") or question.has("PartnerLead") or question.has("TrickSafety") or question.has("AugenTarget"))
 	controls.get_node("Value").visible = numeric
@@ -976,7 +985,7 @@ func _focus_show() -> void:
 	controls.get_node("Skip").disabled = settled
 	controls.get_node("Retry").disabled = not settled
 	controls.get_node("Next").disabled = not settled
-	var extra := $TrainingWindow/Content/FocusControls
+	var extra := training_content.get_node("FocusControls")
 	for child in extra.get_children():
 		extra.remove_child(child)
 		child.queue_free()
@@ -1050,7 +1059,7 @@ func _focus_show() -> void:
 		lines.append(texts.tr_key("validation-first" if entry["eligible"] and not entry["assisted"] else "focus-practice"))
 		if stopped:
 			lines.append(texts.tr_key("validation-stopped"))
-			$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+			training_content.get_node("Scroll/Text").text = "\n".join(lines)
 			return
 		lines.append(texts.tr_key("training-isolation"))
 	else:
@@ -1234,19 +1243,19 @@ func _focus_show() -> void:
 		lines.append(texts.tr_key("training-was-assisted"))
 	if validation_active and settled and int(view["number"]) == 4:
 		lines.append(texts.tr_key("validation-complete"))
-	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+	training_content.get_node("Scroll/Text").text = "\n".join(lines)
 
 # The shared learner form of a reserved task: prior exposure, own words,
 # clarity, unexpected aid and "task unclear"; reset for every new attempt.
 func _validation_form_show(entry: Dictionary, validation: Variant, settled: bool, view: Dictionary) -> void:
-	var form := $TrainingWindow/Content/ValidationForm
+	var form := training_content.get_node("ValidationForm")
 	var open: bool = validation != null and not settled and not (entry["action"] is String and entry["action"] == "Stopped")
 	form.visible = open
 	if validation == null:
 		validation_attempt = null
 		return
-	$TrainingWindow/Content/Controls/Next.disabled = not settled or int(view["number"]) >= 4
-	$TrainingWindow/Content/ChooseTopic.visible = false  # a reserved session is left only through the return button
+	training_content.get_node("Controls/Next").disabled = not settled or int(view["number"]) >= 4
+	training_content.get_node("ChooseTopic").visible = false  # a reserved session is left only through the return button
 	if validation_attempt != entry["attempt"]:
 		validation_attempt = entry["attempt"]
 		form.get_node("Prior").select(2)
@@ -1441,7 +1450,7 @@ func _focus_preplay_show(view: Dictionary, lines: Array[String]) -> void:
 		lines.append_array(_focus_preplay_feedback(feedback))
 	if entry["assisted"]:
 		lines.append(texts.tr_key("training-was-assisted"))
-	$TrainingWindow/Content/Scroll/Text.text = "\n".join(lines)
+	training_content.get_node("Scroll/Text").text = "\n".join(lines)
 
 func _focus_preplay_feedback(feedback: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
@@ -1670,6 +1679,10 @@ func _recording_consent() -> void:
 func entry_save_dialog() -> void:
 	entry_saving = true
 	$RecordingFile.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	if mobile:
+		$RecordingFile.current_file = Mobile.recording_name()
+		# The suggested name is good enough: no keyboard before a tap on it.
+		$RecordingFile.get_line_edit().release_focus.call_deferred()
 	$RecordingFile.popup_centered_ratio()
 
 # The teacher review of an entered game, started at once.
@@ -1684,6 +1697,10 @@ func _recording_save_dialog() -> void:
 	entry_saving = false
 	recording_save = true
 	$RecordingFile.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	if mobile:
+		$RecordingFile.current_file = Mobile.recording_name()
+		# The suggested name is good enough: no keyboard before a tap on it.
+		$RecordingFile.get_line_edit().release_focus.call_deferred()
 	$RecordingFile.popup_centered_ratio()
 
 func _recording_open_dialog() -> void:
@@ -1693,6 +1710,7 @@ func _recording_open_dialog() -> void:
 	$RecordingFile.popup_centered_ratio()
 
 func _recording_selected(path: String) -> void:
+	path = ProjectSettings.globalize_path(path)
 	if entry_saving:
 		var refused: String = %Entry.save_to(path)
 		if refused != "":
@@ -2428,6 +2446,8 @@ func _start_series() -> void:
 	if error != "":
 		_report_error(error)
 		return
+	if Mobile.slow():
+		app.limit_opponent_planning(Mobile.PLAN_SAMPLES)
 	app.use_learning_file(ProjectSettings.globalize_path(_learning_file()))
 	var file := _series_file()
 	if file != "":
@@ -2627,7 +2647,7 @@ func _save_setting(section: String, key: String, value: Variant) -> void:
 
 func _scale_changed(index: int) -> void:
 	display_scale = [1.0, 1.25, 1.5][index]
-	get_window().content_scale_factor = display_scale
+	get_window().content_scale_factor = display_scale * Mobile.base_scale()
 	_save_setting("display", "scale", display_scale)
 
 func _language_changed(index: int) -> void:
@@ -2747,6 +2767,8 @@ func _apply_setting() -> void:
 
 func _process(_delta: float) -> void:
 	_fit_layout()
+	if mobile:
+		_fit_keyboard()
 	if replay_active and app.replay_poll():
 		_replay_coach_show()
 	if failed or replay_active or training_active or %Entry.visible:
@@ -2768,9 +2790,9 @@ func _process(_delta: float) -> void:
 		if not _report_error(events):
 			_show()
 	else:
-		var view = JSON.parse_string(app.view())
-		if view is Dictionary and view["opponent_to_move"]:
-			app.start_opponent()
+		# Starts nothing unless an opponent is to move; asking the view for that
+		# in every frame kept a tablet's core busy while the player thinks.
+		app.start_opponent()
 
 func _report_error(result: String) -> bool:
 	var parsed = JSON.parse_string(result)
@@ -2800,6 +2822,19 @@ func _ask_bidding_or_declaration_advice() -> void:
 	_act("RequestDeclarationAdvice" if view["phase"] == "Ansage" else "RequestBiddingAdvice")
 
 func _act(command: Variant) -> void:
+	# A tap arrives as mouse and as touch input: the tapped card has to outlive both.
+	# Until then it takes no second tap, whose action would no longer be legal.
+	if not mobile:
+		_execute(command)
+	elif not act_queued:
+		act_queued = true
+		_execute_queued.call_deferred(command)
+
+func _execute_queued(command: Variant) -> void:
+	act_queued = false
+	_execute(command)
+
+func _execute(command: Variant) -> void:
 	var result := app.execute(JSON.stringify(_integers(command)))
 	if not _report_error(result):
 		_show()
@@ -2817,7 +2852,7 @@ func _face(index: int) -> Texture2D:
 		var path := _asset("cards/%s/%s.svg" % [deck, name])
 		var image := Image.new()
 		faces[index] = null
-		if image.load_svg_from_string(FileAccess.get_file_as_string(path), CARD_SCALE) == OK:
+		if image.load_svg_from_string(FileAccess.get_file_as_string(path), TOUCH_CARD_SCALE if mobile else CARD_SCALE) == OK:
 			faces[index] = ImageTexture.create_from_image(image)
 	return faces[index]
 
@@ -2825,7 +2860,7 @@ func _back() -> Texture2D:
 	if not faces.has("back"):
 		var image := Image.new()
 		faces["back"] = null
-		if image.load_svg_from_string(FileAccess.get_file_as_string(_asset("cards/back.svg")), CARD_SCALE) == OK:
+		if image.load_svg_from_string(FileAccess.get_file_as_string(_asset("cards/back.svg")), TOUCH_CARD_SCALE if mobile else CARD_SCALE) == OK:
 			faces["back"] = ImageTexture.create_from_image(image)
 	return faces["back"]
 
@@ -2858,6 +2893,9 @@ func _restore_focus(window: Window) -> void:
 			control.grab_focus.call_deferred()
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_go_back()
+		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_augen_up()
 
@@ -3129,6 +3167,8 @@ func _show_table_info(view: Dictionary) -> void:
 		for played in last["cards"]:
 			var node := _card_node(int(played["card"]), "%s: %s" % [_player(int(played["player"])), _card(int(played["card"]))])
 			node.disabled = true
+			# At its full raster size for a moment, it would leave the section too large.
+			_size_cards([node], _last_trick_card())
 			last_box.add_child(node)
 		%LastTrickWinner.text = texts.tr_key("trick-winner", {"player": _player(int(last["winner"])), "augen": int(last["augen"])})
 	else:
@@ -3746,6 +3786,133 @@ func _settings_show(open: bool) -> void:
 	$Layout.visible = not open
 	(%SettingsClose if open else %SettingsButton).grab_focus.call_deferred()
 
+# Touch, density and the camera cutout (Android only, see mobile.gd).
+func _mobile_setup() -> void:
+	get_window().theme = Mobile.touch_theme()
+	touch_bar = preload("res://touch_bar.gd").new()
+	touch_bar.setup(self)
+	# The whole training page scrolls, not only its text.
+	var scroll := Mobile.scroll_page(training_content)
+	scroll.name = "Page"
+	training_content.get_node("Scroll").vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	$Replay/Content/CoachScroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	%SettingsScroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	for choice in %SettingsScroll.find_children("*", "Button", true, false):
+		if choice is OptionButton:
+			choice.fit_to_longest_item = false
+			choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			choice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	$History/Body/Scroll.custom_minimum_size = Vector2(0, 200)
+	Mobile.own_folder($RecordingFile)
+	get_tree().node_added.connect(_added)
+	for node in find_children("*", "Node", true, false):
+		_added(node)
+	for window in [$RecordingFile, $Replay, $Comparison, $TrainingWindow]:
+		window.about_to_popup.connect(_fill_screen.bind(window), CONNECT_DEFERRED)
+	get_window().size_changed.connect(_mobile_resized)
+	_mobile_resized.call_deferred()
+
+func _added(node: Node) -> void:
+	if node is AcceptDialog and not node is FileDialog and node != $History:
+		node.dialog_autowrap = true
+		node.about_to_popup.connect(_fit_dialog.bind(node), CONNECT_DEFERRED)
+	elif node is Control:
+		if node is SpinBox and node.min_value >= 0:
+			node.get_line_edit().virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+		if node is OptionButton:
+			# Opening on the release leaves a drag over the list to the scrolling.
+			node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+		_let_scroll.call_deferred(node)
+
+func _let_scroll(node: Variant) -> void:
+	if is_instance_valid(node):
+		Mobile.let_scroll(node)
+
+func _mobile_resized() -> void:
+	var inset: Vector4 = Mobile.insets(get_window().content_scale_factor)
+	offset_left = inset.x
+	offset_top = inset.y
+	offset_right = -inset.z
+	offset_bottom = -inset.w
+	for window in get_window().get_embedded_subwindows():
+		if window is Popup:
+			window.hide()
+		elif window == $History:
+			$History._fit()
+		elif window is AcceptDialog and not window is FileDialog:
+			_fit_dialog(window)
+		else:
+			_fill_screen(window)
+
+# Questions wrap inside the window.
+func _fit_dialog(dialog: AcceptDialog) -> void:
+	dialog.size = Vector2i(mini(480, int(size.x) - 32), 0)
+	dialog.move_to_center()
+
+# Dialogs made for a desktop window take the whole screen.
+func _fill_screen(window: Window) -> void:
+	$Replay/Content.vertical = _rows()
+	if window == $RecordingFile:
+		window.title = texts.tr_key("record-save" if window.file_mode == FileDialog.FILE_MODE_SAVE_FILE else "record-open")
+		window.cancel_button_text = texts.tr_key("learning-close")
+		if window.file_mode == FileDialog.FILE_MODE_OPEN_FILE:
+			# Godot preselects the first file, and a tap on it would then change nothing.
+			window.deselect_all()
+	var title := window.get_theme_constant("title_height")
+	window.position = Vector2i(int(offset_left), int(offset_top) + title)
+	window.size = Vector2i(size) - Vector2i(0, title + int(keyboard))
+
+# The on-screen keyboard covers the lower part of the screen: pages and dialogs
+# end above it and scroll to the field that is being edited.
+func _fit_keyboard() -> void:
+	var height := Mobile.keyboard_height(get_window().content_scale_factor)
+	if height > 0.0:
+		height = maxf(height + offset_bottom, 0.0)
+	if is_equal_approx(height, keyboard):
+		return
+	keyboard = height
+	for page in [%Settings, %Entry]:
+		page.offset_bottom = -keyboard
+	for window in [$RecordingFile, $TrainingWindow]:
+		if window.visible:
+			_fill_screen(window)
+	_show_edited.call_deferred()
+
+func _show_edited() -> void:
+	# Only the laid-out page knows how far to scroll.
+	for frame in range(2):
+		await get_tree().process_frame
+	for window in [get_window(), $RecordingFile, $TrainingWindow]:
+		var field: Control = window.gui_get_focus_owner()
+		var parent: Node = field
+		while parent != null and not parent is ScrollContainer:
+			parent = parent.get_parent()
+		if parent != null:
+			parent.ensure_control_visible(field)
+
+# The back key closes what lies on top; on the bare table it leaves the app.
+func _go_back() -> void:
+	var open := get_window().get_embedded_subwindows().filter(func(window): return window.visible)
+	if not open.is_empty():
+		var top: Window = open[-1]
+		if top is AcceptDialog:
+			top.canceled.emit()
+			top.hide()
+		elif top is Popup:
+			top.hide()
+		else:
+			top.close_requested.emit()
+	elif drill.visible:
+		_training_close()
+	elif %Settings.visible:
+		_settings_show(false)
+	elif %Entry.visible:
+		%Entry.close()
+	else:
+		get_tree().quit()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if %Settings.visible and event.is_action_pressed("ui_cancel"):
 		_settings_show(false)
@@ -3760,22 +3927,42 @@ func _fit_layout() -> void:
 	if absf(layout.size.x - room.x) > 0.5 or absf(layout.size.y - room.y) > 0.5:
 		layout.set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 
+# Upright windows with the height for it: coach, game and game stats lie in rows
+# one below the other instead of in columns.
+func _rows() -> bool:
+	return size.x < COMPACT_WIDTH and size.y >= 700 and size.y >= size.x * 1.15
+
+# Narrow windows that are not upright: everything below the table in one list.
+func _phone() -> bool:
+	return size.x < PHONE_WIDTH and not _rows()
+
 # Column widths follow the window; the table inside the centre column scales
 # its cards by the window height and by the width left for the felt. Below
 # PHONE_WIDTH the coach and side columns move under the table.
 func _fit() -> void:
+	if touch_bar != null:
+		touch_bar.fit()
 	var compact := size.x < COMPACT_WIDTH
-	var phone := size.x < PHONE_WIDTH
-	var narrow := size.x < NARROW_WIDTH
+	var phone := _phone()
+	var rows := _rows()
+	var narrow := size.x < NARROW_WIDTH and not rows
 	var coach_width := _coach_width()
 	var side_width := clampf(size.x * 0.22, 180, 250) if compact else 320.0
-	%CoachPanel.custom_minimum_size.x = 0.0 if phone else coach_width
-	%SideColumn.custom_minimum_size.x = 0.0 if (phone or narrow) else side_width
+	%CoachPanel.custom_minimum_size = Vector2(0.0 if phone or rows else coach_width, 0.0)
+	%SideColumn.custom_minimum_size = Vector2(0.0 if (phone or narrow or rows) else side_width, 0.0)
+	%Columns.coach_height = _coach_height()
+	%Columns.side_height = size.y * 0.3
+	%Columns.vertical = rows
+	# Side by side where a row is wide enough for all three sections.
+	%SideItems.vertical = not (rows and size.x >= NARROW_WIDTH)
+	for section in %SideItems.get_children():
+		section.size_flags_horizontal = Control.SIZE_FILL if %SideItems.vertical else Control.SIZE_EXPAND_FILL
+		section.size_flags_vertical = Control.SIZE_FILL if %SideItems.vertical else Control.SIZE_SHRINK_BEGIN
 	_stack_columns(phone, narrow)
 	var tall := size.y >= 800
 	var medium := size.y >= 600
 	var small := size.y < 600
-	var table_width: float = (size.x - 16.0) if phone else (size.x - 16 - coach_width - 4 - (0.0 if narrow else side_width + 4))
+	var table_width: float = (size.x - 16.0) if phone or rows else (size.x - 16 - coach_width - 4 - (0.0 if narrow else side_width + 4))
 	_fit_table(self, table_width)
 	# At the smallest logical width the text alternatives for playing cards
 	# otherwise occupy several rows below the window. Their physical font is
@@ -3785,7 +3972,7 @@ func _fit() -> void:
 	_place_result(tall, medium)
 	# Short windows: cards left after the game make room for the result.
 	%Hand.visible = not (%Result.visible and small)
-	_size_cards(%LastTrick.get_children(), 48.0 if compact else 72.0)
+	_size_cards(%LastTrick.get_children(), _last_trick_card())
 	var skat := %HandArea.get_node_or_null("OwnSkat")
 	if skat != null:
 		skat.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -3809,15 +3996,22 @@ func _fit() -> void:
 			box.remove_theme_constant_override("separation")
 	_fit_centre()
 
+func _last_trick_card() -> float:
+	return 48.0 if size.x < COMPACT_WIDTH else 72.0
+
+# Small text keeps 15 pixels of the screen (mobile: of the system's own scale).
+func _least_font() -> int:
+	return ceili(15.0 / (display_scale if mobile else get_window().content_scale_factor))
+
 # The buttons under the hand, of the game or of a drill.
 func _fit_actions(box: Control) -> void:
-	var phone := size.x < PHONE_WIDTH
+	var phone := _phone()
 	for button in box.get_children():
 		if button is Button:
-			if size.x < 700 and not phone:
+			if size.x < 700 and not phone and not _rows():
 				button.add_theme_font_size_override("font_size", 10)
 			elif size.y < 600 and not phone:
-				button.add_theme_font_size_override("font_size", ceili(15.0 / get_window().content_scale_factor))
+				button.add_theme_font_size_override("font_size", _least_font())
 			else:
 				button.remove_theme_font_size_override("font_size")
 
@@ -3825,22 +4019,30 @@ func _fit_actions(box: Control) -> void:
 func _coach_width() -> float:
 	return clampf(size.x * 0.28, 220, 320) if size.x < COMPACT_WIDTH else clampf(size.x * 0.28, 340.0, 460.0)
 
+# Least height of the coach where it is a row (see _rows).
+func _coach_height() -> float:
+	return clampf(size.y * 0.15, 120.0, 220.0)
+
 func _info_font() -> int:
 	return 13 if size.y < 700 else (14 if size.y < 800 else 16)
 
 # Font size of the contract line over the table.
 func _header_font() -> int:
+	if _rows():
+		return 15 if size.x < NARROW_WIDTH else 18
 	return 11 if size.x < 700 else (12 if size.x < 900 else (16 if size.x < 1000 else 18))
 
 # Card sizes and text of the table in `at` (the game or a drill, #870): by
 # window height, limited by the felt width.
 func _fit_table(at: Node, table_width: float) -> void:
-	var phone := size.x < PHONE_WIDTH
+	var phone := _phone()
 	var tall := size.y >= 800
 	var medium := size.y >= 600
 	var small := size.y < 600
-	var lean := small or phone   # no card backs of the opponents on small windows
+	var upright_phone := _rows() and size.x < PHONE_WIDTH
+	var lean := small or phone or upright_phone   # no card backs of the opponents on small windows
 	var tiny := size.y < 480 and not phone   # and no portraits or Skat
+	var short_phone := upright_phone and size.y < 900   # no Skat beside a trick, no own plate
 	var cast: Control = at.get_node("%Cast")
 	var hand: Control = at.get_node("%Hand")
 	var trick: Control = at.get_node("%Trick")
@@ -3849,7 +4051,7 @@ func _fit_table(at: Node, table_width: float) -> void:
 	var seat_rows: Control = at.get_node("%SeatRows")
 	cast.visible = not tiny
 	# After the game the result shows the Skat face up instead.
-	at.get_node("%Skat").visible = not (at.get_node("%Result").visible or small or (phone and trick.visible))
+	at.get_node("%Skat").visible = not (at.get_node("%Result").visible or small or ((phone or short_phone) and trick.visible))
 	felt.margin = 6.0 if tiny else (10.0 if (phone or small) else 14.0)
 	felt.rim = 7.0 if tiny else (10.0 if (phone or small) else 14.0)
 	felt_table.inset = felt.felt_inset() + (0.0 if tiny else (2.0 if small else (4.0 if not tall else 8.0)))
@@ -3865,24 +4067,32 @@ func _fit_table(at: Node, table_width: float) -> void:
 	if phone:
 		trick_card = 36.0
 		hand_card = minf(hand_card, 44.0)
-	trick_card = clampf(minf(trick_card, felt_width / 3.2), 30.0, 72.0)
+	elif upright_phone:
+		trick_card = clampf(size.y * 0.048, 40.0, 52.0)
+		hand_card = clampf(size.y * 0.06, 50.0, 66.0)
+	elif _rows():
+		# The whole width belongs to the hand: cards as wide as a finger needs.
+		# Short windows take them smaller, so that the rows still fit.
+		hand_card = minf(clampf(felt_width / 7.7, 80.0, 94.0), size.y * 0.076)
+		trick_card = minf(84.0, size.y * 0.066)
+	trick_card = clampf(minf(trick_card, felt_width / 3.2), 30.0, 84.0 if _rows() else 72.0)
 	_size_cards(hand.get_children(), hand_card)
 	_place_trick(trick, trick_card)
-	_place_trick_names(trick_card, maxi(13, ceili(15.0 / get_window().content_scale_factor)), trick)
-	_place_skat(trick_card * 0.62, at)
-	var portrait := 30.0 if phone else (56.0 if tall else (44.0 if medium else 32.0))
+	_place_trick_names(trick_card, maxi(13, _least_font()), trick)
+	_place_skat(trick_card * (0.5 if upright_phone else 0.62), at)
+	var portrait := 30.0 if phone else 40.0 if upright_phone else (56.0 if tall else (44.0 if medium else 32.0))
 	for picture in cast.find_children("*", "TextureRect", true, false):
 		if picture is TextureRect:
 			picture.custom_minimum_size = Vector2.ONE * portrait
 	# Plate text stays at least 15 physical pixels at every display scale.
-	var plate_font := maxi(14 if phone else (15 if tall else (14 if medium else 12)), ceili(15.0 / get_window().content_scale_factor))
+	var plate_font := maxi(14 if phone else (15 if tall else (14 if medium else 12)), _least_font())
 	for line in seat_rows.find_children("Line", "Label", true, false):
 		line.add_theme_font_size_override("font_size", plate_font)
 	for name_label in cast.find_children("*", "Label", true, false):
 		name_label.add_theme_font_size_override("font_size", plate_font + (0 if phone else 1))
 	# Small windows leave out the own name plate; the header names declarer and bid.
 	for row in seat_rows.get_children().slice(0, 1):
-		row.visible = not small
+		row.visible = not (small or short_phone or (mobile and phone))
 	for strip in seat_rows.find_children("Cards", "HBoxContainer", true, false):
 		strip.visible = not lean
 		var open: bool = strip.get_meta("open")
@@ -3891,7 +4101,7 @@ func _fit_table(at: Node, table_width: float) -> void:
 			picture.custom_minimum_size = Vector2(back_width, back_width * 1.5)
 		strip.add_theme_constant_override("separation", -int(back_width * (0.55 if open else 0.5)))
 		strip.custom_minimum_size.y = back_width * 1.5   # an empty hand keeps the plate's height
-	_size_piles(12.0 if lean else (28.0 if tall else 22.0), plate_font, at)
+	_size_piles((22.0 if mobile or upright_phone else 12.0) if lean else (28.0 if tall else 22.0), plate_font, at)
 	# The last card gone, the hand's place stays until the trick is taken.
 	hand.reserve = Vector2(hand_card, hand_card * 1.5) if trick.visible else Vector2.ZERO
 	hand.update_minimum_size()
@@ -3904,7 +4114,7 @@ func _fit_table(at: Node, table_width: float) -> void:
 # (#745, #796) scrolls in the room the table leaves, so it never pushes the
 # toolbar off the window.
 func _fit_centre() -> void:
-	var phone := size.x < PHONE_WIDTH
+	var phone := _phone()
 	var tiny := size.y < 480 and not phone
 	var summary: bool = %Series.visible
 	%CentreScroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if tiny or phone or summary else ScrollContainer.SCROLL_MODE_DISABLED
@@ -4110,7 +4320,10 @@ func _result_lines(view: Dictionary) -> Array:
 
 # Text and Skat cards of the result by window size; at least 15 px on screen.
 func _place_result(tall: bool, medium: bool) -> void:
-	var font := maxi(16 if tall else (14 if medium else 11), ceili(15.0 / get_window().content_scale_factor))
+	# Small upright phones: narrow lines wrap, and the table has no height to spare.
+	if _rows() and size.x < PHONE_WIDTH and size.y < 900:
+		tall = false
+	var font := maxi(16 if tall else (14 if medium else 11), _least_font())
 	for label in %Result.find_children("*", "Label", true, false):
 		label.add_theme_font_size_override("font_size", font + ((6 if medium else 4) if label.name == "Title" else 0))
 	for picture in %Result.find_children("Card*", "TextureRect", true, false):
@@ -4298,12 +4511,22 @@ func _show_announcements(announcements: Array, hand_game: Variant, box: Control,
 	picker.accessibility_name = texts.tr_key("label-announce")
 	for action in announcements:
 		picker.add_item(_label(action, 0, hand_game))
+	_shorten(picker, size.x - 120.0 if _rows() or _phone() else INF)
 	box.add_child(picker)
 	var confirm := Button.new()
 	confirm.name = "ConfirmAnnounce"
 	confirm.text = texts.tr_key("button-announce")
 	confirm.pressed.connect(func(): commit.call(announcements[picker.selected]))
 	box.add_child(confirm)
+
+# A list whose longest entry is wider than the room shows it shortened; its
+# popup still has the whole text.
+func _shorten(picker: OptionButton, room: float) -> void:
+	if picker.get_combined_minimum_size().x <= room:
+		return
+	picker.fit_to_longest_item = false
+	picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	picker.custom_minimum_size.x = room
 
 # Drücken: the player marks two hand cards and confirms; the resulting mask
 # must be one of the legal Discard actions of the view.

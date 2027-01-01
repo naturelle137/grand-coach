@@ -49,7 +49,7 @@ class EmulatedTargetTests(unittest.TestCase):
 
 class PackageTests(unittest.TestCase):
     def setUp(self):
-        self.files = {name: (package.ROOT / name).read_bytes() for name in (*package.LEGAL, package.GODOT_NOTICE, *package.MODELS, *package.PRE_PLAY)}
+        self.files = {name: (package.ROOT / name).read_bytes() for name in (*package.LEGAL, package.GODOT_NOTICE, package.GODOT_COPYRIGHT, *package.MODELS, *package.PRE_PLAY)}
         self.files.update({"grand-coach.x86_64": b"godot executable", "INSTALL.md": b"install", "THIRD-PARTY.md": b"sources"})
         self.manifest = {"frontend": "godot", "binary": "grand-coach.x86_64", "models": [*package.MODELS, *package.PRE_PLAY],
                          "files": {k: package.digest(v) for k, v in self.files.items()}}
@@ -94,7 +94,7 @@ class PackageTests(unittest.TestCase):
             package.release_manifest(archive, b"other", inner, smoke)
 
     def test_missing_notices_fail_even_with_rehashed_manifest(self):
-        for missing in ("THIRD-PARTY-NOTICES", package.GODOT_NOTICE, "INSTALL.md"):
+        for missing in ("THIRD-PARTY-NOTICES", package.GODOT_NOTICE, package.GODOT_COPYRIGHT, "INSTALL.md"):
             files = dict(self.files)
             del files[missing]
             self.manifest["files"] = {k: package.digest(v) for k, v in files.items()}

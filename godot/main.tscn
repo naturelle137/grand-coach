@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: EUPL-1.2
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
 [ext_resource type="Script" path="res://table_layout.gd" id="table_layout"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://hand_fan.gd" id="hand_fan"]
 [ext_resource type="Script" path="res://entry.gd" id="entry"]
 [ext_resource type="Script" path="res://progress.gd" id="progress"]
+[ext_resource type="Script" path="res://columns.gd" id="columns"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -108,10 +109,11 @@ unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 2
 
-[node name="Columns" type="HBoxContainer" parent="Layout"]
+[node name="Columns" type="Container" parent="Layout"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
+script = ExtResource("columns")
 
 [node name="CoachPanel" type="PanelContainer" parent="Layout/Columns"]
 unique_name_in_owner = true
@@ -391,6 +393,7 @@ autowrap_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 3
 
 [node name="ContractHeader" type="Label" parent="Layout/Columns/Centre"]
 unique_name_in_owner = true
@@ -612,7 +615,8 @@ theme_override_constants/outline_size = 6
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="SideItems" type="VBoxContainer" parent="Layout/Columns/SideColumn"]
+[node name="SideItems" type="BoxContainer" parent="Layout/Columns/SideColumn"]
+vertical = true
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -849,7 +853,7 @@ title = "Recording"
 size = Vector2i(760, 600)
 visible = false
 
-[node name="Content" type="HBoxContainer" parent="Replay"]
+[node name="Content" type="BoxContainer" parent="Replay"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -1014,7 +1018,7 @@ autowrap_mode = 2
 [node name="Themes" type="VBoxContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 
-[node name="Topics" type="HBoxContainer" parent="TrainingWindow/Content"]
+[node name="Topics" type="HFlowContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 
 [node name="Trumpf" type="Button" parent="TrainingWindow/Content/Topics"]
@@ -1081,7 +1085,7 @@ wrap_mode = 1
 [node name="Unclear" type="Button" parent="TrainingWindow/Content/ValidationForm"]
 layout_mode = 2
 
-[node name="Controls" type="HBoxContainer" parent="TrainingWindow/Content"]
+[node name="Controls" type="HFlowContainer" parent="TrainingWindow/Content"]
 layout_mode = 2
 
 [node name="Value" type="SpinBox" parent="TrainingWindow/Content/Controls"]

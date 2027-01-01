@@ -63,6 +63,7 @@ git config core.hooksPath .githooks
 scripts/check.sh          # full platform gate
 scripts/check.sh pr       # Ubuntu PR regression and clippy/features
 scripts/check.sh native   # native compile/IO/model/GUI/render smoke
+scripts/check.sh android  # type check of the extension for the APK's ARM ABIs
 scripts/check.sh complete # complete platform suite, including ignored tests
 scripts/check.sh regression --release # all tests and every failure, fast build
 ```
@@ -132,6 +133,12 @@ interaction flows of `godot/tests/interaction.gd`, rendered and visual tests;
 [docs/testing.md](docs/testing.md#screenshots-of-the-frontend)), then
 `scripts/godot-export.sh` (native export and launch smoke) and
 `python3 scripts/package_test.py` for the portable package.
+
+The Android APK needs the Rust targets `aarch64-linux-android` and
+`armv7-linux-androideabi`, the Android SDK and NDK and a JDK; build it with
+`scripts/android-export.sh OUT_DIR`
+([build and signing](docs/packaging.md#build-sign-and-verify),
+[checks](docs/testing.md#android-checks)).
 
 New Rust
 dependencies must have an [allowed licence](#allowed-third-party-licences)

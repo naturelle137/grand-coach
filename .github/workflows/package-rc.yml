@@ -87,3 +87,87 @@ jobs:
             evidence/
           if-no-files-found: error
           retention-days: 14
+
+  # The APK without the release key: a throwaway key signs it and the file is
+  # named *-unofficial.apk. The release APK is signed on the owner's machine
+  # with scripts/android-export.sh from the tagged commit; CI has no key.
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: arm
+            abis: arm64-v8a armeabi-v7a
+          # The same app for the emulator of an x86_64 runner.
+          - variant: emulator
+            abis: x86_64
+    name: android (${{ matrix.variant }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      RUSTUP_TOOLCHAIN: '1.95.0'
+      ANDROID_ABIS: ${{ matrix.abis }}
+      NDK_VERSION: 28.2.13676358
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rc-android-${{ matrix.variant }}-1.95.0
+          cache-on-failure: true
+      # sdkmanager checks each package against the checksum of Google's index.
+      - name: Android SDK packages
+        run: |
+          packages=("ndk;$NDK_VERSION" "build-tools;36.0.0" "platform-tools")
+          if [ "${{ matrix.variant }}" = emulator ]; then
+            packages+=("emulator" "system-images;android-27;default;x86_64")
+          fi
+          sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes 2>/dev/null | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "${packages[@]}" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: APK contract and failure cases
+        run: python3 -B scripts/android_package_test.py
+      - name: Build and verify the APK (throwaway key)
+        run: scripts/android-export.sh target/android-export
+      - name: Verify the written APK and manifest again
+        run: |
+          read -ra abis <<< "$ANDROID_ABIS"
+          PATH=$JAVA_HOME/bin:$PATH python3 -B scripts/android_package.py verify \
+            target/android-export/*-unofficial.apk --abis "${abis[@]}"
+      - name: Allow KVM
+        if: matrix.variant == 'emulator'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+      - name: Play one game and open the table in the emulator
+        if: matrix.variant == 'emulator'
+        timeout-minutes: 15
+        run: |
+          scripts/android-emulator.sh target/android-export/*-unofficial.apk evidence
+          python3 -B scripts/android_package.py manifest target/android-export/*-unofficial.apk --smoke evidence/smoke.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.variant == 'arm'
+        with:
+          name: rc-android-${{ github.sha }}
+          path: target/android-export/
+          if-no-files-found: error
+          retention-days: 14
+      # The x86_64 APK is a test build; only its manifest and the evidence are kept.
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.variant == 'emulator'
+        with:
+          name: rc-android-emulator-${{ github.sha }}
+          path: |
+            target/android-export/*.json
+            evidence/
+          if-no-files-found: error
+          retention-days: 14

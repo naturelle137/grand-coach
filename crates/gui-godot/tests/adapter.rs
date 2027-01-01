@@ -184,6 +184,27 @@ fn to_opponent_turn(adapter: &mut Adapter) {
     panic!("no opponent turn reached");
 }
 
+/// On a slow device the opponents plan with fewer samples (D-87): the move is
+/// the one of the capped job, also in a series started later.
+#[test]
+fn limited_planning_reaches_the_opponents_and_survives_a_restart() {
+    let mut adapter = Adapter::new(&json(&config(21))).unwrap();
+    adapter.limit_opponent_planning(1);
+    adapter.restart(&json(&config(22))).unwrap();
+    to_opponent_turn(&mut adapter);
+    let mut session = Session::new(config(22));
+    while !session.view().opponent_to_move {
+        let action = session.view().legal_actions[0];
+        session.execute(Command::Act(action)).unwrap();
+    }
+    let mut job = session.opponent_job().unwrap();
+    job.limit_plan(1);
+    session.finish_opponent(job.run(None)).unwrap();
+    assert!(adapter.start_opponent());
+    finish_opponent(&mut adapter).unwrap();
+    assert_eq!(view(&adapter), session.view());
+}
+
 #[test]
 fn restart_discards_a_running_computation() {
     let mut adapter = Adapter::new(&json(&config(21))).unwrap();

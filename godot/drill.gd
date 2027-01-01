@@ -587,14 +587,21 @@ func _fit() -> void:
 	if not visible or host == null:
 		return
 	var coach_width: float = host._coach_width()
-	%DrillCoach.custom_minimum_size.x = coach_width
+	var rows: bool = host._rows()
+	$Layout/Columns.vertical = rows
+	# On an upright phone the heading has its own line above the buttons.
+	%Heading.custom_minimum_size.x = host.size.x - 16.0 if rows and host.size.x < host.PHONE_WIDTH else 200.0
+	%DrillCoach.size_flags_vertical = Control.SIZE_EXPAND_FILL if rows else Control.SIZE_FILL
+	%DrillCoach.size_flags_stretch_ratio = 0.4
+	%Centre.size_flags_vertical = Control.SIZE_EXPAND_FILL if rows else Control.SIZE_FILL
+	%DrillCoach.custom_minimum_size = Vector2(0.0 if rows else coach_width, host._coach_height() if rows else 0.0)
 	%Heading.add_theme_font_size_override("font_size", host._info_font() + 4)
 	%CoachTitle.add_theme_font_size_override("font_size", host._info_font() + 2)
 	%ContractHeader.add_theme_font_size_override("font_size", host._header_font())
 	for label in [%Text, %Status]:
 		label.add_theme_font_size_override("font_size", host._info_font())
 	host._fit_actions(%Actions)
-	host._fit_table(self, host.size.x - 16.0 - coach_width - 4.0)
+	host._fit_table(self, host.size.x - 16.0 - (0.0 if rows else coach_width + 4.0))
 	# The declarer's open hand is part of the position, however small the window.
 	for strip in %SeatRows.find_children("Cards", "HBoxContainer", true, false):
 		if strip.get_meta("open"):
