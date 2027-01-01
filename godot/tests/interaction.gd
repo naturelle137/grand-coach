@@ -1446,9 +1446,11 @@ func review_first_page_flow(lang: String) -> void:
 	assert(table.texts.load_language(lang))
 	table.series_free = true
 	check_shared_reading(table, lang)
-	# Seed 29 lists three decisions before the first trick: the overbid, Hand
-	# instead of picking up and the announcement (#884).
-	for seed in [2, 3, 4, 5, 29]:
+	# Seed 6 lists three decisions before the first trick: the overbid, Hand
+	# instead of picking up and the announcement (#884). Seed 29 lists the
+	# overbid and the announcement only: its third was measured against a Null
+	# pickup that the bid of 36 forbids (#860).
+	for seed in [2, 3, 4, 5, 6, 29]:
 		table.seed_value = seed
 		table._start_series()
 		var view: Dictionary = {}
@@ -1486,9 +1488,9 @@ func review_first_page_flow(lang: String) -> void:
 			var page: String = note.get_meta("pages")[0]
 			assert(page.contains(head), "%s seed %d %s: first page without better choice and reason: %s" % [lang, seed, entry, page])
 		await check_coach_sizes(table, "review seed %d %s" % [seed, lang])
-		if seed == 29:
+		if seed == 6:
 			assert(post_game["items"].filter(func(i): return i.get("advice") is Dictionary).size() == 3,
-				"%s: seed 29 no longer lists three decisions before play" % lang)
+				"%s: seed 6 no longer lists three decisions before play" % lang)
 			await check_longest_review(table, view, lang)
 	table.queue_free()
 	await process_frame
