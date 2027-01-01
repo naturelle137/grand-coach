@@ -3,6 +3,7 @@ extends Control
 
 const Mobile := preload("res://mobile.gd")
 var mobile := Mobile.prepare()  # before SkatApp: it names the data and model directories
+var keyboard := 0.0   # logical height of the on-screen keyboard
 var app := SkatApp.new()
 var failed := false
 var touch_bar: HBoxContainer  # Android: the toolbar where it does not fit in one row
@@ -2440,6 +2441,8 @@ func _start_series() -> void:
 	if error != "":
 		_report_error(error)
 		return
+	if Mobile.slow():
+		app.limit_opponent_planning(Mobile.PLAN_SAMPLES)
 	app.use_learning_file(ProjectSettings.globalize_path(_learning_file()))
 	var file := _series_file()
 	if file != "":
@@ -2759,6 +2762,8 @@ func _apply_setting() -> void:
 
 func _process(_delta: float) -> void:
 	_fit_layout()
+	if mobile:
+		_fit_keyboard()
 	if replay_active and app.replay_poll():
 		_replay_coach_show()
 	if failed or replay_active or training_active or %Entry.visible:
@@ -2780,9 +2785,9 @@ func _process(_delta: float) -> void:
 		if not _report_error(events):
 			_show()
 	else:
-		var view = JSON.parse_string(app.view())
-		if view is Dictionary and view["opponent_to_move"]:
-			app.start_opponent()
+		# Starts nothing unless an opponent is to move; asking the view for that
+		# in every frame kept a tablet's core busy while the player thinks.
+		app.start_opponent()
 
 func _report_error(result: String) -> bool:
 	var parsed = JSON.parse_string(result)
@@ -3803,6 +3808,8 @@ func _added(node: Node) -> void:
 		node.dialog_autowrap = true
 		node.about_to_popup.connect(_fit_dialog.bind(node), CONNECT_DEFERRED)
 	elif node is Control:
+		if node is SpinBox and node.min_value >= 0:
+			node.get_line_edit().virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 		if node is OptionButton:
 			# Opening on the release leaves a drag over the list to the scrolling.
 			node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
@@ -3842,9 +3849,37 @@ func _fill_screen(window: Window) -> void:
 		if window.file_mode == FileDialog.FILE_MODE_OPEN_FILE:
 			# Godot preselects the first file, and a tap on it would then change nothing.
 			window.deselect_all()
+		elif keyboard == 0.0:
+			# The suggested name is good enough: no keyboard before a tap on it.
+			window.get_line_edit().release_focus()
 	var title := window.get_theme_constant("title_height")
 	window.position = Vector2i(int(offset_left), int(offset_top) + title)
-	window.size = Vector2i(size) - Vector2i(0, title)
+	window.size = Vector2i(size) - Vector2i(0, title + int(keyboard))
+
+# The on-screen keyboard covers the lower part of the screen: pages and dialogs
+# end above it and scroll to the field that is being edited.
+func _fit_keyboard() -> void:
+	var height := Mobile.keyboard_height(get_window().content_scale_factor)
+	if height > 0.0:
+		height = maxf(height + offset_bottom, 0.0)
+	if is_equal_approx(height, keyboard):
+		return
+	keyboard = height
+	for page in [%Settings, %Entry]:
+		page.offset_bottom = -keyboard
+	for window in [$RecordingFile, $TrainingWindow]:
+		if window.visible:
+			_fill_screen(window)
+	_show_edited.call_deferred()
+
+func _show_edited() -> void:
+	for window in [get_window(), $RecordingFile, $TrainingWindow]:
+		var field: Control = window.gui_get_focus_owner()
+		var parent: Node = field
+		while parent != null and not parent is ScrollContainer:
+			parent = parent.get_parent()
+		if parent != null:
+			parent.ensure_control_visible(field)
 
 # The back key closes what lies on top; on the bare table it leaves the app.
 func _go_back() -> void:
@@ -4026,8 +4061,9 @@ func _fit_table(at: Node, table_width: float) -> void:
 		hand_card = clampf(size.y * 0.06, 50.0, 66.0)
 	elif _rows():
 		# The whole width belongs to the hand: cards as wide as a finger needs.
-		hand_card = clampf(felt_width / 7.7, 80.0, 94.0)
-		trick_card = 84.0
+		# Short windows take them smaller, so that the rows still fit.
+		hand_card = minf(clampf(felt_width / 7.7, 80.0, 94.0), size.y * 0.085)
+		trick_card = minf(84.0, size.y * 0.075)
 	trick_card = clampf(minf(trick_card, felt_width / 3.2), 30.0, 84.0 if _rows() else 72.0)
 	_size_cards(hand.get_children(), hand_card)
 	_place_trick(trick, trick_card)

@@ -18,7 +18,7 @@ import time
 import tomllib
 import zipfile
 
-from package import GODOT_NOTICE, GODOT_VERSION, MODELS, PRE_PLAY, ROOT, digest, models, notices, run, runner_image
+from package import GODOT_COPYRIGHT, GODOT_NOTICE, GODOT_VERSION, MODELS, PRE_PLAY, ROOT, digest, models, notices, run, runner_image
 
 PACKAGE = "io.github.naturelle137.grandcoach"
 ACTIVITY = f"{PACKAGE}/com.godot.game.GodotApp"
@@ -99,7 +99,7 @@ def bundled(root):
     """Source file -> entry of the APK, for everything the app reads from its pack."""
     names = ["LICENSE", "LICENSE-ASSETS", "THIRD-PARTY-NOTICES"]
     files = {name: f"assets/assets/{name}" for name in names}
-    for name in (GODOT_NOTICE, *MODELS, *PRE_PLAY):
+    for name in (GODOT_NOTICE, GODOT_COPYRIGHT, *MODELS, *PRE_PLAY):
         files[name] = f"assets/{name}"
     for directory in ("assets/i18n", "assets/portraits", "assets/cards/german", "assets/cards/french2", "assets/cards/french4"):
         found = sorted(p for p in (root / directory).rglob("*") if p.suffix in (".ftl", ".svg"))

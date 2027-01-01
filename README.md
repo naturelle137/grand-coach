@@ -63,7 +63,7 @@ Stand und bekannte Grenzen: [Release Notes](docs/release-notes.md).
    wieder ein.
 
 Ein Update installierst du genauso über die alte Version; deine Daten bleiben.
-Wenn du die App deinstallierst, werden deine Lerndaten gelöscht.
+Wenn du die App deinstallierst, werden deine Lerndaten und Aufnahmen gelöscht.
 
 ### Aus dem Quellcode bauen
 
@@ -169,7 +169,7 @@ known limitations: [release notes](docs/release-notes.md).
    Security and privacy, install, and switch it on again.
 
 Install an update the same way over the old version; your data stays.
-Uninstalling the app deletes your learning data.
+Uninstalling the app deletes your learning data and recordings.
 
 ### Building from source
 

@@ -22,6 +22,9 @@ pub struct HybridOpponent {
     pub budget: Budget,
     /// Classic level for pre-play and model failure.
     pub level: Level,
+    /// At most this many samples before card play
+    /// ([`Opponent::limit_plan`]); `None` keeps the level's own budget.
+    pub plan_limit: Option<u32>,
 }
 
 /// An experimental decision with inspectable screening/fallback provenance.
@@ -41,6 +44,7 @@ impl HybridOpponent {
             seed,
             budget: Budget::INTERACTIVE,
             level: Level::Strong,
+            plan_limit: None,
         }
     }
 
@@ -53,6 +57,9 @@ impl HybridOpponent {
         cancel: Option<&Cancel>,
     ) -> Option<HybridDecision> {
         let mut classic = Opponent::new(self.level, self.seed);
+        if let Some(samples) = self.plan_limit {
+            classic.limit_plan(samples);
+        }
         if classic.profile.budget.is_some() {
             classic.profile.budget = Some(self.budget);
         }

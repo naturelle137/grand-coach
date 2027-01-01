@@ -198,6 +198,8 @@ pub struct Adapter {
     replay: Option<GameRecording>,
     replaying: Option<Replaying>,
     replay_budget: Budget,
+    /// Samples an opponent may take before card play; `None`: its level's.
+    plan_limit: Option<u32>,
     training: Option<Training>,
     mistakes: Option<MistakeSession>,
     /// The real-table game being entered (#794).
@@ -471,6 +473,7 @@ impl Adapter {
             replay: None,
             replaying: None,
             replay_budget: Budget::INTERACTIVE,
+            plan_limit: None,
             training: None,
             mistakes: None,
             entry: None,
@@ -1735,6 +1738,13 @@ impl Adapter {
         )
     }
 
+    /// Lets every opponent sample at most `samples` distributions before card
+    /// play, on devices too slow for the level's own budget (D-87). It stays
+    /// for later series; recordings hold the actions, so they replay anywhere.
+    pub fn limit_opponent_planning(&mut self, samples: u32) {
+        self.plan_limit = Some(samples);
+    }
+
     /// Starts computing the pending opponent move on a worker thread.
     /// Returns `false` if no opponent is to move or work is already running.
     pub fn start_opponent(&mut self) -> bool {
@@ -1744,9 +1754,12 @@ impl Adapter {
         if self.offer.is_some() {
             return false;
         }
-        let Some(job) = self.session.opponent_job() else {
+        let Some(mut job) = self.session.opponent_job() else {
             return false;
         };
+        if let Some(samples) = self.plan_limit {
+            job.limit_plan(samples);
+        }
         let (generation, cancel, sender) =
             (self.generation, self.cancel.clone(), self.sender.clone());
         self.in_flight = true;

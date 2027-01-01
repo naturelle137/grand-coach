@@ -162,7 +162,8 @@ permissions.
    Finish a running series first, because only the version that stored it can
    resume it. Android refuses an APK signed with another key or an older
    version.
-5. Remove: **uninstalling deletes history, settings and the running series.**
+5. Remove: **uninstalling deletes history, settings, recordings and the
+   running series.**
    They live in the app's private directory, and Android backup is off.
 
 With a computer: `adb install -r grand-coach-<version>-android.apk`.

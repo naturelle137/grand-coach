@@ -15,6 +15,13 @@ const MODELS := ["card-play.gcnn", "card-play.json", "pre-play.gcnn", "pre-play.
 static func active() -> bool:
 	return OS.has_feature("android")
 
+# Devices with 32-bit Android are about ten years old. Their opponents bid and
+# announce with the samples of level Medium; Strong's take four times as long.
+const PLAN_SAMPLES := 6
+
+static func slow() -> bool:
+	return active() and OS.has_feature("arm32")
+
 # Before SkatApp exists: it reads both variables when it opens files.
 static func prepare() -> bool:
 	if not active():
@@ -61,6 +68,10 @@ static func insets(scale: float) -> Vector4:
 		return Vector4.ZERO
 	return Vector4(maxf(safe.position.x, 0), maxf(safe.position.y, 0),
 		maxf(window.x - safe.end.x, 0), maxf(window.y - safe.end.y, 0)) / scale
+
+# Height of the on-screen keyboard in logical pixels; 0 while it is hidden.
+static func keyboard_height(scale: float) -> float:
+	return DisplayServer.virtual_keyboard_get_height() / scale if active() else 0.0
 
 # Buttons as high as a fingertip.
 static func touch_theme() -> Theme:
@@ -117,6 +128,9 @@ static func own_folder(dialog: FileDialog) -> void:
 	dialog.mode_overrides_title = false
 	for part in ["hidden_files_toggle", "file_filter_toggle", "file_sort_options", "folder_creation", "favorites", "recent_list", "layout_toggle"]:
 		dialog.set(part + "_enabled", false)
+	# A file that was just saved is still marked; a tap on it has to select it too.
+	for list in dialog.find_children("*", "ItemList", true, false):
+		list.allow_reselect = true
 
 static func recording_name() -> String:
 	return "skat-%s.json" % Time.get_datetime_string_from_system().replace("T", "-").replace(":", "")

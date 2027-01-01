@@ -75,7 +75,7 @@ class ApkTests(unittest.TestCase):
 
     def test_contents_match_the_checkout(self):
         sources = apk.bundled(apk.ROOT)
-        for name in ("assets/i18n/de.ftl", "assets/i18n/en.ftl", *apk.MODELS, *apk.PRE_PLAY, apk.GODOT_NOTICE, "THIRD-PARTY-NOTICES"):
+        for name in ("assets/i18n/de.ftl", "assets/i18n/en.ftl", *apk.MODELS, *apk.PRE_PLAY, apk.GODOT_NOTICE, apk.GODOT_COPYRIGHT, "THIRD-PARTY-NOTICES"):
             self.assertIn(name, sources)
         good = {entry: (apk.ROOT / source).read_bytes() for source, entry in sources.items()}
         good.update({f"lib/{abi}/{lib}": elf(abi) for abi in apk.RELEASE_ABIS for lib in ("libgodot_android.so", "libgui_godot.so")})

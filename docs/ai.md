@@ -94,6 +94,12 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   0.79/1.92/2.49 s, Strong 1.56/2.90/3.25 s; Strong's Hand or pickup
   1.49/2.84/3.06 s, Drücken 1.93/3.40/4.16 s, announcement 1.62/2.67/3.08 s.
   Strong's card play in trick 1 measured 0.61/1.24/4.08 s in the same run.
+- **Slow devices** (D-87): on 32-bit Android the frontend caps the plan at six
+  samples (`Opponent::limit_plan`). Pinned to one core of an i9-10900K, 4
+  positions per kind, median/max: Strong Reizen 6.7/10.4 s, Hand or pickup
+  12.1/17.3 s, Drücken 13.7/14.9 s, announcement 10.1/11.6 s; with Medium's six
+  samples 2.1/2.4, 5.4/8.4, 1.9/2.4 and 1.4/3.2 s. Playing strength with the cap
+  is not measured.
 - The training and assessment tools of `nn-train` use `Profile::without_plan`
   (bidding, Hand, pickup and announcement by the rules of thumb, and the
   declarer model of #809 at Kontra only), so teacher data, resumable manifests

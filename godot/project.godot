@@ -8,6 +8,10 @@ config/features=PackedStringArray("4.5")
 run/low_processor_mode.mobile=true
 config/quit_on_go_back=false
 
+[audio]
+; The app is silent: no open audio output that costs battery.
+driver/driver.mobile="Dummy"
+
 [display]
 window/handheld/orientation=6
 

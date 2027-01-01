@@ -1860,7 +1860,7 @@ func rows_flow() -> void:
 			var phase := "%s%d" % [view["phase"], int(view["tricks_played"])]
 			if not seen.has(phase) and (str(view["phase"]) != "Spiel" or int(view["tricks_played"]) in [0, 1, 5]):
 				seen[phase] = true
-				for size in [Vector2i(390, 844), Vector2i(480, 1040), Vector2i(800, 1280)]:
+				for size in [Vector2i(390, 844), Vector2i(480, 1040), Vector2i(600, 760), Vector2i(800, 1280)]:
 					root.size = size
 					for folded in [false, true]:
 						for section in ["LastTrickSection", "AugenSection", "SheetSection"]:

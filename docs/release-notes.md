@@ -38,6 +38,10 @@ Older notes:
   no longer says "no mistake" beside a better Kontra.
 - **Fewer technical lines.** Assumptions behind an estimate show only with the
   developer option.
+- **Opponents bid by the worth of their hand.** Easy, Medium and Strong take
+  bidding, Hand, discard and announcement from the same evaluation, so they play
+  Hand and Null games more often and hardly ever overbid
+  ([measurements](ai.md)).
 - **Repaired.** The table stays in the window after a Hand announcement, and
   closing the app while it computes exits cleanly.
 
@@ -69,8 +73,8 @@ them separately to remove personal data.
 
 **Android:** open the APK on the device and allow the installation
 ([steps](packaging.md#android)). A newer APK installs over the old one and keeps
-your data. **Uninstalling deletes your learning data**; there is no backup and
-no transfer between PC and Android.
+your data. **Uninstalling deletes your learning data and recordings**; there is
+no backup and no transfer between PC and Android.
 
 ## Release evidence
 
@@ -82,11 +86,13 @@ runs, archive and APK checksums, and the emulator and flow checks of the
 
 - **Android is new.** It has run only in emulators, which use an x86_64 build of
   the same sources. The ARM code in the published APK, touch on real glass,
-  speed, memory, battery and heat are untested. On a slow device such as the
-  Galaxy Tab A (2016), coach answers and neural opponents may take noticeably
-  longer.
-- **Recordings on Android are unchecked.** The app has no storage permission, so
-  Android may refuse folders in the save and open dialogs.
+  speed, memory, battery and heat are untested.
+- **Old tablets need patience.** On 32-bit Android, such as the Galaxy Tab A
+  (2016), opponents of level Strong bid and announce with fewer samples than on
+  the PC (as many as Medium) and can still think for several seconds; coach
+  answers, which keep their full depth, can take longer still.
+- **Recordings on Android stay inside the app.** Other apps cannot reach them and
+  they cannot be shared or copied out.
 - **Android installs by hand.** There is no store entry and no automatic update.
 - **Every new series deals the same cards** unless you set another seed with the
   developer option "Show seed", and a finished series has no button for the
@@ -95,9 +101,8 @@ runs, archive and APK checksums, and the emulator and flow checks of the
   Farbe"; [#918](https://github.com/naturelle137/grand-coach/issues/918)).
 - **The coach can be wrong.** Its advice comes from sampled hidden cards, not
   from certainty.
-- **Opponents are not expert players.** Classic bids by simple rules, so Null
-  and Hand games are rare, and series standings do not change how opponents
-  play. Neural levels stay optional and experimental; Classic is the default
+- **Opponents are not expert players.** Series standings do not change
+  how they play. Neural levels stay optional and experimental; Classic is the default
   and the fallback ([learned models](learned-models.md#supported-phases-levels-and-limits)).
 - **Learning is unobserved.** Whether the coach and the training improve your
   play at a real table has not been measured
@@ -125,13 +130,15 @@ Grand-Coach 2.0.0:
 - Auch als Null-Alleinspieler nennt der Coach eine Karte mit Grund.
 - Unter gleich guten Karten nennt er die natürliche und den Grundsatz dazu.
 - Nach dem Überreizen sagt er zuerst, dass das Spiel den Reizwert nicht erreicht.
+- Die Gegner reizen nach dem Wert ihres Blatts und spielen öfter Hand und Null.
 - „Mein Skat“: Fortschritt aus echten Spielen, mit Übung zum teuersten Fehler.
 - Alle Übungen spielst du am Tisch.
 - Rückblicke beachten den Serienstand, auch bei Spielen vom echten Tisch.
 
 Bekannte Grenzen: Android lief bisher nur im Emulator, auf echten Geräten ist es
-ungeprüft; auf langsamen Tablets kann der Coach länger brauchen. Wer die App
-unter Android deinstalliert, löscht seine Lerndaten. Jede neue Serie gibt
+ungeprüft; auf alten Tablets denken starke Gegner und der Coach länger nach.
+Aufnahmen bleiben unter Android in der App. Wer sie deinstalliert, löscht
+Lerndaten und Aufnahmen. Jede neue Serie gibt
 dieselben Karten, solange du keinen anderen Seed einstellst. Die Regel „kurzer
 Weg, lange Farbe“ lehrt der Coach noch verkehrt herum. Die Gegner spielen nicht
 wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann falsch
