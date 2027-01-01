@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: EUPL-1.2
 extends "res://tests/test_case.gd"
 
-# #793 on the real path: a seeded series against Easy opponents replays fixed
+# #793 on the real path: a seeded series against Medium and Rookie replays fixed
 # own actions up to a decision where the requested advice places a hidden card
 # by a play signal. Shown in German and English. Nothing is synthetic.
-const SEED := 152
-const MINE: Array = ["Pass", 0, 9, 24, 1, 5]
+const SEED := 203
+const MINE: Array = ["Pass", 1, 21, 9, 12, 22]
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -24,7 +24,7 @@ func run() -> void:
 	table.seed_value = SEED
 	table.series_free = false
 	table.series_games = 1
-	table.levels = ["Easy", "Easy"]
+	table.levels = ["Medium", "Rookie"]
 	table._start_series()
 	var deadline := time_limit(600000)
 	var view: Dictionary = {}
@@ -53,7 +53,7 @@ func run() -> void:
 			if consideration.has("Reading") and consideration["Reading"]["cause"] is Dictionary and consideration["Reading"]["cause"].has("Play"):
 				reading = consideration["Reading"]
 		# A finished answer without the reading fails now, not after the deadline.
-		if reading.is_empty() and table.app.workers_running() == 0:
+		if reading.is_empty() and settled(table):
 			break
 	assert(not reading.is_empty(), "no signal-based reading: %s" % JSON.stringify(view["coach"]["advice"]))
 	print("Signal reading: %s" % JSON.stringify(reading))

@@ -53,7 +53,7 @@ func run() -> void:
 			for candidate in view["coach"]["post_game"]["items"]:
 				if candidate.get("reading") is Dictionary:
 					item = candidate
-			if item.is_empty() and table.app.workers_running() == 0:
+			if item.is_empty() and settled(table):
 				break
 	assert(not item.is_empty(), "no reading mistake in the review: %s" % JSON.stringify(view["coach"].get("post_game")))
 	var reading: Dictionary = item["reading"]

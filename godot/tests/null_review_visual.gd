@@ -158,8 +158,12 @@ func run() -> void:
 		root.size = Vector2i(960, 640)
 		for scale in [1.0, 1.25, 1.5]:
 			root.content_scale_factor = scale
-			await process_frame
-			await process_frame
+			for frame in 12:
+				await process_frame
+			# A resize redraws from the live game; show the review again.
+			table._show_coach_text(view)
+			for frame in 12:
+				await process_frame
 			var note: Label = table.get_node("%CoachNote")
 			var column: ScrollContainer = table.get_node("%CoachColumn")
 			assert(note.visible and note.size.x <= column.size.x + 1.0, "Null review overflows at scale %s" % scale)

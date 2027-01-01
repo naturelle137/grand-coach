@@ -4070,7 +4070,7 @@ func null_declarer_decision(table: Node, before: int) -> Variant:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -4118,7 +4118,7 @@ func lead_recommendation_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -4280,7 +4280,7 @@ func play_recommendation_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -4371,7 +4371,7 @@ func kontra_advice_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 400 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -4888,7 +4888,7 @@ func trick_news_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -5038,7 +5038,7 @@ func trumpf_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -5141,7 +5141,7 @@ func trick_safety_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -5236,7 +5236,7 @@ func public_reading_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -5322,7 +5322,7 @@ func follow_suit_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
@@ -5414,7 +5414,7 @@ func trumpf_standing_flow(lang: String) -> void:
 		table._start_series()
 		# Only the learner's own steps count: opponents think over many frames.
 		var steps := 0
-		var until := Time.get_ticks_msec() + 60000
+		var until := time_limit(60000)
 		while steps < 300 and Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)

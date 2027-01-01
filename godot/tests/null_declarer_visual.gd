@@ -150,6 +150,10 @@ func _check_note(table: Node, view: Dictionary, card: int) -> void:
 		assert(int(last["better"]["Play"]) == card, str(last))
 	# The running table would redraw over the noted view.
 	table.set_process(false)
+	# A wrong card can end the Null at once; the note is then read with the
+	# review of the game closed.
+	var closed: Dictionary = view.duplicate(true)
+	closed["coach"]["debriefing"] = null
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		table._show()
@@ -158,7 +162,7 @@ func _check_note(table: Node, view: Dictionary, card: int) -> void:
 			root.content_scale_factor = entry[2]
 			for frame in 12:
 				await process_frame
-			table._show_coach_text(view)
+			table._show_coach_text(closed)
 			for frame in 12:
 				await process_frame
 			var note: Label = table.get_node("%CoachNote")

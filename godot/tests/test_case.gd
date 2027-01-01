@@ -39,3 +39,13 @@ func time_limit(milliseconds: int) -> int:
 	_watch.limit = int(milliseconds * maxf(1.0, OS.get_environment("GODOT_TIME_SCALE").to_float()))
 	_watch.expires = Time.get_ticks_msec() + _watch.limit
 	return _watch.expires
+
+var _busy := 0
+
+# True once nothing has computed for 10 s (stretched like time_limit): what is
+# missing now will not come. Between two jobs no worker runs for a moment.
+func settled(table: Node) -> bool:
+	var now := Time.get_ticks_msec()
+	if table.app.workers_running() > 0 or _busy == 0:
+		_busy = now
+	return now - _busy > 10000 * maxf(1.0, OS.get_environment("GODOT_TIME_SCALE").to_float())
