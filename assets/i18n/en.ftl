@@ -1950,6 +1950,7 @@ godot-pickup-reason-hand-short = as Hand your game does not surely reach your bi
 godot-pickup-reason-pickup-short = with the Skat your game does not surely reach your bid of { $bid }.
 godot-pickup-advice-overbid = Careful: no way of playing surely reaches your bid of { $bid }.
 godot-pickup-advice-bid-risk = Careful: not every Skat takes you to your bid of { $bid }.
+godot-pickup-advice-bid-rare = Careful: with the Skat you mostly do not reach your bid of { $bid }.
 godot-pickup-advice-lost = You will probably lose, Hand or with the Skat. The best chance:
 godot-pickup-advice-hopeless = You will hardly win this game, Hand or with the Skat. This loses the least:
 coach-lost-every = The Skat did not help: you will probably lose whatever you play.

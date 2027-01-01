@@ -189,9 +189,9 @@ pub struct HandPlan {
     pub rule: RuleChoice,
     /// The best option at every standard bid, lowest first.
     pub bids: Vec<BidOption>,
-    /// At the Hand-or-pickup decision: every option settled against the bid
-    /// reached (#860), candidate order, pickup before Hand. Empty while
-    /// bidding.
+    /// At the Hand-or-pickup decision: every option that may still be
+    /// announced, settled against the bid reached (#860), candidate order,
+    /// pickup before Hand. Empty while bidding.
     #[cfg_attr(feature = "serde", serde(default))]
     pub reached: Vec<ReachedOption>,
 }
@@ -625,7 +625,14 @@ fn bid_options(
         .collect()
 }
 
-/// Every game and mode settled against `bid`.
+/// Whether the declarer holding `bid` may announce `contract`: a Null below
+/// the bid is refused (ISkO 3.4.4). A suit or Grand game may be announced even
+/// if it ends up overbid.
+pub(crate) fn announceable(contract: Contract, bid: u16) -> bool {
+    contract.null_value().is_none_or(|value| value >= bid)
+}
+
+/// Every announceable game and mode settled against `bid`.
 fn reached_options(
     seat: Seat,
     bid: u16,
@@ -635,6 +642,10 @@ fn reached_options(
     let total: f64 = finished.iter().map(|(w, _)| w).sum();
     let squares: f64 = finished.iter().map(|(w, _)| w * w).sum();
     (0..games.len() * 2)
+        .filter(|&option| {
+            let announcement = Announcement::plain(games[option / 2]);
+            announceable(Contract::new(announcement, option % 2 == 1), bid)
+        })
         .map(|option| {
             let (mut score, mut square, mut won, mut over) = (0.0, 0.0, 0.0, 0.0);
             let changes: Vec<Change> = finished

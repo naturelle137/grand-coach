@@ -4633,7 +4633,8 @@ func _pickup_advice_lines(a: Dictionary) -> Array[String]:
 	var mode_name := game_name + " " + texts.tr_key("godot-bidding-advice-mode-hand" if a["hand"] else "godot-bidding-advice-mode-pickup")
 	lines.append_array(_series_advice_lines(a["series"], mode_name, int(a["win_percent"])))
 	if pickup["bid_risk"]:
-		lines.append(texts.tr_key("godot-pickup-advice-bid-risk", {"bid": int(pickup["bid"])}))
+		var risk: String = "bid-rare" if pickup["bid_rare"] else "bid-risk"
+		lines.append(texts.tr_key("godot-pickup-advice-" + risk, {"bid": int(pickup["bid"])}))
 	if a["close"] is Dictionary:
 		var close: Dictionary = a["close"]
 		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": _game_name(close["game"]) + " "

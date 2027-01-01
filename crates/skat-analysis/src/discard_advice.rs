@@ -16,6 +16,7 @@ use crate::analysis::{Solvers, run_parallel};
 use crate::budget::Meter;
 use crate::declaration_plan::{DeclarationOption, DeclarationPlan};
 use crate::double_dummy::{Position, Stakes};
+use crate::hand_plan::announceable;
 use crate::hand_plan::{PlanError, PlanStatus};
 use crate::playout::{self, Setup, Table};
 use crate::preplay::Range;
@@ -557,11 +558,7 @@ fn name(
 fn announcements(view: &PlayerView) -> Vec<Announcement> {
     Announcement::all(false)
         .into_iter()
-        .filter(|&a| {
-            Contract::new(a, false)
-                .null_value()
-                .is_none_or(|value| value >= view.bid)
-        })
+        .filter(|&a| announceable(Contract::new(a, false), view.bid))
         .collect()
 }
 

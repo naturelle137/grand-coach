@@ -50,6 +50,9 @@ pub struct Pickup {
     pub overbids: bool,
     /// The advised pickup does not reach the bid with every Skat.
     pub bid_risk: bool,
+    /// With `bid_risk`: the Skat falls short at least every second time
+    /// (a pickup standing in for a hopeless Hand game).
+    pub bid_rare: bool,
     /// The advised option wins less often than [`WEAK_WIN_CHANCE`].
     pub lost: bool,
     /// It still wins at least as often as [`REAL_CHANCE`].
@@ -506,6 +509,7 @@ pub fn advise_pickup(
         bid,
         overbids,
         bid_risk: !overbids && !chosen.hand && !chosen.reaches_bid(),
+        bid_rare: !overbids && !chosen.hand && !chosen.advisable(),
         lost: chosen.win_chance < WEAK_WIN_CHANCE,
         real_chance: chosen.win_chance >= REAL_CHANCE,
     });

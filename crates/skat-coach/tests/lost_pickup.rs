@@ -6,11 +6,14 @@
 
 use skat_analysis::Budget;
 use skat_analysis::declaration_plan::coach_plan;
-use skat_analysis::hand_plan::{REAL_CHANCE, WEAK_WIN_CHANCE, evaluate_bidding};
+use skat_analysis::hand_plan::{
+    REAL_CHANCE, ReachedOption, WEAK_WIN_CHANCE, evaluate, evaluate_bidding,
+};
+use skat_analysis::series_odds::Standing;
 use skat_coach::advise;
 use skat_coach::bidding::{HandReason, advise_pickup};
 use skat_coach::declaration;
-use skat_core::{Action, Game, GameType, Rank, RuleConfig, Seat};
+use skat_core::{Action, Announcement, CardSet, Game, GameType, Rank, RuleConfig, Seat};
 
 const BUDGET: Budget = Budget {
     samples: 8,
@@ -138,4 +141,87 @@ fn a_high_bid_never_leads_into_a_worse_hand_game() {
     }
     println!("{hands} high bids: {lost_takes} lost ones picked up");
     assert!(lost_takes >= 10, "{lost_takes}");
+}
+
+/// `true` if `skat-core` accepts the announcement of `game` after taking the
+/// decision `hand` in `held`.
+fn can_announce(held: &Game, game: GameType, hand: bool) -> bool {
+    let mut held = held.clone();
+    if hand {
+        held.apply(Action::Hand).expect("Hand");
+    } else {
+        held.apply(Action::TakeSkat).expect("pickup");
+        let cards = held.view(Seat::Mittelhand).hand;
+        let put: CardSet = cards.iter().take(2).collect();
+        held.apply(Action::Discard(put)).expect("discard");
+    }
+    held.apply(Action::Announce(Announcement::plain(game)))
+        .is_ok()
+}
+
+/// Above the value of a Null no answer is built on one: the game named, the
+/// one it is close to and every option the review compares with can be
+/// announced at the bid, and reason and warning speak of that game.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn the_pickup_answer_names_only_games_that_can_be_announced() {
+    let standing = Standing {
+        totals: [40, -30, 10],
+        own: Seat::Mittelhand,
+        after: 2,
+    };
+    for seed in 1000..1012 {
+        for bid in [24, 36, 46] {
+            let held = holding(seed, bid);
+            let view = held.view(Seat::Mittelhand);
+            let plan = evaluate_bidding(&view, None).expect("a plan");
+            // The review measures the gap on its own samples.
+            let review = evaluate(&view, BUDGET, seed, None).expect("a plan");
+            for o in plan.reached.iter().chain(&review.reached) {
+                assert!(
+                    can_announce(&held, o.game, o.hand),
+                    "seed {seed} bid {bid}: {:?} Hand {}",
+                    o.game,
+                    o.hand
+                );
+            }
+            for hand in [false, true] {
+                assert!(review.reached.iter().any(|o| o.hand == hand));
+            }
+            for standing in [None, Some(&standing)] {
+                let at = format!("seed {seed} bid {bid} standing {}", standing.is_some());
+                let advice = advise_pickup(&plan, bid, standing).expect("an answer");
+                let pickup = advice.pickup.expect("the pickup answer");
+                assert!(can_announce(&held, advice.game, advice.hand), "{at}");
+                if let Some(close) = advice.close {
+                    assert!(can_announce(&held, close.game, close.hand), "{at}");
+                }
+                let chosen = plan
+                    .reached
+                    .iter()
+                    .find(|o| o.game == advice.game && o.hand == advice.hand)
+                    .expect("the named option");
+                match advice.reason {
+                    HandReason::PickupGap(_) => {
+                        assert!(!advice.hand && advice.game != GameType::Null, "{at}")
+                    }
+                    HandReason::PickupHelps | HandReason::PickupShort => {
+                        assert!(!advice.hand, "{at}")
+                    }
+                    _ => assert!(advice.hand, "{at}"),
+                }
+                assert_eq!(pickup.lost, chosen.win_chance < WEAK_WIN_CHANCE, "{at}");
+                // "Not with every Skat" only while it mostly does reach.
+                if pickup.bid_risk {
+                    assert_eq!(pickup.bid_rare, chosen.overbid_chance >= 0.5, "{at}");
+                    assert!(chosen.overbid_chance > 0.0, "{at}");
+                }
+                assert_eq!(
+                    pickup.overbids,
+                    !plan.reached.iter().any(ReachedOption::advisable),
+                    "{at}"
+                );
+            }
+        }
+    }
 }
