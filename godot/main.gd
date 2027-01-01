@@ -3653,7 +3653,8 @@ func _show() -> void:
 				var again := Button.new()
 				again.name = "NewSeries"
 				again.text = texts.tr_key("godot-series-new")
-				again.pressed.connect(_new_series)
+				# Deferred: the tap that frees this button is still being delivered.
+				again.pressed.connect(_new_series, CONNECT_DEFERRED)
 				%Actions.add_child(again)
 
 	if not focus_path.is_empty():

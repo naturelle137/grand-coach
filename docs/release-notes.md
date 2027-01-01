@@ -141,6 +141,6 @@ Bekannte Grenzen: Android lief bisher nur im Emulator, auf echten Geräten ist e
 ungeprüft; auf alten Tablets denken starke Gegner und der Coach länger nach.
 Aufnahmen bleiben unter Android in der App. Wer sie deinstalliert, löscht
 Lerndaten und Aufnahmen. Die Regel „kurzer Weg, lange Farbe“ lehrt der Coach
-noch verkehrt herum. Die Gegner spielen nicht wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann falsch
-sein; ein Lernerfolg ist nicht gemessen; Screenreader sind ungeprüft; Windows
+noch verkehrt herum. Die Gegner spielen nicht wie Könner. Der Rat beruht auf
+Stichproben verdeckter Karten und kann falsch sein; ein Lernerfolg ist nicht gemessen; Screenreader sind ungeprüft; Windows
 ist nur auf dem Server geprüft; die PC-Pakete sind unsigniert.
