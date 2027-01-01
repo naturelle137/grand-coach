@@ -1527,6 +1527,7 @@ godot-series-continue = Serie fortsetzen
 godot-series-new = Neue Serie
 godot-series-unreadable = Die gespeicherte Serie lässt sich nicht öffnen, deshalb beginnt eine neue.
 godot-settings-close = Zurück zum Tisch
+godot-menu = Menü
 
 guided-rule-null-defender-forced-last = Du spielst zuletzt und jede legale Karte übersticht den Alleinspieler. Easy wählt weniger Augen, dann den niedrigeren Null-Rang; bei genau gleichem Wert die erste Karte in der erlaubten Reihenfolge. Jede legale Karte bleibt spielbar. Die Faustregel garantiert keinen Spielausgang und verrät keine ungesehenen Karten.
 

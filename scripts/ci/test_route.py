@@ -122,7 +122,7 @@ class Routing(unittest.TestCase):
         # The required result is then mandatory: a failed or skipped run is red.
         route = self.route()
         results = {"changes": {"result": "success", "outputs": route}}
-        for job in ("lint", "portable", "native", "msrv", "regression"):
+        for job in ("lint", "portable", "native", "android", "msrv", "regression"):
             results[job] = {"result": "success"}
         for job in ("complete", "deep"):
             results[job] = {"result": "skipped"}
@@ -130,6 +130,39 @@ class Routing(unittest.TestCase):
         for result in ("failure", "skipped"):
             results["regression"] = {"result": result}
             self.check("ci-ok", env={"CI_NEEDS": json.dumps(results)}, ok=False)
+
+    def test_android_compile_check_follows_rust_changes(self):
+        for path, expected in {
+            "crates/gui-godot/src/lib.rs": "true", "crates/skat-core/Cargo.toml": "true", "Cargo.lock": "true",
+            "rust-toolchain.toml": "true", ".cargo/config.toml": "true", "scripts/check.sh": "true",
+            ".github/workflows/ci.yml": "true", "scripts/ci/route.py": "true",
+            "godot/main.gd": "false", "assets/i18n/de.ftl": "false", "scripts/helper.py": "false", "docs/guide.md": "false",
+        }.items():
+            with self.subTest(path=path):
+                file = self.repo / path
+                before = file.read_text() if file.exists() else ""
+                self.write(path, before + "\n# changed\n")
+                self.git("add", ".")
+                self.git("commit", "-qm", path)
+                self.assertEqual(self.route()["android"], expected)
+                self.base = self.git("rev-parse", "HEAD").strip()
+        self.assertIn("android=true", self.check("route", "--base", "missing"))
+        # Deleting Rust code counts, and the selected job is then mandatory.
+        self.git("rm", "-q", "crates/skat-core/src/lib.rs")
+        self.git("commit", "-qm", "delete")
+        route = self.route(event="pull_request")
+        self.assertEqual(route["android"], "true")
+        results = {"changes": {"result": "success", "outputs": route}}
+        for job in ("lint", "portable", "native", "android", "msrv", "regression"):
+            results[job] = {"result": "success"}
+        for job in ("complete", "deep"):
+            results[job] = {"result": "skipped"}
+        self.check("ci-ok", env={"CI_NEEDS": json.dumps(results)})
+        for result in ("failure", "cancelled", "skipped"):
+            results["android"] = {"result": result}
+            self.check("ci-ok", env={"CI_NEEDS": json.dumps(results)}, ok=False)
+        del results["android"]
+        self.check("ci-ok", env={"CI_NEEDS": json.dumps(results)}, ok=False)
 
     def test_deleted_and_renamed_paths(self):
         self.git("mv", "crates/skat-core/src/lib.rs", "docs-moved.md")
@@ -194,7 +227,7 @@ class Routing(unittest.TestCase):
         for version in ("1.2.4", "1.2.3-beta.1", "1.2"):
             with self.subTest(version=version):
                 self.fake_rustc(version)
-                for tier in ("pr", "native", "regression", "complete", "deep", "quick", "push"):
+                for tier in ("pr", "native", "android", "regression", "complete", "deep", "quick", "push"):
                     self.check(tier, env=env, ok=False)
                 self.assertFalse(calls.exists(), "nothing compiles with another version")
         self.fake_rustc("1.2.3")
@@ -227,6 +260,7 @@ class Routing(unittest.TestCase):
                 results = {"changes": {"result": "success", "outputs": route}}
                 for job, required in {
                     "lint": True, "portable": code, "native": code, "msrv": code,
+                    "android": route["android"] == "true",
                     "regression": route["regression"] == "true",
                     "complete": route["full"] == "true", "deep": route["deep"] == "true",
                 }.items():
@@ -238,7 +272,7 @@ class Routing(unittest.TestCase):
                             bad = json.loads(json.dumps(results))
                             bad[job]["result"] = failure
                             self.check("ci-ok", env={"CI_NEEDS": json.dumps(bad)}, ok=False)
-                for key, value in (("code", ""), ("full", "maybe"), ("gui", "")):
+                for key, value in (("code", ""), ("full", "maybe"), ("gui", ""), ("android", "")):
                     bad = json.loads(json.dumps(results))
                     bad["changes"]["outputs"][key] = value
                     self.check("ci-ok", env={"CI_NEEDS": json.dumps(bad)}, ok=False)

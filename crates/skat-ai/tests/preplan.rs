@@ -272,3 +272,24 @@ const RECORDED: &str = "\
     Announce(Announcement { game: Grand, schneider: false, schwarz: false, ouvert: false });\
     TakeSkat;\
     Announce(Announcement { game: Farbe(Pik), schneider: false, schwarz: false, ouvert: false })";
+
+/// A slow device caps the samples (D-87): Strong then decides as with that
+/// plan, in the hybrid too, and a smaller plan is never raised.
+#[test]
+fn a_plan_limit_caps_the_samples_before_card_play_only() {
+    let mut limited = Opponent::new(Level::Strong, 11);
+    limited.limit_plan(CHEAP.samples);
+    let mut expected = Opponent::new(Level::Strong, 11);
+    expected.profile.plan = Some(CHEAP);
+    assert_eq!(limited, expected);
+    let mut easy = Opponent::new(Level::Easy, 11);
+    easy.limit_plan(100);
+    assert_eq!(easy, Opponent::new(Level::Easy, 11));
+
+    let mut hybrid = skat_ai::HybridOpponent::new(Err(skat_nn::ModelError::Missing), 11);
+    hybrid.plan_limit = Some(CHEAP.samples);
+    for view in views(3..4) {
+        let decision = hybrid.decide_explained(&view, None).unwrap().decision;
+        assert_eq!(Some(decision), expected.decide(&view, None));
+    }
+}

@@ -956,6 +956,14 @@ impl SkatApp {
         self.adapter.as_mut().is_some_and(Adapter::replay_poll)
     }
 
+    /// Caps the opponents' samples before card play, on slow devices (D-87).
+    #[func]
+    fn limit_opponent_planning(&mut self, samples: u32) {
+        if let Some(adapter) = self.adapter.as_mut() {
+            adapter.limit_opponent_planning(samples);
+        }
+    }
+
     /// Starts the pending opponent computation on a worker thread.
     #[func]
     fn start_opponent(&mut self) -> bool {

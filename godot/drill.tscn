@@ -23,7 +23,7 @@ offset_bottom = -8.0
 grow_horizontal = 1
 grow_vertical = 1
 
-[node name="Bar" type="HBoxContainer" parent="Layout"]
+[node name="Bar" type="HFlowContainer" parent="Layout"]
 layout_mode = 2
 
 [node name="Heading" type="Label" parent="Layout/Bar"]
@@ -46,7 +46,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Columns" type="HBoxContainer" parent="Layout"]
+[node name="Columns" type="BoxContainer" parent="Layout"]
 layout_mode = 2
 size_flags_vertical = 3
 

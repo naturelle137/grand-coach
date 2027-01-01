@@ -544,6 +544,17 @@ impl OpponentJob {
         matches!(self.brain, Brain::Mephisto(_))
     }
 
+    /// Lets the opponent sample at most `samples` distributions before card
+    /// play ([`Opponent::limit_plan`]); opponents that do not plan ignore it.
+    pub fn limit_plan(&mut self, samples: u32) {
+        match &mut self.brain {
+            Brain::Fair(opponent, _) => opponent.limit_plan(samples),
+            Brain::Neural(opponent, _) => opponent.classic.limit_plan(samples),
+            Brain::Hybrid(opponent, _) => opponent.plan_limit = Some(samples),
+            Brain::Experimental(..) | Brain::Mephisto(_) => {}
+        }
+    }
+
     /// Everything the decision depends on except the session lineage
     /// (crate tests only).
     #[cfg(test)]
