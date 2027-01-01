@@ -7,6 +7,7 @@
 #          actionlint, offline Markdown links and fixtures (seconds, no compilation)
 #   pr     Ubuntu PR: clippy/features, complete FAST workspace + app integration
 #   native Windows: all-target/feature compilation, IO/model/GUI + render smoke
+#   android  cargo check of the Godot extension for both ARM ABIs of the APK
 #   complete (alias test) full platform suite including ignored tests
 #   regression main: complete tests without repeating clippy
 #   route / ci-ok  classification / strict mandatory-result aggregation
@@ -166,6 +167,7 @@ lint() {
         step python3 scripts/i18n/check_learner_words.py
         step python3 scripts/i18n/test_learner_words.py
         step python3 scripts/ci/test_route.py
+        step python3 -B scripts/android_package_test.py
         step python3 scripts/markdown-links/test_check.py
         step python3 scripts/markdown-links/check.py
     fi
@@ -192,6 +194,13 @@ run_tests() {
     local features
     mapfile -t features < <(test_features)
     step cargo test --locked --workspace "${features[@]}" -- --include-ignored
+}
+
+# The phones and tablets of the APK are ARM, one of them 32-bit. No NDK needed:
+# nothing is linked. Packaging is scripts/android-export.sh (RC workflow).
+android() {
+    step cargo check --locked -p gui-godot \
+        --target aarch64-linux-android --target armv7-linux-androideabi
 }
 
 # Fast tests only: ignored cases remain owned by main/nightly/manual suites.
@@ -236,7 +245,7 @@ portable() {
 }
 
 case $tier in
-    lint | pr | native | regression | test | complete | quick | push | full | deep)
+    lint | pr | native | android | regression | test | complete | quick | push | full | deep)
         step toolchain
         ;;
 esac
@@ -257,6 +266,9 @@ case $tier in
         ;;
     native)
         native
+        ;;
+    android)
+        android
         ;;
     regression)
         mapfile -t features < <(test_features)
@@ -304,7 +316,7 @@ case $tier in
         exit
         ;;
     *)
-        echo "usage: $0 [lint|pr|native|complete|regression|test|quick|push|full|deep|route|ci-ok] [--base REV] | code-changed REV" >&2
+        echo "usage: $0 [lint|pr|native|android|complete|regression|test|quick|push|full|deep|route|ci-ok] [--base REV] | code-changed REV" >&2
         exit 2
         ;;
 esac

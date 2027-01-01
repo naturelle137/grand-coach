@@ -97,6 +97,7 @@ PRs and the focused references (architecture, analysis, AI, coach, testing).
 | D-45 | 2026-10-30 | Include headless screenshots from named scenarios in every frontend PR. [Workflow](testing.md#screenshots-of-the-frontend). |
 | D-46 | 2026-10-30 | Show the series seed and its new-series input only when the developer seed option is enabled. |
 | D-47 | 2026-10-30 | Open the new-series dialog on launch and delay opponent turns until the player starts or dismisses it. |
+| D-87 | 2027-01-01 | Android is a supported platform from 2.0.0: the same Godot project and `skat-app` with every PC opponent, first laid out for the Galaxy S25 and the Galaxy Tab A (2016). One APK carries `arm64-v8a` and `armeabi-v7a` (the tablet's system is 32-bit); x86_64 is built for emulators only. It uses Godot's compatibility renderer (OpenGL ES) for the tablet's old GPU. `godot/mobile.gd` holds what Android needs: it points `GRAND_COACH_DATA` to the app's private directory and unpacks the models there, because Rust cannot read files inside the APK. Landscape shows columns; upright windows show coach, game and stats in rows, on every platform. The release APK is signed with a key kept only by the maintainer, never in the repository or CI; updates need the same key. Distribution is the GitHub release (sideload), no store. Android backup is off and uninstalling deletes the data. [Packaging](packaging.md#android). |
 
 ## Process, verification and licensing
 

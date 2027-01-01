@@ -3,7 +3,8 @@
 Canonical guide for coding agents (Codex, Claude Code and others).
 `CLAUDE.md` only imports this file; edit agent instructions here.
 
-Grand-Coach is an interactive Skat coach for Linux and Windows 11. The goal
+Grand-Coach is an interactive Skat coach for Linux, Windows 11 and Android
+(phones and tablets, D-87). The goal
 is independent, expert play at a real table. Live lessons help the player
 notice what matters in a deal and reason from other seats. Planned training
 sessions let the player practise individual tactics across different deals.
@@ -43,7 +44,8 @@ implementation details belong in code/PRs. Keep documents short.
 ## Tech stack
 
 Rust (Cargo workspace) with the GUI in Godot via godot-rust/gdext (D-11,
-D-79). Godot is the sole frontend; the accepted screen-reader limitation is
+D-79), also on Android (`godot/mobile.gd`, compatibility renderer). Godot is
+the sole frontend; the accepted screen-reader limitation is
 recorded in `docs/godot-parity.md`.
 
 ## Architecture (crates)
@@ -96,6 +98,7 @@ scripts/check.sh          # complete platform gate: lint + test
 scripts/check.sh lint     # whitespace, SPDX, rustfmt, Markdown links/fixtures, markdownlint, shellcheck, actionlint
 scripts/check.sh pr       # Ubuntu PR: clippy/features, FAST workspace + app integration
 scripts/check.sh native   # Windows compile/features, IO/model/GUI and render smoke
+scripts/check.sh android  # cargo check of the extension for both ARM ABIs (Rust targets needed)
 scripts/check.sh complete # full platform clippy/features and tests incl. slow ones
 scripts/check.sh push --base origin/main  # pre-push: lint, clippy, complete FAST workspace
 scripts/check.sh deep     # 1,000,000 random games, 100 Mephisto games (weekly in CI)
@@ -137,6 +140,13 @@ The Godot checks are `scripts/godot-headless.sh` (bilingual interaction run) and
 `python3 scripts/package_test.py` (portable package contract and lifecycle
 smoke fixtures); the Godot package is the default portable package
 (`python3 scripts/package.py build --out dist`, `docs/packaging.md`).
+
+`scripts/android-export.sh OUT_DIR` builds the Android APK (SDK, NDK and JDK
+needed; `ANDROID_ABIS=x86_64` for an emulator). Without the maintainer's key it is
+signed with a throwaway one. Never print, copy or commit the key or its
+password. `scripts/android_package.py` verifies and smoke-tests an APK. See
+[packaging](docs/packaging.md#android) and the
+[Android checks](docs/testing.md#android-checks).
 
 For local setup, running the app, generated assets and licence notices, see
 [CONTRIBUTING.md](CONTRIBUTING.md#development-setup). For training and

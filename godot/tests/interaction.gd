@@ -86,6 +86,11 @@ func run() -> void:
 		print("Table layout: German and English at every layout size")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_ROWS_ONLY"):
+		await rows_flow()
+		print("Portrait rows: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_859_ONLY"):
 		for lang in ["de", "en"]:
 			await bidding_advice_flow(lang)
@@ -174,6 +179,7 @@ func run() -> void:
 	await deck_suit_flow()
 	await settings_persistence()
 	await layout_flow()
+	await rows_flow()
 	await developer_text_flow()
 	for lang in ["de", "en"]:
 		await basis_lines_flow(lang)
@@ -753,7 +759,7 @@ func check_result_recovers(table: Node, at: String) -> void:
 # Nothing of the result needs scrolling, is cut off or covers the seats, the
 # actions or the edge of the felt.
 func check_game_end_layout(table: Node, case: String, at: String) -> void:
-	for entry in LAYOUT_SIZES:
+	for entry in LAYOUT_SIZES + [[480, 1040, 1.0]]:
 		root.size = Vector2i(entry[0], entry[1])
 		root.content_scale_factor = entry[2]
 		# Wrapped labels settle over several frames, more of them under load.
@@ -1734,7 +1740,9 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 	var centre: Rect2 = table.get_node("%Centre").get_global_rect()
 	var side: Rect2 = table.get_node("%SideColumn").get_global_rect()
 	var area: Control = table.get_node("%HandArea")
-	if table.size.x < table.PHONE_WIDTH:
+	if table._rows():
+		await check_rows(table, context)
+	elif table.size.x < table.PHONE_WIDTH:
 		# Phones: the coach and side sections lie under the table in one scrolled list.
 		var lower: Rect2 = table.get_node("Layout/Lower").get_global_rect()
 		assert(table.get_node("Layout/Lower").is_ancestor_of(table.get_node("%CoachColumn")) and table.get_node("Layout/Lower").is_ancestor_of(table.get_node("%SideColumn")), context)
@@ -1806,6 +1814,75 @@ func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: Str
 		await RenderingServer.frame_post_draw
 		var file := "%s-%dx%d-%d-%s.png" % [table.texts.language, entry[0], entry[1], int(entry[2] * 100), str(view["phase"]).to_lower()]
 		assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_LAYOUT_SCREENSHOTS").path_join(file)) == OK)
+
+# Upright windows: coach, game and game stats lie in rows, one below the other,
+# each as wide as the window and inside it, and they stay where they are.
+func check_rows(table: Node, context: String) -> void:
+	var screen := Rect2(Vector2.ZERO, table.size)
+	var rows: Array = [table.get_node("%CoachPanel"), table.get_node("%Centre"), table.get_node("%SideColumn")]
+	for frame in range(4):
+		await process_frame
+	var places: Array = rows.map(func(row): return row.get_global_rect())
+	for index in rows.size():
+		assert(rows[index].get_parent() == table.get_node("%Columns") and rows[index].is_visible_in_tree(), context)
+		assert(screen.encloses(places[index]), "%s: row %s %s outside %s" % [context, rows[index].name, places[index], screen])
+		assert(places[index].size.x >= table.size.x - 17.0, "%s: row %s is %s wide" % [context, rows[index].name, places[index].size.x])
+		assert(index == 0 or places[index].position.y >= places[index - 1].end.y - 0.5, "%s: rows overlap %s" % [context, places])
+	assert(places[0].size.y >= 72.0 and places[2].size.y >= 24.0, "%s: rows too low %s" % [context, places])
+	assert(screen.encloses(table.get_node("%Table").get_global_rect()), context)
+	for section in table.get_node("%SideItems").get_children():
+		assert(section.size.x <= rows[2].size.x + 0.5 and (section.size.y <= section.get_combined_minimum_size().y + 0.5), "%s: %s is %s, needs %s" % [context, section.name, section.size, section.get_combined_minimum_size()])
+	for frame in range(6):
+		await process_frame
+		for index in rows.size():
+			assert(rows[index].get_global_rect().is_equal_approx(places[index]), "%s: row %s moved from %s to %s" % [context, rows[index].name, places, rows.map(func(row): return row.get_global_rect())])
+
+# The portrait layout of a phone and of a tablet through one game, also with
+# every stats section unfolded, and the way back to columns.
+func rows_flow() -> void:
+	for lang in ["de", "en"]:
+		var path := "user://interaction-rows.cfg"
+		var table = load("res://main.tscn").instantiate()
+		table.settings_path = path
+		# Its own history: the note about a locked one would come and go above the rows.
+		table.learning_path = "user://interaction-rows-history-%s.json" % lang
+		root.add_child(table)
+		assert(table.texts.load_language(lang))
+		table._show()
+		var seen := {}
+		var deadline := Time.get_ticks_msec() + 120000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			var view: Dictionary = JSON.parse_string(table.app.view())
+			var over: bool = view["can_next_game"] or view["series_finished"]
+			if not over and (view["opponent_to_move"] or view["legal_actions"].is_empty()):
+				continue
+			var phase := "%s%d" % [view["phase"], int(view["tricks_played"])]
+			if not seen.has(phase) and (str(view["phase"]) != "Spiel" or int(view["tricks_played"]) in [0, 1, 5]):
+				seen[phase] = true
+				for size in [Vector2i(390, 844), Vector2i(480, 1040), Vector2i(800, 1280)]:
+					root.size = size
+					for folded in [false, true]:
+						for section in ["LastTrickSection", "AugenSection", "SheetSection"]:
+							table.get_node("%" + section).folded = folded
+						for frame in range(6):
+							await process_frame
+						assert(table._rows(), phase)
+						await check_rows(table, "%s %s %s folded %s" % [lang, phase, size, folded])
+				root.size = Vector2i(1280, 800)
+				for frame in range(4):
+					await process_frame
+				assert(not table._rows() and not table.get_node("%Columns").vertical, phase)
+				assert(table.get_node("%CoachPanel").get_global_rect().end.x <= table.get_node("%Centre").get_global_rect().position.x, phase)
+				assert(table.get_node("%SideColumn").get_global_rect().position.x >= table.get_node("%Centre").get_global_rect().end.x, phase)
+			if over:
+				break
+			table._act({"Act": series_action(view)})
+		assert(seen.has("Druecken0") and seen.has("Spiel5") and seen.keys().any(func(key): return key.ends_with("10")), "rows not checked: %s" % [seen.keys()])
+		table.queue_free()
+		await process_frame
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	root.size = Vector2i(1152, 648)
 
 # Scrolls whichever column holds `node` so that it is at the top.
 func scroll_to(node: Control, offset := 0) -> void:

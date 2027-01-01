@@ -41,12 +41,29 @@ Der KI-Netz-Tisch verwendet das mitgelieferte überwacht trainierte v1-Modell.
 Linux (Wayland oder X11) mit Vulkan bzw. OpenGL (Godot 4.5); Windows 11 ist das zweite
 Zielsystem, mit Build und Headless-Tests in CI. Der interaktive Test auf Windows 11 steht aus.
 
+Android ab Version 7.0 auf Handy und Tablet, zuerst angepasst für Galaxy S25 und
+Galaxy Tab A (2016). Bisher nur im Emulator getestet, noch nicht auf echten Geräten.
+
 ### Installation
 
 Unsignierte portable Archive für Linux und Windows stehen unter
 [Releases](https://github.com/naturelle137/grand-coach/releases); Installation:
 [docs/packaging.md](docs/packaging.md#install-launch-upgrade-and-remove).
 Stand und bekannte Grenzen: [Release Notes](docs/release-notes.md).
+
+**Android:**
+
+1. Lade auf dem Gerät unter
+   [Releases](https://github.com/naturelle137/grand-coach/releases) die Datei
+   `grand-coach-2.0.0-android.apk` und öffne sie.
+2. Fragt Android nach, erlaube dem Browser oder Dateimanager, Apps zu
+   installieren.
+3. Samsung blockiert die Installation? Schalte unter Einstellungen → Sicherheit
+   und Datenschutz den „Automatischen Blocker“ aus, installiere und schalte ihn
+   wieder ein.
+
+Ein Update installierst du genauso über die alte Version; deine Daten bleiben.
+Wenn du die App deinstallierst, werden deine Lerndaten gelöscht.
 
 ### Aus dem Quellcode bauen
 
@@ -76,7 +93,8 @@ und den Gegnermodus; unter
 „Einstellungen“ Sprache und Kartenbild. Die Entwickleroption „Seed anzeigen“
 zeigt den Startwert der Serie und macht ihn in „Neue Serie …“ einstellbar
 (ganze Zahl von 0 bis 18446744073709551615; gleicher Seed, gleiche Karten).
-Rechts stehen der letzte Stich und die Spielliste (Seeger-Fabian).
+Rechts stehen der letzte Stich und die Spielliste (Seeger-Fabian). Im Hochformat
+liegen Coach, Spiel und Spielstand untereinander.
 
 ### Mitwirken
 
@@ -131,12 +149,27 @@ The neural table uses the bundled supervised v1 model.
 Linux (Wayland or X11) with Vulkan or OpenGL (Godot 4.5); Windows 11 is the
 second target platform. CI covers Windows builds and headless tests. Interactive Windows 11 testing is pending.
 
+Android 7.0 or newer on phones and tablets, laid out first for the Galaxy S25 and
+the Galaxy Tab A (2016). Tested only in emulators so far, not on real devices.
+
 ### Installation
 
 Unsigned portable archives for Linux and Windows are on the
 [releases page](https://github.com/naturelle137/grand-coach/releases); see
 [installation](docs/packaging.md#install-launch-upgrade-and-remove). Status and
 known limitations: [release notes](docs/release-notes.md).
+
+**Android:**
+
+1. On the device, download `grand-coach-2.0.0-android.apk` from the
+   [releases page](https://github.com/naturelle137/grand-coach/releases) and
+   open it.
+2. If Android asks, allow the browser or file manager to install apps.
+3. Blocked on a Samsung device? Switch off "Auto Blocker" under Settings →
+   Security and privacy, install, and switch it on again.
+
+Install an update the same way over the old version; your data stays.
+Uninstalling the app deletes your learning data.
 
 ### Building from source
 
@@ -166,7 +199,8 @@ Kontra/Re and the opponents;
 "Settings" switches language and card faces. The developer option "Show
 seed" shows the series seed and lets "New series …" set it (a whole number
 from 0 to 18446744073709551615; same seed, same cards). The right-hand side
-shows the last trick and the score sheet (Seeger-Fabian).
+shows the last trick and the score sheet (Seeger-Fabian). Held upright, coach,
+game and score are stacked in rows.
 
 ### Contributing
 

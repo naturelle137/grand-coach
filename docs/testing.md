@@ -12,7 +12,7 @@ and agents only call it, so they cannot drift apart.
 | `pre-commit` (`.githooks/`) | every commit | `quick` | local feedback; can be skipped by humans |
 | `pre-push` (`.githooks/`) | every push | `push --base` | local feedback; can be skipped by humans |
 | `implement-issue.yml` | after the agent, before the PR | `full --base` | red gate → draft PR with a warning |
-| CI `ci.yml`, job `ci-ok` | every PR and push to `main` | `lint`; code: Ubuntu `pr`, Windows `native`, MSRV; main and analysis PRs add `regression`; nightly/manual adds `complete` on both platforms | **required status check on `main`; the only hard gate** |
+| CI `ci.yml`, job `ci-ok` | every PR and push to `main` | `lint`; code: Ubuntu `pr`, Windows `native`, MSRV, for Rust changes also `android`; main and analysis PRs add `regression`; nightly/manual adds `complete` on both platforms | **required status check on `main`; the only hard gate** |
 | CI `ci.yml`, job `deep` | weekly and on demand | `deep` | scheduled-run failure mails the maintainer |
 
 Hooks are fast feedback, not security: anyone can skip them. Merge
@@ -60,6 +60,8 @@ Two jobs deliberately override the pin with `RUSTUP_TOOLCHAIN`: the MSRV job
   each package with features without them, and every test including the
   slow ones (`--include-ignored`) with all features except GPU backends,
   all `--locked`.
+- `android`: `cargo check` of the Godot extension for both ARM ABIs of the APK;
+  needs the two Rust targets but no NDK.
 - `quick` (pre-commit): `lint`, plus clippy when code files are staged.
 - `push` (pre-push): `lint`; when code files changed since REV, clippy and
   the complete FAST workspace (conservative dependency closure).
@@ -110,6 +112,9 @@ training is verified by hand (`nn-train smoke vulkan`).
   repeating clippy. Every main code push owns this broader Ubuntu regression
   alongside prompt FAST integration and Windows native validation. A failure
   needs immediate agent triage, not deferral to release.
+- `android`: the tier above, in a job of its own when Rust code, a manifest, the
+  lockfile, the toolchain or the gate itself changed, and on every nightly and
+  manual run. It builds no APK; the [RC workflow](packaging.md#build-sign-and-verify) does.
 - **Analysis PRs** run the same `regression` job before merge, and `ci-ok`
   requires it: a change under `crates/skat-core`, `skat-nn`,
   `skat-analysis` (with the sampler), `skat-ai`, `skat-coach`, in
@@ -133,7 +138,7 @@ count too. Empty diffs and unknown bases conservatively run code checks.
 Diff/decoding/classifier errors fail the workflow, never produce docs-only.
 Hooks use the same classifier; on classification errors they compile/test.
 
-`changes` emits exactly five boolean strings. `ci-ok` rejects missing/invalid
+`changes` emits exactly six boolean strings. `ci-ok` rejects missing/invalid
 or inconsistent routing, classification failure, and any mandatory failure,
 cancellation or unexpected skip. Only documented inactive jobs may skip.
 The `gui` selection covers `godot/`, `crates/gui-godot/`, `crates/skat-app/`
@@ -142,7 +147,7 @@ through `scripts/godot-capture.sh` on both platforms (CEO E31 A).
 Protection and the required name `ci-ok` are unchanged.
 
 Nightly schedules and every manual dispatch ignore diffs and run complete
-suites on **both** platforms, plus PR/native/MSRV checks. Dispatch CI on the
+suites on **both** platforms, plus PR/native/Android/MSRV checks. Dispatch CI on the
 RC ref before release (`deep=true` additionally runs the deep soak). Monday's
 nightly also owns weekly deep; the other six nights run complete platforms.
 The deep command keeps its million-game/100-Mephisto defaults and GPU
@@ -449,6 +454,29 @@ The old scenario names mentioned in the dialogue sections below
 (`guided-*`, `table-*`, `recording*`, `replay-*`, `review-*`, `open-display-*`)
 belong to that removed gallery; their routes survive as `skat-app` fixtures
 (`crates/skat-app/tests/fixtures/guided/`) and Godot flows.
+
+## Android checks
+
+The layout is tested on the PC, the APK in an emulator (D-87):
+
+1. `scripts/check.sh android` type-checks the extension for both ARM ABIs (no NDK
+   needed). `scripts/android_package_test.py` tests the APK checks.
+2. Build for the emulator with `ANDROID_ABIS=x86_64`
+   ([packaging](packaging.md#build-sign-and-verify)) and install it with
+   `adb install -r`. `scripts/android_package.py smoke` plays one game without touch
+   (the RC workflow does this on Android 8.1 through `scripts/android-emulator.sh`).
+3. Use one phone and one tablet profile: 1080 × 2340 (Galaxy S25) and
+   1200 × 1920 with Android 8.1 (Galaxy Tab A 2016).
+4. In both orientations, and after turning the device in every phase, play a
+   series with advice, a drill, a review and the settings. Close the app and
+   resume the series. Try a neural opponent: no Classic fallback notice means
+   that the models were unpacked.
+5. Read `adb logcat -s godot` for script errors and inspect screenshots
+   (`adb exec-out screencap -p`).
+
+An emulator runs the x86_64 library. It shows neither that the ARM libraries
+work nor how fast, smooth or readable the app is on a device; record real-device
+checks separately and never infer them.
 
 ## Platform verification (M2)
 

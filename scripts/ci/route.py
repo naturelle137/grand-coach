@@ -39,20 +39,27 @@ ANALYSIS = (
 )
 
 
+def android(path):
+    """What can break the ARM build of the shared Rust code, and the scripts that build it."""
+    p = PurePosixPath(path)
+    return p.suffix == ".rs" or p.name in {"Cargo.toml", "Cargo.lock"} or path.startswith(".cargo/") or path in {
+        "rust-toolchain.toml", "scripts/check.sh", "scripts/ci/route.py", ".github/workflows/ci.yml"}
+
+
 def classify(base, event, schedule, deep):
     if event not in {"pull_request", "push", "schedule", "workflow_dispatch"}:
         raise ValueError("unsupported event")
     full = event in {"schedule", "workflow_dispatch"}
     run_deep = deep or (event == "schedule" and schedule == "23 3 * * 1")
     if full:
-        code, gui, analysis = True, True, False
+        code, gui, analysis, arm = True, True, False, True
     else:
         try:
             mb = git("merge-base", base, "HEAD").decode().strip() if base else ""
         except subprocess.CalledProcessError:
             mb = ""  # Unknown base: complete FAST + native, never docs-only.
         if not mb:
-            code, gui, analysis = True, True, True
+            code, gui, analysis, arm = True, True, True, True
         else:
             # Disable rename detection: both the deleted and added paths count.
             # A failed diff is an error, never an empty docs-only diff.
@@ -63,9 +70,11 @@ def classify(base, event, schedule, deep):
             code = not names or any(not docs(p) for p in names)
             gui = any(p.startswith(("godot/", "crates/gui-godot/", "crates/skat-app/", "assets/")) for p in names)
             analysis = any(p.startswith(ANALYSIS) and not docs(p) for p in names)
+            arm = not names or any(android(p) for p in names)
     return {
         "code": str(code).lower(),
         "gui": str(gui).lower(),
+        "android": str(arm).lower(),
         "full": str(full).lower(),
         "regression": str(event == "push" and code or event == "pull_request" and analysis).lower(),
         "deep": str(run_deep).lower(),
@@ -73,23 +82,26 @@ def classify(base, event, schedule, deep):
 
 
 def aggregate(needs):
-    expected_jobs = {"changes", "lint", "portable", "native", "msrv", "regression", "complete", "deep"}
+    expected_jobs = {"changes", "lint", "portable", "native", "android", "msrv", "regression", "complete", "deep"}
     if set(needs) != expected_jobs:
         raise ValueError("missing or unexpected jobs")
     if needs["changes"]["result"] != "success":
         raise ValueError("classification failed")
     route = needs["changes"]["outputs"]
-    if set(route) != {"code", "gui", "full", "regression", "deep"}:
+    if set(route) != {"code", "gui", "android", "full", "regression", "deep"}:
         raise ValueError("missing or unexpected classification")
     if any(v not in {"true", "false"} for v in route.values()):
         raise ValueError("invalid classification")
     code, full = route["code"] == "true", route["full"] == "true"
     if (full and not code) or (route["gui"] == "true" and not code) or (
+        route["android"] == "true" and not code
+    ) or (full and route["android"] != "true") or (
         route["regression"] == "true" and (not code or full)
     ) or (route["deep"] == "true" and not full):
         raise ValueError("inconsistent classification")
     required = {
         "lint": True, "portable": code, "native": code, "msrv": code,
+        "android": route["android"] == "true",
         "regression": route["regression"] == "true",
         "complete": full, "deep": route["deep"] == "true",
     }

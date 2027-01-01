@@ -1,43 +1,45 @@
-# Release notes: 1.3.0
+# Release notes: 2.0.0
 
-Grand-Coach 1.3.0 is about the table and what the coach says at it: the game
-ends and the tricks run as at a real table, the review after a game reads like a
-teacher, and you can close the app in the middle of a series. It is published as
-[`v1.3.0`](https://github.com/naturelle137/grand-coach/releases/tag/v1.3.0);
-the GitHub release identifies the source commit and carries the archives.
+Grand-Coach 2.0.0 runs on Android phones and tablets as well as on Linux and
+Windows: the same game, coach, training and opponents, laid out for a touch
+screen. It also brings everything since 1.3.0, above all a coach who can say
+"Passe", names a card in every Null and explains a plan for the whole game. It
+is published as
+[`v2.0.0`](https://github.com/naturelle137/grand-coach/releases/tag/v2.0.0);
+the GitHub release identifies the source commit and carries the packages.
 Older notes:
-[1.2.0](https://github.com/naturelle137/grand-coach/blob/v1.2.0/docs/release-notes.md).
+[1.3.0](https://github.com/naturelle137/grand-coach/blob/v1.3.0/docs/release-notes.md).
 
-## Changes since 1.2.0
+## Changes since 1.3.0
 
-- **The review talks like a teacher.** After a game and after a move it names
-  the better choice and one reason from your cards, without model wording or
-  decimals. Each decision is listed once, with a button to practise its theme.
-- **The result is on the felt.** Won or lost, Augen of both sides, the value
-  calculation, the series points and the Skat.
-- **A trick runs as at a real table.** Cards move from the seat, the finished
-  trick stays and goes to its winner, and you can look at the last trick again.
-  How long it stays and whether cards move are settings.
-- **Coach answers at a glance.** They use the free height of the panel; where
-  one is still too long, a page ends only between sentences.
-- **Discard advice is stable.** The same hand gets the same two cards far more
-  often, equally good choices are named, and a trump or an Ass goes into the
-  Skat only when a second, stricter check agrees.
-- **Null.** As a defender you get a card and the reason, the coach reads cards
-  in Null, and "Null spielen" is a training theme for declarer and defender.
-- **Card drills are played on the felt.** You play the card at a table, see the
-  trick to its end and can try another card.
-- **Club games.** You can correct any card or bid you entered, and entered games
-  and opened recordings get the same review as your own games.
-- **A series survives closing the app.** At the next start choose "Serie
-  fortsetzen" or "Neue Serie".
-- **Card reading from play.** The coach also reads what was smeared, thrown off
-  or held back and what the Drücken suggests, and the review names a reading
-  mistake.
-- **One coach panel.** All coach output is in one place, and a recommended card
-  stays raised and framed in your hand.
-- **As a defender,** card advice now assumes a declarer who holds what the bid
-  and the game announced suggest, not a nearly random hand.
+- **Android.** One APK for phones and tablets from Android 7.0, laid out first
+  for the Galaxy S25 and the Galaxy Tab A (2016). All opponents of the PC are
+  there, Classic and neural, and nothing needs the network. The app asks for
+  no permissions.
+- **Upright or sideways.** Held sideways, coach, game and game stats are columns
+  as on the PC; held upright they are rows from top to bottom. A tall, narrow
+  window on the PC does the same.
+- **"Passe" is an answer.** The bid limit is the highest bid at which playing is
+  worth more than passing; advice, drill and review agree on it.
+- **A plan for the whole game.** "Spielplan" names Trumpf still out, sure
+  tricks, losers and the first step, as declarer, defender or in Null.
+- **A card in every Null.** The declarer now gets a card and the reason too.
+- **The natural card among equals.** Where several cards are equally good, the
+  coach names one and the principle behind it; advice, hint after the move and
+  drills name the same card.
+- **Overbid hands.** After the Skat the coach says first when the game cannot
+  reach your bid, and the review names the bidding step.
+- **"Mein Skat".** One page shows your progress from real games and offers the
+  drill for the mistake that costs you most.
+- **All drills at the table.** Bidding, Hand, discard, game choice and Kontra are
+  answered with the controls of the game.
+- **Reviews.** In a series they judge Hand and declaration by the standings, also
+  for a club game entered with its score sheet. A review repeats no sentence and
+  no longer says "no mistake" beside a better Kontra.
+- **Fewer technical lines.** Assumptions behind an estimate show only with the
+  developer option.
+- **Repaired.** The table stays in the window after a Hand announcement, and
+  closing the app while it computes exits cleanly.
 
 ## Platforms
 
@@ -45,6 +47,7 @@ Older notes:
 |----------|---------|-------------|--------|
 | x86_64 Linux | portable `.tar.gz` | Ubuntu 24.04 CI build and smoke, also in a network-less runtime container | [packaging](packaging.md#formats-and-environments) |
 | x86_64 Windows 11 | portable `.zip` | Windows Server 2025 CI build and headless smoke with a program-scoped outbound firewall block | [packaging](packaging.md#formats-and-environments) |
+| Android 7.0 or newer, 64-bit and 32-bit ARM | signed `.apk` | emulator only, **not yet on a real device** | [packaging](packaging.md#android) |
 
 Successful Windows CI is the Windows verification (D-36); native Windows 11
 hardware, hardware acceleration and a clean OS install are not claimed. No
@@ -53,77 +56,45 @@ other platform is verified. Every release passes the
 
 ## Install, data and upgrade
 
-Install, launch, upgrade and removal steps are in
+**Linux and Windows:** steps are in
 [packaging](packaging.md#install-launch-upgrade-and-remove). In short: verify
 the checksum, extract into a user-owned directory and run the executable.
 History (`learning-history.json`) lives outside the installation, in
 `$XDG_DATA_HOME/grand-coach` or `~/.local/share/grand-coach` on Linux and
-`%APPDATA%\Grand-Coach` on Windows (`GRAND_COACH_DATA` overrides it). History
-and recordings keep the format of 1.2.0 and open unchanged. A running series is
-stored from 1.3.0 on and can only be resumed by the version that stored it.
+`%APPDATA%\Grand-Coach` on Windows (`GRAND_COACH_DATA` overrides it). The
+history keeps its format; "Mein Skat" adds a second file beside it. Finish a
+running series before upgrading: only the version that stored it can resume it.
 Back up before upgrading. Uninstalling keeps history and recordings; delete
 them separately to remove personal data.
 
+**Android:** open the APK on the device and allow the installation
+([steps](packaging.md#android)). A newer APK installs over the old one and keeps
+your data. **Uninstalling deletes your learning data**; there is no backup and
+no transfer between PC and Android.
+
 ## Release evidence
 
-Published from commit `3dabb9509cbe89fce00afb8247609a4a06713539`:
-[RC packages](https://github.com/naturelle137/grand-coach/actions/runs/52046456174) built and smoked both archives;
-[complete CI](https://github.com/naturelle137/grand-coach/actions/runs/52046452864) passed `complete` on Ubuntu and
-Windows, `native`, both screenshot jobs and `ci-ok`. Its `portable` job passed
-on the second attempt: the rendered coach panel check fails intermittently
-([#890](https://github.com/naturelle137/grand-coach/issues/890)).
-
-| Archive suffix | SHA-256 | Package smoke |
-|----------------|---------|---------------|
-| `x86_64-unknown-linux-gnu.tar.gz` | `cd4a08413dc1b557deaa1ebb73dd3fd48dd17510558e8e92a70374ef00ef2dea` | passed, also in the network-less container |
-| `x86_64-pc-windows-msvc.zip` | `40dbc6eabb01fd53b30c95890767ba11becf90f782616f82eda26e0bdfba1664` | passed with the program-scoped firewall block |
-
-- **Flow check** on the installed Linux archive (Fedora, Xvfb, software
-  rendering, German, a copy of the existing user data): a 3-game series with
-  advice requested in every phase, closed in the second game and resumed after
-  a restart; result on the felt, last trick and review; a club game entered,
-  one slip corrected and its review read; card, Null and pre-play drills, both
-  "Meine Fehler" drills and the learning page. The installed binary also
-  started headless on the host with the existing history, which stayed
-  byte-identical. Samples: [result](screenshots/release-1.3.0/result-de.png),
-  [resume](screenshots/release-1.3.0/series-offer-de.png),
-  [Null drill](screenshots/release-1.3.0/null-drill-de.png),
-  [club game review](screenshots/release-1.3.0/club-game-review-de.png),
-  [learning page](screenshots/release-1.3.0/learning-de.png).
-- **Layout check:** the layout flow of `godot/tests/interaction.gd` passed
-  rendered on the sources of the tagged commit (German and English, all three
-  card faces, every layout size). The packaged binary was captured in German at
-  the same sizes ([960 × 640](screenshots/release-1.3.0/layout-de-960x640.png)).
-  Windows was not rendered at these sizes and no long-name case was set up.
-- **Full Godot interaction run:** passed in CI; a local run under very high
-  load failed in one dialogue flow and is not counted.
-- Found and fixed before the tag: in the packaged app a card drill moved out of
-  the window after an answer. The launch smoke now checks it.
+To be recorded from the exact release commit before publication: CI and package
+runs, archive and APK checksums, and the emulator and flow checks of the
+[release test plan](release-test-plan.md). Nothing is claimed here until then.
 
 ## Known limitations
 
+- **Android is new.** It has run only in emulators, which use an x86_64 build of
+  the same sources. The ARM code in the published APK, touch on real glass,
+  speed, memory, battery and heat are untested. On a slow device such as the
+  Galaxy Tab A (2016), coach answers and neural opponents may take noticeably
+  longer.
+- **Recordings on Android are unchecked.** The app has no storage permission, so
+  Android may refuse folders in the save and open dialogs.
+- **Android installs by hand.** There is no store entry and no automatic update.
+- **Every new series deals the same cards** unless you set another seed with the
+  developer option "Show seed", and a finished series has no button for the
+  next one ([#917](https://github.com/naturelle137/grand-coach/issues/917)).
+- **The defender's lead rule is taught the wrong way round** ("kurzer Weg, lange
+  Farbe"; [#918](https://github.com/naturelle137/grand-coach/issues/918)).
 - **The coach can be wrong.** Its advice comes from sampled hidden cards, not
   from certainty.
-- **Bidding advice rarely or never says "Passe"** and can name a limit for a
-  weak hand ([#859](https://github.com/naturelle137/grand-coach/issues/859)).
-- **After overbidding, the discard advice can name a game that cannot reach
-  your bid.** The declaration advice under "Fragen an den Coach" does check
-  the bid; ask it before you announce
-  ([#889](https://github.com/naturelle137/grand-coach/issues/889)).
-- **"Wie ist die Lage?" still lists its assumptions** about the hidden cards
-  ([#888](https://github.com/naturelle137/grand-coach/issues/888)).
-- **As Null declarer you usually get no card**
-  ([#865](https://github.com/naturelle137/grand-coach/issues/865)).
-- **Among equally good cards the coach's pick can be unnatural** and often comes
-  with little reason
-  ([#862](https://github.com/naturelle137/grand-coach/issues/862)).
-- **In a fixed series the review of Hand and declaration ignores the standing**
-  the advice used
-  ([#886](https://github.com/naturelle137/grand-coach/issues/886)).
-- **A review can say "Kein klarer Fehler"** and name a clearly better Kontra
-  right after it ([#892](https://github.com/naturelle137/grand-coach/issues/892)).
-- **A review with three long items pages** even in a large window
-  ([#884](https://github.com/naturelle137/grand-coach/issues/884)).
 - **Opponents are not expert players.** Classic bids by simple rules, so Null
   and Hand games are rare, and series standings do not change how opponents
   play. Neural levels stay optional and experimental; Classic is the default
@@ -135,36 +106,34 @@ on the second attempt: the rendered coach panel check fails intermittently
 - **No measurement on target hardware.** Performance figures are proxy or
   emulated-profile measurements
   ([learned models](learned-models.md#emulated-target-profile-423)).
-- **Platform evidence is CI-server evidence.** The package smoke runs without
+- **PC platform evidence is CI-server evidence.** The package smoke runs without
   a real display and makes no GPU or Windows 11 claim. Linux packages need
   glibc 2.39 or newer ([packaging](packaging.md)).
-- **Unsigned packages.** Checksums identify bytes but do not authenticate a
-  release.
+- **Unsigned PC packages.** Checksums identify bytes but do not authenticate a
+  release. The APK is signed with the project's own key.
 
 ## Zusammenfassung (DE)
 
-Grand-Coach 1.3.0:
+Grand-Coach 2.0.0:
 
-- Nach dem Spiel und nach dem Zug nennt der Coach die bessere Wahl und einen
-  Grund, ohne Modellsprache und Kommazahlen.
-- Das Spielende steht auf dem Filz: gewonnen oder verloren, Augen, Rechnung,
-  Punkte und Skat.
-- Der Stich läuft wie am echten Tisch; den letzten Stich kannst du ansehen.
-- Antworten des Coachs auf einen Blick.
-- Der Rat zum Drücken ist stabil und geprüft.
-- Null: Karte und Grund im Gegenspiel, Karten lesen, Thema „Null spielen“.
-- Kartenübungen spielst du auf dem Filz.
-- Spiele vom echten Tisch: jede Karte und jedes Gebot korrigierbar, Rückblick
-  wie nach dem eigenen Spiel.
-- Karten lesen auch aus Schmieren, Abwerfen und Drücken.
-- Ein Coach-Feld; die empfohlene Karte ist in der Hand markiert.
-- „Serie fortsetzen“ nach dem Schließen der App.
+- Neu für Android: eine APK für Handy und Tablet ab Android 7.0, mit allen
+  Gegnern vom PC, ohne Netz und ohne Berechtigungen.
+- Im Querformat stehen Coach, Spiel und Spielstand nebeneinander, im Hochformat
+  untereinander.
+- „Passe“ ist eine Antwort; Rat, Übung und Rückblick sind sich einig.
+- „Spielplan“: der Plan für das ganze Spiel vor der ersten Karte.
+- Auch als Null-Alleinspieler nennt der Coach eine Karte mit Grund.
+- Unter gleich guten Karten nennt er die natürliche und den Grundsatz dazu.
+- Nach dem Überreizen sagt er zuerst, dass das Spiel den Reizwert nicht erreicht.
+- „Mein Skat“: Fortschritt aus echten Spielen, mit Übung zum teuersten Fehler.
+- Alle Übungen spielst du am Tisch.
+- Rückblicke beachten den Serienstand, auch bei Spielen vom echten Tisch.
 
-Bekannte Grenzen: Die Reizempfehlung sagt kaum „Passe“; nach Überreizen kann der
-Drücken-Rat ein zu niedriges Spiel nennen (die Ansageempfehlung prüft den
-Reizwert); „Wie ist die Lage?“ zählt noch Annahmen auf; als Null-Alleinspieler
-nennt der Coach meist keine Karte; unter gleich guten Karten wählt er nicht
-immer die natürliche; lange Rückblicke werden geblättert; die Gegner spielen
-nicht wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann
-falsch sein; ein Lernerfolg ist nicht gemessen; Screenreader sind ungeprüft;
-Windows ist nur auf dem Server geprüft; die Pakete sind unsigniert.
+Bekannte Grenzen: Android lief bisher nur im Emulator, auf echten Geräten ist es
+ungeprüft; auf langsamen Tablets kann der Coach länger brauchen. Wer die App
+unter Android deinstalliert, löscht seine Lerndaten. Jede neue Serie gibt
+dieselben Karten, solange du keinen anderen Seed einstellst. Die Regel „kurzer
+Weg, lange Farbe“ lehrt der Coach noch verkehrt herum. Die Gegner spielen nicht
+wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann falsch
+sein; ein Lernerfolg ist nicht gemessen; Screenreader sind ungeprüft; Windows
+ist nur auf dem Server geprüft; die PC-Pakete sind unsigniert.

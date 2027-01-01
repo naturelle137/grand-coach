@@ -30,8 +30,18 @@ func _min_of(node: Control) -> Vector2:
 func _pair_height(pair: Control) -> float:
 	return pair.get_combined_minimum_size().y if $Cast.visible and pair.visible else 0.0
 
+# A new or moved line has an old width yet and would be measured wrapped letter
+# by letter; both keep that height until they are told to measure again.
+func _settle_line(row: Control, width: float) -> void:
+	var line: Control = row.get_node_or_null("Line")
+	if line != null and not is_equal_approx(line.size.x, width):
+		line.size.x = width
+		line.update_minimum_size()
+		row.update_minimum_size()
+
 func _plate_height(pair: Control, row: Control, width: float) -> float:
 	row.size.x = width
+	_settle_line(row, width)
 	return _pair_height(pair) + row.get_combined_minimum_size().y
 
 # Narrowest an opponent's plate can be (the card backs do not wrap).
@@ -66,6 +76,7 @@ func _own_plate_height(width: float) -> float:
 	if rows.is_empty() or not rows[0].visible:
 		return 0.0
 	rows[0].size.x = width
+	_settle_line(rows[0], width)
 	return rows[0].get_combined_minimum_size().y
 
 # Where the result goes: between the seats, else below them; where neither
@@ -203,15 +214,17 @@ func _sort() -> void:
 	var crowded: bool = pile_h > 0.0 and plan["beside"] and top + float(plan["band"]) + GAP + pile_h > bottom + 0.5
 	var room := true
 	if plan["beside"]:
-		var column := trick_size.y + (skat_size.y + GAP if skat.visible else 0.0)
+		# Crowded piles lie above the trick, one on each side of the Skat.
+		var upper := maxf(skat_size.y if skat.visible else 0.0, pile_h if crowded else 0.0)
+		var column := trick_size.y + (upper + GAP if skat.visible else 0.0)
 		room = column <= bottom - top + 0.5
 		# The Skat lies at the top, the trick in the middle of the felt, as far
 		# as the hand below leaves room.
 		var above := top
 		if skat.visible and room:
 			skat.position = Vector2(cx - skat_size.x / 2.0, top)
-			above += skat_size.y + GAP
-		if crowded:
+			above += upper + GAP
+		elif crowded:
 			above += pile_h + GAP
 		var y := clampf((size.y - trick_size.y) / 2.0, above, maxf(bottom - trick_size.y, above))
 		trick.position = Vector2(cx - trick_size.x / 2.0, y)

@@ -56,13 +56,19 @@ covers the next steps from guided play to independent practice.
 ## Playing environment
 
 The game uses ISkO rules with optional Kontra/Re and Seeger-Fabian scoring.
-It supports fixed-length series and free play. Classic is the default opponent
+It runs on Linux, Windows 11 and Android phones and tablets, with the same
+opponents, coach and training everywhere. It supports fixed-length series and free play. Classic is the default opponent
 engine; experimental Neural and Hybrid engines can be selected for a new series,
 with independent experimental Easy/Medium/Strong controls and a visible
 Classic fallback at the chosen levels if its frozen model is unavailable.
 Adjacent learned-level comparisons were inconclusive; equivalence to Classic is unmeasured. The two UI languages are German
-and English. Card legibility takes priority over animation. Multiplayer,
-mobile, Ramsch and Bock are outside the project scope.
+and English. Card legibility takes priority over animation.
+
+A wide window or a device held sideways shows coach, game and game stats in
+columns; held upright they are rows from top to bottom. Android is laid out first for
+the Galaxy S25 and the Galaxy Tab A (2016) and installed from the release's APK
+([D-87](decisions.md)). iOS, app stores, multiplayer, Ramsch and Bock are
+outside the project scope.
 
 ## Architecture (guideline)
 

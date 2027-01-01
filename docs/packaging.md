@@ -1,6 +1,8 @@
-# Portable packages
+# Packages
 
-The workspace version is 1.3.0. Archive names include the source commit and
+Linux and Windows get portable archives, Android a signed [APK](#android).
+
+The workspace version is 2.0.0. Archive names include the source commit and
 native target. Building a package does not create a release, tag, installer,
 updater or network service and requires no administrator access. Published
 packages must pass the release checks on their exact source commit.
@@ -99,7 +101,7 @@ SDKs, linkers or checkout paths; the manifest makes those builds
 distinguishable.
 
 The dedicated **RC packages** workflow accepts manual dispatch on the branch
-and builds both native targets. It uploads archives, checksums, the stage logs
+and builds both native targets and an unofficial [APK](#build-sign-and-verify). It uploads archives, checksums, the stage logs
 and `smoke.json` for 14 days; it never publishes a release. Record the exact
 run URL and head in the PR/handoff. Existing `ci.yml` and its complete-platform
 release gate remain authoritative.
@@ -140,6 +142,81 @@ interactive desktop test.
 5. Uninstall by deleting the extracted installation and any manually created
    shortcut. This retains history and player-selected recordings. Delete those
    separately only when deliberately removing personal data.
+
+## Android
+
+`grand-coach-<version>-android.apk` is one package for phones and tablets with
+Android 7.0 (API 24) or newer, 64-bit or 32-bit ARM and OpenGL ES 3.0 (D-87). It
+holds the same Godot project, Rust engines, models, cards, texts and licences as
+the PC packages (the licences under `assets/assets/` in the APK) and requests no
+permissions.
+
+### Install, update and remove
+
+1. On the device, download the APK from the release and open it.
+2. Allow the browser or file manager to install apps when Android asks.
+3. On a Samsung device that blocks the installation, switch off Settings →
+   Security and privacy → Auto Blocker ("Automatischer Blocker"), install, and
+   switch it on again.
+4. Update: open the newer APK; it installs over the old one and keeps the data.
+   Finish a running series first, because only the version that stored it can
+   resume it. Android refuses an APK signed with another key or an older
+   version.
+5. Remove: **uninstalling deletes history, settings and the running series.**
+   They live in the app's private directory, and Android backup is off.
+
+With a computer: `adb install -r grand-coach-<version>-android.apk`.
+
+### Build, sign and verify
+
+`scripts/android-export.sh [OUT_DIR]` runs on Linux and needs the Rust targets
+`aarch64-linux-android` and `armv7-linux-androideabi`, the Android SDK and NDK,
+a JDK and the pinned Godot 4.5.1, which it downloads and checks if absent:
+
+```sh
+export ANDROID_HOME=/path/to/sdk ANDROID_NDK_HOME=/path/to/ndk JAVA_HOME=/path/to/jdk
+scripts/android-export.sh dist
+ANDROID_ABIS=x86_64 scripts/android-export.sh target/apk-emulator   # for an emulator
+```
+
+Without a key the script signs with a throwaway one and names the file
+`*-android-unofficial.apk`; such a build cannot update a released app. The
+release APK is signed on the maintainer's machine through
+`GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` and `_PASSWORD`. Key and password
+never enter the repository, CI or logs. If the key is lost, players must
+uninstall, and so lose their data, to get a later version. `ANDROID_BUILD`
+(0-99, default 99) sets the last two digits of the version code, so test builds
+below 99 can be updated to the release.
+
+The script ends with `scripts/android_package.py record`, which checks identity,
+signer, permissions, ABIs, 16 KB alignment and contents and writes the `.sha256`
+and `.manifest.json` files. The manifest says `release` only for the release key,
+a clean checkout, both ARM ABIs and build 99, otherwise `development` or
+`unofficial`; checks that did not run say `not run`.
+
+```sh
+python3 -B scripts/android_package.py verify APK --release   # on the release commit
+python3 -B scripts/android_package.py smoke APK --serial SERIAL --out evidence
+python3 -B scripts/android_package.py manifest APK --smoke evidence/smoke.json
+```
+
+`verify` and `smoke` need `ANDROID_HOME` and `JAVA_HOME`; for an emulator build add
+`--abis x86_64` to `verify`. The smoke installs the APK on a device without the app,
+plays one game, opens the table and uninstalls it again. It tests no touch,
+rotation, update or layout.
+
+The **RC packages** workflow builds the ARM APK with a throwaway key as an artifact
+and smokes an x86_64 build in an emulator. It never produces the release APK: that
+is built and signed on the maintainer's machine from the tagged commit and then
+attached to the GitHub release with its `.sha256` and manifest.
+
+Players can check a download with the SDK's `apksigner`; the certificate must have
+this SHA-256 digest:
+
+```sh
+apksigner verify --print-certs grand-coach-2.0.0-android.apk
+# 5cbed45c23db2d30510e3ff9c6d8d660140a3e3fdb925ce8c92d00f6b1351172
+```
 
 ## Automated evidence and remaining release checks
 

@@ -50,6 +50,8 @@ func setup(main: Control) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	margin.add_child(box)
+	if table.mobile:
+		table.Mobile.scroll_page(box)
 	var bar := HFlowContainer.new()
 	bar.name = "Bar"
 	box.add_child(bar)
@@ -433,6 +435,7 @@ func refresh() -> void:
 	table._clear(bids)
 	table._clear(grid)
 	table._clear(bottom)
+	bids.columns = clampi(int((table.size.x - 16.0) / 48.0), 6, 16)
 	bids.visible = false
 	grid.visible = false
 	var shown := {} if view.is_empty() else _shown()
@@ -676,11 +679,17 @@ func _announcements(tr: Callable, shown: Dictionary) -> void:
 		controls.add_child(box)
 
 # Card height follows the window so that nothing needs scrolling.
-func _card_height() -> float:
+func _card_height(columns := 8) -> float:
 	# A low window also has to hold the correction row and a two-line message.
 	# Measured on the table: this screen grows with content that does not fit.
 	var high := table.size.y
-	return clampf(floorf(minf(high * 0.11, (high - 330.0) / 4.0)), 40.0, 108.0)
+	# On a touch screen the page scrolls instead of shrinking the cards.
+	var height := clampf(floorf(minf(high * 0.11, (high - 330.0) / 4.0)), 66.0 if table.mobile else 40.0, 108.0)
+	return minf(height, _width_limit(columns, 20.0))
+
+# Highest card with which `columns` cards fit side by side.
+func _width_limit(columns: int, beside: float) -> float:
+	return maxf(floorf(((table.size.x - beside) / columns - 4.0) * 1.5), 36.0)
 
 func _face_button(card: int, height: float) -> TextureButton:
 	var node: TextureButton = table._card_node(card, table._card(card))
@@ -788,9 +797,10 @@ func _bottom(tr: Callable) -> void:
 			var row := HBoxContainer.new()
 			row.name = "OwnHand"
 			for card in view["hand"]:
-				row.add_child(_face_picture(card, _card_height()))
+				row.add_child(_face_picture(card, _card_height(10)))
 			bottom.add_child(row)
 		return
+	height = minf(height, _width_limit(10, 90.0))
 	var rows := GridContainer.new()
 	rows.name = "Tricks"
 	rows.columns = 11

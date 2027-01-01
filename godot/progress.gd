@@ -181,7 +181,7 @@ func _theme_rows() -> void:
 func _fit_label(label: Label) -> void:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(320, 0)
+	label.custom_minimum_size = Vector2(minf(320.0, table.size.x - 190.0), 0)
 
 func _add_recent_marks(label: Label, row: Dictionary) -> void:
 	if int(row["answered"]) == 0:
