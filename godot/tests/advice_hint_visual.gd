@@ -75,7 +75,9 @@ func try_hint(table: Node, out: String, lang: String, view: Dictionary) -> bool:
 # Bids and holds as long as it can, plays Hand, announces the seed's suit and
 # stops at the next own card decision.
 func to_decision(table: Node) -> Dictionary:
-	for step in range(3000):
+	# Bounded by time: frames pass at any speed while an opponent computes.
+	var until := time_limit(120000)
+	while Time.get_ticks_msec() < until:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
 		var view: Dictionary = JSON.parse_string(table.app.view())

@@ -31,7 +31,9 @@ func null_defence_flow() -> void:
 		assert(view["contract"]["game"] == "Null" and int(view["declarer"]) != 0, str(view["contract"]))
 		table._act("RequestAdvice")
 		var advice := {}
-		for frame in 6000:
+		# Bounded by time: frames pass at any speed while an opponent computes.
+		var until := time_limit(120000)
+		while Time.get_ticks_msec() < until:
 			await process_frame
 			view = JSON.parse_string(table.app.view())
 			var shown = view["coach"]["advice"]
