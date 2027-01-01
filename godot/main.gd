@@ -3252,9 +3252,15 @@ func _show_sheet(view: Dictionary) -> void:
 		grid.set_meta("rows", key)
 		_clear(grid)
 		for row in rows:
-			for cell in row:
+			for column in row.size():
 				var label := Label.new()
-				label.text = cell
+				label.text = row[column]
+				# The game column takes the free width and wraps: a long entry
+				# ("... Grand Hand +144") must not push a player's column out.
+				if column == 1:
+					label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					label.custom_minimum_size.x = 80
+					label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				grid.add_child(label)
 	# Before the practice return: a practice attempt hides the series standing.
 	%SeriesStanding.text = _series_standing_text(standing)
@@ -5615,7 +5621,8 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 			reason = _bidding_reason(a)
 	elif int(a["limit"]) == 0:
 		return texts.tr_key("godot-bidding-advice-pass", {"reason": _pass_reason(a["game"], a["facts"])})
-	else:
+	# The weak-hand sentence below names the same losers (#884).
+	elif not (a["weak"] and a.get("series") == null and int(a["losers"]) != 0):
 		reason = _bidding_losers_line(a)
 	# The weak-hand sentence argues from the single game's average; where the
 	# series standing changes the advice it would speak against it (#886).

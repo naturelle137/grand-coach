@@ -51,7 +51,7 @@ fn finish_jobs(s: &mut Session) {
 fn the_after_move_hint_names_the_advised_card() {
     let (mut asked, mut hinted) = (0, 0);
     // Seeds 0..60 searched once; these lead to hints.
-    for seed in [16, 21, 35, 51, 52] {
+    for seed in [8, 9, 16, 18, 24] {
         let Some(mut s) = session(seed) else {
             continue;
         };

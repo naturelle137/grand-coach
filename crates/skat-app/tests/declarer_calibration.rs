@@ -4,20 +4,28 @@
 //! deals the hidden-card distributions are compared with the real deals,
 //! against the uniform draws the model replaces.
 
-use skat_ai::{Level, Opponent};
+use skat_ai::{Level, Opponent, Profile};
 use skat_analysis::declarer::HiddenModel;
 use skat_analysis::reading::{Cause, locations};
 use skat_analysis::sampling::Place;
 use skat_analysis::{Assumption, Budget, analyze, analyze_modelled};
 use skat_core::{Game, KontraLevel, Phase, RuleConfig, Seat};
 
-/// Easy players: rules of thumb, with Hand, pickup and announcement from the
-/// hand evaluation, so the declarer is not only the policy the model assumes.
+/// Easy players as before the bidding by hand value (#804): rules of thumb,
+/// with Hand, pickup and announcement from the hand evaluation, so the declarer
+/// is not only the policy the model assumes. The seeded deals stay those the
+/// model was measured on.
 fn easy(seed: u64, game: &mut Game) -> bool {
     let Some(seat) = game.current_seat() else {
         return false;
     };
-    let player = Opponent::new(Level::Easy, seed ^ (seat.index() as u64 + 1));
+    let player = Opponent {
+        profile: Profile {
+            bidding: None,
+            ..Level::Easy.profile()
+        },
+        seed: seed ^ (seat.index() as u64 + 1),
+    };
     let d = player.decide(&game.view(seat), None).expect("a decision");
     game.apply(d.action).expect("legal");
     true
