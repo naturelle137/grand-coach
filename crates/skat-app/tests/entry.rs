@@ -1203,14 +1203,14 @@ fn entry_review_lists_the_post_game_items_of_the_game_played_in_the_app() {
         nodes_per_task: 50_000_000,
     };
     let deals = [
-        (45, Style::Careless, wide, Some(Phase::Reizen)),
+        (60, Style::Careless, wide, Some(Phase::Reizen)),
         (1279, Style::Pickup, deep, Some(Phase::SkatAufnahme)),
-        (5, Style::Careless, wide, Some(Phase::Druecken)),
-        (8, Style::Careless, wide, Some(Phase::Ansage)),
+        (47, Style::Careless, wide, Some(Phase::Druecken)),
+        (23, Style::Careless, wide, Some(Phase::Ansage)),
         // The standing moves the advised announcement (#913).
-        (2, Style::Careless, wide, Some(Phase::Ansage)),
+        (17, Style::Careless, wide, Some(Phase::Ansage)),
         (1, Style::Careless, wide, Some(Phase::Spiel)),
-        (9, Style::Reckless, wide, None),
+        (13, Style::Reckless, wide, None),
     ];
     for (seed, style, budget, listed) in deals {
         let (original, coach) = played_in_the_app(seed, style, budget);
@@ -1224,7 +1224,7 @@ fn entry_review_lists_the_post_game_items_of_the_game_played_in_the_app() {
             None => assert!(!coach.kontra_reviews.is_empty(), "seed {seed}: no Kontra"),
         }
         let entered = reenter_with(&original, sheet_of(&original));
-        if seed == 2 {
+        if seed == 17 {
             let series_reason = |i: &PostGameItem| matches!(&i.advice, Some(PrePlayAdvice::Declaration(a)) if a.series.is_some());
             assert!(app.items.iter().any(series_reason), "{:?}", app.items);
             let without = reenter_with(&original, None);
