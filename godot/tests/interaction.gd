@@ -8718,7 +8718,7 @@ func entry_series_standing(lang: String) -> void:
 			entry_press(table, "SeriesClear")
 			assert(not entry_text(table, "Summary").contains(shown))
 		entry_press(table, "Review")
-		var deadline := Time.get_ticks_msec() + 600000
+		var deadline := time_limit(600000)
 		while table.app.replay_coach().contains('"Running"') and Time.get_ticks_msec() < deadline:
 			await process_frame
 		for frame in 4:
