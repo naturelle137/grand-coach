@@ -20,11 +20,11 @@ considered only for a concretely necessary test demonstrably impossible otherwis
 (D-51). M7 save/load and M8 history/training are implemented and must be exercised.
 
 The checks below are requirements for each candidate; the
-[release notes](release-notes.md) record the evidence and limits of the
-candidate that was actually tested.
+GitHub release records the evidence for the candidate that was actually tested,
+the [release notes](release-notes.md) its limits.
 
-Record the outcome in the [release notes](release-notes.md) and keep its
-known limitations consistent with the evidence.
+Record the outcome in the GitHub release of that commit and keep the known
+limitations in the [release notes](release-notes.md) consistent with it.
 
 ## Test cases
 

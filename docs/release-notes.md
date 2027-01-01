@@ -19,6 +19,8 @@ Older notes:
 - **Upright or sideways.** Held sideways, coach, game and game stats are columns
   as on the PC; held upright they are rows from top to bottom. A tall, narrow
   window on the PC does the same.
+- **Fresh cards every series.** Until now every new series dealt the same cards.
+  After the last game "New series" starts the next one with the same settings.
 - **"Passe" is an answer.** The bid limit is the highest bid at which playing is
   worth more than passing; advice, drill and review agree on it.
 - **A plan for the whole game.** "Spielplan" names Trumpf still out, sure
@@ -78,9 +80,10 @@ no backup and no transfer between PC and Android.
 
 ## Release evidence
 
-To be recorded from the exact release commit before publication: CI and package
-runs, archive and APK checksums, and the emulator and flow checks of the
-[release test plan](release-test-plan.md). Nothing is claimed here until then.
+The [GitHub release](https://github.com/naturelle137/grand-coach/releases/tag/v2.0.0)
+records it for the exact release commit: CI and package runs, checksums, and
+which checks of the [release test plan](release-test-plan.md) ran, and which
+did not.
 
 ## Known limitations
 
@@ -94,9 +97,6 @@ runs, archive and APK checksums, and the emulator and flow checks of the
 - **Recordings on Android stay inside the app.** Other apps cannot reach them and
   they cannot be shared or copied out.
 - **Android installs by hand.** There is no store entry and no automatic update.
-- **Every new series deals the same cards** unless you set another seed with the
-  developer option "Show seed", and a finished series has no button for the
-  next one ([#917](https://github.com/naturelle137/grand-coach/issues/917)).
 - **The defender's lead rule is taught the wrong way round** ("kurzer Weg, lange
   Farbe"; [#918](https://github.com/naturelle137/grand-coach/issues/918)).
 - **The coach can be wrong.** Its advice comes from sampled hidden cards, not
@@ -125,6 +125,8 @@ Grand-Coach 2.0.0:
   Gegnern vom PC, ohne Netz und ohne Berechtigungen.
 - Im Querformat stehen Coach, Spiel und Spielstand nebeneinander, im Hochformat
   untereinander.
+- Jede neue Serie gibt neue Karten; nach dem letzten Spiel startet „Neue Serie“
+  die nächste.
 - „Passe“ ist eine Antwort; Rat, Übung und Rückblick sind sich einig.
 - „Spielplan“: der Plan für das ganze Spiel vor der ersten Karte.
 - Auch als Null-Alleinspieler nennt der Coach eine Karte mit Grund.
@@ -138,9 +140,7 @@ Grand-Coach 2.0.0:
 Bekannte Grenzen: Android lief bisher nur im Emulator, auf echten Geräten ist es
 ungeprüft; auf alten Tablets denken starke Gegner und der Coach länger nach.
 Aufnahmen bleiben unter Android in der App. Wer sie deinstalliert, löscht
-Lerndaten und Aufnahmen. Jede neue Serie gibt
-dieselben Karten, solange du keinen anderen Seed einstellst. Die Regel „kurzer
-Weg, lange Farbe“ lehrt der Coach noch verkehrt herum. Die Gegner spielen nicht
-wie Könner. Der Rat beruht auf Stichproben verdeckter Karten und kann falsch
-sein; ein Lernerfolg ist nicht gemessen; Screenreader sind ungeprüft; Windows
+Lerndaten und Aufnahmen. Die Regel „kurzer Weg, lange Farbe“ lehrt der Coach
+noch verkehrt herum. Die Gegner spielen nicht wie Könner. Der Rat beruht auf
+Stichproben verdeckter Karten und kann falsch sein; ein Lernerfolg ist nicht gemessen; Screenreader sind ungeprüft; Windows
 ist nur auf dem Server geprüft; die PC-Pakete sind unsigniert.
