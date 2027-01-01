@@ -2446,6 +2446,7 @@ entry-error-bid-result = Dieser Reizwert passt nicht zu diesem Alleinspieler.
 entry-error-nothing-to-undo = Es gibt nichts zurückzunehmen.
 entry-error-inconsistent = Die Karten passen nicht zusammen: Die Stiche widersprechen sich oder den bekannten Karten.
 entry-error-ouvert-hand-unknown = Bei einem Ouvert-Spiel, das du verteidigst, werden alle Karten des Alleinspielers gebraucht. Gib das ganze Spiel ein.
+entry-error-series = Der Serienstand braucht Punkte von höchstens ±99999 und höchstens 99 weitere Spiele.
 entry-error-recording = Aus der Eingabe lässt sich keine Aufzeichnung erstellen.
 
 godot-entry-open = Spiel eingeben
@@ -2456,6 +2457,16 @@ godot-entry-save = Speichern
 godot-entry-review = Auswerten
 godot-entry-review-partial = Rest unbekannt – auswerten
 godot-entry-close = Schließen
+godot-entry-series = Serienstand
+godot-entry-series-title = Serienstand vor diesem Spiel
+godot-entry-series-hint = Punkte nach Seeger-Fabian vom Spielzettel. Damit urteilt die Auswertung nach dem Stand der Serie, sonst wie im Einzelspiel.
+godot-entry-series-games = Spiele danach
+godot-entry-series-apply = Übernehmen
+godot-entry-series-clear = Ohne Stand
+godot-entry-series-summary = Serie { $own } : { $left } : { $right }, danach { $count ->
+    [one] noch 1 Spiel
+   *[other] noch { $count } Spiele
+}
 godot-entry-seat = Du sitzt in:
 godot-entry-hand = Klicke deine zehn Karten an ({ $count }/10).
 godot-entry-result = Reizergebnis

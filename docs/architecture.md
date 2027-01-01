@@ -378,6 +378,15 @@ cards unseen, so its Skat Augen are not meaningful (won/lost and score are).
 An Ouvert game the learner defends needs the whole game
 (`OuvertHandUnknown`), since the declarer's open cards are part of the view.
 
+`set_series` takes the score sheet as it was when the game was dealt
+(`EntrySeries`: Seeger-Fabian totals of the learner, left and right neighbour,
+and the games after this one); it is optional and no step, so `undo` leaves
+it. The recording then stores those totals, at any game number, and a series
+that ends that many games later, so its review judges Bidding, Hand and the
+announcement by the same standing as the app
+([series objective](series-objective.md#score-sheet-standing-and-series-decisions-796)).
+Without it the review judges the single game and says so.
+
 `recording()` builds a format-3 `GameRecording` (seed 0, `entered:
 Some(EnteredInfo { bid_sequence, complete })`) with the context of a game
 where the learner sits in the entered seat. Format 1 and 2 bytes and
