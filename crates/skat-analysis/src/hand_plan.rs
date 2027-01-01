@@ -152,7 +152,7 @@ pub struct RuleChoice {
 }
 
 /// The best option when the bidding has to go up to `bid` (D-80): an overbid
-/// game is settled as lost.
+/// suit or Grand game is settled as lost, a Null below the bid is no option.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BidOption {
@@ -635,7 +635,13 @@ fn bid_options(
     reizwerte()
         .into_iter()
         .filter_map(|bid| {
+            // Settling a Null does not look at the bid: an overbid one would
+            // count as won.
             (0..games.len() * 2)
+                .filter(|&option| {
+                    let announcement = Announcement::plain(games[option / 2]);
+                    announceable(Contract::new(announcement, option % 2 == 1), bid)
+                })
                 .map(|option| {
                     let (mut score, mut square, mut won) = (0.0, 0.0, 0.0);
                     for &(w, s) in finished {

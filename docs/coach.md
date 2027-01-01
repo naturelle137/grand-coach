@@ -61,7 +61,8 @@ bidding advice's request and estimate (`hand_plan::evaluate_bidding`), but
 every game and mode is settled against the bid reached
 (`skat_coach::bidding::advise_pickup`). A Null the bid already exceeds (23 after
 pickup, 35 as Hand) cannot be announced and is no option, here or in the review,
-the series check and the drill; an overbid suit or Grand game stays one. The answer is one decision with one
+the series check and the drill; an overbid suit or Grand game stays one. The
+same holds for the best option at each bid while bidding. The answer is one decision with one
 reason, a sentence when the other way is within 5 points, and in a series the
 same ranking by first place as at the Reizen.
 

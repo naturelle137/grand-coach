@@ -7,13 +7,13 @@
 use skat_analysis::Budget;
 use skat_analysis::declaration_plan::coach_plan;
 use skat_analysis::hand_plan::{
-    REAL_CHANCE, ReachedOption, WEAK_WIN_CHANCE, evaluate, evaluate_bidding,
+    REAL_CHANCE, ReachedOption, WEAK_WIN_CHANCE, evaluate, evaluate_bidding, standing_and_losers,
 };
 use skat_analysis::series_odds::Standing;
 use skat_coach::advise;
-use skat_coach::bidding::{HandReason, advise_pickup};
+use skat_coach::bidding::{HandReason, advise as advise_bid, advise_pickup};
 use skat_coach::declaration;
-use skat_core::{Action, Announcement, CardSet, Game, GameType, Rank, RuleConfig, Seat};
+use skat_core::{Action, Announcement, CardSet, Contract, Game, GameType, Rank, RuleConfig, Seat};
 
 const BUDGET: Budget = Budget {
     samples: 8,
@@ -224,4 +224,45 @@ fn the_pickup_answer_names_only_games_that_can_be_announced() {
             }
         }
     }
+}
+
+/// At the Reizen no bid rests on a Null it exceeds: a strong Null hand is not
+/// advised to bid on as if every bid won with it.
+#[test]
+#[ignore = "slow: CI only (docs/testing.md)"]
+fn no_bid_rests_on_a_null_below_it() {
+    let null_value = |hand| {
+        Contract::new(Announcement::plain(GameType::Null), hand)
+            .null_value()
+            .expect("a Null")
+    };
+    let (mut hands, mut nulls) = (0, 0);
+    for seed in 0.. {
+        let mut game = Game::new(seed, RuleConfig::default());
+        game.apply(Action::Bid(18)).expect("opening bid");
+        let view = game.view(Seat::Vorhand);
+        // Own cards no Null opponent can force into a trick.
+        if !standing_and_losers(GameType::Null, view.hand).1.is_empty() {
+            continue;
+        }
+        hands += 1;
+        let plan = evaluate_bidding(&view, None).expect("a plan");
+        for b in plan.bids.iter().filter(|b| b.game == GameType::Null) {
+            assert!(b.bid <= null_value(b.hand), "seed {seed}: {b:?}");
+        }
+        let advice = advise_bid(&plan).expect("advice");
+        if advice.game == GameType::Null {
+            nulls += 1;
+            if advice.above.is_none() {
+                assert!(
+                    advice.limit <= null_value(advice.hand),
+                    "seed {seed}: {advice:?}"
+                );
+            }
+        }
+        if hands == 6 {
+            break;
+        }
+    }
+    assert!(nulls >= 3, "{nulls}");
 }
