@@ -26,10 +26,13 @@ fn profiles_are_ordered_as_documented() {
         easy,
         Profile {
             plan: Some(Profile::PLAN_EASY),
+            bidding: Some(Profile::BID_EASY),
             ..Profile::RULES
         }
     );
-    assert_eq!(rookie.plan, None);
+    assert_eq!((rookie.plan, rookie.bidding), (None, None));
+    assert_eq!(medium.bidding, Some(Profile::BID_MEDIUM));
+    assert_eq!(strong.bidding, Some(Profile::BID_STRONG));
     assert_eq!(medium.plan, Some(Profile::PLAN_MEDIUM));
     assert_eq!(strong.plan, Some(Profile::PLAN_STRONG));
     assert_eq!(rookie.budget, None);
@@ -47,7 +50,10 @@ fn profiles_are_ordered_as_documented() {
     for p in [easy, medium, strong] {
         assert!(p.mistakes.is_none());
     }
+    // The weaker the level, the bolder it bids.
+    assert!(easy.bidding < medium.bidding && medium.bidding < strong.bidding);
     let goldfish = Profile::GOLDFISH;
+    assert_eq!(goldfish.bidding, None);
     assert_eq!(goldfish.budget, strong.budget);
     assert!(goldfish.forget > 0.0 && goldfish.mistakes.is_none());
 }

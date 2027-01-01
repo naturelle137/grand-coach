@@ -58,6 +58,7 @@ impl Level {
             },
             Level::Easy => Profile {
                 plan: Some(Profile::PLAN_EASY),
+                bidding: Some(Profile::BID_EASY),
                 ..Profile::RULES
             },
             Level::Medium => Profile {
@@ -66,11 +67,13 @@ impl Level {
                     nodes_per_task: Budget::INTERACTIVE.nodes_per_task,
                 }),
                 plan: Some(Profile::PLAN_MEDIUM),
+                bidding: Some(Profile::BID_MEDIUM),
                 ..Profile::RULES
             },
             Level::Strong => Profile {
                 budget: Some(Budget::INTERACTIVE),
                 plan: Some(Profile::PLAN_STRONG),
+                bidding: Some(Profile::BID_STRONG),
                 ..Profile::RULES
             },
         }
@@ -105,6 +108,11 @@ pub struct Profile {
     /// announcement (#777); `None` leaves them to the rules of thumb (or to
     /// [`Profile::search_declaring`]). Bidding is not affected.
     pub plan: Option<Budget>,
+    /// Bidding by hand value (#804, needs [`Profile::plan`]): the lowest
+    /// expected Seeger-Fabian points a game must promise to be bid for. It
+    /// also lets the same estimate decide Hand or pickup, Drücken and the
+    /// announcement. `None` bids by the rules of thumb (the levels of #777).
+    pub bidding: Option<f64>,
     /// Probability that a card of a completed trick other than the last
     /// one is forgotten in an analysed card-play decision (it is then
     /// believed to be still out, `skat_analysis::analyze_forgetful`).
@@ -119,13 +127,15 @@ pub struct Profile {
 }
 
 impl Profile {
-    /// This profile with Hand, pickup and announcement left to the rules of
-    /// thumb (no [`Profile::plan`]) and the declarer model at Kontra only:
-    /// the level as it was before #777 and #809. Training and assessment tools
-    /// use it so existing teacher data and baselines stay reproducible.
+    /// This profile with bidding, Hand, pickup and announcement left to the
+    /// rules of thumb (no [`Profile::plan`] or [`Profile::bidding`]) and the
+    /// declarer model at Kontra only: the level as it was before #777, #804 and
+    /// #809. Training and assessment tools use it so existing teacher data and
+    /// baselines stay reproducible.
     pub const fn without_plan(self) -> Profile {
         Profile {
             plan: None,
+            bidding: None,
             declarer_model: HiddenModel::Kontra,
             ..self
         }
@@ -139,6 +149,7 @@ impl Profile {
         search_declaring: false,
         search_kontra: false,
         plan: None,
+        bidding: None,
         forget: 0.0,
         mistakes: Mistakes::NONE,
         declarer_model: HiddenModel::Play,
@@ -156,6 +167,14 @@ impl Profile {
     };
     /// See [`Profile::PLAN_EASY`].
     pub const PLAN_STRONG: Budget = Budget::INTERACTIVE;
+
+    /// Risk appetite in the bidding ([`Profile::bidding`]): the weaker the
+    /// level, the bolder it bids.
+    pub const BID_EASY: f64 = 0.0;
+    /// See [`Profile::BID_EASY`].
+    pub const BID_MEDIUM: f64 = 5.0;
+    /// See [`Profile::BID_EASY`].
+    pub const BID_STRONG: f64 = 10.0;
 
     /// Mistakes of level Rookie.
     pub const ROOKIE_MISTAKES: Mistakes = Mistakes {
@@ -262,9 +281,22 @@ impl Opponent {
     ) -> Option<(Decision, Option<Analysis>, Option<StageReport>)> {
         let mut rules = BaselineOpponent.decide(view)?;
         let mut planned = None;
-        if let Some(budget) = self.profile.plan.filter(|_| preplan::applies(view)) {
-            let seed = mix(decision_seed(self.seed, view), 5);
-            planned = Some(match preplan::decide(view, rules, budget, seed, cancel) {
+        let bidding = self.profile.bidding;
+        if let Some(budget) = self
+            .profile
+            .plan
+            .filter(|_| preplan::applies(view, bidding.is_some()))
+        {
+            let seed = match view.phase {
+                // One sample of the unseen cards for the whole auction and
+                // the Hand decision: the bid limit does not wander.
+                Phase::Reizen | Phase::SkatAufnahme if bidding.is_some() => {
+                    mix(mix(self.seed, u64::from(view.hand.bits())), 5)
+                }
+                _ => mix(decision_seed(self.seed, view), 5),
+            };
+            let decided = preplan::decide(view, rules, budget, bidding, seed, cancel);
+            planned = Some(match decided {
                 Ok((action, status)) => {
                     rules = action;
                     (Some(status), false)

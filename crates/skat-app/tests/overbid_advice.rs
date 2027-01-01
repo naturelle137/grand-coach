@@ -28,7 +28,8 @@ fn an_overbid_declarer_is_told_before_the_game_and_in_the_review() {
     let mut s = Session::new(SessionConfig {
         seed: 7,
         series: SeriesLength::Fixed(1),
-        opponents: Opponents::Levels([Level::Medium; 2]),
+        // Medium and Rookie let the learner win the bidding at 36.
+        opponents: Opponents::Levels([Level::Medium, Level::Rookie]),
         ..SessionConfig::default()
     });
     s.set_coach_budget(BUDGET);
