@@ -782,6 +782,47 @@ impl SkatApp {
         }
     }
 
+    /// The evenings and club games "Mein Skat" lists (#869).
+    #[func]
+    fn evenings(&self) -> GString {
+        self.adapter
+            .as_ref()
+            .map(|a| GString::from(a.evenings_json().as_str()))
+            .unwrap_or_default()
+    }
+
+    /// The score sheet of evening `id` (`null` for an unknown one).
+    #[func]
+    fn evening(&self, id: i64) -> GString {
+        self.adapter
+            .as_ref()
+            .map(|a| GString::from(a.evening_json(id.cast_unsigned()).as_str()))
+            .unwrap_or_default()
+    }
+
+    /// Opens game `index` of an evening for the review.
+    #[func]
+    fn open_evening_game(&mut self, id: i64, index: i64) -> GString {
+        self.replay_call(|a| {
+            a.open_evening_game(
+                id.cast_unsigned(),
+                usize::try_from(index).unwrap_or(usize::MAX),
+            )
+        })
+    }
+
+    /// Opens a kept club game for the review.
+    #[func]
+    fn open_club_game(&mut self, id: i64) -> GString {
+        self.replay_call(|a| a.open_club_game(id.cast_unsigned()))
+    }
+
+    /// Deletes one evening or club game.
+    #[func]
+    fn delete_evening(&mut self, id: i64) -> GString {
+        self.replay_call(|a| a.delete_evening(id.cast_unsigned()))
+    }
+
     /// Progress from the logged games for "Mein Skat" (#867).
     #[func]
     fn progress(&self) -> GString {

@@ -65,6 +65,7 @@ const SUITS_NULL := ["Kreuz", "Pik", "Herz", "Karo"]
 const OPEN_GAP_CARDS := 3
 const EXPOSURES := ["None", "Seen", "Unknown"]
 var replay_hidden := false
+var replay_return := Callable()  # what closing the recording returns to
 # Family -> Fluent key, from skat-app's registry (see _ready).
 var FOCUS_FAMILIES := {}
 var discard_selection: Array[int] = []
@@ -1495,6 +1496,7 @@ func _practice_replay() -> void:
 	if error != "":
 		_report_error(error)
 		return
+	replay_return = Callable()
 	_replay_close()
 	_show()
 
@@ -1672,8 +1674,9 @@ func entry_save_dialog() -> void:
 	$RecordingFile.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	$RecordingFile.popup_centered_ratio()
 
-# The teacher review of an entered game, started at once.
-func show_entered_review() -> void:
+# The teacher review of the opened game, started at once (an entered game or
+# one of an evening).
+func show_replay_review() -> void:
 	replay_active = true
 	replay_index = 0
 	_replay_show()
@@ -1725,6 +1728,11 @@ func _replay_close() -> void:
 	replay_active = false
 	app.replay_stop()
 	$Replay.hide()
+	# A game opened from "Mein Skat" (#869) leads back to its evening.
+	var back := replay_return
+	replay_return = Callable()
+	if back.is_valid():
+		back.call_deferred()
 
 func _replay_step(delta: int) -> void:
 	replay_index = clampi(replay_index + delta, 0, replay_total)
@@ -3000,15 +3008,9 @@ func _sheet_rows(view: Dictionary) -> Array:
 	for i in range(3):
 		head.append(_player(i))
 	rows.append(head)
+	var names := [_player(0), _player(1), _player(2)]
 	for record in view["sheet"]["records"]:
-		var game: String = texts.tr_key("sheet-eingepasst")
-		if record["result"] != null:
-			var contract: Dictionary = record["contract"]
-			var score := int(record["result"]["score"])
-			game = "%s %s %s%d" % [_player(int(record["declarer"])),
-				" ".join(_contract_parts(contract["game"], contract["hand"], contract)),
-				"+" if record["result"]["won"] else "−", absi(score)]
-		var row := [str(int(record["number"])), game]
+		var row := [str(int(record["number"])), _sheet_game(record, names)]
 		for total in record["totals"]:
 			row.append(str(int(total)))
 		rows.append(row)
@@ -3018,6 +3020,23 @@ func _sheet_rows(view: Dictionary) -> Array:
 		foot.append(str(int(player["total"])))
 	rows.append(foot)
 	return rows
+
+# The game column of a score-sheet line; `names` are those of the players.
+func _sheet_game(record: Dictionary, names: Array) -> String:
+	if record["result"] == null:
+		return texts.tr_key("sheet-eingepasst")
+	var contract: Dictionary = record["contract"]
+	return "%s %s %s%d" % [names[int(record["declarer"])],
+		" ".join(_contract_parts(contract["game"], contract["hand"], contract)),
+		"+" if record["result"]["won"] else "−", absi(int(record["result"]["score"]))]
+
+# The names at the table of a series with this cast, the learner first.
+func _cast_names(cast: Dictionary) -> Array:
+	if figure_keys.is_empty():
+		figure_keys = JSON.parse_string(app.figure_keys())
+	var pool: Array = cast["german" if texts.language == "de" else "english"]
+	return [texts.tr_key("player-human"), texts.tr_key("figure-" + str(figure_keys[int(pool[0])])),
+		texts.tr_key("figure-" + str(figure_keys[int(pool[1])]))]
 
 # Games left, every player's gap to first place and, with the coach on, the
 # learner's chance of finishing first in words (#796); empty in a free series, in practice and once the series is over.

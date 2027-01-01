@@ -379,7 +379,7 @@ func _review() -> void:
 		_answer(result)
 		refresh()
 		return
-	table.show_entered_review()
+	table.show_replay_review()
 
 # Physical player (0 own seat below, 1 left, 2 right) of a skat seat.
 func _player_of(skat_seat: String) -> int:

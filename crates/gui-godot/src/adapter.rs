@@ -16,14 +16,14 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use skat_app::{
     AppError, AppEvent, AssistanceLevel, AttemptId, AttemptKind, Budget, Cancel, Card, CardTheme,
-    CoachResult, Command, ComparisonRow, EntryAction, EntryGame, EntryStep, FocusAnswer,
+    CoachResult, Command, ComparisonRow, EntryAction, EntryGame, EntryStep, Evenings, FocusAnswer,
     FocusCommand, GameLog, GameRecording, LearningFileError, LearningHistory, MistakeSession,
     OpponentMove, PlayerId, PracticeComparison, PreAnswer, PreSession, PreTheme, PriorExposure,
     Progress, REPLAY_COACH_TIME_LIMIT, REPLAY_REVIEW_DECISION_LIMIT, REPLAY_REVIEW_TIME_LIMIT,
     RecordingEnd, RecordingFileError, ReplayCoach, ReplayCoachResult, ReplayPerspective,
-    ReplayReviewResult, RetrievalEvent, SeriesLength, SeriesStore, Session, SessionConfig, Stored,
-    ThemeSession, TrainingCommand, TrainingFixture, TrainingSession, TrainingTopic,
-    ValidationEvidence, ValidationResponse,
+    ReplayReviewResult, RetrievalEvent, SeriesCast, SeriesLength, SeriesStore, Session,
+    SessionConfig, Stored, ThemeSession, TrainingCommand, TrainingFixture, TrainingSession,
+    TrainingTopic, ValidationEvidence, ValidationResponse,
     practice_catalogue::{Observation, PracticeFamily, ValidationSet},
 };
 
@@ -304,6 +304,12 @@ struct Learning {
     log: GameLog,
     /// The log file could not be read; it stays unchanged.
     log_damaged: bool,
+    /// The evenings beside the history (#869).
+    evenings: Evenings,
+    /// The evenings file could not be read; it stays unchanged.
+    evenings_damaged: bool,
+    /// Session generation and games of the series last kept.
+    kept: Option<(u64, usize)>,
     /// The data was deleted while a finished game was on the table: that
     /// game is not written again.
     forgotten: bool,
@@ -395,9 +401,25 @@ impl Learning {
         path.with_extension("games.json")
     }
 
+    fn evenings_path(path: &Path) -> PathBuf {
+        path.with_extension("evenings.json")
+    }
+
+    /// Writes the evenings; a failed write keeps them in memory and the next
+    /// game retries.
+    fn save_evenings(&mut self) {
+        let path = self
+            .path
+            .as_deref()
+            .filter(|_| !self.damaged && !self.locked && !self.evenings_damaged);
+        if let Some(path) = path {
+            let _ = self.evenings.save_local(Self::evenings_path(path));
+        }
+    }
+
     /// Adds a finished game, or its review, to the game log.
     fn log_game(&mut self, game: skat_app::LoggedGame) {
-        if self.forgotten || !self.log.record(game) {
+        if self.forgotten || self.evenings.is_deleted(game.recording) || !self.log.record(game) {
             return;
         }
         if let Some(path) = self.target()
@@ -608,6 +630,10 @@ impl Adapter {
             Ok(log) => learning.log = log,
             Err(error) => learning.log_damaged = !matches!(error, LearningFileError::Missing),
         }
+        match Evenings::open_local(Learning::evenings_path(&path)) {
+            Ok(evenings) => learning.evenings = evenings,
+            Err(error) => learning.evenings_damaged = !matches!(error, LearningFileError::Missing),
+        }
         learning.path = Some(path);
         self.learning = learning;
     }
@@ -617,6 +643,115 @@ impl Adapter {
     pub fn progress_json(&self) -> String {
         let progress = Progress::of(&self.learning.log, &self.learning.history);
         serde_json::json!({"progress": progress, "damaged": self.learning.log_damaged}).to_string()
+    }
+
+    /// The evenings "Mein Skat" lists (#869), latest first, and the entered
+    /// club games apart.
+    pub fn evenings_json(&self) -> String {
+        let evenings: Vec<_> = self
+            .learning
+            .evenings
+            .evenings()
+            .into_iter()
+            .map(|e| {
+                let totals = e.sheet.totals();
+                let own = totals[PlayerId::HUMAN.index()];
+                serde_json::json!({
+                    "id": e.id,
+                    "date": e.date,
+                    "games": e.sheet.records.len(),
+                    "place": 1 + totals.iter().filter(|&&t| t > own).count(),
+                    "totals": totals,
+                    "cast": SeriesCast::for_seed(e.seed),
+                })
+            })
+            .collect();
+        let club: Vec<_> = self
+            .learning
+            .evenings
+            .club()
+            .map(|c| {
+                serde_json::json!({
+                    "id": c.id,
+                    "game": c.game,
+                    "kept": c.recording.is_some(),
+                })
+            })
+            .collect();
+        serde_json::json!({"evenings": evenings, "club": club,
+            "damaged": self.learning.evenings_damaged})
+        .to_string()
+    }
+
+    /// The score sheet of one evening and which of its games can be opened;
+    /// `null` for an unknown one.
+    pub fn evening_json(&self, id: u64) -> String {
+        let value = self.learning.evenings.evening(id).map(|e| {
+            serde_json::json!({
+                "id": e.id,
+                "date": e.date,
+                "sheet": e.sheet,
+                "kept": e.games.iter().map(|g| g.recording.is_some()).collect::<Vec<_>>(),
+                "cast": SeriesCast::for_seed(e.seed),
+            })
+        });
+        serde_json::json!(value).to_string()
+    }
+
+    /// Opens game `index` (from 0) of the evening `id` for the review.
+    pub fn open_evening_game(&mut self, id: u64, index: usize) -> Result<(), AdapterError> {
+        let recording = self
+            .learning
+            .evenings
+            .evening(id)
+            .and_then(|e| e.games.get(index)?.recording.clone())
+            .ok_or(AdapterError::NoRecording)?;
+        self.open_replay(recording)
+    }
+
+    /// Opens the kept club game `id` for the review.
+    pub fn open_club_game(&mut self, id: u64) -> Result<(), AdapterError> {
+        let recording = self
+            .learning
+            .evenings
+            .club()
+            .find(|c| c.id == id)
+            .and_then(|c| c.recording.clone())
+            .ok_or(AdapterError::NoRecording)?;
+        self.open_replay(recording)
+    }
+
+    /// Deletes one evening or club game, its figures included. Saved
+    /// recordings and the drill positions stay.
+    pub fn delete_evening(&mut self, id: u64) -> Result<(), AdapterError> {
+        if self.learning.locked {
+            return Err(AdapterError::LearningFile(LearningFileError::Io));
+        }
+        let mut evenings = self.learning.evenings.clone();
+        let games = evenings.delete(id);
+        if let Some(path) = self.learning.path.as_deref() {
+            // The evenings first: nothing else changes if they cannot be
+            // written.
+            if !self.learning.evenings_damaged && !self.learning.damaged {
+                evenings
+                    .save_local(Learning::evenings_path(path))
+                    .map_err(AdapterError::LearningFile)?;
+            }
+        }
+        self.learning.evenings = evenings;
+        if self.learning.log.remove(&games)
+            && !self.learning.log_damaged
+            && let Some(path) = self.learning.target()
+        {
+            self.learning
+                .log
+                .save_local(Learning::log_path(path))
+                .map_err(AdapterError::LearningFile)?;
+        }
+        if self.learning.history.forget_post_game(&games) {
+            self.save_focus()?;
+        }
+        Ok(())
     }
 
     /// Deletes the game log and the learning history on this computer, damaged
@@ -633,6 +768,7 @@ impl Adapter {
             // A damaged history is removed, not replaced in place.
             GameLog::delete_local(path)
                 .and_then(|()| GameLog::delete_local(Learning::log_path(path)))
+                .and_then(|()| GameLog::delete_local(Learning::evenings_path(path)))
                 .and_then(|()| history.save_local(path))
                 .map_err(AdapterError::LearningFile)?;
         }
@@ -648,6 +784,12 @@ impl Adapter {
         }
         let live = self.practice.as_ref().map_or(&self.session, |p| &p.live);
         self.learning.forgotten = live.logged_game(0).is_some();
+        // Kept without a game, but remembering what must not come back.
+        self.learning
+            .evenings
+            .clear(live.completed_recordings_privileged());
+        self.learning.evenings_damaged = false;
+        self.learning.save_evenings();
         Ok(())
     }
 
@@ -1211,9 +1353,31 @@ impl Adapter {
         if let Some(game) = self.session.logged_game(unix_time()) {
             self.learning.log_game(game);
         }
+        self.keep_evening();
         if events.contains(&AppEvent::LiveAbstich) && self.practice.is_none() {
             self.learning
                 .record_live(self.session.live_abstich_observations());
+        }
+    }
+
+    /// Keeps the series on the table among the evenings once a game more is
+    /// finished (#869).
+    fn keep_evening(&mut self) {
+        if self.practice.is_some() {
+            return;
+        }
+        let games = self.session.completed_recordings_privileged();
+        let state = (self.generation, games.len());
+        if self.learning.kept == Some(state) {
+            return;
+        }
+        self.learning.kept = Some(state);
+        if self
+            .learning
+            .evenings
+            .record_series(self.session.sheet(), games, unix_time())
+        {
+            self.learning.save_evenings();
         }
     }
 
@@ -1435,6 +1599,9 @@ impl Adapter {
 
     /// Counts a completely entered club game, once per recording (#867).
     fn log_entered(&mut self, recording: &GameRecording) {
+        if self.learning.evenings.record_club(recording, unix_time()) {
+            self.learning.save_evenings();
+        }
         if let Some(game) = skat_app::LoggedGame::of(recording, unix_time()) {
             self.learning.forgotten = false;
             self.learning.log_game(game);
@@ -1873,6 +2040,7 @@ impl Adapter {
             return;
         }
         if let Some(record) = self.session.post_game_record()
+            && !self.learning.evenings.is_deleted(record.recording)
             && self.learning.history.record_post_game(&record) == Ok(true)
         {
             let _ = self.save_focus();

@@ -553,8 +553,32 @@ counts for results only.
   count for mistakes.
 
 These thresholds are a floor against calling noise progress, not a
-statistical test and no statement about skill. Deleting removes the game log
-and the learning history, damaged ones too; saved recordings stay.
+statistical test and no statement about skill. Deleting removes the game log,
+the learning history and the evenings, damaged ones too; saved recordings stay.
+
+### Evenings (#869)
+
+`skat_app::Evenings` is a third local file
+(`learning-history.evenings.json`), versioned, saved atomically under the
+history's lock and left unchanged when damaged. It holds per series the score
+sheet after the last finished game and each finished game's recording (D-65),
+and apart from them each entered club game with its recording. Practice, God
+Mode and the open display are not kept. A series is recognised by the
+fingerprints of its recordings, not by its seed: the seed is a setting the
+learner may keep for many evenings; an exact replay adds nothing.
+
+Size limit: the recordings of the latest 2,000 games (`MAX_KEPT_RECORDINGS`)
+and 16 MiB; the oldest recordings go first, score sheets and lines stay. A
+file that could not be brought under the limit by that is not written.
+
+"Mein Skat" lists the series latest first (date, games, own place and points,
+the other players), opens the score sheet and from there a game in the
+recording window with the teacher review and its drill button. Deleting one
+evening or club game removes its recordings, its entries in the game log and
+its stored review moments; drill positions stay. The fingerprints of deleted
+games are remembered, so a series that is still running does not bring them
+back: continuing it shows the evening again with the whole score sheet, but
+only the new games can be opened or are counted.
 
 ## Focused counting training (D-71)
 

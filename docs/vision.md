@@ -37,7 +37,9 @@ with the coach's card, the deciding cards and one reason; the learner's own
 stored moments of a theme come first. "Mein Skat" shows progress from real
 games: what costs the most at the moment with its drill, the last 20 games
 against the 20 before, and per theme "x von y zuletzt richtig" from the
-learner's drill answers, latest first, with a one-click repeat. It claims no mastery, learning efficacy or transfer;
+learner's drill answers, latest first, with a one-click repeat. It lists the
+evenings with place and points; each opens its score sheet and every game with
+its review. It claims no mastery, learning efficacy or transfer;
 recognising the same opportunity at a real table remains the long-term
 measure.
 

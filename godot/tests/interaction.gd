@@ -156,6 +156,12 @@ func run() -> void:
 		print("Mein Skat: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_869_ONLY"):
+		for lang in ["de", "en"]:
+			await evenings_flow(lang)
+		print("Evenings: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_745_ONLY"):
 		for lang in ["de", "en"]:
 			await series_mistakes_flow(lang)
@@ -194,6 +200,7 @@ func run() -> void:
 		await drill_layout_flow(lang)
 		await pre_themes_flow(lang)
 		await progress_flow(lang)
+		await evenings_flow(lang)
 		await pre_layout_flow(lang)
 		await series_mistakes_flow(lang)
 		await entry_flow(lang)
@@ -2424,6 +2431,168 @@ func progress_games(earlier: int, latest: int) -> Array:
 			"role": "Declarer" if i < 2 else "Defender", "contract": null, "won": i != 1, "points": 0, "review": null})
 	return games
 
+# The evenings of "Mein Skat" (#869) from games played at the table: one line
+# per series, its score sheet, a game with its review, deletion, and the fit at
+# every required size.
+func evening_game(table) -> void:
+	for _step in 300:
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			table._act("AdvanceOpponent")
+		elif view["legal_actions"].is_empty():
+			break
+		else:
+			table._act({"Act": game_end_action(view, "won")})
+	assert(not table.failed, table.get_node("%Status").text)
+
+func evening_shot(name: String) -> void:
+	if not OS.has_environment("GODOT_869_SCREENSHOTS"):
+		return
+	await RenderingServer.frame_post_draw
+	assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_869_SCREENSHOTS").path_join(name + ".png")) == OK)
+
+func evening_frames(count := 6) -> void:
+	for _i in count:
+		await process_frame
+
+func evenings_flow(lang: String) -> void:
+	var embedded := root.gui_embed_subwindows
+	root.gui_embed_subwindows = true
+	var base := "user://evenings-" + lang
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base))
+	for file in DirAccess.get_files_at(base):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/" + file))
+	var table := series_table(base, lang, 1.0)
+	table.series_free = false
+	table.series_games = 3
+	table.seed_value = 1
+	table._start_series()
+	evening_game(table)
+	table._act("NextGame")
+	evening_game(table)
+	var sheet: Array = JSON.parse_string(table.app.view())["sheet"]["records"]
+	assert(sheet.size() == 2)
+	await close_table(table)
+	# Closing the app keeps the evening without saving anything by hand.
+	table = series_table(base, lang, 1.0)
+	table.get_node("SeriesOffer").custom_action.emit(&"new")
+	await process_frame
+	for seed in [7, 8, 9, 10, 11]:
+		table.seed_value = seed
+		table._start_series()
+		evening_game(table)
+	var tr = table.texts
+	var page: Window = table.get_node("History")
+	var rows: Node = page.get_node("Body/ThemesScroll/Themes")
+	table._history()
+	await evening_frames()
+	var lines: Array = rows.get_children().filter(func(c): return str(c.name).begins_with("Evening"))
+	assert(lines.size() == 5 and rows.get_node_or_null("OlderEvenings") != null, str(lines.size()))
+	rows.get_node("OlderEvenings").pressed.emit()
+	await evening_frames()
+	assert(rows.get_node_or_null("OlderEvenings") == null and rows.get_node_or_null("Evening5") != null)
+	# Latest first: the two-game evening is the oldest.
+	var oldest: Button = rows.get_node("Evening5")
+	var own := int(sheet[1]["totals"][0])
+	var place := 1
+	for total in sheet[1]["totals"]:
+		if int(total) > own:
+			place += 1
+	assert(oldest.text.contains(" 2 %s " % ("Spiele" if lang == "de" else "games")), oldest.text)
+	assert(oldest.text.contains(("Platz %d mit %d" if lang == "de" else "place %d with %d") % [place, own]), oldest.text)
+	assert(rows.get_node("Evening0").text.contains(" 1 %s " % ("Spiel" if lang == "de" else "game")), rows.get_node("Evening0").text)
+
+	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		var context := "%s %dx%d@%d" % [lang, entry[0], entry[1], int(entry[2] * 100)]
+		var tag := "%s-%dx%d-%d" % [lang, entry[0], entry[1], int(entry[2] * 100)]
+		page.hide()
+		root.size = Vector2i(entry[0], entry[1])
+		root.content_scale_factor = entry[2]
+		await evening_frames(4)
+		table._history()
+		await evening_frames()
+		progress_fits(table, context + " list")
+		var scroll: ScrollContainer = page.get_node("Body/ThemesScroll")
+		scroll.scroll_vertical = int(rows.get_node("Evening0").position.y) - 40
+		await evening_frames(3)
+		await evening_shot("list-" + tag)
+		rows.get_node("OlderEvenings").pressed.emit()
+		await evening_frames()
+		rows.get_node("Evening5").pressed.emit()
+		await evening_frames()
+		assert(not page.get_node("Body/Headline").visible)
+		progress_fits(table, context + " sheet")
+		await evening_shot("sheet-" + tag)
+		rows.get_node("Back").pressed.emit()
+		await evening_frames()
+		assert(page.get_node("Body/Headline").visible)
+	root.size = Vector2i(1152, 648)
+	root.content_scale_factor = 1.0
+	page.hide()
+	await evening_frames(4)
+
+	# The sheet as it stood at the end; a game opens with its teacher review.
+	table._history()
+	await evening_frames()
+	rows.get_node("OlderEvenings").pressed.emit()
+	await evening_frames()
+	rows.get_node("Evening5").pressed.emit()
+	await evening_frames()
+	var names: Array = [table._player(0)]
+	var grid: GridContainer = rows.get_node("Sheet")
+	assert(grid.get_child_count() == 4 * (sheet.size() + 2))
+	for i in range(sheet.size()):
+		assert(grid.get_child(4 * (i + 1)).text.begins_with("%d · " % (i + 1)))
+		for player in 3:
+			assert(grid.get_child(4 * (i + 1) + 1 + player).text == str(int(sheet[i]["totals"][player])))
+	assert(grid.get_child(1).text == names[0])
+	# A small work budget: the review's words are tested elsewhere.
+	table.app.set_replay_budget(8, 20000)
+	rows.get_node("Sheet/Game1").pressed.emit()
+	await evening_frames()
+	var replay: Window = table.get_node("Replay")
+	assert(replay.visible and not page.visible)
+	var coach: Dictionary = JSON.parse_string(table.app.replay_coach())["coach"]
+	assert(coach["review"] != null, "the teacher review starts by itself: " + str(coach))
+	# The review runs to its end and offers the drill of what it found.
+	var deadline := Time.get_ticks_msec() + 600000
+	while Time.get_ticks_msec() < deadline:
+		coach = JSON.parse_string(table.app.replay_coach())["coach"]
+		if not (coach["review"] is Dictionary and coach["review"].has("Running")):
+			break
+		await create_timer(0.5).timeout
+	assert(not (coach["review"] is Dictionary and coach["review"].has("Running")), "review still running")
+	await evening_frames()
+	var drills: Array = replay.find_children("Drill", "Button", true, false)
+	print("Evening game review: %d drill buttons" % drills.size())
+	assert(not drills.is_empty(), str(coach["review"]))
+	await evening_shot("game-%s" % lang)
+	table._replay_close()
+	await evening_frames()
+	assert(page.visible and rows.get_node_or_null("Sheet") != null, "closing the game returns to its evening")
+
+	# One evening is deleted after one question, its figures with it.
+	var games_before := int(JSON.parse_string(table.app.progress())["progress"]["now"]["games"])
+	page._custom_action("delete_evening")
+	await process_frame
+	assert(JSON.parse_string(table.app.evenings())["evenings"].size() == 6)
+	page._confirm.confirmed.emit()
+	page._confirm.hide()
+	await evening_frames()
+	assert(page.visible and JSON.parse_string(table.app.evenings())["evenings"].size() == 5)
+	assert(int(JSON.parse_string(table.app.progress())["progress"]["now"]["games"]) == games_before - 2)
+	assert(rows.get_node_or_null("OlderEvenings") == null)
+	# Everything goes too, the running series included.
+	page._custom_action("delete")
+	await process_frame
+	page._confirm.confirmed.emit()
+	page._confirm.hide()
+	await evening_frames()
+	assert(JSON.parse_string(table.app.evenings())["evenings"].is_empty())
+	assert(rows.get_node_or_null("Evening0") == null)
+	await close_table(table)
+	root.gui_embed_subwindows = embedded
+
 func progress_table(lang: String, games: Array):
 	var path := "user://interaction-867-history.json"
 	for stale in [path, path.get_basename() + ".games.json"]:
@@ -2449,12 +2618,16 @@ func progress_fits(table, context: String) -> void:
 	assert(page.position.x >= 0 and page.position.y >= page.get_theme_constant("title_height"), where)
 	assert(page.position.x + page.size.x <= table.size.x + 1 and page.position.y + page.size.y <= table.size.y + 1, where)
 	assert(rows.get_combined_minimum_size().x <= scroll.size.x + 1, where + " sideways %s > %s" % [rows.get_combined_minimum_size().x, scroll.size.x])
-	assert(headline.get_visible_line_count() == headline.get_line_count() and headline.size.x <= page.size.x, where + " headline cut")
+	if headline.visible:
+		assert(headline.get_visible_line_count() == headline.get_line_count() and headline.size.x <= page.size.x, where + " headline cut")
 	for control in [headline, page.get_node("Body/Practise"), page.get_ok_button()]:
 		if control.visible:
 			var rect: Rect2 = control.get_global_rect()
 			assert(rect.position.x >= 0 and rect.end.x <= page.size.x + 1 and rect.end.y <= page.size.y + 1, where + " %s outside %s" % [control, rect])
 	assert(scroll.size.y >= 60, where + " list collapsed %s" % scroll.size)
+	for button in rows.find_children("*", "Button", true, false):
+		assert(button.get_global_rect().end.x <= page.size.x + 1 and button.size.x + 1 >= button.get_combined_minimum_size().x, where + " button cut: " + button.text)
+		assert(button.size.y + 1 >= button.get_combined_minimum_size().y, where + " button flat: " + button.text)
 	for label in rows.find_children("*", "Label", true, false):
 		assert(label.size.y + 1 >= label.get_combined_minimum_size().y, where + " cut: " + label.text)
 		assert(label.get_global_rect().end.x <= page.size.x + 1, where + " wide: " + label.text)
@@ -8929,6 +9102,10 @@ func entry_complete_game(lang: String) -> void:
 	assert(entry_clicks <= 50, "a complete game took %d clicks" % entry_clicks)
 	print("Club game entry %s: complete game in %d clicks" % [lang, entry_clicks])
 	await entry_review_opened(table, "complete")
+	# The entered game is kept in its own group and opens again (#869).
+	var club: Array = JSON.parse_string(table.app.evenings())["club"]
+	assert(not club.is_empty() and club[0]["kept"] and JSON.parse_string(table.app.evenings())["evenings"].is_empty())
+	assert(table.app.open_club_game(int(club[0]["id"])) == "")
 	# Saved like a recording, marked as entered; the file opens again.
 	var path := "user://entry-test-game.json"
 	if FileAccess.file_exists(path):
