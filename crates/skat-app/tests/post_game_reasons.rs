@@ -241,6 +241,7 @@ fn check(seed: u64, item: &PostGameItem) {
             ContrastKind::Losers => better.losers.len() < mine.losers.len(),
             ContrastKind::SuitOverGrand => better.trumps > mine.jacks,
             ContrastKind::GrandCards => mine.trumps <= 4 && (better.jacks >= 2 || better.tops >= 2),
+            ContrastKind::GrandAsSafe => better.jacks >= 2 && better.tops >= 2,
             ContrastKind::NullSafe => better.losers.len() <= 2,
             ContrastKind::NullRisk => !mine.losers.is_empty(),
             ContrastKind::LosesLess => better.lost < mine.lost,

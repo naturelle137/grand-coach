@@ -5649,6 +5649,7 @@ func _contrast_reason(a: Dictionary, contrast: Dictionary, second: bool) -> Stri
 	var kind: String = contrast["kind"]
 	var key: String = {"Trumps": "coach-contrast-trumps", "Losers": "coach-contrast-losers",
 		"SuitOverGrand": "coach-contrast-suit-over-grand", "GrandCards": "coach-contrast-grand-cards",
+		"GrandAsSafe": "coach-contrast-grand-as-safe",
 		"NullSafe": "coach-contrast-null-safe", "NullRisk": "coach-contrast-null-risk",
 		"LosesLess": "coach-contrast-loses-less", "WinsMore": "coach-contrast-wins-more",
 		"PointsMore": "coach-contrast-points-more"}[kind]
@@ -5661,6 +5662,8 @@ func _contrast_reason(a: Dictionary, contrast: Dictionary, second: bool) -> Stri
 			params.merge({"own": _set_cards(own["losers"]).size(), "better": _set_cards(better["losers"]).size()})
 		"SuitOverGrand":
 			params.merge({"jacks": int(own["jacks"]), "tops": int(own["tops"]), "better": int(better["trumps"])})
+		"GrandAsSafe":
+			params.merge({"jacks": int(better["jacks"]), "tops": int(better["tops"])})
 		"GrandCards":
 			params.merge({"jacks": int(better["jacks"]), "tops": int(better["tops"]), "own": int(own["trumps"])})
 		"NullSafe":

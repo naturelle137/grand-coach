@@ -2067,6 +2067,7 @@ coach-contrast-grand-cards = Als Grand hast du { $jacks ->
     [one] wäre nur eine Karte
    *[other] wären nur { $own } Karten
   } Trumpf.
+coach-contrast-grand-as-safe = Als Grand hast du { $jacks } Buben und { $tops } stehende Asse und Zehnen: Er gewinnt damit mindestens so oft wie { $chosen } und zählt mehr.
 coach-contrast-null-safe = In { $chosen } hast du { $own ->
     [0] keinen
     [one] einen

@@ -91,6 +91,9 @@ pub enum ContrastKind {
     SuitOverGrand,
     /// Grand, whose Buben and standing cards a suit would not beat.
     GrandCards,
+    /// Grand with Buben and standing cards that wins at least as often as the
+    /// suit and is worth more, however many Trumpf the suit has.
+    GrandAsSafe,
     /// Null, in which hardly a card has to take a trick.
     NullSafe,
     /// A trump game instead of a Null with a card that can be caught.
@@ -181,6 +184,14 @@ pub fn contrast(
             if own.trumps <= 4 && (other.jacks >= 2 || other.tops >= 2) =>
         {
             Some(ContrastKind::GrandCards)
+        }
+        (GameType::Farbe(_), GameType::Grand)
+            if other.jacks >= 2
+                && other.tops >= 2
+                && better_option.win_chance >= chosen_option.win_chance
+                && better_option.value.low > chosen_option.value.low =>
+        {
+            Some(ContrastKind::GrandAsSafe)
         }
         (GameType::Farbe(_), GameType::Farbe(_)) if other.trumps > own.trumps => {
             Some(ContrastKind::Trumps)

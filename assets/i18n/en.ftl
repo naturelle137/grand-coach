@@ -2053,6 +2053,7 @@ coach-contrast-grand-cards = In Grand you have { $jacks ->
     [one] only one card is
    *[other] only { $own } cards are
   } Trumpf.
+coach-contrast-grand-as-safe = In Grand you have { $jacks } Buben and { $tops } standing Asse and Zehnen: with them it wins at least as often as { $chosen } and counts for more.
 coach-contrast-null-safe = In { $chosen } you have { $own ->
     [0] no losers
     [one] one loser

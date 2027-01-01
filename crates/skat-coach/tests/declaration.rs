@@ -205,6 +205,13 @@ fn the_comparison_counts_the_own_cards_and_names_a_measure_that_is_ahead() {
                 ContrastKind::GrandCards => {
                     best.game == GameType::Grand && (c.better.jacks >= 2 || c.better.tops >= 2)
                 }
+                ContrastKind::GrandAsSafe => {
+                    best.game == GameType::Grand
+                        && c.better.jacks >= 2
+                        && c.better.tops >= 2
+                        && plan.best().unwrap().win_chance >= o.win_chance
+                        && plan.best().unwrap().value.low > o.value.low
+                }
                 ContrastKind::NullSafe => c.better.losers.len() <= 2,
                 ContrastKind::NullRisk => !c.own.losers.is_empty(),
                 ContrastKind::LosesLess => c.better.lost + 10 <= c.own.lost,

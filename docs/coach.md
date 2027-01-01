@@ -264,7 +264,9 @@ Another game than the advised one is compared on the own ten cards
 (`skat_coach::declaration::contrast`, #895) by the first count in which it is
 ahead: Trumpf, losers, Grand's Buben and standing Asse and Zehnen, the Null
 card that can be forced to take a trick, or the smaller loss of a lost game
-(at least 10 points; also added for a weak hand). Where no count speaks for
+(at least 10 points; also added for a weak hand). Grand with at least two
+Buben and two standing side cards that wins at least as often as the suit and
+is worth more is named by those cards, however long the suit is. Where no count speaks for
 it, one plain sentence says that it wins more often or brings more points.
 A weak hand is said as such after the reason, which then compares no tiny win
 chances: Hand or pickup is explained by what the Skat offers, and a bolder
