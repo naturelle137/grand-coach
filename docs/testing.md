@@ -109,9 +109,11 @@ training is verified by hand (`nn-train smoke vulkan`).
 - `regression`: complete workspace tests including ignored tests, without
   repeating clippy, with `--no-fail-fast` so one run shows every failure.
   Locally, `scripts/check.sh regression --release` runs the same tests in
-  release mode: the search is about 20 times faster than in the debug build,
-  which can take over two hours on a busy PC. Release mode drops
-  `debug_assert!`s and overflow checks; CI keeps the debug run. Every main code push owns this broader Ubuntu regression
+  release mode, where the search is optimised fully (the test profile stops at
+  `opt-level = 1`). It is still long: one run took 1 h 55 min at host load
+  40–70, 21 min of it compiling, so give it more than a 2-hour limit on a busy
+  PC. Release mode drops `debug_assert!`s and overflow checks; CI keeps the
+  debug run. Every main code push owns this broader Ubuntu regression
   alongside prompt FAST integration and Windows native validation. A failure
   needs immediate agent triage, not deferral to release.
 - **Analysis PRs** run the same `regression` job before merge, and `ci-ok`
