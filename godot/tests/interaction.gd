@@ -1374,9 +1374,9 @@ func check_coach_sizes(table: Node, context: String) -> void:
 		return
 	for entry in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
 		var at := "%s %s" % [context, entry]
-		root.size = Vector2i(entry[0], entry[1])
 		root.content_scale_factor = entry[2]
-		for frame in range(6):
+		await await_window(Vector2i(entry[0], entry[1]), at)
+		for frame in range(2):
 			await process_frame
 		check_coach_text(table, at)
 		var column: ScrollContainer = table.get_node("%CoachColumn")
@@ -1601,12 +1601,25 @@ func check_pages_follow_width(table: Node, context: String) -> void:
 	table.set_process(true)
 	table._show()
 
+# Under Xvfb the size of an earlier resize can arrive late and overwrite the
+# asked one, for more frames than a fixed wait. Asks again and returns once the
+# size has held for four frames.
+func await_window(size: Vector2i, context: String) -> void:
+	root.size = size
+	var deadline := Time.get_ticks_msec() + 10000
+	var held := 0
+	while held < 4 and Time.get_ticks_msec() < deadline:
+		if root.size != size:
+			root.size = size
+		await process_frame
+		held = held + 1 if root.size == size else 0
+	assert(held == 4, "%s: window stays %s, asked %s" % [context, root.size, size])
+
 # A minimum height that rises and falls within one frame is never signalled; the
 # layout must still return to the window. Forced here, as a wrapping line does
 # it by chance.
 func check_layout_shrinks_back(table: Node, context: String) -> void:
-	for frame in range(4):
-		await process_frame
+	await await_window(Vector2i(1152, 648), context)
 	var layout: Control = table.get_node("Layout")
 	var fitted := layout.get_global_rect()
 	layout.custom_minimum_size.y = fitted.size.y + 200
@@ -1722,10 +1735,8 @@ func hand_announcement_flow(lang: String) -> void:
 	assert(stuck.is_empty(), "\n".join(stuck))
 
 func check_in_viewport(table: Node, view: Dictionary, entry: Array, context: String) -> void:
-	root.size = Vector2i(entry[0], entry[1])
 	root.content_scale_factor = entry[2]
-	for frame in range(4):
-		await process_frame
+	await await_window(Vector2i(entry[0], entry[1]), "%s %s" % [context, entry])
 	await await_settled_layout(table, "%s %s" % [context, entry])
 	var screen := Rect2(Vector2.ZERO, table.size)
 	assert(absf(table.size.x - entry[0] / entry[2]) < 2, context + str(table.size))
@@ -5699,7 +5710,6 @@ func declaration_advice_flow(lang: String) -> void:
 		if OS.has_environment("GODOT_ADVICE_SCREENSHOTS") and entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OS.get_environment("GODOT_ADVICE_SCREENSHOTS").path_join("%s-%dx%d-%d-declaration.png" % [lang, entry_size[0], entry_size[1], int(entry_size[2] * 100)]))
-	root.size = Vector2i(1152, 648)
 	root.content_scale_factor = 1.0
 	await check_layout_shrinks_back(table, "declaration %s" % lang)
 	await check_layout_after_passing_sizes(table, "declaration %s" % lang)
