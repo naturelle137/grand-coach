@@ -142,9 +142,6 @@ func _ready() -> void:
 			series_games = saved_games
 		# "show_seed" is the former single developer switch.
 		developer = settings.get_value("developer", "enabled", settings.get_value("developer", "show_seed", false)) == true
-		var saved_seed = settings.get_value("game", "seed", 1)
-		if saved_seed is int and saved_seed >= 0:
-			seed_value = saved_seed
 		var saved_engine = settings.get_value("game", "engine", "Classic")
 		if saved_engine in ENGINES:
 			engine = saved_engine
@@ -344,6 +341,7 @@ func _ready() -> void:
 	%AugenReveal.button_down.connect(_augen_down)
 	%AugenReveal.button_up.connect(_augen_up)
 	%AugenReveal.focus_exited.connect(_augen_up)
+	_draw_seed()
 	_start_series()
 	if OS.get_environment("GRAND_COACH_VALIDATION") == "1":
 		# The prepared launcher opens the confirmation only; no reserved
@@ -2418,6 +2416,24 @@ func _series_config() -> Dictionary:
 		"display": "Open" if open_display else "Closed",
 		"opponents": {"Levels": levels} if mode == "Levels" else mode}
 
+# Every new series gets fresh cards; the frontend draws the seed and passes it
+# in. GRAND_COACH_SEED fixes it for tests and for replaying a series.
+func _draw_seed() -> void:
+	var fixed := OS.get_environment("GRAND_COACH_SEED")
+	if fixed == "" and "--smoke" in OS.get_cmdline_user_args():
+		fixed = "1"  # the launch smoke and its captures stay reproducible
+	seed_value = int(fixed) if _is_seed(fixed) else randi()
+	%Seed.text = str(seed_value)
+
+func _is_seed(text: String) -> bool:
+	return text.is_valid_int() and int(text) >= 0 and str(int(text)) == text
+
+# The next series after a finished one, with the same settings.
+func _new_series() -> void:
+	flow.forget()
+	_draw_seed()
+	_start_series()
+
 func _start_series() -> void:
 	_augen_up()
 	var config := _series_config()
@@ -2513,7 +2529,7 @@ func _adopt_series(resumed: Dictionary) -> void:
 	for i in range(2):
 		%Opponents.get_child(i).select(LEVELS.find(levels[i]))
 		_save_setting("game", "level_%d" % i, levels[i])
-	for pair in [["seed", seed_value], ["series_free", series_free], ["series_games", series_games],
+	for pair in [["series_free", series_free], ["series_games", series_games],
 			["kontra_re", kontra_re], ["open_display", open_display], ["engine", engine], ["mode", mode]]:
 		_save_setting("game", pair[0], pair[1])
 	%Seed.text = str(seed_value)
@@ -2602,7 +2618,7 @@ func _series_games_changed(value: float) -> void:
 
 func _seed_submitted(text: String) -> void:
 	%Seed.text = str(seed_value)
-	%SeedError.visible = not text.is_valid_int() or int(text) < 0 or str(int(text)) != text
+	%SeedError.visible = not _is_seed(text)
 	if %SeedError.visible:
 		# The table's status line is hidden behind the settings panel.
 		%SettingsScroll.ensure_control_visible.call_deferred(%SeedError)
@@ -2728,7 +2744,6 @@ func _apply_setting() -> void:
 	elif pending_setting.has("seed"):
 		seed_value = pending_setting["seed"]
 		%Seed.text = str(seed_value)
-		_save_setting("game", "seed", seed_value)
 	elif pending_setting.has("open_display"):
 		open_display = pending_setting["open_display"]
 		%OpenDisplay.set_pressed_no_signal(open_display)
@@ -2742,6 +2757,9 @@ func _apply_setting() -> void:
 		levels[player] = pending_setting["level"]
 		%Opponents.get_child(player).select(LEVELS.find(levels[player]))
 		_save_setting("game", "level_%d" % player, levels[player])
+	# A seed the developer typed is used exactly; any other change deals anew.
+	if not pending_setting.has("seed"):
+		_draw_seed()
 	pending_setting.clear()
 	_start_series()
 
@@ -3591,6 +3609,12 @@ func _show() -> void:
 			_add_button(texts.tr_key("button-next-game"), "NextGame")
 		elif view["legal_actions"].is_empty():
 			%Status.text = texts.tr_key("series-finished", {"games": int(view["game_number"])}) if view["series_finished"] else ""
+			if view["series_finished"]:
+				var again := Button.new()
+				again.name = "NewSeries"
+				again.text = texts.tr_key("godot-series-new")
+				again.pressed.connect(_new_series)
+				%Actions.add_child(again)
 
 	if not focus_path.is_empty():
 		var replacement := get_node_or_null(focus_path) as Control
@@ -3602,7 +3626,9 @@ func _show() -> void:
 	_mark_legal(view, holding)
 	if not flow.held():
 		_mark_recommended(_recommended_cards(view))
-	%Status.visible = %Status.text != "" or trick_on
+	# The summary above already says the series is over; its line makes room
+	# for the button (960x640).
+	%Status.visible = (%Status.text != "" or trick_on) and not %Actions.has_node("NewSeries")
 	_fit()
 	flow.launch()
 
