@@ -22,10 +22,14 @@ var result_declarer := -1  # physical player of the bidding result
 var history: Array[int] = []  # entry calls per click, so one undo takes one click back
 var bid_values: Array = []
 var toggles := {"schneider": false, "schwarz": false, "ouvert": false}
+# The score sheet before this game (#913): null, or {"totals": [own, left,
+# right], "games_after": n}. No step of the game, so undo leaves it.
+var series: Variant = null
 var error_text := ""
 var notice := ""  # said once after a correction
 # The correction under way (#829): {} none, {"index": i} a step of the log,
-# {"hand": card or -1} a card of the own hand, {"bidding": true}.
+# {"hand": card or -1} a card of the own hand, {"bidding": true}, or
+# {"series": [own, left, right, games]} the series score being typed.
 var editing := {}
 
 var summary := Label.new()
@@ -49,7 +53,7 @@ func setup(main: Control) -> void:
 	var bar := HFlowContainer.new()
 	bar.name = "Bar"
 	box.add_child(bar)
-	for entry in [["Undo", _undo], ["New", _restart], ["Save", _save], ["Review", _review], ["Close", close]]:
+	for entry in [["Undo", _undo], ["New", _restart], ["Save", _save], ["Series", _edit_series], ["Review", _review], ["Close", close]]:
 		var button := Button.new()
 		button.name = entry[0]
 		button.pressed.connect(entry[1])
@@ -102,6 +106,7 @@ func _restart() -> void:
 	picks = []
 	history = []
 	result_declarer = -1
+	series = null
 	sequence = false
 	seat = "Vorhand"
 	kontra_re = table.kontra_re
@@ -136,6 +141,45 @@ func _start() -> void:
 	if _answer(table.app.entry_start(JSON.stringify(seat), JSON.stringify(hand), kontra_re)):
 		history = []
 		picks = []
+		if series != null:
+			_send_series()
+
+func _send_series() -> void:
+	_answer(table.app.entry_series(JSON.stringify(series)))
+
+func _edit_series() -> void:
+	var draft := [0, 0, 0, 0]
+	if series != null:
+		draft = series["totals"] + [series["games_after"]]
+	_edit({"series": draft})
+
+func _series_fields(tr: Callable) -> void:
+	var draft: Array = editing["series"]
+	var spins: Array[SpinBox] = []
+	for index in 4:
+		_label((_name(index) if index < 3 else tr.call("godot-entry-series-games")) + ":")
+		var spin := SpinBox.new()
+		spin.name = "Series%d" % index
+		spin.min_value = -99999 if index < 3 else 0
+		spin.max_value = 99999 if index < 3 else 99
+		spin.value = draft[index]
+		# A resize rebuilds the controls: the typed values stay in the draft.
+		spin.value_changed.connect(func(value: float): draft[index] = int(value))
+		controls.add_child(spin)
+		spins.append(spin)
+	_button(tr.call("godot-entry-series-apply"), "SeriesApply", func():
+		for spin in spins:
+			spin.apply()
+		_set_series({"totals": draft.slice(0, 3), "games_after": draft[3]}))
+	_button(tr.call("godot-entry-series-clear"), "SeriesClear", _set_series.bind(null))
+
+func _set_series(value: Variant) -> void:
+	series = value
+	_cancel_edit()
+	error_text = ""
+	if not view.is_empty():
+		_send_series()
+	refresh()
 
 # The state the controls act on: before the corrected step, or the game's end.
 func _shown() -> Dictionary:
@@ -378,6 +422,7 @@ func refresh() -> void:
 	buttons["Undo"].text = tr.call("godot-entry-undo")
 	buttons["New"].text = tr.call("godot-entry-new")
 	buttons["Save"].text = tr.call("godot-entry-save")
+	buttons["Series"].text = tr.call("godot-entry-series")
 	buttons["Review"].text = tr.call("godot-entry-review" if not view.is_empty() and view["phase"] == "Beendet" else "godot-entry-review-partial")
 	buttons["Close"].text = tr.call("godot-entry-close")
 	buttons["Undo"].disabled = view.is_empty() and chosen.is_empty()
@@ -391,7 +436,7 @@ func refresh() -> void:
 	bids.visible = false
 	grid.visible = false
 	var shown := {} if view.is_empty() else _shown()
-	if view.is_empty() or (view["steps"] == 0 and view["blocked"] == null and editing.is_empty()):
+	if not editing.has("series") and (view.is_empty() or (view["steps"] == 0 and view["blocked"] == null and editing.is_empty())):
 		_label(tr.call("godot-entry-seat"))
 		for value in SEATS:
 			_choice(table._seat_name(value), "Seat" + value, _set_seat.bind(value), seat == value)
@@ -407,6 +452,8 @@ func refresh() -> void:
 	# The hand and the bidding have their own correction controls.
 	if editing.has("hand") or editing.has("bidding"):
 		phase = "Fix"
+	if editing.has("series"):
+		phase = "Series"
 	match phase:
 		"":
 			prompt.text = tr.call("godot-entry-hand", {"count": chosen.size()})
@@ -442,6 +489,10 @@ func refresh() -> void:
 		"Eingepasst":
 			cards = false
 			prompt.text = tr.call("godot-entry-passed-in")
+		"Series":
+			cards = false
+			prompt.text = "%s. %s" % [tr.call("godot-entry-series-title"), tr.call("godot-entry-series-hint")]
+			_series_fields(tr)
 		"Fix":
 			cards = editing.has("hand")
 			if cards:
@@ -467,7 +518,7 @@ func refresh() -> void:
 
 # The buttons that open a correction, and those for kept steps.
 func _corrections(tr: Callable) -> void:
-	if view.is_empty():
+	if view.is_empty() and not editing.has("series"):
 		return
 	if not editing.is_empty():
 		_button(tr.call("godot-entry-cancel"), "Cancel", func():
@@ -700,6 +751,10 @@ func _card_grid(shown: Dictionary) -> void:
 func _summary(tr: Callable) -> String:
 	var parts: Array[String] = [tr.call("godot-entry-title"),
 		"%s: %s" % [_name(0), table._seat_name(view["learner"] if not view.is_empty() else seat)]]
+	if series != null:
+		var totals: Array = series["totals"]
+		parts.append(tr.call("godot-entry-series-summary", {"own": str(totals[0]), "left": str(totals[1]),
+			"right": str(totals[2]), "count": int(series["games_after"])}))
 	if view.is_empty():
 		return " · ".join(parts)
 	if view["declarer"] != null:
