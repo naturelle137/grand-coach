@@ -1680,6 +1680,8 @@ func entry_save_dialog() -> void:
 	$RecordingFile.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	if mobile:
 		$RecordingFile.current_file = Mobile.recording_name()
+		# The suggested name is good enough: no keyboard before a tap on it.
+		$RecordingFile.get_line_edit().release_focus.call_deferred()
 	$RecordingFile.popup_centered_ratio()
 
 # The teacher review of an entered game, started at once.
@@ -1696,6 +1698,8 @@ func _recording_save_dialog() -> void:
 	$RecordingFile.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	if mobile:
 		$RecordingFile.current_file = Mobile.recording_name()
+		# The suggested name is good enough: no keyboard before a tap on it.
+		$RecordingFile.get_line_edit().release_focus.call_deferred()
 	$RecordingFile.popup_centered_ratio()
 
 func _recording_open_dialog() -> void:
@@ -3849,9 +3853,6 @@ func _fill_screen(window: Window) -> void:
 		if window.file_mode == FileDialog.FILE_MODE_OPEN_FILE:
 			# Godot preselects the first file, and a tap on it would then change nothing.
 			window.deselect_all()
-		elif keyboard == 0.0:
-			# The suggested name is good enough: no keyboard before a tap on it.
-			window.get_line_edit().release_focus()
 	var title := window.get_theme_constant("title_height")
 	window.position = Vector2i(int(offset_left), int(offset_top) + title)
 	window.size = Vector2i(size) - Vector2i(0, title + int(keyboard))
@@ -3873,6 +3874,9 @@ func _fit_keyboard() -> void:
 	_show_edited.call_deferred()
 
 func _show_edited() -> void:
+	# Only the laid-out page knows how far to scroll.
+	for frame in range(2):
+		await get_tree().process_frame
 	for window in [get_window(), $RecordingFile, $TrainingWindow]:
 		var field: Control = window.gui_get_focus_owner()
 		var parent: Node = field
