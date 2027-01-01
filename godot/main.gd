@@ -2420,6 +2420,8 @@ func _series_config() -> Dictionary:
 # in. GRAND_COACH_SEED fixes it for tests and for replaying a series.
 func _draw_seed() -> void:
 	var fixed := OS.get_environment("GRAND_COACH_SEED")
+	if fixed == "" and "--smoke" in OS.get_cmdline_user_args():
+		fixed = "1"  # the launch smoke and its captures stay reproducible
 	seed_value = int(fixed) if _is_seed(fixed) else randi()
 	%Seed.text = str(seed_value)
 
@@ -3624,7 +3626,9 @@ func _show() -> void:
 	_mark_legal(view, holding)
 	if not flow.held():
 		_mark_recommended(_recommended_cards(view))
-	%Status.visible = %Status.text != "" or trick_on
+	# The summary above already says the series is over; its line makes room
+	# for the button (960x640).
+	%Status.visible = (%Status.text != "" or trick_on) and not %Actions.has_node("NewSeries")
 	_fit()
 	flow.launch()
 

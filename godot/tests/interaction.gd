@@ -6996,7 +6996,7 @@ func play_series(lang: String) -> void:
 			func(button): return not button.is_queued_for_deletion())
 		var announces = actions.filter(func(a): return a is Dictionary and a.has("Announce"))
 		var picker_rows := 3 if not announces.is_empty() else 0
-		assert(buttons.size() == actions.size() - plays.size() - announces.size() + picker_rows + int(view["can_next_game"]))
+		assert(buttons.size() == actions.size() - plays.size() - announces.size() + picker_rows + int(view["can_next_game"]) + int(view["series_finished"]))
 		if not announces.is_empty():
 			announce(table, view, announces)
 			saw_announce = true
