@@ -590,16 +590,14 @@ impl ReplayCoach {
 
     /// The series standing of the recorded game, where the recording tells
     /// it: the first game of a fixed-length series starts at 0:0:0, later
-    /// ones store the totals. `None` in a free series and for entered games.
+    /// ones store the totals. `None` in a free series and for an entered game
+    /// without the learner's score sheet (#913).
     pub(crate) fn standing(&self) -> Option<skat_analysis::series_odds::Standing> {
         let context = &self.recording.context;
         let SeriesLength::Fixed(length) = context.session.series else {
             return None;
         };
-        if self.recording.entered.is_some() {
-            return None;
-        }
-        let totals = if context.number == 1 {
+        let totals = if context.number == 1 && self.recording.entered.is_none() {
             [0; 3]
         } else {
             context.totals?
@@ -615,14 +613,12 @@ impl ReplayCoach {
         })
     }
 
-    /// A later game of a fixed-length series whose recording predates the
-    /// stored totals: its review judges the single game and says so.
+    /// A game of a fixed-length series whose standing the recording does not
+    /// tell: a later app game saved before the totals were stored, or a game
+    /// entered without them. Its review judges the single game and says so.
     pub(crate) fn standing_unknown(&self) -> bool {
         let context = &self.recording.context;
-        self.recording.entered.is_none()
-            && matches!(context.session.series, SeriesLength::Fixed(_))
-            && context.number > 1
-            && context.totals.is_none()
+        matches!(context.session.series, SeriesLength::Fixed(_)) && self.standing().is_none()
     }
 
     /// The permitted table before decision `index` (D-59 snapshot).

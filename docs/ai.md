@@ -69,9 +69,13 @@ verbalises (`skat-analysis::hand_plan`, `declaration_plan`; `Profile::plan`,
   auctions only) and 1.8 % of 57 (24 deals from 32000, auctions only), 4.1 %
   pooled, so the 4 % of #804 holds only narrowly there. Whole games from 31000:
   Hand 15.2 %, Überreizt 0.4 % (one game); Medium Null 4.9 %, Hand 15.6 %;
-  Easy Null 4.9 %, Hand 17.8 %. The #804 pilot on validation deals
-  20000–20099 ran with the margin of 55
-  ([report](pr-artifacts/804-bidding/pilot-report.md)).
+  Easy Null 4.9 %, Hand 17.8 %. The #804 pilot pairing repeated with the
+  margin of 40 (validation deals 20000–20099, Strong against Medium): Null
+  3.6 % of 275 declarer games (3.5 % on the first 50 deals), just under the
+  4 % of #804 and within its scatter (standard error about 1.1 points); Hand
+  14.9 %, Ouvert 0.7 %, Überreizt 0.0 %
+  ([report](pr-artifacts/804-bidding/pilot40-report.md); the
+  [first pilot](pr-artifacts/804-bidding/pilot-report.md) ran with 55).
 - **Level order** (100 tuning deals from 31000, points per seat-game [95 %]):
   Strong − Medium +5.63 [+1.10, +10.15], Medium − Easy +7.81 [+2.92, +12.71].
 - **Strength** (margin of 40, binary of 52eee680, deals from index 12000,

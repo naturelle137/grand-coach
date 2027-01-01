@@ -243,6 +243,7 @@ mod tests {
             EntryError::NothingToUndo,
             EntryError::Inconsistent,
             EntryError::OuvertHandUnknown,
+            EntryError::SeriesInvalid,
             EntryError::Rule(RuleError::BidTooLow {
                 value: 20,
                 current: 22,

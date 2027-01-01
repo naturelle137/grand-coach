@@ -140,25 +140,132 @@ fn entry_of_an_app_game_reproduces_the_learner_view_at_every_boundary() {
     }
 }
 
-#[test]
-fn entry_review_of_a_reentered_game_equals_the_app_review() {
-    for original in [fixture("herz"), late("herz"), fixture("null")] {
-        let entered = reenter(&original, original.actions.len())
-            .recording()
-            .unwrap();
-        let mut app = ReplayCoach::open(&original, SMALL).unwrap();
-        let mut club = ReplayCoach::open(&entered, SMALL).unwrap();
-        assert_eq!(app.decisions(), club.decisions());
-        let mut a = run(&mut app);
-        let b = run(&mut club);
-        // The fixtures store no series score, which only a series game misses
-        // (#886).
-        a.single_game = b.single_game;
-        assert_eq!(a, b, "same review from the learner's permitted view");
+/// The score sheet of `r` as the learner reads it off the table.
+fn sheet_of(r: &GameRecording) -> Option<EntrySeries> {
+    let SeriesLength::Fixed(length) = r.context.session.series else {
+        return None;
+    };
+    let totals = if r.context.number == 1 {
+        [0; 3]
+    } else {
+        r.context.totals?
+    };
+    Some(EntrySeries {
+        totals,
+        games_after: length - r.context.number as u16,
+    })
+}
+
+fn reenter_with(r: &GameRecording, series: Option<EntrySeries>) -> GameRecording {
+    let mut entry = reenter(r, r.actions.len());
+    entry.set_series(series).unwrap();
+    entry.recording().unwrap()
+}
+
+/// The fixture as a later game of a series, with its stored totals.
+fn later(mut r: GameRecording, number: u32, totals: [i32; 3]) -> GameRecording {
+    r.context.number = number;
+    r.context.dealer = PlayerId(((number + 1) % 3) as u8);
+    r.context.session.series = SeriesLength::Fixed(number as u16 + 2);
+    r.context.totals = Some(totals);
+    r
+}
+
+fn assert_same_review(app_game: &GameRecording, entered: &GameRecording) -> ReviewSummary {
+    let mut app = ReplayCoach::open(app_game, SMALL).unwrap();
+    let mut club = ReplayCoach::open(entered, SMALL).unwrap();
+    assert_eq!(app.decisions(), club.decisions());
+    let a = run(&mut app);
+    let b = run(&mut club);
+    // Nobody types in the game number; an entered game counts its seat's.
+    let same_number = |s: &ReviewSummary| {
+        let mut json = serde_json::to_string(s).unwrap();
+        for number in [app_game.context.number, entered.context.number] {
+            json = json.replace(&format!("\"game_number\":{number},"), "\"game_number\":0,");
+        }
+        json
+    };
+    assert_eq!(
+        same_number(&a),
+        same_number(&b),
+        "same review from the learner's permitted view"
+    );
+    if app_game.context.number == entered.context.number {
         assert_eq!(app.take_review_record().unwrap().moments, {
             club.take_review_record().unwrap().moments
         });
     }
+    b
+}
+
+#[test]
+fn entry_review_of_a_reentered_game_equals_the_app_review() {
+    for original in [
+        fixture("herz"),
+        fixture("null"),
+        later(fixture("herz"), 4, [120, -30, 90]),
+        later(fixture("herz"), 5, [40, 300, -60]),
+    ] {
+        let entered = reenter_with(&original, sheet_of(&original));
+        let summary = assert_same_review(&original, &entered);
+        assert!(!summary.single_game);
+    }
+}
+
+#[test]
+fn entry_without_the_score_sheet_is_reviewed_as_a_single_game() {
+    // The learner gives no standing (#913): the review says so, for every seat.
+    for original in [fixture("herz"), late("herz")] {
+        let entered = reenter_with(&original, None);
+        assert_eq!(entered.context.totals, None);
+        let mut review = ReplayCoach::open(&entered, SMALL).unwrap();
+        assert!(run(&mut review).single_game);
+    }
+}
+
+#[test]
+fn entry_series_is_kept_in_the_saved_recording_and_is_no_step() {
+    let original = late("herz");
+    let mut entry = reenter(&original, original.actions.len());
+    let series = EntrySeries {
+        totals: [-45, 210, 0],
+        games_after: 0,
+    };
+    entry.set_series(Some(series)).unwrap();
+    let recording = entry.recording().unwrap();
+    assert_eq!(recording.context.totals, Some(series.totals));
+    assert_eq!(recording.context.number, 2);
+    assert_eq!(recording.context.session.series, SeriesLength::Fixed(2));
+    let json = serde_json::to_string(&recording).unwrap();
+    let opened: GameRecording = serde_json::from_str(&json).unwrap();
+    assert!(opened.reconstruct_privileged(opened.actions.len()).is_ok());
+    assert_eq!(opened, recording);
+    entry.undo().unwrap();
+    assert_eq!(
+        entry.recording().unwrap().context.totals,
+        Some(series.totals)
+    );
+    for wrong in [
+        EntrySeries {
+            totals: [0, 100_000, 0],
+            games_after: 1,
+        },
+        EntrySeries {
+            totals: [0; 3],
+            games_after: 100,
+        },
+    ] {
+        assert_eq!(
+            entry.set_series(Some(wrong)),
+            Err(EntryError::SeriesInvalid)
+        );
+    }
+    assert_eq!(
+        entry.recording().unwrap().context.totals,
+        Some(series.totals)
+    );
+    entry.set_series(None).unwrap();
+    assert_eq!(entry.recording().unwrap().context.totals, None);
 }
 
 #[test]
@@ -601,6 +708,7 @@ fn entry_messages_exist_for_every_error() {
         EntryError::GameOver,
         EntryError::SkatRequired,
         EntryError::Inconsistent,
+        EntryError::SeriesInvalid,
         EntryError::Rule(RuleError::KontraNotAllowed),
     ];
     for e in errors {
@@ -1099,6 +1207,8 @@ fn entry_review_lists_the_post_game_items_of_the_game_played_in_the_app() {
         (1279, Style::Pickup, deep, Some(Phase::SkatAufnahme)),
         (47, Style::Careless, wide, Some(Phase::Druecken)),
         (23, Style::Careless, wide, Some(Phase::Ansage)),
+        // The standing moves the advised announcement (#913).
+        (17, Style::Careless, wide, Some(Phase::Ansage)),
         (1, Style::Careless, wide, Some(Phase::Spiel)),
         (13, Style::Reckless, wide, None),
     ];
@@ -1113,9 +1223,16 @@ fn entry_review_lists_the_post_game_items_of_the_game_played_in_the_app() {
             ),
             None => assert!(!coach.kontra_reviews.is_empty(), "seed {seed}: no Kontra"),
         }
-        let entered = reenter(&original, original.actions.len())
-            .recording()
-            .unwrap();
+        let entered = reenter_with(&original, sheet_of(&original));
+        if seed == 17 {
+            let series_reason = |i: &PostGameItem| matches!(&i.advice, Some(PrePlayAdvice::Declaration(a)) if a.series.is_some());
+            assert!(app.items.iter().any(series_reason), "{:?}", app.items);
+            let without = reenter_with(&original, None);
+            let mut review = ReplayCoach::open(&without, budget).unwrap();
+            let summary = run(&mut review);
+            assert!(summary.single_game);
+            assert_ne!(summary.review, app);
+        }
         for recording in [original, entered] {
             let mut review = ReplayCoach::open(&recording, budget).unwrap();
             let summary = run(&mut review);

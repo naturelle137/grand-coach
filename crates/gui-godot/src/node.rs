@@ -643,6 +643,12 @@ impl SkatApp {
         self.entry_call(|a| a.entry_start(&learner.to_string(), &hand.to_string(), kontra_re))
     }
 
+    /// Sets (JSON) or clears (`null`) the series standing of the entry.
+    #[func]
+    fn entry_series(&mut self, series: GString) -> GString {
+        self.entry_call(|a| a.entry_series(&series.to_string()))
+    }
+
     /// Enters the bidding by its result: declarer seat (JSON) and value.
     #[func]
     fn entry_bid_result(&mut self, declarer: GString, value: i64) -> GString {
