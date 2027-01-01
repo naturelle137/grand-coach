@@ -101,6 +101,12 @@ func run() -> void:
 		print("Bidding decision: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_860_ONLY"):
+		for lang in ["de", "en"]:
+			await pickup_advice_flow(lang, true)
+		print("Hand or Skat and a lost pickup: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_741_ONLY"):
 		for lang in ["de", "en"]:
 			await declaration_advice_flow(lang)
@@ -229,6 +235,7 @@ func run() -> void:
 		await bidding_advice_flow(lang)
 		await weak_hand_flow(lang)
 		await live_discard_flow(lang)
+		await pickup_advice_flow(lang, false)
 		await declaration_advice_flow(lang)
 		await series_advice_flow(lang)
 		await public_reading_flow(lang)
@@ -1169,7 +1176,8 @@ func basis_lines_flow(lang: String) -> void:
 		if view["opponent_to_move"] or view["legal_actions"].is_empty():
 			continue
 		var phase := str(view["phase"])
-		if not asked.has(phase) and view["coach"]["help_available"]:
+		# "Hand or Skat" has its own question there (#860, pickup_advice_flow).
+		if not asked.has(phase) and phase != "SkatAufnahme" and view["coach"]["help_available"]:
 			table._show()
 			assert(ask.visible and ask.text == t.tr_key("button-coach-considerations"), phase)
 			ask.pressed.emit()
@@ -1211,7 +1219,7 @@ func basis_lines_flow(lang: String) -> void:
 		view = JSON.parse_string(table.app.view())
 		var wanted: Array = view["legal_actions"].filter(func(a): return not (a is String and a in ["Pass", "Hand"]))
 		table._act({"Act": (wanted if not wanted.is_empty() else view["legal_actions"])[0]})
-	for phase in ["Reizen", "SkatAufnahme", "Ansage", "Spiel"]:
+	for phase in ["Reizen", "Ansage", "Spiel"]:
 		assert(asked.has(phase), "%s: no advice with a basis at %s, got %s" % [lang, phase, asked.keys()])
 	table.queue_free()
 	await process_frame
@@ -5757,6 +5765,167 @@ func bidding_decision_texts(table, view: Dictionary, lang: String) -> void:
 	table.set_process(true)
 	table._show()
 
+# Waits for the own turn, at most a minute; the view then.
+func _own_turn(table) -> Dictionary:
+	var view: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		if not view["opponent_to_move"]:
+			break
+	return view
+
+# A real deal in which the human declares at up to 24; the view at "Hand or
+# Skat", empty if the deal does not get there.
+func _to_pickup(table, seed_value: int) -> Dictionary:
+	table.seed_value = seed_value
+	table._start_series()
+	for step in range(30):
+		var view: Dictionary = await _own_turn(table)
+		if view["phase"] == "SkatAufnahme" and view["legal_actions"].has("Hand"):
+			table._show()
+			return view
+		if view["phase"] != "Reizen" or view["legal_actions"].is_empty():
+			break
+		var action: Variant = "Pass"
+		for legal in view["legal_actions"]:
+			if (legal is String and legal == "Hold" and int(view["bid"]) <= 24) \
+					or (legal is Dictionary and legal.has("Bid") and int(legal["Bid"]) <= 24):
+				action = legal
+				break
+		table._act({"Act": action})
+	return {}
+
+func _sizes_860(table, view: Dictionary, label: Label, name: String) -> void:
+	await check_coach_sizes(table, name)
+	for entry_size in [[1600, 1000, 1.0], [1280, 820, 1.5], [960, 640, 1.0]]:
+		await check_in_viewport(table, view, entry_size, "%s %s" % [name, entry_size])
+		if OS.has_environment("GODOT_860_SCREENSHOTS"):
+			await scroll_to(label)
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(OS.get_environment("GODOT_860_SCREENSHOTS").path_join(
+				"%s-%dx%d-%d.png" % [name.replace(" ", "-"), entry_size[0], entry_size[1], int(entry_size[2] * 100)])) == OK)
+
+# "Hand or Skat" is answered on request and a pickup that did not help is said
+# before the discard recommendation (#860). The real discard analysis takes
+# minutes in a debug build: `real_discard` (GODOT_860_ONLY, release library)
+# asks for it, the whole suite words the same warning from made-up data.
+func pickup_advice_flow(lang: String, real_discard: bool) -> void:
+	var table = load("res://main.tscn").instantiate()
+	table.settings_path = "user://interaction-pickup-advice.cfg"
+	table.learning_path = "user://interaction-pickup-advice-history.json"
+	root.add_child(table)
+	assert(table.texts.load_language(lang))
+	var texts = table.texts
+	var answered := {}
+	var lost_shown := false
+	for seed_value in range(1, 200):
+		var view: Dictionary = await _to_pickup(table, seed_value)
+		if view.is_empty():
+			continue
+		var ask: Button = table.get_node("%CoachHelp/Ask")
+		var shown: Label = table.get_node("%BiddingAdvice")
+		assert(ask.is_visible_in_tree() and ask.text == texts.tr_key("godot-pickup-advice-start"), ask.text)
+		ask.pressed.emit()
+		var deadline := Time.get_ticks_msec() + 120000
+		while Time.get_ticks_msec() < deadline:
+			await process_frame
+			view = JSON.parse_string(table.app.view())
+			if view.get("bidding_advice") is Dictionary:
+				break
+		var a: Dictionary = view["bidding_advice"]["Ready"]
+		var pickup: Dictionary = a["pickup"]
+		table._show()
+		assert(not ask.visible)
+		var text: String = table.coach_answer(shown)
+		var decision: String = texts.tr_key("godot-pickup-advice-hand", {"game": table._game_name(a["game"]),
+			"reason": table._pickup_reason(a)}) if a["hand"] else texts.tr_key("godot-pickup-advice-take", {"reason": table._pickup_reason(a)})
+		var lines := text.split("\n")
+		assert(lines.has(decision), text)
+		# What cannot be had comes before the decision, nothing else does.
+		assert(lines.find(decision) == int(pickup["lost"]) + int(pickup["overbids"]), text)
+		for banned in ["Probe", "trial", "sample", "Easy"]:
+			assert(not text.contains(banned), text)
+		var kind := ("lost-" if pickup["lost"] else "") + ("hand" if a["hand"] else "take")
+		if not answered.has(kind) and answered.size() < 3:
+			answered[kind] = true
+			await _sizes_860(table, view, shown, "pickup %s %s" % [kind, lang])
+		if real_discard and not lost_shown:
+			lost_shown = await _lost_discard(table, lang)
+		if not real_discard:
+			_lost_words(table)
+			break
+		if lost_shown and answered.size() >= 2:
+			break
+	assert(not answered.is_empty(), "no pickup decision among the seeds")
+	assert(not real_discard or (lost_shown and answered.size() >= 2), "%s %s" % [lost_shown, answered])
+	table.queue_free()
+	await process_frame
+	for file in ["user://interaction-pickup-advice.cfg", "user://interaction-pickup-advice-history.json"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+# The warning of a lost pickup, both ways, before the discard and before the
+# announcement.
+func _lost_words(table) -> void:
+	var texts = table.texts
+	for every in [true, false]:
+		for real in [true, false]:
+			var lines: Array[String] = table._lost_lines({"every": every, "real_chance": real}, null)
+			assert(lines == [texts.tr_key("coach-lost-every" if every else "coach-lost-named"),
+				texts.tr_key("coach-lost-best-chance" if real else "coach-lost-cheapest")], str(lines))
+	var hoped: Array[String] = table._lost_lines({"every": false, "real_chance": false},
+		{"choice": table._announcement_name({"game": "Grand", "schneider": false, "schwarz": false, "ouvert": false}, false), "win": 30})
+	assert(hoped.size() == 3 and hoped[1].contains("30"), str(hoped))
+	# An overbid (#889) is the stronger warning: of a lost game only the other
+	# choice is added.
+	var shortfall := {"needs": "Never", "game": "Grand", "value": 48, "bid": 72, "higher": null, "lost": 144}
+	var lost := {"every": true, "real_chance": false}
+	var overbid: Array[String] = table._shortfall_lines(shortfall)
+	assert(table._warning_lines(shortfall, lost, null) == overbid)
+	var both: Array[String] = table._warning_lines(shortfall, lost, {"choice": "Grand", "win": 30})
+	assert(both.size() == overbid.size() + 1 and both.slice(0, overbid.size()) == overbid and both[-1].contains("30"), str(both))
+	assert(table._warning_lines(null, lost, null) == table._lost_lines(lost, null))
+	assert(table._warning_lines(null, null, null).is_empty())
+
+# Picks up and asks for the discard; true if the pickup did not help and the
+# coach said so first.
+func _lost_discard(table, lang: String) -> bool:
+	table._act({"Act": "TakeSkat"})
+	var view: Dictionary = await _own_turn(table)
+	assert(view["phase"] == "Druecken")
+	table._show()
+	# "Provisional" is an answer too: the work budget ran out.
+	var discard: Variant = null
+	var deadline := Time.get_ticks_msec() + 300000
+	while discard == null and Time.get_ticks_msec() < deadline:
+		var ask: Button = table.get_node("%CoachHelp/Ask")
+		if ask.is_visible_in_tree() and view["coach"]["advice"] is String and view["coach"]["advice"] != "Computing":
+			ask.pressed.emit()
+		await process_frame
+		view = JSON.parse_string(table.app.view())
+		var advice: Variant = view["coach"]["advice"]
+		if advice is Dictionary:
+			assert(not advice.has("Unavailable"), str(advice))
+			discard = advice.values()[0].get("discard_advice") if advice.values()[0] is Dictionary else null
+			if discard == null and ask.is_visible_in_tree():
+				ask.pressed.emit()
+	assert(discard is Dictionary, "no discard advice")
+	if discard.get("lost") == null:
+		return false
+	table._show()
+	var shown: Label = table.get_node("%CoachAdvice")
+	var lines: PackedStringArray = table.coach_answer(shown).split("\n")
+	var lost: Dictionary = discard["lost"]
+	assert(lines[0] == table.texts.tr_key("coach-lost-every" if lost["every"] else "coach-lost-named"), lines[0])
+	var recommended: String = table._discard_advice_lines(discard)[0]
+	assert(table.recommendations.has(recommended) and lines.has(recommended), recommended)
+	await _sizes_860(table, view, shown, "discard lost %s" % lang)
+	# The recommendation is on the first page with the warning.
+	assert(shown.text.contains(lines[0]) and shown.text.contains(recommended), shown.text)
+	return true
+
 # Declaration advice at the Ansage (#741): the same button as the bidding
 # advice, asked after pickup and discard; nothing is announced.
 func declaration_advice_flow(lang: String) -> void:
@@ -5836,7 +6005,9 @@ func declaration_advice_flow(lang: String) -> void:
 	for other in ["de", "en", lang]:
 		texts.load_language(other)
 		table._show()
-		assert(table.coach_answer(shown).begins_with(texts.tr_key("godot-declaration-advice-headline", {"game": ""}).get_slice(" ", 0)))
+		# A lost pickup's warning comes before the headline (#860).
+		var start: String = texts.tr_key("godot-declaration-advice-headline", {"game": ""}).get_slice(" ", 0)
+		assert(Array(table.coach_answer(shown).split("\n")).any(func(line): return line.begins_with(start)))
 	table.queue_free()
 	await process_frame
 	for file in ["user://interaction-declaration-advice.cfg", "user://interaction-declaration-advice-history.json"]:

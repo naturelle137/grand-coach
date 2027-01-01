@@ -45,7 +45,7 @@ pub mod series;
 
 use skat_analysis::declaration_plan::{Shortfall, shortfall};
 use skat_analysis::discard_advice::{DiscardCandidate, rank as rank_discards};
-use skat_analysis::hand_plan::{self, PlanError, PlanStatus};
+use skat_analysis::hand_plan::{self, PlanError, PlanStatus, REAL_CHANCE, WEAK_WIN_CHANCE};
 use skat_analysis::lesson::{catalogue, compare as compare_options, gather};
 use skat_analysis::sampling::World;
 use skat_analysis::{Budget, Cancel, analyze, analyze_known, utility};
@@ -92,6 +92,13 @@ pub struct DiscardAdvice {
     /// the same order.
     #[cfg_attr(feature = "serde", serde(default))]
     pub pair_margins: Vec<(skat_core::CardSet, Option<f64>)>,
+    /// Set when the pickup did not help: the named game is probably lost
+    /// (#860).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub lost: Option<Lost>,
     /// Set when the named game's value does not reach the bid on its own
     /// (#889); said before anything else.
     #[cfg_attr(
@@ -99,6 +106,28 @@ pub struct DiscardAdvice {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub shortfall: Option<Shortfall>,
+}
+
+/// What is left when the named game is probably lost (#860).
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Lost {
+    /// Every compared choice is probably lost, not only the named one.
+    pub every: bool,
+    /// The named game still wins at least as often as [`REAL_CHANCE`].
+    pub real_chance: bool,
+    /// Another choice with a better chance that costs more on average.
+    pub hope: Option<Hope>,
+}
+
+/// A choice that wins more often than the named one.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Hope {
+    /// Its pair and game.
+    pub candidate: DiscardCandidate,
+    /// Its win chance in percent.
+    pub win_percent: u8,
 }
 
 impl DiscardAdvice {
@@ -139,6 +168,7 @@ fn discard_advice(
             pair_margins.push((candidate.cards, candidate.paired_margin));
         }
     }
+    let lost = lost(&best, &ranked);
     let shortfall = shortfall(
         best.game,
         view.bid,
@@ -153,6 +183,7 @@ fn discard_advice(
         |game| spitzen(game, view.hand),
     );
     Some(DiscardAdvice {
+        lost,
         best,
         equal,
         pairs,
@@ -160,6 +191,38 @@ fn discard_advice(
         shortfall,
     })
 }
+
+/// `None` unless the named choice is probably lost. A hope is only named if
+/// the named game has no real chance and the other one has, on enough deals
+/// to say so.
+fn lost(best: &DiscardCandidate, ranked: &[DiscardCandidate]) -> Option<Lost> {
+    if best.win_chance >= WEAK_WIN_CHANCE {
+        return None;
+    }
+    let real_chance = best.win_chance >= REAL_CHANCE;
+    let hope = ranked
+        .iter()
+        .filter(|c| {
+            !real_chance && c.win_chance >= REAL_CHANCE && c.effective_samples >= HOPE_SAMPLES
+        })
+        .max_by(|a, b| {
+            a.win_chance
+                .total_cmp(&b.win_chance)
+                .then(a.mean.total_cmp(&b.mean))
+        })
+        .map(|c| Hope {
+            candidate: c.clone(),
+            win_percent: (c.win_chance * 100.0).round().clamp(0.0, 100.0) as u8,
+        });
+    Some(Lost {
+        every: ranked.iter().all(|c| c.win_chance < WEAK_WIN_CHANCE),
+        real_chance,
+        hope,
+    })
+}
+
+/// Fewest effective deals behind a named hope.
+const HOPE_SAMPLES: f64 = 16.0;
 
 /// An option is weak, worth a warning, when it is expected to cost at
 /// least this many Seeger-Fabian points against the best option, and more

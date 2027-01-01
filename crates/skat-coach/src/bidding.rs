@@ -8,8 +8,11 @@
 //! The plan rests on the learner's permitted view: the Skat and the other
 //! hands are sampled, never known, so the advice names no hidden card.
 
-use skat_analysis::hand_plan::{Candidate, HandPlan, PlanStatus, Recommendation};
+use skat_analysis::hand_plan::{
+    Candidate, HandPlan, ModeEstimate, PlanStatus, REAL_CHANCE, ReachedOption, Recommendation,
+};
 use skat_analysis::policy;
+use skat_analysis::preplay::Range;
 use skat_analysis::series_odds::{self, Chance, Change};
 use skat_core::Action;
 use skat_core::{CardSet, GameType, Rank, Seat, Spitzen, Suit};
@@ -31,6 +34,29 @@ pub enum HandReason {
     PickupGap(Suit),
     /// Pickup: the Skat helps although no single suit is named.
     PickupHelps,
+    /// Pickup: as Hand the game does not reach the bid.
+    HandShort,
+    /// Hand: with the Skat the game does not reach the bid.
+    PickupShort,
+}
+
+/// The answer to "Hand or pickup" at the bid reached (#860).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Pickup {
+    /// The bid the game must reach.
+    pub bid: u16,
+    /// No game and mode may be advised for this bid.
+    pub overbids: bool,
+    /// The advised pickup does not reach the bid with every Skat.
+    pub bid_risk: bool,
+    /// With `bid_risk`: the Skat falls short at least every second time
+    /// (a pickup standing in for a hopeless Hand game).
+    pub bid_rare: bool,
+    /// The advised option wins less often than [`WEAK_WIN_CHANCE`].
+    pub lost: bool,
+    /// It still wins at least as often as [`REAL_CHANCE`].
+    pub real_chance: bool,
 }
 
 /// The other option when two are close.
@@ -126,6 +152,12 @@ pub struct BiddingAdvice {
     /// single game. `None` in a free series, in practice and when the single
     /// game's best option is also the best for first place.
     pub series: Option<SeriesAdvice>,
+    /// Set at the Hand-or-pickup decision; `None` while bidding.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub pickup: Option<Pickup>,
 }
 
 fn percent(chance: f64) -> u8 {
@@ -371,7 +403,128 @@ fn build(plan: &HandPlan, rec: &Recommendation, limit: u16, above: Option<Above>
         partial: plan.status == PlanStatus::Partial,
         samples: rec.estimate.samples,
         series: None,
+        pickup: None,
     }
+}
+
+/// The advice at the Hand-or-pickup decision (#860): the best option of
+/// `plan` settled against the bid it was evaluated for, out of
+/// [`HandPlan::pickup_choices`]. In a fixed-length series the options are ranked
+/// as in the bidding advice. `None` if the plan is not of a pickup decision.
+pub fn advise_pickup(
+    plan: &HandPlan,
+    bid: u16,
+    standing: Option<&Standing>,
+) -> Option<BiddingAdvice> {
+    let overbids = !plan.reached.iter().any(ReachedOption::advisable);
+    let eligible = plan.pickup_choices();
+    // Ties keep the first: candidate order, pickup before Hand.
+    let single = best(eligible.iter().copied())?;
+    let base = eligible.iter().position(|o| std::ptr::eq(*o, single))?;
+    let (index, series) = match standing {
+        Some(standing) => {
+            let changes: Vec<&[Change]> = eligible.iter().map(|o| o.changes.as_slice()).collect();
+            let (index, chances) = series_odds::pick(standing, &changes, base);
+            let series = (index != base).then(|| {
+                let win = percent(eligible[index].win_chance);
+                SeriesAdvice {
+                    gap: standing.gap(),
+                    games_left: standing.after + 1,
+                    chance: Chance::of(chances[index]),
+                    reason: series_reason(standing.gap(), win, percent(single.win_chance)),
+                    single_win_percent: percent(single.win_chance),
+                }
+            });
+            (index, series)
+        }
+        None => (base, None),
+    };
+    let chosen = eligible[index];
+    let other = best(eligible.iter().copied().filter(|o| o.hand != chosen.hand));
+    let candidate = plan.candidate(chosen.game)?;
+    let estimate = candidate
+        .mode(chosen.hand)
+        .copied()
+        .unwrap_or(ModeEstimate {
+            hand: chosen.hand,
+            limit: 0,
+            value: Range { low: 0, high: 0 },
+            win_chance: chosen.win_chance,
+            expected_score: chosen.expected_score,
+            std_error: chosen.std_error,
+            samples: chosen.changes.len() as u32,
+        });
+    let rec = Recommendation {
+        game: chosen.game,
+        hand: chosen.hand,
+        limit: estimate.limit,
+        estimate: ModeEstimate {
+            win_chance: chosen.win_chance,
+            expected_score: chosen.expected_score,
+            std_error: chosen.std_error,
+            ..estimate
+        },
+        runner_up: None,
+        close: false,
+        weak: chosen.win_chance < WEAK_WIN_CHANCE,
+        other_mode: None,
+    };
+    let mut advice = build(plan, &rec, estimate.limit, None);
+    // The reason compares the two ways of playing, not two bids. "Does not
+    // surely reach your bid" speaks of every game played the other way.
+    let short = !overbids
+        && !plan
+            .reached
+            .iter()
+            .any(|o| o.hand != chosen.hand && o.reaches_bid());
+    advice.reason = if short && chosen.hand {
+        HandReason::PickupShort
+    } else if short {
+        HandReason::HandShort
+    } else {
+        let mode_only = Recommendation {
+            other_mode: other.map(|o| ModeEstimate {
+                hand: o.hand,
+                win_chance: o.win_chance,
+                expected_score: o.expected_score,
+                std_error: o.std_error,
+                ..estimate
+            }),
+            ..rec
+        };
+        reason(candidate.losers, &mode_only)
+    };
+    advice.weak = chosen.win_chance < WEAK_WIN_CHANCE;
+    advice.other_mode_percent = other.map(|o| percent(o.win_chance));
+    advice.close = other
+        .filter(|o| series.is_none() && chosen.expected_score - o.expected_score < CLOSE_MARGIN)
+        .map(|o| Close {
+            game: o.game,
+            hand: o.hand,
+            win_percent: percent(o.win_chance),
+        });
+    advice.counting_differs = plan.rule.hand != chosen.hand;
+    advice.series = series;
+    advice.pickup = Some(Pickup {
+        bid,
+        overbids,
+        bid_risk: !overbids && !chosen.hand && !chosen.reaches_bid(),
+        bid_rare: !overbids && !chosen.hand && !chosen.advisable(),
+        lost: chosen.win_chance < WEAK_WIN_CHANCE,
+        real_chance: chosen.win_chance >= REAL_CHANCE,
+    });
+    Some(advice)
+}
+
+/// The option with the most expected points (ties: the first).
+fn best<'a>(options: impl Iterator<Item = &'a ReachedOption>) -> Option<&'a ReachedOption> {
+    options.reduce(|a, b| {
+        if b.expected_score > a.expected_score {
+            b
+        } else {
+            a
+        }
+    })
 }
 
 fn reason(losers: CardSet, rec: &Recommendation) -> HandReason {

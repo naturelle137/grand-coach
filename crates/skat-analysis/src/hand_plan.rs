@@ -41,6 +41,9 @@ pub const LIMIT_SHARE: f64 = 0.8;
 pub const CLOSE_MARGIN: f64 = 5.0;
 /// Below this win chance the best option is still a weak game (D-80).
 pub const WEAK_WIN_CHANCE: f64 = 0.5;
+/// A game that wins at least this often still has a real chance; below it
+/// the advice names the cheapest loss (#860).
+pub const REAL_CHANCE: f64 = 0.2;
 /// Distributions of the bidding estimate ([`evaluate_bidding`]).
 pub const BID_SAMPLES: u32 = 16;
 /// Search nodes per distribution of the bidding estimate: enough to finish,
@@ -149,7 +152,7 @@ pub struct RuleChoice {
 }
 
 /// The best option when the bidding has to go up to `bid` (D-80): an overbid
-/// game is settled as lost.
+/// suit or Grand game is settled as lost, a Null below the bid is no option.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BidOption {
@@ -187,6 +190,51 @@ pub struct HandPlan {
     pub rule: RuleChoice,
     /// The best option at every standard bid, lowest first.
     pub bids: Vec<BidOption>,
+    /// At the Hand-or-pickup decision: every option that may still be
+    /// announced, settled against the bid reached (#860), candidate order,
+    /// pickup before Hand. Empty while bidding.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub reached: Vec<ReachedOption>,
+}
+
+/// One game and mode settled against the bid the declarer holds.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ReachedOption {
+    /// The game.
+    pub game: GameType,
+    /// Play Hand (otherwise pick up the Skat).
+    pub hand: bool,
+    /// Probability of winning.
+    pub win_chance: f64,
+    /// Expected Seeger-Fabian points.
+    pub expected_score: f64,
+    /// Standard error of `expected_score`.
+    pub std_error: f64,
+    /// Share of the distributions in which the value stays below the bid.
+    pub overbid_chance: f64,
+    /// Points of every finished distribution, for the series ranking.
+    pub changes: Vec<Change>,
+}
+
+impl ReachedOption {
+    /// The value reaches the bid as surely as a bid limit demands
+    /// ([`LIMIT_SHARE`]).
+    pub fn reaches_bid(&self) -> bool {
+        self.overbid_chance <= 1.0 - LIMIT_SHARE + 1e-9
+    }
+
+    /// The option may be advised at its bid. A Hand game is fixed with the
+    /// advice and must reach the bid surely; after a pickup the game is still
+    /// open, so it must only reach it more often than not (its points already
+    /// count the overbid Skats as lost).
+    pub fn advisable(&self) -> bool {
+        if self.hand {
+            self.reaches_bid()
+        } else {
+            self.overbid_chance < 0.5
+        }
+    }
 }
 
 /// The best option of a [`HandPlan`].
@@ -212,6 +260,36 @@ pub struct Recommendation {
 }
 
 impl HandPlan {
+    /// The options of [`HandPlan::reached`] the Hand-or-pickup decision may
+    /// name: the advisable ones, or all if none is. A Hand game that is
+    /// probably lost and scores worse than picking up is never among them: it
+    /// cannot be taken back, while after the pickup the game is still open. The
+    /// best pickup then stands in, advisable or not.
+    pub fn pickup_choices(&self) -> Vec<&ReachedOption> {
+        let pickup = self.reached.iter().filter(|o| !o.hand).reduce(|a, b| {
+            if b.expected_score > a.expected_score {
+                b
+            } else {
+                a
+            }
+        });
+        let hopeless = |o: &ReachedOption| {
+            o.hand
+                && o.win_chance < WEAK_WIN_CHANCE
+                && pickup.is_some_and(|p| o.expected_score < p.expected_score)
+        };
+        let any = self.reached.iter().any(ReachedOption::advisable);
+        let named = |o: &ReachedOption| !any || o.advisable();
+        let dropped = self.reached.iter().any(|o| named(o) && hopeless(o));
+        self.reached
+            .iter()
+            .filter(|o| {
+                (named(o) && !hopeless(o))
+                    || (dropped && pickup.is_some_and(|p| std::ptr::eq(p, *o)))
+            })
+            .collect()
+    }
+
     /// The candidate of `game`.
     pub fn candidate(&self, game: GameType) -> Option<&Candidate> {
         self.candidates.iter().find(|c| c.game == game)
@@ -520,8 +598,14 @@ pub fn evaluate(
         .collect();
     let (rule_game, rule_limit) = policy::choose_game(view.hand);
     let bids = bid_options(seat, &games, &finished);
+    let reached = if skat_decision {
+        reached_options(seat, view.bid, &games, &finished)
+    } else {
+        Vec::new()
+    };
     Ok(HandPlan {
         bids,
+        reached,
         seat,
         status: if finished.len() == worlds.len() {
             PlanStatus::Complete
@@ -551,7 +635,13 @@ fn bid_options(
     reizwerte()
         .into_iter()
         .filter_map(|bid| {
+            // Settling a Null does not look at the bid: an overbid one would
+            // count as won.
             (0..games.len() * 2)
+                .filter(|&option| {
+                    let announcement = Announcement::plain(games[option / 2]);
+                    announceable(Contract::new(announcement, option % 2 == 1), bid)
+                })
                 .map(|option| {
                     let (mut score, mut square, mut won) = (0.0, 0.0, 0.0);
                     for &(w, s) in finished {
@@ -581,6 +671,60 @@ fn bid_options(
                         a
                     }
                 })
+        })
+        .collect()
+}
+
+/// Whether the declarer holding `bid` may announce `contract`: a Null below
+/// the bid is refused (ISkO 3.4.4). A suit or Grand game may be announced even
+/// if it ends up overbid.
+pub(crate) fn announceable(contract: Contract, bid: u16) -> bool {
+    contract.null_value().is_none_or(|value| value >= bid)
+}
+
+/// Every announceable game and mode settled against `bid`.
+fn reached_options(
+    seat: Seat,
+    bid: u16,
+    games: &[GameType],
+    finished: &[(f64, &Vec<Sampled>)],
+) -> Vec<ReachedOption> {
+    let total: f64 = finished.iter().map(|(w, _)| w).sum();
+    let squares: f64 = finished.iter().map(|(w, _)| w * w).sum();
+    (0..games.len() * 2)
+        .filter(|&option| {
+            let announcement = Announcement::plain(games[option / 2]);
+            announceable(Contract::new(announcement, option % 2 == 1), bid)
+        })
+        .map(|option| {
+            let (mut score, mut square, mut won, mut over) = (0.0, 0.0, 0.0, 0.0);
+            let changes: Vec<Change> = finished
+                .iter()
+                .map(|&(w, s)| {
+                    let s = &s[option];
+                    let result = s.dd.settle(seat, &Stakes { bid, ..s.stakes });
+                    let points = f64::from(result.seeger_fabian()[seat.index()]);
+                    score += w * points;
+                    square += w * points * points;
+                    won += w * f64::from(u8::from(result.won));
+                    over += w * f64::from(u8::from(s.value < bid));
+                    Change {
+                        weight: w,
+                        points: result.seeger_fabian(),
+                    }
+                })
+                .collect();
+            let score = score / total;
+            let variance = (square / total - score * score).max(0.0);
+            ReachedOption {
+                game: games[option / 2],
+                hand: option % 2 == 1,
+                win_chance: won / total,
+                expected_score: score,
+                std_error: (variance * squares).sqrt() / total,
+                overbid_chance: over / total,
+                changes,
+            }
         })
         .collect()
 }

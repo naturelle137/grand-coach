@@ -1932,6 +1932,45 @@ coach-post-game-pre-declaration-game = { $rank }. Deine Ansage: { $chosen }. Mit
 coach-post-game-pre-declaration-announcement = { $rank }. Deine Ansage: { $chosen }. Besser: { $best }, denn Schneider, Schwarz und Ouvert verändern den Einsatz. { $weight }
 coach-post-game-pre-hand-link = { $rank }. Handspiel-Entscheidung in der Aufnahme zeigen
 coach-post-game-pre-declaration-link = { $rank }. Ansage in der Aufnahme zeigen
+godot-pickup-advice-start = Hand oder Skat?
+godot-pickup-advice-computing = Ich rechne: Hand oder Skat aufnehmen …
+godot-pickup-advice-unavailable = Hand oder Skat ließ sich nicht berechnen. Frage erneut an.
+godot-pickup-advice-take = Nimm den Skat auf: { $reason }
+godot-pickup-advice-hand = Spiel Hand: { $game }, { $reason }
+godot-pickup-reason-gap = { $suit } ist noch offen.
+godot-pickup-reason-helps = { $kind ->
+    [null] danach kannst du zwei gefährliche Karten drücken.
+   *[trump] mit { $trumps } Trumpf kann er dein Spiel noch stärken.
+  }
+godot-pickup-reason-hand-enough = { $kind ->
+    [null] der Skat macht diese Karten kaum sicherer.
+   *[trump] mit { $trumps } Trumpf und { $aces ->
+        [0] ohne Ass
+        [one] 1 Ass
+       *[other] { $aces } Assen
+    } bringt dir der Skat kaum etwas.
+  }
+godot-pickup-reason-hand-better = { $kind ->
+    [null] so gewinnst du eher als mit Skat.
+   *[trump] mit { $trumps } Trumpf und { $aces ->
+        [0] ohne Ass
+        [one] 1 Ass
+       *[other] { $aces } Assen
+    } gewinnst du so eher als mit Skat.
+  }
+godot-pickup-reason-hand-short = als Hand reicht dein Spiel nicht sicher bis zu deinem Reizwert { $bid }.
+godot-pickup-reason-pickup-short = mit Skat reicht dein Spiel nicht sicher bis zu deinem Reizwert { $bid }.
+godot-pickup-advice-overbid = Achtung: Keine Spielart erreicht deinen Reizwert { $bid } sicher.
+godot-pickup-advice-bid-risk = Achtung: Nicht mit jedem Skat erreichst du deinen Reizwert { $bid }.
+godot-pickup-advice-bid-rare = Achtung: Mit Skat erreichst du deinen Reizwert { $bid } meist nicht.
+godot-pickup-advice-lost = Wahrscheinlich verlierst du, ob Hand oder mit Skat. Die beste Chance:
+godot-pickup-advice-hopeless = Gewinnen wirst du dieses Spiel kaum, ob Hand oder mit Skat. So verlierst du am wenigsten:
+coach-lost-every = Der Skat hat nicht geholfen: Du verlierst wahrscheinlich, was du auch spielst.
+coach-lost-named = Der Skat hat nicht genug geholfen: Wahrscheinlich verlierst du.
+coach-lost-best-chance = Die beste Chance hast du so:
+coach-lost-cheapest = Gewinnen wirst du kaum. So verlierst du am wenigsten:
+coach-lost-hope = Eine echte Chance hätte nur { $choice } ({ $win } % der Probespiele), das kostet im Schnitt aber mehr.
+coach-lost-choice = { $cards } drücken und { $game }
 godot-declaration-advice-start = Ansageempfehlung für mein Spiel
 godot-declaration-advice-computing = Die Ansage wird aus Probespielen mit zufälligen Gegnerkarten berechnet …
 godot-declaration-advice-unavailable = Die Ansageempfehlung konnte nicht berechnet werden. Frage erneut an.

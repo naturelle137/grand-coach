@@ -246,7 +246,7 @@ func _ready() -> void:
 	%Seed.text_submitted.connect(_seed_submitted)
 	%CoachBox/Controls/Proceed.pressed.connect(_act.bind("ProceedAnyway"))
 	%CoachBox/Controls/Reconsider.pressed.connect(_act.bind("Reconsider"))
-	%CoachHelp/Ask.pressed.connect(_act.bind("RequestAdvice"))
+	%CoachHelp/Ask.pressed.connect(_ask_advice)
 	%CoachHelp/Lead.pressed.connect(_act.bind("RequestLead"))
 	%CoachHelp/Plan.pressed.connect(_act.bind("RequestGamePlan"))
 	%CoachHelp/Kontra.pressed.connect(_act.bind("RequestKontraAdvice"))
@@ -2821,6 +2821,14 @@ func _ask_bidding_or_declaration_advice() -> void:
 	var view = JSON.parse_string(app.view())
 	_act("RequestDeclarationAdvice" if view["phase"] == "Ansage" else "RequestBiddingAdvice")
 
+# At "Hand or pickup" (#860) the coach column's button asks that question.
+func _ask_advice() -> void:
+	var view = JSON.parse_string(app.view())
+	_act("RequestBiddingAdvice" if _asks_pickup(view) else "RequestAdvice")
+
+func _asks_pickup(view: Dictionary) -> bool:
+	return view.get("phase") == "SkatAufnahme" and view.get("legal_actions", []).has("Hand")
+
 func _act(command: Variant) -> void:
 	# A tap arrives as mouse and as touch input: the tapped card has to outlive both.
 	# Until then it takes no second tap, whose action would no longer be legal.
@@ -4683,6 +4691,11 @@ func _show_coach_text(view: Dictionary) -> void:
 	help.get_node("Ask").visible = coach["help_available"] and next is String and STAGE_KEYS.has(next)
 	if help.get_node("Ask").visible:
 		help.get_node("Ask").text = texts.tr_key(STAGE_KEYS[next])
+	# The pickup question has its own answer, at every coach level (#860).
+	if _asks_pickup(view):
+		var asked = view.get("bidding_advice", "None")
+		help.get_node("Ask").visible = str(asked) == "None" or (asked is Dictionary and asked.has("Unavailable"))
+		help.get_node("Ask").text = texts.tr_key("godot-pickup-advice-start")
 	help.get_node("Hide").visible = coach["skippable"]
 	help.get_node("Hide").text = texts.tr_key("button-coach-skip")
 	var lead = coach.get("lead", "None")
@@ -4708,10 +4721,10 @@ func _show_coach_text(view: Dictionary) -> void:
 	var advice = coach["advice"]
 	var defence: bool = advice is Dictionary and not advice.has("Unavailable") \
 		and (_has_null_defence(advice.values()[0]) or _has_null_declarer(advice.values()[0]))
-	_set_advice_text(%CoachAdvice, "\n".join(lines), "\n".join(lines) if defence else "")
+	_set_advice_text(%CoachAdvice, "\n".join(lines), "\n".join(lines) if defence else _lost_lead(lines))
 	var bidding := _bidding_advice_lines(view)
 	%BiddingAdvice.visible = not bidding.is_empty()
-	_set_advice_text(%BiddingAdvice, "\n".join(bidding))
+	_set_advice_text(%BiddingAdvice, "\n".join(bidding), _lost_lead(bidding))
 	var note_lines: Array[String] = []
 	var last = coach["last_move"]
 	# An open plan needs the column (#833); the note returns when it closes.
@@ -4754,6 +4767,14 @@ func _show_coach_text(view: Dictionary) -> void:
 	_set_advice_text(%CoachNote, "\n".join(note_lines), review_lead)
 	_debriefing_practice(coach["debriefing"])
 
+# A warning that comes before the recommendation stays on one page with it
+# (#860).
+func _lost_lead(lines: Array[String]) -> String:
+	for index in range(1, lines.size()):
+		if recommendations.has(lines[index]):
+			return "\n".join(lines.slice(0, index + 1))
+	return ""
+
 # The answer as a whole; its Label holds what is on screen (coach_pages.gd).
 func _set_advice_text(label: Label, value: String, lead := "") -> void:
 	var marked := ""
@@ -4780,14 +4801,18 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	if advice is String:
 		if advice == "Computing":
-			lines.append(texts.tr_key("godot-declaration-advice-computing" if view["phase"] == "Ansage" else "godot-bidding-advice-computing"))
+			lines.append(texts.tr_key({"Ansage": "godot-declaration-advice-computing",
+				"SkatAufnahme": "godot-pickup-advice-computing"}.get(view["phase"], "godot-bidding-advice-computing")))
 		return lines
 	if advice.has("Unavailable"):
-		lines.append(texts.tr_key("godot-declaration-advice-unavailable" if view["phase"] == "Ansage" else "godot-bidding-advice-unavailable"))
+		lines.append(texts.tr_key({"Ansage": "godot-declaration-advice-unavailable",
+			"SkatAufnahme": "godot-pickup-advice-unavailable"}.get(view["phase"], "godot-bidding-advice-unavailable")))
 		return lines
 	if advice.has("Declaration"):
 		return _declaration_advice_lines(advice["Declaration"])
 	var a: Dictionary = advice["Ready"]
+	if a.get("pickup") is Dictionary:
+		return _pickup_advice_lines(a)
 	var is_null: bool = str(a["game"]) == "Null"
 	var limit := int(a["limit"])
 	var facts: Dictionary = a["facts"]
@@ -4819,6 +4844,47 @@ func _bidding_advice_lines(view: Dictionary) -> Array[String]:
 	if a["partial"]:
 		lines.append(texts.tr_key("godot-bidding-advice-partial"))
 	return lines
+
+# "Hand or pickup" (#860): what cannot be had first, then the decision with
+# its one reason.
+func _pickup_advice_lines(a: Dictionary) -> Array[String]:
+	var pickup: Dictionary = a["pickup"]
+	var lines: Array[String] = []
+	if pickup["overbids"]:
+		lines.append(texts.tr_key("godot-pickup-advice-overbid", {"bid": int(pickup["bid"])}))
+	if pickup["lost"]:
+		lines.append(texts.tr_key("godot-pickup-advice-lost" if pickup["real_chance"] else "godot-pickup-advice-hopeless"))
+	var game_name := _game_name(a["game"])
+	if a["hand"]:
+		_recommend(lines, texts.tr_key("godot-pickup-advice-hand", {"game": game_name, "reason": _pickup_reason(a)}))
+	else:
+		_recommend(lines, texts.tr_key("godot-pickup-advice-take", {"reason": _pickup_reason(a)}))
+	var mode_name := game_name + " " + texts.tr_key("godot-bidding-advice-mode-hand" if a["hand"] else "godot-bidding-advice-mode-pickup")
+	lines.append_array(_series_advice_lines(a["series"], mode_name, int(a["win_percent"])))
+	if pickup["bid_risk"]:
+		var risk: String = "bid-rare" if pickup["bid_rare"] else "bid-risk"
+		lines.append(texts.tr_key("godot-pickup-advice-" + risk, {"bid": int(pickup["bid"])}))
+	if a["close"] is Dictionary:
+		var close: Dictionary = a["close"]
+		lines.append(texts.tr_key("godot-bidding-advice-close", {"other": _game_name(close["game"]) + " "
+			+ texts.tr_key("godot-bidding-advice-mode-hand" if close["hand"] else "godot-bidding-advice-mode-pickup")}))
+	if a["partial"]:
+		lines.append(texts.tr_key("godot-bidding-advice-partial"))
+	return lines
+
+func _pickup_reason(a: Dictionary) -> String:
+	var facts: Dictionary = a["facts"]
+	var params := {"trumps": int(facts["trumps"]), "jacks": int(facts["jacks"]), "aces": int(facts["aces"]),
+		"bid": int(a["pickup"]["bid"]), "kind": "null" if str(a["game"]) == "Null" else "trump"}
+	var reason = a["reason"]
+	if reason is Dictionary:
+		params["suit"] = _suit_name(SUITS[reason["PickupGap"]])
+		return texts.tr_key("godot-pickup-reason-gap", params)
+	return texts.tr_key({"HandEnough": "godot-pickup-reason-hand-enough",
+		"HandBetter": "godot-pickup-reason-hand-better",
+		"HandShort": "godot-pickup-reason-hand-short",
+		"PickupShort": "godot-pickup-reason-pickup-short",
+		"PickupHelps": "godot-pickup-reason-helps"}[str(reason)], params)
 
 # Why the series standing gives another answer than the single game (#778).
 func _series_bidding_lines(a: Dictionary) -> Array[String]:
@@ -4875,6 +4941,8 @@ func _bidding_losers_line(a: Dictionary) -> String:
 # Hand or pickup, with one reason tied to the cards.
 func _bidding_reason(a: Dictionary) -> String:
 	var reason = a["reason"]
+	if a.get("pickup") is Dictionary and str(reason) in ["HandShort", "PickupShort"]:
+		return _pickup_reason(a)
 	if reason is Dictionary:
 		return texts.tr_key("godot-bidding-advice-reason-pickup-gap", {"suit": _suit_name(SUITS[reason["PickupGap"]])})
 	return texts.tr_key({"HandEnough": "godot-bidding-advice-reason-hand-enough",
@@ -4890,7 +4958,11 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	var game = announcement["game"]
 	var is_null: bool = str(game) == "Null"
 	var shortfall = a.get("shortfall")
-	lines.append_array(_shortfall_lines(shortfall))
+	var lost = a.get("lost")
+	var hope = null
+	if lost is Dictionary and lost["hope"] != null:
+		hope = {"choice": _announcement_name(lost["hope"][0], false), "win": int(lost["hope"][1])}
+	lines.append_array(_warning_lines(shortfall, lost, hope))
 	# A Hand game has no known shortfall: a likely overbid is said first.
 	var likely_over := int(a["overbid_percent"]) >= 50 and shortfall == null
 	if likely_over:
@@ -4898,7 +4970,7 @@ func _declaration_advice_lines(a: Dictionary) -> Array[String]:
 	_recommend(lines, texts.tr_key("godot-declaration-advice-headline", {"game": _announcement_name(announcement, a["hand"])}))
 	lines.append_array(_series_advice_lines(a["series"], _announcement_name(announcement, a["hand"]), int(a["win_percent"])))
 	lines.append(_declaration_reason(a))
-	if a["weak"]:
+	if a["weak"] and lost == null:
 		lines.append(texts.tr_key("godot-declaration-advice-weak", {"win": int(a["win_percent"])}))
 	var losers: Array = []
 	for i in range(32):
@@ -5449,8 +5521,14 @@ func _advice_lines(view: Dictionary, advice: Variant) -> Array[String]:
 		return _null_declarer_lines(hints["null_advice"]["declarer"])
 	if hints.get("discard_advice") is Dictionary:
 		var discard := _discard_advice_lines(hints["discard_advice"])
+		var lost = hints["discard_advice"].get("lost")
+		var hope = null
+		if lost is Dictionary and lost["hope"] != null:
+			var candidate: Dictionary = lost["hope"]["candidate"]
+			hope = {"choice": texts.tr_key("coach-lost-choice", {"cards": _mask_cards(int(candidate["cards"])),
+				"game": _discard_game(candidate)}), "win": int(lost["hope"]["win_percent"])}
 		recommendations.append(discard[0])
-		lines.append_array(_shortfall_lines(hints["discard_advice"].get("shortfall")))
+		lines.append_array(_warning_lines(hints["discard_advice"].get("shortfall"), lost, hope))
 		lines.append_array(discard)
 		lines.append(heading)
 		return lines
@@ -5613,6 +5691,25 @@ func _null_defence_lines(defence: Dictionary) -> Array[String]:
 			lines.append(texts.tr_key("null-defence-holds" if exact else "null-defence-holds-likely"))
 		"Beating":
 			lines.append(texts.tr_key("null-defence-beating" if exact else "null-defence-beating-likely"))
+	return lines
+
+# The pickup did not help (#860): said before the recommendation, which is
+# either the best chance or openly the cheapest loss.
+# An overbid already says that the game is lost and what loses the least (#889),
+# so of a lost game (#860) only the other choice with a real chance is added.
+func _warning_lines(shortfall: Variant, lost: Variant, hope: Variant) -> Array[String]:
+	var lines := _shortfall_lines(shortfall)
+	if lines.is_empty() and lost is Dictionary:
+		return _lost_lines(lost, hope)
+	if hope is Dictionary:
+		lines.append(texts.tr_key("coach-lost-hope", hope))
+	return lines
+
+func _lost_lines(lost: Dictionary, hope: Variant) -> Array[String]:
+	var lines: Array[String] = [texts.tr_key("coach-lost-every" if lost["every"] else "coach-lost-named")]
+	if hope is Dictionary:
+		lines.append(texts.tr_key("coach-lost-hope", hope))
+	lines.append(texts.tr_key("coach-lost-best-chance" if lost["real_chance"] else "coach-lost-cheapest"))
 	return lines
 
 func _discard_advice_lines(advice: Dictionary) -> Array[String]:

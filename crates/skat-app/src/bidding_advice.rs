@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-//! On-request bidding advice for the human's own ten cards (#731, D-80) and
-//! declaration advice at the Ansage (#741). The player asks at a Reizen or
-//! Ansage decision; the analysis runs wherever the frontend wants
+//! On-request bidding advice for the human's own ten cards (#731, D-80), at
+//! "Hand or pickup" (#860) and declaration advice at the Ansage (#741). The
+//! player asks at a Reizen, pickup or Ansage decision; the analysis runs wherever the frontend wants
 //! ([`BiddingAdviceJob::run`]) and sees the permitted view only, in God Mode
 //! too. It is independent of the coach level and never plays, bids or
 //! announces.
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::coach_plan;
 use skat_analysis::hand_plan::{PlanError, evaluate_bidding};
 use skat_analysis::{Budget, Cancel};
-use skat_coach::bidding::{BiddingAdvice, advise_in_series};
+use skat_coach::bidding::{BiddingAdvice, advise_in_series, advise_pickup};
 use skat_coach::declaration::{DeclarationAdvice, advise_in_series as advise_declaration};
 use skat_coach::series::Standing;
 use skat_core::{Phase, PlayerView};
@@ -93,9 +93,13 @@ impl BiddingAdviceJob {
             }
         } else {
             match evaluate_bidding(&self.view, cancel) {
-                Ok(plan) => advise_in_series(&plan, self.standing.as_ref())
-                    .map(|a| Advice::Bidding(Box::new(a)))
-                    .ok_or(Unavailable::Failed),
+                Ok(plan) => if self.view.phase == Phase::SkatAufnahme {
+                    advise_pickup(&plan, self.view.bid, self.standing.as_ref())
+                } else {
+                    advise_in_series(&plan, self.standing.as_ref())
+                }
+                .map(|a| Advice::Bidding(Box::new(a)))
+                .ok_or(Unavailable::Failed),
                 Err(e) => Err(unavailable(&e)),
             }
         };

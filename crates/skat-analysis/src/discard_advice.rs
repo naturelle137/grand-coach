@@ -16,6 +16,7 @@ use crate::analysis::{Solvers, run_parallel};
 use crate::budget::Meter;
 use crate::declaration_plan::{DeclarationOption, DeclarationPlan};
 use crate::double_dummy::{Position, Stakes};
+use crate::hand_plan::announceable;
 use crate::hand_plan::{PlanError, PlanStatus};
 use crate::playout::{self, Setup, Table};
 use crate::preplay::Range;
@@ -165,6 +166,9 @@ pub struct DiscardCandidate {
     /// Effective sample size after weighting the sampled worlds.
     #[cfg_attr(feature = "serde", serde(default))]
     pub effective_samples: f64,
+    /// Share of the deals of its last stage in which the declarer wins.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub win_chance: f64,
     /// Equally good as the first candidate: the gap is within its noise
     /// margin or [`CLOSE_FLOOR`].
     #[cfg_attr(feature = "serde", serde(default))]
@@ -386,6 +390,18 @@ impl Stage {
             })
     }
 
+    /// Weighted share of the deals of `index` the declarer wins.
+    fn win_chance(&self, index: usize) -> f64 {
+        let (mut won, mut total) = (0.0, 0.0);
+        for (&w, r) in self.weights.iter().zip(&self.results) {
+            if let Some(result) = r[index] {
+                total += w;
+                won += w * f64::from(u8::from(result.won));
+            }
+        }
+        if total > 0.0 { won / total } else { 0.0 }
+    }
+
     fn effective(&self, seat: Seat, index: usize) -> f64 {
         let total: f64 = self.scores(seat, index).map(|r| r.0).sum();
         let squares: f64 = self.scores(seat, index).map(|r| r.0 * r.0).sum();
@@ -542,11 +558,7 @@ fn name(
 fn announcements(view: &PlayerView) -> Vec<Announcement> {
     Announcement::all(false)
         .into_iter()
-        .filter(|&a| {
-            Contract::new(a, false)
-                .null_value()
-                .is_none_or(|value| value >= view.bid)
-        })
+        .filter(|&a| announceable(Contract::new(a, false), view.bid))
         .collect()
 }
 
@@ -673,12 +685,21 @@ pub fn rank(
         .map(|(index, &choice)| {
             let middle_index = second.binary_search(&index).ok();
             let last_index = middle_index.and_then(|m| finalists.iter().position(|&f| f == m));
-            let (effective, gap) = match (last_index, middle_index) {
-                (Some(l), _) => (last.effective(seat, l), last.paired(seat, named, l)),
-                (None, Some(m)) => (middle.effective(seat, m), middle.paired(seat, anchor, m)),
+            let (effective, gap, win_chance) = match (last_index, middle_index) {
+                (Some(l), _) => (
+                    last.effective(seat, l),
+                    last.paired(seat, named, l),
+                    last.win_chance(l),
+                ),
+                (None, Some(m)) => (
+                    middle.effective(seat, m),
+                    middle.paired(seat, anchor, m),
+                    middle.win_chance(m),
+                ),
                 (None, None) => (
                     first.effective(seat, index),
                     first.paired(seat, first_anchor, index),
+                    first.win_chance(index),
                 ),
             };
             let mut reasons =
@@ -697,6 +718,7 @@ pub fn rank(
                 mean: top - gap.0,
                 paired_margin: gap.1,
                 effective_samples: effective,
+                win_chance,
                 equal: index != first_anchor && last_index.is_some() && close(gap),
                 reasons,
             }

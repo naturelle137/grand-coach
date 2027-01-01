@@ -110,6 +110,7 @@ fn bidding_plan(safe: Vec<Change>, risky: Vec<Change>) -> HandPlan {
         std_error: 0.0,
     }];
     HandPlan {
+        reached: Vec::new(),
         bids,
         seat: Seat::Vorhand,
         status: PlanStatus::Complete,

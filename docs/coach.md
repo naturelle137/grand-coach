@@ -53,6 +53,38 @@ and the post-game review use the same estimate. It runs in the background
 (`BiddingAdviceJob`), needs no coach level, sees the permitted view also in
 God Mode, never bids and shows no sample count. A new decision drops it.
 
+## Hand or pickup (#860)
+
+At the own "Hand oder Skat aufnehmen" decision the coach column offers **Hand
+or Skat?** instead of the generic questions, at every coach level. It is the
+bidding advice's request and estimate (`hand_plan::evaluate_bidding`), but
+every game and mode is settled against the bid reached
+(`skat_coach::bidding::advise_pickup`). A Null the bid already exceeds (23 after
+pickup, 35 as Hand) cannot be announced and is no option, here or in the review,
+the series check and the drill; an overbid suit or Grand game stays one. The
+same holds for the best option at each bid while bidding. The answer is one decision with one
+reason, a sentence when the other way is within 5 points, and in a series the
+same ranking by first place as at the Reizen.
+
+A Hand game is named only if its value reaches the bid in 80 % of the Skats; a
+pickup game, still open then, only if it does more often than not, with a
+warning if not every Skat is enough ("mostly not" if it falls short at least
+every second time). A Hand game that wins less than half and
+scores worse than picking up is never named; the best pickup stands in then, even
+if it often overbids. "Does not surely reach your bid" is said of a way of
+playing only if none of its games does. If nothing qualifies, or the best option
+wins less than half of the sampled games, that is said first; below 20 % it is
+called the cheapest loss. The post-game review, the series check and the Hand
+drill use the same comparison.
+
+**A pickup that did not help.** When the named discard or announcement wins
+less than half of the playouts, the discard and declaration advice say so
+before the recommendation: the best chance, or below 20 % openly the cheapest
+loss, plus a choice with a real chance that costs more on average. A hopeless
+Null is never a plain recommendation.
+Where the game is also overbid (#889, below), that warning stands for both; only
+the other choice with a real chance is added.
+
 ## Discard advice (#828)
 
 `skat_analysis::discard_advice::rank` compares every legal pair with every

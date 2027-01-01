@@ -16,10 +16,10 @@
 
 use serde::{Deserialize, Serialize};
 use skat_analysis::declaration_plan::{DeclarationPlan, coach_plan};
-use skat_analysis::hand_plan::{HandPlan, PlanStatus, evaluate, evaluate_bidding};
+use skat_analysis::hand_plan::{HandPlan, PlanStatus, ReachedOption, evaluate, evaluate_bidding};
 use skat_analysis::series_odds::Standing;
 use skat_analysis::{Budget, Cancel};
-use skat_coach::bidding::{BiddingAdvice, advise, advise_in_series};
+use skat_coach::bidding::{BiddingAdvice, advise, advise_in_series, advise_pickup};
 use skat_coach::declaration::{
     DeclarationAdvice, advise as advise_declaration,
     advise_in_series as advise_declaration_in_series,
@@ -129,13 +129,26 @@ fn declaration_gap(
     }
 }
 
-/// Hand or pickup against the mode `advised_hand` of the review's plan.
-fn hand_gap(plan: &HandPlan, chose_hand: bool, advised_hand: Option<bool>) -> (Comparison, f64) {
-    let mode = |hand| plan.best_in_mode(hand).map(|(_, m)| m);
-    match (advised_hand.and_then(mode), mode(chose_hand)) {
+/// Hand or pickup against the mode `advised_hand`, both settled against the
+/// bid on the review's samples.
+fn hand_gap(plan: &HandPlan, chose_hand: bool, advised_hand: bool) -> (Comparison, f64) {
+    let choices = plan.pickup_choices();
+    let mode = |hand: bool, advised: bool| {
+        plan.reached
+            .iter()
+            .filter(|o| o.hand == hand)
+            .max_by(|a, b| {
+                let rank =
+                    |o: &ReachedOption| advised && choices.iter().any(|c| std::ptr::eq(*c, o));
+                rank(a)
+                    .cmp(&rank(b))
+                    .then(a.expected_score.total_cmp(&b.expected_score))
+            })
+    };
+    match (mode(advised_hand, true), mode(chose_hand, false)) {
         (Some(best), Some(own)) if plan.status == PlanStatus::Complete => {
             let cost = best.expected_score - own.expected_score;
-            if best.hand != chose_hand && clear(cost, margin(best.std_error, own.std_error)) {
+            if advised_hand != chose_hand && clear(cost, margin(best.std_error, own.std_error)) {
                 (Comparison::Clear(cost), cost)
             } else {
                 (Comparison::Fine, cost)
@@ -225,14 +238,9 @@ pub(crate) fn compare(
             series,
         });
     }
-    // The bidding is judged by the estimate the advice and the drill use.
-    let plan = if view.phase == Phase::Reizen {
-        evaluate_bidding(view, cancel)
-    } else {
-        evaluate(view, budget, seed, cancel)
-    }
-    .map_err(unavailable)?;
-    let (comparison, advice, series) = if view.phase == Phase::Reizen {
+    if view.phase == Phase::Reizen {
+        // The bidding is judged by the estimate the advice and the drill use.
+        let plan = evaluate_bidding(view, cancel).map_err(unavailable)?;
         let advice = advise(&plan).ok_or(Unavailable::Failed)?;
         let complete = plan.status == PlanStatus::Complete;
         let comparison = if complete {
@@ -243,60 +251,43 @@ pub(crate) fn compare(
         let series = standing
             .filter(|_| complete)
             .and_then(|s| crate::series_decision::bid(s, &plan, view.bid, action));
-        (comparison, advice, series)
-    } else {
-        let chose_hand = action == Action::Hand;
-        match standing {
-            None => {
-                let advice = advise(&plan).ok_or(Unavailable::Failed)?;
-                let reference = plan.recommendation().map(|r| r.hand);
-                (hand_gap(&plan, chose_hand, reference).0, advice, None)
-            }
-            Some(standing) => {
-                // Hand or pickup is advised while bidding: the decisions
-                // there, the latest first. A mode advised at any of them was
-                // followed; the item shows the latest advice naming a game.
-                let told_at = |asked: &PlayerView| {
-                    // The estimate the live bidding advice uses.
-                    let told = if asked.phase == Phase::Reizen {
-                        evaluate_bidding(asked, cancel)
-                    } else {
-                        evaluate(asked, told_budget, series_seed(asked), cancel)
-                    }
-                    .map_err(unavailable)?;
-                    let advice =
-                        advise_in_series(&told, Some(standing)).ok_or(Unavailable::Failed)?;
-                    Ok::<_, Unavailable>((told, advice))
-                };
-                // Without a recorded bidding decision: the hand as it lies.
-                let mut shown = told_at(bidding.last().unwrap_or(view))?;
-                let mut followed = shown.1.hand == chose_hand;
-                for asked in bidding.iter().rev().skip(1) {
-                    if followed && shown.1.limit > 0 {
-                        break;
-                    }
-                    let earlier = told_at(asked)?;
-                    followed |= earlier.1.hand == chose_hand;
-                    if shown.1.limit == 0 && earlier.1.limit > 0 {
-                        shown = earlier;
-                    }
+        return Ok(PrePlay {
+            advice: PrePlayAdvice::Bidding(Box::new(advice)),
+            comparison,
+            series,
+        });
+    }
+    // Hand or pickup: the reference is the answer the player could ask for at
+    // that decision (#860), the gap is measured on the review's own samples.
+    let told = evaluate_bidding(view, cancel).map_err(unavailable)?;
+    let advice = advise_pickup(&told, view.bid, standing).ok_or(Unavailable::Failed)?;
+    let plan = evaluate(view, budget, seed, cancel).map_err(unavailable)?;
+    let chose_hand = action == Action::Hand;
+    let (comparison, advice, series) = match standing {
+        None => (hand_gap(&plan, chose_hand, advice.hand).0, advice, None),
+        Some(standing) => {
+            // A mode advised while bidding was followed as well (#886).
+            let mut followed = advice.hand == chose_hand;
+            for asked in bidding.iter().rev() {
+                if followed {
+                    break;
                 }
-                let (told, advice) = shown;
-                // Passing or another game in the same mode leaves Hand or
-                // pickup as the single game has it.
-                let differs = advise(&told).is_some_and(|single| single.hand != advice.hand);
-                let (comparison, series) = in_series(
-                    followed,
-                    differs,
-                    hand_gap(&plan, chose_hand, Some(advice.hand)),
-                    crate::series_decision::hand(standing, &plan, chose_hand),
-                    crate::series_decision::hand(standing, &told, chose_hand),
-                );
-                let advice = advise(&plan)
-                    .filter(|a| advice.series.is_none() && a.hand == advice.hand)
-                    .unwrap_or(advice);
-                (comparison, advice, series)
+                let earlier = evaluate_bidding(asked, cancel).map_err(unavailable)?;
+                let said = advise_in_series(&earlier, Some(standing)).ok_or(Unavailable::Failed)?;
+                followed = said.hand == chose_hand;
             }
+            // Where the single game has the same mode, the standings change
+            // nothing about Hand or pickup.
+            let differs = advise_pickup(&told, view.bid, None)
+                .is_some_and(|single| single.hand != advice.hand);
+            let (comparison, series) = in_series(
+                followed,
+                differs,
+                hand_gap(&plan, chose_hand, advice.hand),
+                crate::series_decision::hand(standing, &plan, chose_hand),
+                crate::series_decision::hand(standing, &told, chose_hand),
+            );
+            (comparison, advice, series)
         }
     };
     Ok(PrePlay {
@@ -380,6 +371,7 @@ mod tests {
             partial: false,
             samples: 32,
             series: None,
+            pickup: None,
         }
     }
 
