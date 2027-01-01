@@ -4066,8 +4066,8 @@ func _fit_table(at: Node, table_width: float) -> void:
 	elif _rows():
 		# The whole width belongs to the hand: cards as wide as a finger needs.
 		# Short windows take them smaller, so that the rows still fit.
-		hand_card = minf(clampf(felt_width / 7.7, 80.0, 94.0), size.y * 0.085)
-		trick_card = minf(84.0, size.y * 0.075)
+		hand_card = minf(clampf(felt_width / 7.7, 80.0, 94.0), size.y * 0.076)
+		trick_card = minf(84.0, size.y * 0.066)
 	trick_card = clampf(minf(trick_card, felt_width / 3.2), 30.0, 84.0 if _rows() else 72.0)
 	_size_cards(hand.get_children(), hand_card)
 	_place_trick(trick, trick_card)
