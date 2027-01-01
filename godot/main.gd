@@ -5556,7 +5556,7 @@ func _note_line(last: Dictionary) -> String:
 		return line
 	var reading = last.get("reading")
 	var reason := ""
-	# A reading that names the location replaces the "no single reason" line.
+	# A reading that names the location replaces the sentence without a reason.
 	if reading == null or last["why"].get("Card") != null or last["why"].has("Null"):
 		reason = _better_reason(last)
 	line += " " + texts.tr_key("coach-note-better", {"best": _label(last["better"], int(last["bid"]), last["hand_game"]),
@@ -5605,14 +5605,16 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 	var reason := ""
 	if advice.has("Declaration"):
 		reason = _overannounced_reason(a, chosen)
+		# Another game than the advised one is compared on the own cards (#895).
+		var contrast = a.get("contrast")
+		if contrast is Dictionary:
+			var compared := _contrast_reason(a, contrast, reason.is_empty())
+			return compared if reason.is_empty() else reason + " " + compared
 		# A weak hand's own game is no argument against a bolder announcement.
 		if reason.is_empty():
 			reason = _declaration_reason(a)
 		elif not a["weak"]:
 			reason += " " + _declaration_reason(a)
-		var missing := _no_game_reason(a, chosen)
-		if not missing.is_empty():
-			reason += " " + missing
 	elif str(chosen) in ["Hand", "TakeSkat"]:
 		# No comparison of tiny win chances for a weak hand.
 		if a["weak"]:
@@ -5636,20 +5638,55 @@ func _advice_reason(advice: Dictionary, chosen: Variant) -> String:
 		else texts.tr_key("coach-why-weak", {"cards": _card_list(losers)})
 	return weak if reason.is_empty() else reason + " " + weak
 
-# The advice describes only the better game's cards. Where that says nothing
-# about the chosen game (a weak hand, or one suit against another), say so
-# instead of inventing a comparison. A Schneider or Schwarz too many is itself
-# a reason against the chosen announcement.
-func _no_game_reason(a: Dictionary, chosen: Variant) -> String:
-	if not (chosen is Dictionary and chosen.has("Announce")):
-		return ""
-	var made: Dictionary = chosen["Announce"]
-	var better: Dictionary = a["announcement"]
-	var suits: bool = made["game"] is Dictionary and better["game"] is Dictionary
-	if str(made["game"]) == str(better["game"]) or not (a["weak"] or suits) \
-			or (made["schneider"] and not better["schneider"]) or (made["schwarz"] and not better["schwarz"]):
-		return ""
-	return texts.tr_key("coach-why-no-game-reason", {"best": _game_name(better["game"]), "chosen": _game_name(made["game"])})
+# Why the better game suits the ten cards more than the announced one (#895):
+# the one count of the own cards in which it is ahead and, for a weak hand,
+# that it also loses less. `second` allows that second sentence.
+func _contrast_reason(a: Dictionary, contrast: Dictionary, second: bool) -> String:
+	var own: Dictionary = contrast["own"]
+	var better: Dictionary = contrast["better"]
+	var game = a["announcement"]["game"]
+	var params := {"best": _game_name(game), "chosen": _game_name(contrast["chosen"])}
+	var kind: String = contrast["kind"]
+	var key: String = {"Trumps": "coach-contrast-trumps", "Losers": "coach-contrast-losers",
+		"SuitOverGrand": "coach-contrast-suit-over-grand", "GrandCards": "coach-contrast-grand-cards",
+		"GrandAsSafe": "coach-contrast-grand-as-safe",
+		"NullSafe": "coach-contrast-null-safe", "NullRisk": "coach-contrast-null-risk",
+		"LosesLess": "coach-contrast-loses-less", "WinsMore": "coach-contrast-wins-more",
+		"PointsMore": "coach-contrast-points-more"}[kind]
+	var loses := texts.tr_key("coach-contrast-loses-less",
+		params.merged({"own": int(own["lost"]), "better": int(better["lost"])}))
+	match kind:
+		"Trumps":
+			params.merge({"own": int(own["trumps"]), "better": int(better["trumps"])})
+		"Losers":
+			params.merge({"own": _set_cards(own["losers"]).size(), "better": _set_cards(better["losers"]).size()})
+		"SuitOverGrand":
+			params.merge({"jacks": int(own["jacks"]), "tops": int(own["tops"]), "better": int(better["trumps"])})
+		"GrandAsSafe":
+			params.merge({"jacks": int(better["jacks"]), "tops": int(better["tops"])})
+		"GrandCards":
+			params.merge({"jacks": int(better["jacks"]), "tops": int(better["tops"]), "own": int(own["trumps"])})
+		"NullSafe":
+			var risk := _set_cards(better["losers"])
+			params.merge({"risk": risk.size(), "cards": _card_list(risk), "own": _set_cards(own["losers"]).size()})
+		"NullRisk":
+			var risk := _set_cards(own["losers"])
+			params.merge({"card": _card(risk[-1]), "more": risk.size() - 1,
+				"jacks": int(better["jacks"]), "tops": int(better["tops"]), "trumps": int(better["trumps"])})
+			if str(game) == "Grand":
+				key = "coach-contrast-null-risk-grand"
+		"LosesLess":
+			return loses
+	var line := texts.tr_key(key, params)
+	return line + " " + loses if second and contrast["loses_less"] else line
+
+# The card indices of a card set.
+func _set_cards(cards: Variant) -> Array:
+	var found := []
+	for i in range(32):
+		if int(cards) & (1 << i):
+			found.append(i)
+	return found
 
 # What the chosen announcement demands beyond the better one, if anything.
 func _overannounced_reason(a: Dictionary, chosen: Variant) -> String:
@@ -5774,7 +5811,9 @@ func _post_game_item_lines(rank: int, item: Dictionary, said := {}) -> Array[Str
 		lines.append(texts.tr_key("coach-post-game-discard-item", {"rank": rank, "chosen": chosen, "best": best,
 			"game": _discard_game(item["discard"]), "reason": _discard_reason(item["discard"], best), "weight": weight}))
 		return lines
-	var reason := _card_reason(item["reason"], _card(int(item["better"])))
+	# A fact about the own cards says more than a general pattern (#895).
+	var shown = item["fact"] if item.get("fact") != null else item["reason"]
+	var reason := _card_reason(shown, _card(int(item["better"])))
 	var mistake := ""
 	if item.get("reading") is Dictionary:
 		# The location was clear then: name it as a reading mistake (#793).
@@ -5789,11 +5828,11 @@ func _post_game_item_lines(rank: int, item: Dictionary, said := {}) -> Array[Str
 		if said.has(coach_pages.sentences(mistake)[0][1]):
 			mistake = texts.tr_key("coach-reading-mistake-again",
 				cards.merged({"card": _card(int(item["reading"]["card"]))}))
-		if item["reason"] == null:
+		if shown == null:
 			reason = ""
 	elif item.get("null") is Dictionary:
 		reason = _null_declarer_reason(item["null"])
-	elif item["reason"] == null:
+	elif shown == null:
 		reason = texts.tr_key("coach-why-card-unknown", {"best": _card(int(item["better"]))})
 	lines.append(texts.tr_key("coach-post-game-item", {"rank": rank, "trick": _post_game_trick(item), "chosen": chosen,
 		"best": _card(int(item["better"])), "reason": reason, "weight": _weight(float(item["cost"]))}).strip_edges().replace("  ", " "))
@@ -5908,6 +5947,27 @@ func _card_reason(reason: Variant, better: String = "") -> String:
 			for name in general:
 				if reason.has(name):
 					detail = texts.tr_key(general[name], {"card": _card(int(reason[name]["card"]))})
+		elif reason.has("OwnCardKept"):
+			var kept: Dictionary = reason["OwnCardKept"]
+			var key := "coach-card-kept-"
+			if int(kept["own"]) == int(kept["card"]):
+				key = "coach-card-now-"
+			detail = texts.tr_key(key + ("win" if kept["wins"] else "partner"),
+				{"card": _card(int(kept["card"])), "own": _card(int(kept["own"])), "taker": str(kept["taker"])})
+		elif reason.has("LaterRuff"):
+			var ruff: Dictionary = reason["LaterRuff"]
+			detail = texts.tr_key("coach-card-later-ruff", {"card": _card(int(ruff["card"])),
+				"trumpf": _card(int(ruff["trumpf"])), "suit": _suit_name(SUITS[ruff["suit"]])})
+		elif reason.has("ThisTrick"):
+			var trick: Dictionary = reason["ThisTrick"]
+			var key := "coach-card-this-give"
+			if trick["ours"]:
+				key = "coach-card-this-turn" if trick["turns"] else "coach-card-this-augen"
+			detail = texts.tr_key(key, {"card": _card(int(trick["card"]))})
+		elif reason.has("NullCaught") or reason.has("NullCatches"):
+			var name: String = reason.keys()[0]
+			detail = texts.tr_key("coach-card-null-caught" if name == "NullCaught" else "coach-card-null-catches",
+				{"card": _card(int(reason[name]["card"])), "own": _card(int(reason[name]["own"]))})
 		elif reason.has("CountPoints"):
 			detail = texts.tr_key("coach-card-count" if better == "" else "coach-card-count-card",
 				{"card": better, "target": int(reason["CountPoints"]["target"]),

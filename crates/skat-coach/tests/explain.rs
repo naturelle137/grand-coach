@@ -1030,6 +1030,7 @@ fn post_play_card_comparison_refuses_incomplete_or_noisy_evidence() {
             null: None,
             card: best,
             reason: None,
+            fact: None,
             reading: None,
         })
     );

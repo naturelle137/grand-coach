@@ -5,7 +5,9 @@
 //! A continuation is hypothetical: no card in it may be reported as a
 //! known opposing card. Compare the two lines in the same sampled world.
 
-use skat_core::{Action, Card, CardSet, CompletedTrick, GameType, Phase, PlayerView, Rank, Seat};
+use skat_core::{
+    Action, Card, CardSet, CompletedTrick, GameType, Phase, PlayerView, Rank, Seat, Suit,
+};
 
 use crate::analysis::own_worlds_for;
 use crate::declarer::HiddenModel;
@@ -133,6 +135,53 @@ pub enum Reason {
         /// The better card.
         card: Card,
     },
+    /// An own card that the opponents take after the played card stays with
+    /// the deciding side after the alternative (#895).
+    OwnCardKept {
+        /// The better card.
+        card: Card,
+        /// The own card whose fate changes; it may be either of the two.
+        own: Card,
+        /// `own` takes the trick itself; otherwise the partner does.
+        wins: bool,
+        /// How the opponents take it after the played card.
+        taker: Taker,
+    },
+    /// A later side-suit trick that an own Trumpf takes after the
+    /// alternative but not after the played card (#895).
+    LaterRuff {
+        /// The better card.
+        card: Card,
+        /// The own Trumpf.
+        trumpf: Card,
+        /// The side suit it takes.
+        suit: Suit,
+    },
+    /// The alternative leaves this trick to the opponents with more Augen for
+    /// the deciding side later, or wins more in it (#895).
+    ThisTrick {
+        /// The better card.
+        card: Card,
+        /// Own side holds the trick after the alternative.
+        ours: bool,
+        /// The played card would have left this trick to the other side.
+        turns: bool,
+    },
+    /// Null declarer: after the played card an own card takes a trick (#895).
+    NullCaught {
+        /// The better card.
+        card: Card,
+        /// The own card that has to take the trick.
+        own: Card,
+    },
+    /// Null defender: after the alternative an own card is in the trick the
+    /// declarer has to take (#895).
+    NullCatches {
+        /// The better card.
+        card: Card,
+        /// The own card in that trick.
+        own: Card,
+    },
     /// The alternative reaches a point threshold in this model line.
     CountPoints {
         /// Scoring threshold.
@@ -143,6 +192,19 @@ pub enum Reason {
 }
 
 impl Reason {
+    /// A fact about the fate of an own card or of this trick, offered when no
+    /// tactical pattern explains the gap (#895).
+    pub const fn is_fact(&self) -> bool {
+        matches!(
+            self,
+            Reason::OwnCardKept { .. }
+                | Reason::LaterRuff { .. }
+                | Reason::ThisTrick { .. }
+                | Reason::NullCaught { .. }
+                | Reason::NullCatches { .. }
+        )
+    }
+
     /// A broad fallback that is offered only when no specific pattern
     /// explains the gap (#791).
     pub const fn is_general(&self) -> bool {
@@ -179,11 +241,30 @@ impl Reason {
             Reason::LaterTrick { .. } => "later-trick",
             Reason::NullAvoidTrick { .. } => "null-avoid-trick",
             Reason::NullForceTrick { .. } => "null-force-trick",
+            // Facts are display only; where one is ever stored it counts as
+            // the general pattern it replaces on screen.
+            Reason::OwnCardKept { .. } => "later-trick",
+            Reason::LaterRuff { .. } => "later-trick",
+            Reason::ThisTrick { .. } => "better-trick",
+            Reason::NullCaught { .. } => "null-avoid-trick",
+            Reason::NullCatches { .. } => "null-force-trick",
             Reason::LeadThrough { .. } => "lead-through",
             Reason::ShortWay { .. } => "short-way",
             Reason::LeadInto { .. } => "lead-into",
         }
     }
+}
+
+/// What takes an own card away from the deciding side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum Taker {
+    /// A Trumpf on a side-suit trick.
+    Trumpf,
+    /// A higher card of the suit led.
+    Higher,
+    /// The card is thrown onto a trick it cannot win.
+    Discarded,
 }
 
 /// Inputs to the tactical pattern detector. The continuations are sampled
@@ -676,6 +757,120 @@ pub fn detect_general(p: &PatternInput<'_>) -> Option<Reason> {
     })
 }
 
+/// The facts about own cards that differ between the two lines (#895). Each
+/// is true in this world; only those that hold in most compared worlds are
+/// offered. Cards named are the deciding player's own.
+pub fn detect_facts(p: &PatternInput<'_>) -> Vec<Reason> {
+    if p.chosen == p.alternative
+        || !p.own.contains(p.chosen)
+        || !p.own.contains(p.alternative)
+        || !alternative_improves(p)
+    {
+        return Vec::new();
+    }
+    let ours = |winner: Seat| (winner == p.declarer) == (p.seat == p.declarer);
+    // The trick in which an own card is played, with its position there.
+    let find = |line: &[CompletedTrick], card: Card| {
+        line.iter().enumerate().find_map(|(n, t)| {
+            (0..3)
+                .find(|&i| t.cards[i] == card && t.seat_of(i) == p.seat)
+                .map(|i| (n, *t, i))
+        })
+    };
+    let card = p.alternative;
+    let mut facts = Vec::new();
+    if p.game == GameType::Null {
+        if p.seat == p.declarer {
+            if let Some(t) = p.chosen_line.iter().find(|t| t.winner == p.seat)
+                && let Some(i) = (0..3).find(|&i| t.seat_of(i) == p.seat)
+            {
+                facts.push(Reason::NullCaught {
+                    card,
+                    own: t.cards[i],
+                });
+            }
+        } else if let Some(t) = p.alternative_line.iter().find(|t| t.winner == p.declarer)
+            && let Some(i) = (0..3).find(|&i| t.seat_of(i) == p.seat)
+        {
+            facts.push(Reason::NullCatches {
+                card,
+                own: t.cards[i],
+            });
+        }
+        return facts;
+    }
+    for own in p.own {
+        let (Some((_, was, at)), Some((_, is, _))) =
+            (find(p.chosen_line, own), find(p.alternative_line, own))
+        else {
+            continue;
+        };
+        if ours(was.winner) || !ours(is.winner) {
+            continue;
+        }
+        let led = was.cards[0];
+        let winner = (0..3)
+            .find(|&i| was.seat_of(i) == was.winner)
+            .map(|i| was.cards[i])
+            .expect("the winner played a card");
+        let taker = if p.game.is_trump(winner) && !p.game.is_trump(led) {
+            Taker::Trumpf
+        } else if p.game.follow(winner) == p.game.follow(was.cards[at]) {
+            Taker::Higher
+        } else {
+            Taker::Discarded
+        };
+        facts.push(Reason::OwnCardKept {
+            card,
+            own,
+            wins: is.winner == p.seat,
+            taker,
+        });
+    }
+    for own in p.own {
+        if !p.game.is_trump(own) {
+            continue;
+        }
+        let Some((n, is, _)) = find(p.alternative_line, own) else {
+            continue;
+        };
+        let led = is.cards[0];
+        if n == 0 || is.winner != p.seat || p.game.is_trump(led) {
+            continue;
+        }
+        let ruffed_too = find(p.chosen_line, own)
+            .is_some_and(|(_, t, _)| t.winner == p.seat && !p.game.is_trump(t.cards[0]));
+        if !ruffed_too {
+            facts.push(Reason::LaterRuff {
+                card,
+                trumpf: own,
+                suit: led.suit(),
+            });
+        }
+    }
+    if let (Some(was), Some(is)) = (p.chosen_line.first(), p.alternative_line.first())
+        && (was.winner != is.winner || was.augen() != is.augen())
+    {
+        let better = if ours(is.winner) {
+            !ours(was.winner) || is.augen() > was.augen()
+        } else {
+            !ours(was.winner) && is.augen() < was.augen()
+        };
+        if better {
+            facts.push(Reason::ThisTrick {
+                card,
+                ours: ours(is.winner),
+                turns: !ours(was.winner),
+            });
+        }
+    }
+    facts
+}
+
+/// A fact is offered when it holds in more than this share of the compared
+/// deals in which the alternative is better.
+const FACT_SUPPORT: f64 = 0.5;
+
 /// A weighted distribution of the first divergent trick in paired worlds.
 /// The bucket index is relative to the decision (zero is its current trick).
 #[derive(Clone, Debug, PartialEq)]
@@ -707,27 +902,11 @@ impl SampledDivergences {
     /// A specific pattern wins over a general one. This is evidence for a
     /// model pattern, not a guarantee or proof of real-world causation.
     pub fn supported_pattern(&self) -> Option<Reason> {
-        if self.total_weight <= 0.0 || self.squared_weight <= 0.0 {
-            return None;
-        }
-        let effective = self.total_weight.powi(2) / self.squared_weight;
-        if !self.enumerated && effective < 20.0 {
-            return None;
-        }
-        // The reason has to explain the worlds in which the alternative
-        // gains; worlds without a gap are no counter-evidence.
-        let (base, effective) = if self.gain_weight > 0.0 && self.gain_squared > 0.0 {
-            (
-                self.gain_weight,
-                self.gain_weight.powi(2) / self.gain_squared,
-            )
-        } else {
-            (self.total_weight, effective)
-        };
+        let (base, effective) = self.compared()?;
         let supported = |general: bool| {
             self.patterns
                 .iter()
-                .filter(|(reason, _)| reason.is_general() == general)
+                .filter(|(reason, _)| reason.is_general() == general && !reason.is_fact())
                 .filter_map(|&(reason, weight)| {
                     let p = weight / base;
                     if p < 0.75 || p > 1.0 + 1e-10 {
@@ -746,6 +925,51 @@ impl SampledDivergences {
                 .map(|(reason, _)| reason)
         };
         supported(false).or_else(|| supported(true))
+    }
+
+    /// The fact about an own card or this trick that holds in most of the
+    /// deals where the alternative is better (#895): what the review says
+    /// where no specific pattern is supported. A fact about a card goes
+    /// before one about the current trick; ties go to the earlier world.
+    pub fn supported_fact(&self) -> Option<Reason> {
+        let (base, _) = self.compared()?;
+        let best = |trick: bool| {
+            let mut found: Option<(Reason, f64)> = None;
+            for &(reason, weight) in &self.patterns {
+                if reason.is_fact()
+                    && matches!(reason, Reason::ThisTrick { .. }) == trick
+                    && weight / base > FACT_SUPPORT
+                    && found.is_none_or(|(_, w)| weight > w)
+                {
+                    found = Some((reason, weight));
+                }
+            }
+            found.map(|(reason, _)| reason)
+        };
+        best(false).or_else(|| best(true))
+    }
+
+    /// The weight and effective number of the worlds a reason has to explain:
+    /// those in which the alternative gains, all of them if it gains in none.
+    /// `None` with too few sampled worlds.
+    fn compared(&self) -> Option<(f64, f64)> {
+        if self.total_weight <= 0.0 || self.squared_weight <= 0.0 {
+            return None;
+        }
+        let effective = self.total_weight.powi(2) / self.squared_weight;
+        if !self.enumerated && effective < 20.0 {
+            return None;
+        }
+        // The reason has to explain the worlds in which the alternative
+        // gains; worlds without a gap are no counter-evidence.
+        Some(if self.gain_weight > 0.0 && self.gain_squared > 0.0 {
+            (
+                self.gain_weight,
+                self.gain_weight.powi(2) / self.gain_squared,
+            )
+        } else {
+            (self.total_weight, effective)
+        })
     }
 }
 
@@ -883,7 +1107,11 @@ pub fn sampled_divergences(
         if let Some(d) = divergence {
             result.by_trick[d.trick] += weight;
         }
-        for pattern in pattern.into_iter().chain(detect_general(&input)) {
+        for pattern in pattern
+            .into_iter()
+            .chain(detect_general(&input))
+            .chain(detect_facts(&input))
+        {
             if let Some((_, sum)) = result.patterns.iter_mut().find(|(p, _)| *p == pattern) {
                 *sum += weight;
             } else {

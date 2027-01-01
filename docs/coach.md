@@ -234,7 +234,20 @@ model pattern. Equal-valued continuations can differ: the deterministic line
 is one witness, not a unique prediction. If the bounded trace fails or no
 pattern meets the threshold, the coach names no tactical cause. Only the
 player's own cards and public information can be cited; hidden cards are not
-identified as known. The trace budget is capped at 200,000 nodes per world.
+identified as known. The trace budget is capped at 200,000 nodes per world; a
+comparison that does not finish within it (early tricks) is traced once more
+with 4,000,000.
+
+Where no specific pattern is supported, the review and the note after a move
+state a fact about what happens (#895) instead of a general reason: an own card
+that the opponents take after the played card but not after the better one (by
+a Trumpf, a higher card or as a discard), a later side-suit trick an own Trumpf
+then ruffs, the current trick going to the own side or with more or fewer
+Augen, or in Null the own card that is caught or catches the declarer. A fact
+must hold in more than half of the evidence weight of the deals in which the
+better card pays off; a card fact goes before one about the current trick.
+Only own cards are named. Facts are display only (`fact` beside `reason`):
+detector ids, drills and the stored history keep the pattern or general reason.
 
 ## Post-game review (#735)
 
@@ -247,17 +260,28 @@ teacher would use: no model or sample vocabulary and no decimals; the cost is
 said as noticeable, costly (from 25 points) or very costly (from 50). A
 weaker move without a clearly better choice is called close or open. A
 declaration item names the better game and its reason, not the value table.
+Another game than the advised one is compared on the own ten cards
+(`skat_coach::declaration::contrast`, #895) by the first count in which it is
+ahead: Trumpf, losers, Grand's Buben and standing Asse and Zehnen, the Null
+card that can be forced to take a trick, or the smaller loss of a lost game
+(at least 10 points; also added for a weak hand). Grand with at least two
+Buben and two standing side cards that wins at least as often as the suit and
+is worth more is named by those cards, however long the suit is. Where no count speaks for
+it, one plain sentence says that it wins more often or brings more points.
 A weak hand is said as such after the reason, which then compares no tiny win
 chances: Hand or pickup is explained by what the Skat offers, and a bolder
 announcement than advised by what it demands.
-Where nothing in the advice speaks about the chosen game (a weak hand, or
-one suit against another), the text says that no card explains the difference.
 Below a named better choice the note shows no lesson that argues against it:
 neither the value table nor the hand counts, and no mechanism caveat.
 `scripts/i18n/check_learner_words.py` checks these key families, and
 `crates/skat-app/tests/post_game_words.rs` with
 `godot/tests/post_game_trace.gd` check 20 seeded games (run by
-`scripts/godot-headless.sh`).
+`scripts/godot-headless.sh`). `crates/skat-app/tests/post_game_reasons.rs`
+plays 64 seeded games (half careless, half sensible), re-checks every named card
+and count and allows a general sentence for at most one in ten listed card and
+announcement mistakes; before #895 it was 25 of 38 (66 %), after it 1 of 38 as
+counted in the table's text by `godot/tests/post_game_reasons.gd` (run by hand
+with the trace in `GRAND_COACH_REASON_TRACE`).
 
 When a game is over, the coach is on and all queued reviews have finished,
 the debriefing shows the one to three own card, bidding or discard decisions
@@ -267,8 +291,8 @@ counts half), ties in game order. The bids, holds and pass of one auction are
 one decision: only the costliest is listed. No sentence appears twice in one
 review; a later item omits what an earlier one said, and a reading mistake that
 rests on an already named reading is said in one self-contained sentence (#884). Each item names the chosen and better
-action, how costly it was, a supported reason (or says that no single reason
-stands out) and a
+action, how costly it was, its reason (where none is supported, only that the
+better choice does better on average) and a
 link that opens the finished game as a recording at that
 decision with its historical comment selected (D-67/D-69, no file written).
 Without a clear gap it says "no clear mistake", or that no reliable comparison is available

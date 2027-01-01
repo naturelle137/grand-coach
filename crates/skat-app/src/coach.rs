@@ -294,14 +294,23 @@ impl CoachJob {
             };
             // Trace work is deliberately bounded separately from the ordinary
             // analysis; an unfinished trace yields an honest unknown reason.
-            let budget = Budget {
-                nodes_per_task: self.budget.nodes_per_task.min(200_000),
-                ..self.budget
+            // Early tricks need more than most: only they are traced twice
+            // (#895).
+            let traced = |nodes: u64| {
+                let budget = Budget {
+                    nodes_per_task: self.budget.nodes_per_task.min(nodes),
+                    ..self.budget
+                };
+                let paired = skat_analysis::debrief::sampled_divergences(
+                    &self.view, chosen, best, budget, self.seed, cancel,
+                );
+                (budget, paired)
             };
-            let paired = skat_analysis::debrief::sampled_divergences(
-                &self.view, chosen, best, budget, self.seed, cancel,
-            )
-            .ok();
+            let (mut budget, mut paired) = traced(TRACE_NODES);
+            if matches!(paired, Err(skat_analysis::debrief::SampleError::Trace(_))) {
+                (budget, paired) = traced(LONG_TRACE_NODES);
+            }
+            let paired = paired.ok();
             let mut judged = card_debrief(explanation, action, paired.as_ref());
             if let Some(CardDebrief::Better { card, reading, .. }) = &mut judged
                 && self.all.is_none()
@@ -704,6 +713,11 @@ pub(crate) fn judge_null(r: &mut MoveReview, e: &Explanation, ranking: &Ranking)
     r.teaching = Teaching::Fallback;
 }
 
+/// Search nodes per continuation of a post-play comparison, and for the
+/// retry of one that did not finish.
+const TRACE_NODES: u64 = 200_000;
+const LONG_TRACE_NODES: u64 = 4_000_000;
+
 /// What a lost Null costs the declarer against a won one, in game points.
 const NULL_POINTS: f64 = 46.0;
 
@@ -723,11 +737,12 @@ fn explain(last: &mut LastMove, r: &Reviewed) {
                 reason,
                 reading,
                 null,
+                fact,
             }) => {
                 last.reading = reading;
                 let why = match null {
                     Some(null) => BetterWhy::Null(Box::new(null)),
-                    None => BetterWhy::Card(reason),
+                    None => BetterWhy::Card(fact.or(reason)),
                 };
                 Some((Action::Play(card), why))
             }
@@ -1664,6 +1679,7 @@ impl CoachState {
                         facts: None,
                         advice: None,
                         reason: None,
+                        fact: None,
                         reading: None,
                         null: None,
                         // Name only what the learner's pair lacks. It was
@@ -1719,6 +1735,7 @@ impl CoachState {
                             facts: Some(HandFacts::of(&r.context.hand, None)),
                             advice: None,
                             reason: None,
+                            fact: None,
                             reading: None,
                             null: None,
                             detector: "bidding-gap".to_owned(),
@@ -1740,6 +1757,7 @@ impl CoachState {
                 reason,
                 reading,
                 null,
+                fact,
             }) = r.card_debrief
             else {
                 continue;
@@ -1754,6 +1772,7 @@ impl CoachState {
                 facts: None,
                 advice: None,
                 reason,
+                fact,
                 reading,
                 null,
                 detector: reason.map_or(DETECTOR_GAP, |r| r.detector_id()).to_owned(),
@@ -1826,6 +1845,7 @@ impl CoachState {
                         facts: None,
                         advice: Some(advice.clone()),
                         reason: None,
+                        fact: None,
                         reading: None,
                         null: None,
                         detector: detector(ctx.action, advice).to_owned(),
