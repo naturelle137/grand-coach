@@ -15,7 +15,8 @@
 //! replace the sampling behind [`evaluate`] without changing these types.
 //! Kontra and Re are not simulated.
 
-use std::sync::Mutex;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use skat_core::{
     Action, Announcement, Card, CardSet, Contract, GameType, KontraLevel, Phase, PlayerView, Seat,
@@ -405,6 +406,46 @@ pub fn standing_and_losers(game: GameType, cards: CardSet) -> (CardSet, CardSet)
     (standing, losers)
 }
 
+/// The solved distributions of one request. Every bidding turn of a seat asks
+/// for the same ten cards, worlds and node budget; only the evidence weights
+/// differ, so the solves are kept (bounded, deterministic).
+type Request = Arc<Vec<Result<Vec<Sampled>, Interrupted>>>;
+type CacheKey = (usize, u32, u64, Vec<World>);
+const CACHE_SIZE: usize = 64;
+static CACHE: Mutex<VecDeque<(CacheKey, Request)>> = Mutex::new(VecDeque::new());
+
+fn solved(
+    view: &PlayerView,
+    worlds: &[World],
+    games: &[GameType],
+    nodes_per_task: u64,
+    cancel: Option<&Cancel>,
+) -> Request {
+    let key = (
+        view.seat.index(),
+        view.hand.bits(),
+        nodes_per_task,
+        worlds.to_vec(),
+    );
+    let cache = || CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if !cancel.is_some_and(Cancel::is_cancelled)
+        && let Some((_, hit)) = cache().iter().find(|(k, _)| *k == key)
+    {
+        return hit.clone();
+    }
+    let results: Request = Arc::new(run_parallel(worlds, |world| {
+        let mut meter = Meter::new(nodes_per_task, cancel.cloned());
+        sample_world(view, world, games, &mut meter)
+    }));
+    // A cancelled run is incomplete and must not answer a later request.
+    if !cancel.is_some_and(Cancel::is_cancelled) {
+        let mut cache = cache();
+        cache.truncate(CACHE_SIZE - 1);
+        cache.push_front((key, results.clone()));
+    }
+    results
+}
+
 /// Distributions the bidding estimate already solved, by seat and own cards.
 /// The solves depend on nothing else, so every later bid of the same auction
 /// only settles and weights them again.
@@ -475,28 +516,31 @@ pub fn evaluate(
     let (worlds, _) = own_worlds(&hidden, samples, seed);
     let games = games();
     let seat = view.seat;
-    // Only the bidding budget shares solves: a smaller budget must run out
-    // as it would on its own.
-    let shared = budget.nodes_per_task == BID_NODES;
-    let results = run_parallel(&worlds, |world| {
-        let mut meter = Meter::new(budget.nodes_per_task, cancel.cloned());
-        if !shared {
-            return sample_world(view, world, &games, &mut meter);
-        }
-        meter.check_cancel()?;
-        let key = (seat, view.hand, *world);
-        let solved = || BID_SOLVED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, known)) = solved().iter().find(|(k, _)| *k == key) {
-            return Ok(known.clone());
-        }
-        let fresh = sample_world(view, world, &games, &mut meter)?;
-        let mut kept = solved();
-        if kept.len() >= BID_SOLVED_KEPT {
-            kept.remove(0);
-        }
-        kept.push((key, fresh.clone()));
-        Ok(fresh)
-    });
+    // The bidding budget shares solves per distribution; every other budget
+    // keeps whole requests, so a smaller one runs out as it would on its own.
+    let bidding_solves = || {
+        run_parallel(&worlds, |world| {
+            let mut meter = Meter::new(budget.nodes_per_task, cancel.cloned());
+            meter.check_cancel()?;
+            let key = (seat, view.hand, *world);
+            let solved = || BID_SOLVED.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((_, known)) = solved().iter().find(|(k, _)| *k == key) {
+                return Ok(known.clone());
+            }
+            let fresh = sample_world(view, world, &games, &mut meter)?;
+            let mut kept = solved();
+            if kept.len() >= BID_SOLVED_KEPT {
+                kept.remove(0);
+            }
+            kept.push((key, fresh.clone()));
+            Ok(fresh)
+        })
+    };
+    let results = if budget.nodes_per_task == BID_NODES {
+        Arc::new(bidding_solves())
+    } else {
+        solved(view, &worlds, &games, budget.nodes_per_task, cancel)
+    };
     let weights: Vec<f64> = worlds.iter().map(|w| evidence::weight(view, w)).collect();
     let finished: Vec<(f64, &Vec<Sampled>)> = results
         .iter()
