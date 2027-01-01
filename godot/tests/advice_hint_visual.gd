@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # Actual game (#881): asks for a card, plays another one and checks that the
 # after-move note names the advised card. It replays a game of
@@ -75,7 +75,9 @@ func try_hint(table: Node, out: String, lang: String, view: Dictionary) -> bool:
 # Bids and holds as long as it can, plays Hand, announces the seed's suit and
 # stops at the next own card decision.
 func to_decision(table: Node) -> Dictionary:
-	for step in range(3000):
+	# Bounded by time: frames pass at any speed while an opponent computes.
+	var until := time_limit(120000)
+	while Time.get_ticks_msec() < until:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
 		var view: Dictionary = JSON.parse_string(table.app.view())
@@ -102,7 +104,7 @@ func to_decision(table: Node) -> Dictionary:
 const SUITS := ["Kreuz", "Pik", "Herz", "Karo"]
 
 func until(table: Node, done: Callable) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -23,7 +23,7 @@ func run() -> void:
 				continue
 			table.app.replay_select(i)
 			assert(table.app.replay_request())
-			var deadline := Time.get_ticks_msec() + 30000
+			var deadline := time_limit(30000)
 			var data: Dictionary = JSON.parse_string(table.app.replay_coach())
 			while data["busy"] and Time.get_ticks_msec() < deadline:
 				await create_timer(0.01).timeout

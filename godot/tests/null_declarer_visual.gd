@@ -36,7 +36,9 @@ func null_declarer_flow() -> void:
 	for request in 4:
 		table._act("RequestAdvice")
 		var advice := {}
-		for frame in 6000:
+		# Bounded by time: frames pass at any speed while an opponent computes.
+		var until := time_limit(120000)
+		while Time.get_ticks_msec() < until:
 			await process_frame
 			view = JSON.parse_string(table.app.view())
 			var shown = view["coach"]["advice"]
@@ -80,7 +82,7 @@ func null_declarer_flow() -> void:
 
 # The learner bids for and announces a Null; empty if the deal goes elsewhere.
 func _declarer_turn(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
@@ -119,7 +121,7 @@ func _declarer_turn(table: Node) -> Dictionary:
 
 # The next own card turn with a choice; empty once the game is over.
 func _card_turn(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		var view: Dictionary = JSON.parse_string(table.app.view())
@@ -132,7 +134,7 @@ func _card_turn(table: Node) -> Dictionary:
 	return {}
 
 func _noted(table: Node) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		var view: Dictionary = JSON.parse_string(table.app.view())
@@ -150,6 +152,10 @@ func _check_note(table: Node, view: Dictionary, card: int) -> void:
 		assert(int(last["better"]["Play"]) == card, str(last))
 	# The running table would redraw over the noted view.
 	table.set_process(false)
+	# A wrong card can end the Null at once; the note is then read with the
+	# review of the game closed.
+	var closed: Dictionary = view.duplicate(true)
+	closed["coach"]["debriefing"] = null
 	for lang in ["de", "en"]:
 		assert(table.texts.load_language(lang))
 		table._show()
@@ -158,7 +164,7 @@ func _check_note(table: Node, view: Dictionary, card: int) -> void:
 			root.content_scale_factor = entry[2]
 			for frame in 12:
 				await process_frame
-			table._show_coach_text(view)
+			table._show_coach_text(closed)
 			for frame in 12:
 				await process_frame
 			var note: Label = table.get_node("%CoachNote")

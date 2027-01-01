@@ -2,7 +2,7 @@
 # Wording of the post-game review and the debrief after a move over 20 seeded
 # games (#812), through the table's own formatter. The views come from
 # crates/skat-app/tests/post_game_words.rs.
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 func _initialize() -> void:
 	run.call_deferred()

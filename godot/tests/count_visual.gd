@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # Actual game: plays on to an own card decision from the fourth trick on,
 # requests the card recommendation and captures the coach panel with its
@@ -21,7 +21,9 @@ func run() -> void:
 	for seed in range(1, 40):
 		table.seed_value = seed
 		table._start_series()
-		for step in range(400):
+		# Bounded by time: frames pass at any speed while an opponent computes.
+		var until := time_limit(120000)
+		while Time.get_ticks_msec() < until:
 			await process_frame
 			assert(not table.failed, table.get_node("%Status").text)
 			view = JSON.parse_string(table.app.view())
@@ -38,7 +40,7 @@ func run() -> void:
 	assert(reached, "no decision from the fourth trick on")
 	table._show()
 	table.get_node("%CoachHelp").get_node("Lead").pressed.emit()
-	var deadline := Time.get_ticks_msec() + 120000
+	var deadline := time_limit(120000)
 	var ready := false
 	while Time.get_ticks_msec() < deadline and not ready:
 		await process_frame
@@ -62,7 +64,10 @@ func run() -> void:
 		var page := 0
 		while true:
 			column.ensure_control_visible(advice)
-			assert(advice.get_visible_line_count() == advice.get_line_count(), "cut: " + advice.text)
+			# The page and the column settle over several frames.
+			for frame in 12:
+				await process_frame
+			assert(advice.get_visible_line_count() == advice.get_line_count(), "cut %s page %d: %d of %d lines, label %s column %s: %s" % [lang, page, advice.get_visible_line_count(), advice.get_line_count(), advice.size, column.size, advice.text])
 			await process_frame
 			await RenderingServer.frame_post_draw
 			if OS.has_environment("GODOT_COUNT_SCREENSHOTS"):

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # Real advice request at the first decision of a seeded game; the card reading
 # lines are synthetic (labelled in the PR) and inserted into those real hints so
@@ -18,7 +18,7 @@ func run() -> void:
 	selector.item_selected.emit(1)
 	table.seed_value = 1
 	table._start_series()
-	var deadline := Time.get_ticks_msec() + 300000
+	var deadline := time_limit(300000)
 	var view: Dictionary = {}
 	while Time.get_ticks_msec() < deadline:
 		await process_frame

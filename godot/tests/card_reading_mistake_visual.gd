@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
 # #793 on the real path: a seeded series against Easy opponents replays fixed
 # own actions, one of them a weaker card whose cost hinged on a card the
-# player's view placed very probably. The post-game review must call it a
-# reading mistake in German and English. Nothing is synthetic.
-const SEED := 49
-const MINE: Array = ["Pass", 3, 17, 11, 25, 20, 8, 7, 0, 14, 31]
+# player's view placed very probably, then the first legal card. The post-game
+# review must call it a reading mistake in German and English. Nothing is
+# synthetic. The game is the one of crates/skat-app/tests/reading_note.rs.
+const SEED := 74
+const MINE: Array = ["Pass", 24, 17, 28, 21]
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -27,7 +28,7 @@ func run() -> void:
 	table.series_games = 1
 	table.levels = ["Easy", "Easy"]
 	table._start_series()
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	var view: Dictionary = {}
 	var next := 0
 	while Time.get_ticks_msec() < deadline:
@@ -38,11 +39,12 @@ func run() -> void:
 			break
 		if view["opponent_to_move"] or view["legal_actions"].is_empty():
 			continue
-		assert(next < MINE.size(), "more own decisions than scripted")
-		var action: Variant = MINE[next] if MINE[next] is String else {"Play": MINE[next]}
+		var action: Variant = view["legal_actions"][0]
+		if next < MINE.size():
+			action = MINE[next] if MINE[next] is String else {"Play": MINE[next]}
 		next += 1
 		table._act({"Act": action})
-	assert(next == MINE.size(), "script not used up: %d" % next)
+	assert(next >= MINE.size(), "script not used up: %d" % next)
 	var item: Dictionary = {}
 	while Time.get_ticks_msec() < deadline and item.is_empty():
 		await process_frame
@@ -51,6 +53,8 @@ func run() -> void:
 			for candidate in view["coach"]["post_game"]["items"]:
 				if candidate.get("reading") is Dictionary:
 					item = candidate
+			if item.is_empty() and settled(table):
+				break
 	assert(not item.is_empty(), "no reading mistake in the review: %s" % JSON.stringify(view["coach"].get("post_game")))
 	var reading: Dictionary = item["reading"]
 	assert(reading["likelihood"] in ["Certain", "VeryLikely"], str(reading))

@@ -9,7 +9,8 @@
 #   native Windows: all-target/feature compilation, IO/model/GUI + render smoke
 #   android  cargo check of the Godot extension for both ARM ABIs of the APK
 #   complete (alias test) full platform suite including ignored tests
-#   regression main: complete tests without repeating clippy
+#   regression main: complete tests without repeating clippy, all failures in
+#          one run; `regression --release` is the faster local variant
 #   route / ci-ok  classification / strict mandatory-result aggregation
 #   test   full platform: clippy with all features, clippy of each crate without its
 #          features, and all tests including the slow ones (#[ignore])
@@ -36,8 +37,16 @@ cd "$(git rev-parse --show-toplevel)"
 
 tier=${1:-full}
 base=
+profile=()
 if [ "$tier" != route ] && [ "${2:-}" = --base ]; then
     base=${3:?--base needs a revision}
+fi
+if [ "$tier" = regression ] && [ $# -gt 1 ]; then
+    if [ $# -ne 2 ] || [ "$2" != --release ]; then
+        echo "usage: $0 regression [--release]" >&2
+        exit 2
+    fi
+    profile=(--release)
 fi
 
 # Files whose change requires compiling and testing (docs/testing.md).
@@ -142,6 +151,18 @@ markdown() {
     fi
 }
 
+# Only the shared base turns a failed assert into a non-zero exit code.
+godot_tests_base() {
+    local f bad=0
+    for f in godot/tests/*.gd; do
+        [ "$f" = godot/tests/test_case.gd ] && continue
+        grep -qE '^extends "res://tests/[a-z0-9_]+\.gd"$' "$f" && continue
+        echo "$f: must extend res://tests/test_case.gd (or a test that does)" >&2
+        bad=1
+    done
+    return "$bad"
+}
+
 shell_scripts() {
     local files
     mapfile -t files < <(git ls-files -- '*.sh' '.githooks/*')
@@ -171,6 +192,7 @@ lint() {
         step python3 scripts/markdown-links/test_check.py
         step python3 scripts/markdown-links/check.py
     fi
+    step godot_tests_base
     step shell_scripts
     step workflows
 }
@@ -272,7 +294,7 @@ case $tier in
         ;;
     regression)
         mapfile -t features < <(test_features)
-        step cargo test --locked --workspace "${features[@]}" -- --include-ignored
+        step cargo test "${profile[@]}" --locked --workspace --no-fail-fast "${features[@]}" -- --include-ignored
         ;;
     test|complete)
         run_tests

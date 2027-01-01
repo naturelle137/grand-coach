@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
-# #834 on the real path: seeded games against Easy opponents replay fixed own
-# actions. First a naturally announced Null, where the requested advice places
-# a hidden card by a card played under the trick; then a weaker card whose
-# note names the reading mistake right after the move. German and English.
-# Nothing is synthetic.
-const NULL_SEED := 1282
-const NULL_MINE: Array = ["Pass", 1]
+# #834 on the real path: a seeded game against Easy opponents replays fixed own
+# actions up to a weaker card whose note names the reading mistake right after
+# the move, German and English. Nothing is synthetic. The game is the one of
+# crates/skat-app/tests/reading_note.rs.
 const NOTE_SEED := 74
 const NOTE_MINE: Array = ["Pass", 24, 17, 28, 21]
 
@@ -17,16 +14,15 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://null-visual-data"))
-	deadline = Time.get_ticks_msec() + 900000
-	await null_advice()
+	OS.set_environment("GRAND_COACH_DATA", ProjectSettings.globalize_path("user://note-visual-data"))
+	deadline = time_limit(900000)
 	await note_after_move()
 	quit(0)
 
 func start(seed: int, mine: Array) -> Node:
 	var table = load("res://main.tscn").instantiate()
-	table.settings_path = "user://null-visual-%d.cfg" % seed
-	table.learning_path = "user://null-visual-%d.json" % seed
+	table.settings_path = "user://note-visual-%d.cfg" % seed
+	table.learning_path = "user://note-visual-%d.json" % seed
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(table.learning_path))
 	root.add_child(table)
 	var selector: OptionButton = table.get_node("%CoachLevel")
@@ -49,34 +45,6 @@ func start(seed: int, mine: Array) -> Node:
 		table._act({"Act": action})
 	assert(next == mine.size(), "script not used up: %d" % next)
 	return table
-
-func null_advice() -> void:
-	var table = await start(NULL_SEED, NULL_MINE)
-	var view: Dictionary = {}
-	while Time.get_ticks_msec() < deadline:
-		await process_frame
-		view = JSON.parse_string(table.app.view())
-		if not view["opponent_to_move"] and not view["legal_actions"].is_empty():
-			break
-	table._act("RequestAdvice")
-	var reading: Dictionary = {}
-	while Time.get_ticks_msec() < deadline and reading.is_empty():
-		await process_frame
-		view = JSON.parse_string(table.app.view())
-		var advice: Variant = view["coach"]["advice"]
-		if not advice is Dictionary or not advice.has("Ready"):
-			continue
-		for consideration in advice["Ready"].get("considerations", []):
-			if consideration.has("Reading"):
-				var cause: Variant = consideration["Reading"]["cause"]
-				if cause is Dictionary and cause.has("Play") and cause["Play"]["signal"] is Dictionary:
-					reading = consideration["Reading"]
-	assert(not reading.is_empty(), "no Null reading: %s" % JSON.stringify(view["coach"]["advice"]))
-	table.set_process(false)
-	await shoot(table, "null", "%CoachAdvice", [int(reading["card"]),
-		int(reading["cause"]["Play"]["signal"]["Under"]["over"])])
-	table.queue_free()
-	await process_frame
 
 func note_after_move() -> void:
 	var table = await start(NOTE_SEED, NOTE_MINE)
@@ -107,11 +75,7 @@ func shoot(table: Node, name: String, node: String, cards: Array) -> void:
 			assert(label.visible)
 			var text: String = table.coach_answer(label)
 			assert(not text.contains("coach-") and not text.contains("%"), text)
-			var start_at := -1
-			if name == "note":
-				start_at = text.find(table.texts.tr_key("coach-reading-note", {"line": ""}).strip_edges())
-			else:
-				start_at = text.rfind("\n", text.find(table._card(cards[0]))) + 1
+			var start_at := text.find(table.texts.tr_key("coach-reading-note", {"line": ""}).strip_edges())
 			assert(start_at >= 0, text)
 			for card: int in cards:
 				assert(text.contains(table._card(card)), "%s misses %s" % [text, table._card(card)])

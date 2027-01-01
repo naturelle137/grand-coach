@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: EUPL-1.2
-extends SceneTree
+extends "res://tests/test_case.gd"
 
-# An overbid declarer in the real app (#889): held up to 36 on seed 7, the
+# An overbid declarer in the real app (#889): held up to 36 on seed 7 against
+# Medium and Rookie (as crates/skat-app/tests/overbid_advice.rs), the
 # discard and declaration advice and the review of the lost game, German and
 # English, at the minimum and a desktop size. OVERBID_SHOTS=DIR saves the views.
 # Run with a release build of gui-godot under xvfb (the debug search is slow).
@@ -25,13 +26,15 @@ func view() -> Dictionary:
 
 # Plays on until `done` holds for the view; bids and holds up to 36.
 func advance(done: Callable, what: String) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
 		var v := view()
 		if done.call(v):
 			return v
+		# A finished game with nothing left computing will not get there.
+		assert(v["phase"] != "Beendet" or not settled(table), "never reached: " + what)
 		if v["opponent_to_move"] or v["legal_actions"].is_empty():
 			continue
 		if v["coach"]["pending"] != null:
@@ -84,6 +87,7 @@ func flow(lang: String) -> void:
 	selector.select(1)
 	selector.item_selected.emit(1)
 	table.seed_value = 7
+	table.levels = ["Medium", "Rookie"]
 	table._start_series()
 	var v := await advance(func(s): return s["phase"] == "Druecken" and not s["opponent_to_move"], "Druecken")
 	assert(int(v["bid"]) == 36, "bid %s" % v["bid"])
@@ -144,7 +148,7 @@ func discard_of(v: Dictionary) -> Variant:
 
 # Waits without acting.
 func advance_idle(done: Callable, what: String) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + 600000
+	var deadline := time_limit(600000)
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		assert(not table.failed, table.get_node("%Status").text)
