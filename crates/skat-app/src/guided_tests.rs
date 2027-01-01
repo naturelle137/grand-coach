@@ -2720,6 +2720,7 @@ fn null_ordinary() -> Session {
 
 #[test]
 fn null_last_ordinary_every_card_consent_retry_return_and_stale_reset() {
+    crate::session::POINTS_BIDDING.set(true);
     let base = null_ordinary();
     let v = base.view();
     assert_eq!(
@@ -2947,6 +2948,7 @@ fn null_last_fixture_widget_models_match_checked_session_outputs() {
 
 #[test]
 fn null_last_separate_incomplete_estimates_never_change_rule_or_leak_on_entry() {
+    crate::session::POINTS_BIDDING.set(true);
     let mut s = null_ordinary();
     s.set_coach_budget(Budget {
         samples: 1,
@@ -3064,6 +3066,7 @@ fn null_last_real_exclusions_keep_unsupported_and_every_card_playable() {
 
 #[test]
 fn null_last_rematched_session_and_assistance_change_reject_stale_answers() {
+    crate::session::POINTS_BIDDING.set(true);
     let mut s = null_ordinary();
     let mut other = null_ordinary();
     s.execute(Command::StartGuided).unwrap();
@@ -3408,6 +3411,7 @@ fn null_middle_full_dialogue_hidden_substitutions_even_in_god_mode() {
 
 #[test]
 fn null_middle_ordinary_recording_all_alternatives_stale_return_and_no_early_answer() {
+    crate::session::POINTS_BIDDING.set(true);
     for n in [9, 10, 13, 14] {
         let mut s = middle_ordinary();
         let recording = s.export_current_recording_privileged();
@@ -3578,6 +3582,7 @@ fn null_middle_fixture_widget_models_match_checked_sessions() {
 
 #[test]
 fn null_middle_fresh_ordinary_replay_evidence() {
+    crate::session::POINTS_BIDDING.set(true);
     let mut s = middle_ordinary();
     let before = s.export_current_recording_privileged().unwrap();
     let p = before.reconstruct_privileged(before.actions.len()).unwrap();
@@ -3607,6 +3612,7 @@ fn null_middle_fresh_ordinary_replay_evidence() {
 
 #[test]
 fn null_middle_early_automatic_off_memory_estimates_and_reset_keep_consent() {
+    crate::session::POINTS_BIDDING.set(true);
     for level in crate::CoachLevel::ALL {
         let mut s = middle_ordinary();
         s.execute(Command::SetCoach(CoachSettings {

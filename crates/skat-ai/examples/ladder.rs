@@ -17,7 +17,8 @@
 //!
 //! Options (all commands): `--run NAME` (default `default`) and `--out DIR`
 //! (default `../grand-coach-data/ladder/<run>`); `--suite tuning|validation`
-//! (default `validation`); `--engine NAME=SPEC` (repeatable; SPEC as in
+//! (default `validation`); `--first F` starts at the suite's deal F (a fresh
+//! range for a declared run); `--engine NAME=SPEC` (repeatable; SPEC as in
 //! `calibrate`, e.g. `nn:PATH@strong`, `hybrid:PATH`, `s6t4`);
 //! the Classic levels `rookie easy medium strong goldfish` always play (drop
 //! them with `--no-classic`);
@@ -56,6 +57,7 @@ fn main() {
     let (mut run, mut out, mut suite) = ("default".to_string(), None, "validation".to_string());
     let (mut deals, mut search_deals, mut pilot_deals) = (None::<usize>, None::<usize>, 4usize);
     let (mut chunk, mut threads, mut limit) = (10usize, 4usize, 300u64);
+    let mut first = 0usize;
     let (mut specs, mut overrides) = (Vec::<String>::new(), Vec::new());
     let mut only_pairs = Vec::<(String, String)>::new();
     let (mut no_pilot, mut no_classic, mut max_chunks) = (false, false, None::<usize>);
@@ -85,6 +87,7 @@ fn main() {
             "--run" => run = value.clone(),
             "--out" => out = Some(PathBuf::from(&value)),
             "--suite" => suite = value.clone(),
+            "--first" => first = num(),
             "--engine" => specs.push(value.clone()),
             "--model" => {
                 specs.push(format!("neural=nn:{value}@strong"));
@@ -155,6 +158,7 @@ fn main() {
     };
     let plan = Plan {
         suite,
+        first,
         engines,
         deals,
         search_deals: search_deals.unwrap_or(deals),

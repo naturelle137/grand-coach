@@ -790,7 +790,7 @@ evidence is unsupported or names nothing. Responses live in their own
 
 ## Starting from a review or debriefing moment
 
-The Godot frontend offers "Practise this theme" on a review or debriefing
+The Godot frontend offers "Practise this theme" (with a theme named: "Practise: …") on a review or debriefing
 moment whose coach concept names a family (`PracticeFamily::for_concept`):
 remaining Trumpf, proven void, Trumpf vulnerability (side-card
 vulnerability), partner overtake (partner overtaking), hand structure and
