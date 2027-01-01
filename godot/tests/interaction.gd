@@ -20,6 +20,12 @@ func run() -> void:
 		print("Running series: German and English")
 		quit(0)
 		return
+	if OS.has_environment("GODOT_917_ONLY"):
+		for lang in ["de", "en"]:
+			await new_series_flow(lang)
+		print("New series: German and English")
+		quit(0)
+		return
 	if OS.has_environment("GODOT_831_ONLY"):
 		for lang in ["de", "en"]:
 			await trick_flow(lang)
@@ -182,6 +188,7 @@ func run() -> void:
 		await coach_panel_flow(lang)
 		await game_end_flow(lang)
 		await series_resume_flow(lang)
+		await new_series_flow(lang)
 	await accessibility_flow()
 	await keyboard_reachability_flow()
 	for lang in ["de", "en"]:
@@ -368,6 +375,108 @@ func series_resume_flow(lang: String) -> void:
 	await series_shot("unreadable-" + lang)
 	assert(not table.failed and series_state(table)["game"] == 1)
 	await close_table(table)
+
+# Every new series deals other cards (#917): without a fixed seed, over two
+# starts, a setting change, the continue offer and the button at the series end.
+func new_series_flow(lang: String) -> void:
+	var base := "user://new-series-" + lang
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base))
+	for name in DirAccess.get_files_at(base):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(base + "/" + name))
+	var old := ConfigFile.new()
+	old.set_value("game", "seed", 1)
+	old.set_value("display", "language", lang)
+	old.save(base + "/settings.cfg")
+	OS.unset_environment("GRAND_COACH_SEED")
+	var seen: Array = []
+	for start in 2:
+		var first = load("res://main.tscn").instantiate()
+		first.settings_path = base + "/settings.cfg"
+		first.learning_path = base + "/history.json"
+		root.add_child(first)
+		expect_fresh(first, seen, "start %d" % start)
+		await close_table(first)
+
+	var table := series_table(base, lang, 1.0)
+	expect_fresh(table, seen, "start with a series file")
+	table.get_node("%KontraRe").button_pressed = true
+	table.get_node("ConfirmRestart").confirmed.emit()
+	expect_fresh(table, seen, "setting change")
+	table.get_node("%Developer").button_pressed = true
+	table.get_node("%Seed").text_submitted.emit("42")
+	table.get_node("ConfirmRestart").confirmed.emit()
+	assert(series_seed(table) == 42, "typed seed is used exactly")
+	table.get_node("%Developer").button_pressed = false
+	# One own action, so that there is a series to continue.
+	for _step in 20:
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		if view["opponent_to_move"]:
+			table._act("AdvanceOpponent")
+		else:
+			table._act({"Act": game_end_action(view, "won")})
+			break
+	var stored := series_state(table)
+	await close_table(table)
+
+	table = series_table(base, lang, 1.0)
+	table.get_node("SeriesOffer").confirmed.emit()
+	await process_frame
+	assert(series_state(table) == stored and series_seed(table) == 42, "continuing keeps the cards")
+	await close_table(table)
+	table = series_table(base, lang, 1.0)
+	table.get_node("SeriesOffer").custom_action.emit(&"new")
+	await process_frame
+	expect_fresh(table, seen, "Neue Serie in the offer")
+
+	table.series_games = 1
+	table._new_series()
+	expect_fresh(table, seen, "one-game series")
+	for _step in 200:
+		var view: Dictionary = JSON.parse_string(table.app.view())
+		if view["series_finished"]:
+			break
+		assert(table.get_node_or_null("%Actions/NewSeries") == null)
+		table._act("AdvanceOpponent" if view["opponent_to_move"] else {"Act": game_end_action(view, "won")})
+	assert(JSON.parse_string(table.app.view())["series_finished"])
+	var config: Dictionary = JSON.parse_string(table.app.view())["config"]
+	for entry in [[1600, 1000, 1.0], [1280, 800, 1.0], [960, 640, 1.0], [390, 844, 1.0]]:
+		root.size = Vector2i(entry[0], entry[1])
+		for _frame in 30:
+			await process_frame
+		var again: Button = table.get_node("%Actions/NewSeries")
+		var screen := Rect2(Vector2.ZERO, Vector2(entry[0], entry[1]))
+		assert(again.is_visible_in_tree() and not again.disabled and again.text == table.texts.tr_key("godot-series-new"))
+		assert(screen.encloses(again.get_global_rect()), "%s %s: button %s outside" % [lang, entry, again.get_global_rect()])
+		await series_shot("finished-%s-%dx%d" % [lang, entry[0], entry[1]])
+	root.size = Vector2i(1152, 648)
+	table.get_node("%Actions/NewSeries").pressed.emit()
+	await process_frame
+	expect_fresh(table, seen, "Neue Serie at the series end")
+	var next: Dictionary = JSON.parse_string(table.app.view())
+	assert(next["game_number"] == 1 and next["sheet"]["records"].is_empty() and not next["series_finished"])
+	assert(table.get_node_or_null("%Actions/NewSeries") == null and table.get_node_or_null("SeriesOffer") == null)
+	config.erase("seed")
+	var after: Dictionary = next["config"].duplicate()
+	after.erase("seed")
+	assert(after == config, "%s is not %s" % [after, config])
+	await close_table(table)
+
+	# A fixed seed from the environment is used exactly, every time.
+	OS.set_environment("GRAND_COACH_SEED", "7")
+	table = series_table(base, lang, 1.0)
+	assert(series_seed(table) == 7)
+	table._new_series()
+	assert(series_seed(table) == 7)
+	await close_table(table)
+	OS.set_environment("GRAND_COACH_SEED", "1")
+
+func series_seed(table: Node) -> int:
+	return int(JSON.parse_string(table.app.view())["config"]["seed"])
+
+func expect_fresh(table: Node, seen: Array, where: String) -> void:
+	var hand: Array = JSON.parse_string(table.app.view())["hand"]
+	assert(not table.failed and hand.size() == 10 and not seen.has(hand), "%s: dealt again %s" % [where, hand])
+	seen.append(hand)
 
 func series_table(base: String, lang: String, scale: float) -> Control:
 	var settings := ConfigFile.new()
@@ -3579,15 +3688,15 @@ func more_settings(path: String) -> void:
 		assert(table.retrieval and table.assistance == "AnswerBeforeReveal")
 		assert(table.get_node("%Retrieval").button_pressed and table.get_node("%RetrievalLevel").selected == 2)
 		assert(table.debrief_model == debrief and table.get_node("%DebriefModel").button_pressed == debrief)
-		assert(table.series_free and table.series_games == 7 and table.seed_value == 42)
+		assert(table.series_free and table.series_games == 7 and table.seed_value == 1)
 		assert(table.get_node("%SeriesKind").selected == 1 and table.get_node("%SeriesGames").value == 7)
 		assert(not table.get_node("%SeriesGames").editable)
 		var view: Dictionary = JSON.parse_string(table.app.view())
-		assert(view["config"]["series"] == "Free" and int(view["config"]["seed"]) == 42)
+		assert(view["config"]["series"] == "Free" and int(view["config"]["seed"]) == 1)
 		assert(view["coach"]["settings"]["focus"] == "RemainingTrumpf")
 		assert(view["assist"]["settings"]["retrieval"] and view["assist"]["settings"]["assistance"] == "AnswerBeforeReveal")
-		assert(table.developer and table.get_node("%Seed").visible and table.get_node("%Seed").text == "42")
-		assert(table.get_node("%SeedStatus").text == table.texts.tr_key("status-seed", {"seed": "42"}))
+		assert(table.developer and table.get_node("%Seed").visible and table.get_node("%Seed").text == "1")
+		assert(table.get_node("%SeedStatus").text == table.texts.tr_key("status-seed", {"seed": "1"}))
 		assert(table.get_node("%CoachFocus").get_item_text(4) == table.texts.tr_key("coach-concept-remaining-trumpf"))
 		assert(table.get_node("%CoachFocus").get_item_text(0) == table.texts.tr_key("coach-focus-none"))
 		assert(table.get_node("%Retrieval").text == table.texts.tr_key("setting-retrieval"))
@@ -3614,7 +3723,7 @@ func invalid_seed(table: Node, lang: String) -> void:
 		await process_frame
 	assert(error.is_visible_in_tree() and error.text == table.texts.tr_key("seed-invalid"))
 	assert(table.get_node("%SettingsScroll").get_global_rect().grow(1).encloses(error.get_global_rect()))
-	assert(seed.text == "42" and table.seed_value == 42 and table.pending_setting.is_empty())
+	assert(seed.text == "1" and table.seed_value == 1 and table.pending_setting.is_empty())
 	assert(not table.get_node("ConfirmRestart").visible)
 	if OS.has_environment("GODOT_DIALOGUE_SCREENSHOTS"):
 		await RenderingServer.frame_post_draw

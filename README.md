@@ -69,14 +69,13 @@ godot --path godot                   # Godot 4.5.1 (siehe docs/godot-parity.md)
 Oder baue das portable Paket (`python3 scripts/package.py build --out dist`,
 [docs/packaging.md](docs/packaging.md)).
 
-Du spielst unten, die Gegner sitzen links und rechts. Beim Start öffnet sich
-„Neue Serie“ mit den Einstellungen der ersten Serie; die Gegner warten, bis
-du startest oder abbrichst. Über „Spiel → Neue Serie …“ wählst du feste Spielzahl (z. B. 36) oder freies Spiel, Kontra/Re
-und den Gegnermodus; unter
-„Einstellungen“ Sprache und Kartenbild. Die Entwickleroption „Seed anzeigen“
-zeigt den Startwert der Serie und macht ihn in „Neue Serie …“ einstellbar
-(ganze Zahl von 0 bis 18446744073709551615; gleicher Seed, gleiche Karten).
-Rechts stehen der letzte Stich und die Spielliste (Seeger-Fabian).
+Du spielst unten, die Gegner sitzen links und rechts. Jede neue Serie gibt
+neue Karten; nach dem letzten Spiel startet „Neue Serie“ die nächste mit
+denselben Einstellungen. Unter „Einstellungen“ wählst du feste Spielzahl oder
+freies Spiel, Kontra/Re, den Gegnermodus, Sprache und Kartenbild. Mit den
+„Entwickleroptionen“ siehst du den Startwert der Serie und kannst ihn setzen
+(gleicher Wert, gleiche Karten). Rechts stehen der letzte Stich und die
+Spielliste (Seeger-Fabian).
 
 ### Mitwirken
 
@@ -159,14 +158,12 @@ godot --path godot                   # Godot 4.5.1 (see docs/godot-parity.md)
 Or build the portable package (`python3 scripts/package.py build --out dist`,
 [docs/packaging.md](docs/packaging.md)).
 
-You play at the bottom; the opponents sit left and right. At launch, "New
-series" opens with the settings of the first series; the opponents wait
-until you start or cancel. "Game → New series …" chooses a fixed number of games (e.g. 36) or free play,
-Kontra/Re and the opponents;
-"Settings" switches language and card faces. The developer option "Show
-seed" shows the series seed and lets "New series …" set it (a whole number
-from 0 to 18446744073709551615; same seed, same cards). The right-hand side
-shows the last trick and the score sheet (Seeger-Fabian).
+You play at the bottom; the opponents sit left and right. Every new series
+deals fresh cards; after the last game "New series" starts the next one with
+the same settings. "Settings" chooses a fixed number of games or free play,
+Kontra/Re, the opponents, language and card faces. With "Developer options"
+you see the series seed and can set it (same seed, same cards). The
+right-hand side shows the last trick and the score sheet (Seeger-Fabian).
 
 ### Contributing
 

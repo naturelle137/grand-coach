@@ -44,8 +44,9 @@ godot --headless --editor --path godot --import --quit   # first use only
 godot --path godot
 ```
 
-With "Settings → Show seed" the status line shows the series seed;
-`GRAND_COACH_SEED=<n>` starts that series again and turns the option on. The card faces in `assets/cards/` are generated; after
+Every new series deals fresh cards. With the developer option the status line
+shows the series seed; `GRAND_COACH_SEED=<n>` uses that seed for every new
+series of the run. The card faces in `assets/cards/` are generated; after
 changing `tools/cardgen`, run `cargo run --locked -p cardgen` and commit
 the result (a test compares them). The opponent portraits in
 `assets/portraits/` work the same way with `cargo run --locked -p
